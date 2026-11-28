@@ -290,6 +290,8 @@ final class GboardSettingsSearchIndexData {
             {43, R.string.gboard_patches_settings_homepage_title, R.string.gboard_patches_settings_homepage_summary, 1},
             {43, R.string.gboard_patches_settings_homepage_mode_title, R.string.gboard_patches_settings_homepage_mode_summary_auto, 0},
             {44, R.string.gboard_patches_backup_restore_title, R.string.gboard_patches_backup_restore_summary, 1},
+            {44, R.string.gboard_migration_export_title, R.string.gboard_migration_export_summary, 0},
+            {44, R.string.gboard_migration_import_title_row, R.string.gboard_migration_import_summary, 0},
             {44, R.string.gboard_patches_backup_export_title, R.string.gboard_patches_backup_export_summary, 0},
             {44, R.string.gboard_patches_backup_restore_action_title, R.string.gboard_patches_backup_import_summary, 0},
             {44, R.string.gboard_data_backup_export_title, R.string.gboard_data_backup_export_summary, 0},

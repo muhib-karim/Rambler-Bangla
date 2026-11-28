@@ -42,9 +42,11 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### v32.5.0 release checklist (in flight)
-1. PR #51 green → merge.
-2. Draft release `v32.5.0`, attach Colab-built `patches-32.5.0.mpp` + unsigned arm64-v8a APK.
+### Release checklist (v32.5.0 → v32.6.0)
+v32.5.0 and v32.6.0 ship together in one release: v32.6.0 is v32.5.0 plus the one-tap
+backup/restore and the waveform fix, so there is no reason to publish them separately.
+1. PR #51 (v32.5.0 + v32.6.0 commits) green → merge.
+2. Draft release `v32.6.0`, attach `patches-32.6.0.mpp` + unsigned arm64-v8a APK.
 3. Run `private-test-build` (maintainer-key signing) + Android 15 KVM `dex2oat`/IME smoke test.
 4. Publish release, update `patches-bundle.json` + auto-updater.
 5. Then start v33.0.0 Offline Voice (sherpa-onnx + Parakeet TDT / IndicConformer, dedicated mic icon).
@@ -124,3 +126,5 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 
 - 2026-11-29 (v32.5.0 build): Fixed `GboardSwiftKeyRuntimeTest` Shift transitions to mirror native Gboard (CASE_TITLE→CASE_NONE on a late second tap, not Caps Lock); strip re-casing now skips emoji/ideographs via `RamblerSwiftKeyStripCase.isRecasable`; `RamblerAtMentionStripRuntime.NativeMentionTag` gained `stripCase` + word-length fields so tapping a re-cased suggestion rewrites only the touched word and then clears Shift. Colab build: 60/60 patches, `patches-32.5.0.mpp` + unsigned APK built, JADX clean for every SwiftKey class.
 - 2026-11-29 (v32.5.0 waveform fix): `RamblerWaveformRuntime` cached reflection handles in one shared slot, so a second light-bar drawable class (Gboard tracking vs final view) could overwrite it with nulls and silently fall back to Gboard's plain bar — now keyed per class in a `ConcurrentHashMap` and never poisoned by a failed lookup. Also emit a build-time warning when no Rambler feature patch is selected (bytecode hooks + settings Activity absent, so Rambler+ shows the stock light bar) and state that rule in the waveform settings summary.
+
+- 2026-11-29 (v32.6.0): Added `GboardMigrationBundle` (one ZIP: `manifest.json` + `patches.json` + `rambler.json` + `gboard-data.zip`, fail-closed on unknown format/newer schema/no-payload) and `GboardMigrationCoordinator` (one-tap export/import on Backup & Restore; Rambler codec reached reflectively across modules). Tests: `GboardMigrationBundleTest`.
