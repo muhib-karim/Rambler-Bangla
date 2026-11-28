@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.5.0] - 2026-11-28
+
+**SwiftKey-exact Shift on the suggestion strip, all toggles off by default, typing stats, clipboard shortcuts & preset removed.**
+
+- **SwiftKey-style Shift on the suggestion strip:** with the cursor touching a word, single-tap Shift cycles its case on the strip (`word` → `Word` → `WORD`) and tap-to-apply, exactly like SwiftKey. Gboard's own Shift and double-tap Caps Lock are never intercepted; the text changes only when a suggestion is tapped. The v32.4.0 in-place text cycling and its single/double-tap style setting are removed.
+- **Stock-Gboard defaults:** every SwiftKey Mode toggle is OFF after install; only features Gboard lacks are offered, and Gboard's own settings are no longer mirrored.
+- **Removed:** the reversible 1-tap SwiftKey Preset from v32.4.0 (it only flipped native Gboard settings).
+- **New:** on-device Typing Stats (words, keystrokes, autocorrections, suggestions, efficiency; Reset button; never counts in password/PIN/incognito fields) and Clipboard shortcuts (give a clip a shortcut, shown on the native strip).
+
 ## [32.4.0] - 2026-11-28
 
 **SwiftKey Mode, Instant Full-Email & 1-Digit Prefix Personalized Strip, and Systemic Bangla Loanword & Orthography Overhaul.**
