@@ -16,7 +16,9 @@ import android.view.ViewGroup;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runtime hook backing the Rambler Waveform Animation patch.
@@ -33,7 +35,8 @@ public final class RamblerWaveformRuntime {
 
     private static volatile Context applicationContext;
     private static volatile RamblerWaveformSettings.SettingsSnapshot snapshotOverrideForTesting;
-    private static volatile ReflectionHandles cachedHandles;
+    private static final Map<Class<?>, ReflectionHandles> handlesByDrawableClass =
+            new ConcurrentHashMap<>();
 
     private RamblerWaveformRuntime() {
     }
@@ -54,7 +57,7 @@ public final class RamblerWaveformRuntime {
 
     static void clearForTesting() {
         snapshotOverrideForTesting = null;
-        cachedHandles = null;
+        handlesByDrawableClass.clear();
         synchronized (LOCK) {
             SESSIONS.clear();
         }
@@ -328,13 +331,23 @@ public final class RamblerWaveformRuntime {
         return state;
     }
 
+    /**
+     * Resolves the reflection handles for one drawable class.
+     *
+     * <p>Gboard can touch more than one light-bar drawable instance (e.g. tracking and final
+     * views). A single shared cache slot used to be overwritten by whichever class resolved
+     * last, which could leave the other class with null handles and silently kill the Hex
+     * animation. The cache is now keyed by class and never poisoned by a failed lookup.</p>
+     */
     private static ReflectionHandles resolveHandles(Class<?> drawableClass) {
-        ReflectionHandles current = cachedHandles;
-        if (current != null && current.drawableClass == drawableClass) {
+        ReflectionHandles current = handlesByDrawableClass.get(drawableClass);
+        if (current != null) {
             return current;
         }
         ReflectionHandles next = ReflectionHandles.forDrawableClass(drawableClass);
-        cachedHandles = next;
+        if (next != null) {
+            handlesByDrawableClass.put(drawableClass, next);
+        }
         return next;
     }
 
