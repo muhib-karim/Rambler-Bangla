@@ -7,7 +7,7 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 
 ## Status
 
-- `main` (`v32.4.0`) ships Rambler Bangla as a unified
+- `main` (`v32.5.0`) ships Rambler Bangla as a unified
   Morphe Patcher 2.1.0 suite targeting Gboard `18.5.4.993608717-release-arm64-v8a`
   with **60 selectable Morphe patches** and a persistent maintainer-signed
   release APK (`679cfdec...` for in-place upgrades):
@@ -51,6 +51,7 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 
 ## Session log
 
+- 2026-11-28 (v32.5.0): Reworked **SwiftKey Mode** (`Patches → Keyboard → SwiftKey Mode`) so every toggle is OFF by default (stock Gboard on fresh install); Shift now cycles word case on Gboard's native suggestion strip via `RamblerSwiftKeyStripCase` (tap to apply, double-tap Caps Lock untouched), replacing v32.4.0 in-place cycling and its trigger setting; removed the 1-tap SwiftKey Preset (it only flipped native Gboard settings) and all Gboard-setting mirroring; added on-device `GboardSwiftKeyTypingStats` (password/PIN/incognito fail-closed) and clipboard shortcuts.
 - 2026-11-28 (v32.4.0): Added **SwiftKey Mode** (`Patches → Keyboard → SwiftKey Mode`: in-place Shift-to-Capitalize word at cursor defaulting to Double-tap with Single-tap selectable, smart space trim before punctuation, custom text-expansion shortcuts on Gboard's native strip via `RamblerSwiftKeyShortcutsStore`, and reversible 1-tap SwiftKey Preset with 200 ms long-press); upgraded `RamblerAtMentionStore` + `RamblerAtMentionStripRuntime` for full-email & 1-digit prefix suggestions (`1` → `11name@gmail.com`) with strict OTP/PIN/number/unit guards; phonetically audited all Aksharantar loanwords against CMUdict (`20,609` clean entries, fixing `these→দিজ`, `those→দোজ`, `will→উইল`, `who→হু`, `whose→হুজ`); added generalized trailing-`ো`, full-lexicon single-homophone & missing-hasanta repairs (`পৌষ মাস`, `ফাল্গুন মাস`, `চৈত্র মাস`, `আগের চেয়ে`, `কিবোর্ডে`); and refreshed README/Pages/SVGs/credits.
 - 2026-11-28 (v32.3.0): Added hasanta-tolerant & nasal+sibilant (`নস/নশ→ংস`) conjunct repair to `GboardRamblerBanglaLexicon.skeleton3`, added `টুকু`/`তুকু→টুকু` suffix + `-তেশি/-তেশে/-তেশো → -তেছি/-তেছে/-তেছো` verb endings, expanded `JOIN_PAIRS` (`chchh`, `nt`, `nsh`, etc.), added contextual `এখান → এখন` (preserving `এখান থেকে`/`পর্যন্ত`) + `মনে হচ্ছে`/`পুরোপুরি`/`বাংলাটা` fixes, wired the 25k Banglish table into `GboardRamblerSentenceLang.classify()` for Mixed (`abc → বাংলা`), and added the 20–30s Android install timing note to `RamblerEnhancementsActivity` App updates UI.
 - 2026-11-28 (v32.2.0): Eliminated `GboardRamblerLoanSpell` first-dictation cold-miss (`client → কলিএনত`, `everything → এভেরয়থিং`) via preload in `RamblerTextPipeline.syncActiveGboardKeyboard` + 150ms `READY.await`, added 9 systematic CMUdict repairs + 60+ curated Bangladeshi loanwords (`ক্লায়েন্ট`, `এভরিথিং`, `অ্যান্ড্রয়েড`, `ফ্লুয়েন্সি`, `মাল্টিলিঙ্গুয়াল`, `আপডেটেড`, `ডাউনলোডেড`), enabled Bengali conversion inside English-heavy Mixed (`abc → বাংলা`) clauses in `GboardRamblerSentenceLang`, added lexicon-backed hyphenated case-suffix joining (`কাল-কে → কালকে`, preserving `বাংলা-ইংলিশ`), and added `PackageManager.INSTALL_SCENARIO_FAST` + 256KB staging buffer in `RamblerAutoUpdater` for faster Android 12–16 updates.
@@ -113,3 +114,5 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 - 2026-11-10: After review on PR #23, fixed the APK URL host parsing in the
   three emulator workflows and added `url_allowlist_selftest.sh` (1 commit).
   Not pushed.
+
+- 2026-11-29 (v32.5.0 build): Fixed `GboardSwiftKeyRuntimeTest` Shift transitions to mirror native Gboard (CASE_TITLE→CASE_NONE on a late second tap, not Caps Lock); strip re-casing now skips emoji/ideographs via `RamblerSwiftKeyStripCase.isRecasable`; `RamblerAtMentionStripRuntime.NativeMentionTag` gained `stripCase` + word-length fields so tapping a re-cased suggestion rewrites only the touched word and then clears Shift. Colab build: 60/60 patches, `patches-32.5.0.mpp` + unsigned APK built, JADX clean for every SwiftKey class.
