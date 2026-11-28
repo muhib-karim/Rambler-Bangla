@@ -2,6 +2,13 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.0] - 2026-11-29
+
+**One-tap move to a new phone, and a Hex-waveform fix.**
+
+- **Export everything / Import everything (new):** Settings → Patches → Backup & Restore now starts with a single row pair. "Export everything" writes one `gboard-full-backup.zip` holding Patches settings, Rambler Enhancements (waveform styles/colors, dictation behaviour, voice tools, dictionary, snippets) and Gboard's personal data. "Import everything" restores all three from that one file, showing what it contains first. The separate per-part exports remain for fine-grained control.
+- **Waveform fix:** the Hex animation's reflection handles were cached in a single shared slot, so Gboard's two light-bar views could overwrite each other and silently fall back to the stock bar. Handles are now cached per class and never poisoned by a failed lookup. The patch build also warns when no Rambler feature is selected (in that case Rambler+ can only draw Gboard's stock bar).
+
 ## [32.5.0] - 2026-11-28
 
 **SwiftKey-exact Shift on the suggestion strip, all toggles off by default, typing stats, clipboard shortcuts & preset removed.**
