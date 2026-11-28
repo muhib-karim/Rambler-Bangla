@@ -42,14 +42,18 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Release checklist (v32.5.0 → v32.6.0)
-v32.5.0 and v32.6.0 ship together in one release: v32.6.0 is v32.5.0 plus the one-tap
-backup/restore and the waveform fix, so there is no reason to publish them separately.
-1. PR #51 (v32.5.0 + v32.6.0 commits) green → merge.
-2. Draft release `v32.6.0`, attach `patches-32.6.0.mpp` + unsigned arm64-v8a APK.
-3. Run `private-test-build` (maintainer-key signing) + Android 15 KVM `dex2oat`/IME smoke test.
-4. Publish release, update `patches-bundle.json` + auto-updater.
-5. Then start v33.0.0 Offline Voice (sherpa-onnx + Parakeet TDT / IndicConformer, dedicated mic icon).
+### Status: v32.6.0 released
+
+Merged #51 (`f85d4e6`) and published
+[v32.6.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.0) with
+`patches-32.6.0.mpp` plus the maintainer-key signed
+`RamblerBangla-v32.6.0-gboard-18.5.4-arm64-v8a.apk` (signer digest matched
+`679cfdec…`). 60/60 patches; all extension, patch, lint and JADX checks green.
+
+### Next step
+v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
+on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
+IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offline mode.
 
 ## Next step
 
