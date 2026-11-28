@@ -42,6 +42,13 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
+### v32.5.0 release checklist (in flight)
+1. PR #51 green → merge.
+2. Draft release `v32.5.0`, attach Colab-built `patches-32.5.0.mpp` + unsigned arm64-v8a APK.
+3. Run `private-test-build` (maintainer-key signing) + Android 15 KVM `dex2oat`/IME smoke test.
+4. Publish release, update `patches-bundle.json` + auto-updater.
+5. Then start v33.0.0 Offline Voice (sherpa-onnx + Parakeet TDT / IndicConformer, dedicated mic icon).
+
 ## Next step
 
 1. Maintain Gboard version bindings as newer Gboard 18.5.4+ releases ship.
