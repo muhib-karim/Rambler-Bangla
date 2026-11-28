@@ -50,6 +50,16 @@ Merged #51 (`f85d4e6`) and published
 `RamblerBangla-v32.6.0-gboard-18.5.4-arm64-v8a.apk` (signer digest matched
 `679cfdec…`). 60/60 patches; all extension, patch, lint and JADX checks green.
 
+### Release gotcha (learned the hard way)
+The in-app updater fails closed: `RamblerAutoUpdater.downloadAndVerifyAsync` aborts with
+"Release SHA256SUMS.txt missing or invalid; aborting for safety" unless the release carries an
+asset literally named `SHA256SUMS.txt` with `<64-hex>  <apk name>` lines. v32.6.0 shipped without
+it at first and every in-app update failed; the file was regenerated from the published assets and
+attached. `private-test-build.yml` now appends a "Publish SHA256SUMS.txt for the release" step that
+hashes every `.apk`/`.mpp` asset on the release, so future signed builds cannot ship without it.
+The APK name must stay `RamblerBangla-v<version>-gboard-18.5.4-arm64-v8a.apk` because the updater
+matches that exact name inside the sums file.
+
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
 on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
