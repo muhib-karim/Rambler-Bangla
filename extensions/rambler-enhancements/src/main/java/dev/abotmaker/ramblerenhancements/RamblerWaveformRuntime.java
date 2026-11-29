@@ -196,7 +196,7 @@ public final class RamblerWaveformRuntime {
                 session.simulation.setVoiceResponse(settings.getVoiceResponse());
                 session.simulation.primeVisibleForHandoff();
 
-                session.androidWaveRenderer.draw(
+                boolean painted = session.androidWaveRenderer.draw(
                         canvas,
                         bounds,
                         density,
@@ -209,7 +209,7 @@ public final class RamblerWaveformRuntime {
                         settings,
                         session.androidWaveSimulation,
                         state.externalOpacity);
-                return true;
+                return painted;
             }
 
             session.simulation.configureForBounds(
@@ -218,7 +218,7 @@ public final class RamblerWaveformRuntime {
             session.simulation.setVoiceResponse(settings.getVoiceResponse());
             session.simulation.advance(dt, stage, true, loudnessDb, reduceMotion);
 
-            session.renderer.draw(
+            boolean painted = session.renderer.draw(
                     canvas,
                     bounds,
                     density,
@@ -231,7 +231,7 @@ public final class RamblerWaveformRuntime {
                     settings,
                     session.simulation,
                     state.externalOpacity);
-            return true;
+            return painted;
         } catch (Throwable throwable) {
             logWarningSafely("Failed in Rambler waveform maybeDraw", throwable);
             return false;
@@ -316,11 +316,23 @@ public final class RamblerWaveformRuntime {
                     if (handles.shaderCollapsingField != null) {
                         state.collapsing = handles.shaderCollapsingField.getBoolean(shader);
                     }
-                    if (handles.shaderExitFadeField != null
-                            && handles.shaderExitFadeField.getBoolean(shader)) {
-                        if (handles.shaderGlobalAlphaField != null) {
-                            state.externalOpacity = HexDotScopeSimulation.clamp(
-                                    handles.shaderGlobalAlphaField.getFloat(shader), 0.0f, 1.0f);
+                    // Gboard animates its own fade through globalAlpha. A Gboard build whose
+                    // shader fields do not line up can report ~0 here for a whole session; the
+                    // patcher then suppresses Gboard's bar for a frame we drew nothing in, which
+                    // leaves the light bar completely blank. Treat a near-zero read as "no
+                    // external fade" so the Hex animation stays visible; a genuine fade still
+                    // wins because it decays from 1 and only the last invisible frames are hit.
+                    if (handles.shaderGlobalAlphaField != null) {
+                        float alpha = handles.shaderGlobalAlphaField.getFloat(shader);
+                        state.externalOpacity = alpha > 0.002f
+                                ? HexDotScopeSimulation.clamp(alpha, 0.0f, 1.0f)
+                                : 1.0f;
+                    }
+                    if (handles.shaderCollapsingField == null
+                            || !handles.shaderCollapsingField.getBoolean(shader)) {
+                        // Still recording or processing: never carry a stale fade.
+                        if (state.externalOpacity <= 0.002f) {
+                            state.externalOpacity = 1.0f;
                         }
                     }
                 }
