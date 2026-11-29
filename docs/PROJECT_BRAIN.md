@@ -59,6 +59,23 @@ Release gotcha also confirmed this round: right after a release is created from 
 tag, `/releases/download/<tag>/<asset>` returns 404 for a minute or two while GitHub provisions the
 tag. Wait and retry before concluding an asset is broken.
 
+### Status: v32.6.2 in progress (Android 10-12 waveform)
+
+Debugged directly on the reporter's Galaxy S10+ (SM-G975F, Android 12) over wireless ADB.
+The hooks were installed and bound to the right classes (`fkl`/`fkm`), but Gboard's
+`AbstractRamblerUiController` wraps every light-bar call in `Build.VERSION.SDK_INT >= 33`
+(the bar is an AGSL `RuntimeShader`). Below Android 13 Gboard never creates the bar, so
+`maybeDraw` never ran. v32.6.1's opacity theory was a real bug but not this one.
+
+Fix: `RamblerLegacyWaveformRuntime` + `RamblerLegacyWaveformDrawable` hook the controller's
+speech-level (`p(I)V`), session-start (`m()V`), processing (`e()V`, has `in_noiseRatio`),
+done (`b()V`) and close (`i(Z)V`) methods and host the Hex bar on the controller's View
+field (`e`) on API < 33. All three concrete controllers (`flv`, `flw`, `flz`) call `super`
+for these methods. Every entry point returns immediately on API 33+.
+
+Gotcha: the stock `gboard-18.5.4.apks` Morphe input is not stored locally; it only lived on
+the old Colab VM. A fresh Colab session needs it uploaded again before an APK can be built.
+
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
 on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
@@ -149,3 +166,6 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   "no external fade" instead of a permanently invisible session. Root cause of the S10+ report
   where the light bar was completely blank in both light and dark mode. Regression test:
   `zeroExternalAlphaNeverSuppressesGboardsOwnBar`.
+- 2026-11-29 v32.6.2: S10+ (Android 12) had no waveform because Gboard gates its RuntimeShader
+  light bar on API 33. Added an API < 33 host (`RamblerLegacyWaveformRuntime`/`Drawable`) driven
+  from the controller lifecycle; fail-closed resolution; idle self-stop after 30 s.

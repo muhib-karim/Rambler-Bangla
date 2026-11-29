@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.2] - 2026-11-29
+
+**Fix: no waveform at all on Android 10–12 (e.g. Galaxy S10+ on Android 12).**
+
+Root cause, read straight from the patched APK on the affected S10+: Gboard's `AbstractRamblerUiController` wraps every light-bar call in `Build.VERSION.SDK_INT >= 33`, because its bar is an AGSL `RuntimeShader` (an Android 13 API). Below Android 13 Gboard never creates the bar, so the Hex draw hook never ran — dictation worked, and the bar stayed empty. It was never a setting, theme, or device-model problem; it hits every phone on Android 10, 11 or 12.
+
+- New `RamblerLegacyWaveformRuntime` + `RamblerLegacyWaveformDrawable`: on API < 33 the patch hooks the controller's session-start, speech-level, processing, done and close methods and hosts the Hex bar itself (the Hex renderers only need a plain `Canvas`). The view's own background is kept underneath and restored when the session ends.
+- On Android 13+ every new entry point returns immediately, so the existing path (and stock Gboard) is unchanged.
+- "Gboard Default" still means stock: on Android 10–12 that is no bar, as in stock Gboard.
+- Hooks use `/range` invokes, so they are valid for any register count; resolution fails closed if the controller shape changes.
+- New regression tests in `RamblerLegacyWaveformRuntimeTest`.
+
 ## [32.6.1] - 2026-11-29
 
 **Fix: light bar went completely blank while Rambler+ listened (S10+).**
