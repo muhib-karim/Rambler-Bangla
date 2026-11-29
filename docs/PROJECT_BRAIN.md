@@ -42,23 +42,22 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.6.0 released
+### Status: v32.6.1 released
 
-Merged #51 (`f85d4e6`) and published
-[v32.6.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.0) with
-`patches-32.6.0.mpp` plus the maintainer-key signed
-`RamblerBangla-v32.6.0-gboard-18.5.4-arm64-v8a.apk` (signer digest matched
-`679cfdec…`). 60/60 patches; all extension, patch, lint and JADX checks green.
+Merged #52 (`76ae0e8`) and published
+[v32.6.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.1) with
+`patches-32.6.1.mpp`, the maintainer-key signed
+`RamblerBangla-v32.6.1-gboard-18.5.4-arm64-v8a.apk` and a workflow-generated
+`SHA256SUMS.txt`.
 
-### Release gotcha (learned the hard way)
-The in-app updater fails closed: `RamblerAutoUpdater.downloadAndVerifyAsync` aborts with
-"Release SHA256SUMS.txt missing or invalid; aborting for safety" unless the release carries an
-asset literally named `SHA256SUMS.txt` with `<64-hex>  <apk name>` lines. v32.6.0 shipped without
-it at first and every in-app update failed; the file was regenerated from the published assets and
-attached. `private-test-build.yml` now appends a "Publish SHA256SUMS.txt for the release" step that
-hashes every `.apk`/`.mpp` asset on the release, so future signed builds cannot ship without it.
-The APK name must stay `RamblerBangla-v<version>-gboard-18.5.4-arm64-v8a.apk` because the updater
-matches that exact name inside the sums file.
+v32.6.1 fixes the light bar being completely blank while Rambler+ listens: `maybeDraw`
+returned `true` (suppressing Gboard's own bar) even when the Hex renderers silently painted
+nothing because `sim.getOpacity() * externalOpacity <= 0.002f`. Renderers now report whether
+they painted and `maybeDraw` forwards that, so an empty frame falls back to Gboard's bar.
+
+Release gotcha also confirmed this round: right after a release is created from a not-yet-existing
+tag, `/releases/download/<tag>/<asset>` returns 404 for a minute or two while GitHub provisions the
+tag. Wait and retry before concluding an asset is broken.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
