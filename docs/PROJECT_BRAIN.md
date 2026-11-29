@@ -142,3 +142,11 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
 - 2026-11-29 (v32.5.0 waveform fix): `RamblerWaveformRuntime` cached reflection handles in one shared slot, so a second light-bar drawable class (Gboard tracking vs final view) could overwrite it with nulls and silently fall back to Gboard's plain bar — now keyed per class in a `ConcurrentHashMap` and never poisoned by a failed lookup. Also emit a build-time warning when no Rambler feature patch is selected (bytecode hooks + settings Activity absent, so Rambler+ shows the stock light bar) and state that rule in the waveform settings summary.
 
 - 2026-11-29 (v32.6.0): Added `GboardMigrationBundle` (one ZIP: `manifest.json` + `patches.json` + `rambler.json` + `gboard-data.zip`, fail-closed on unknown format/newer schema/no-payload) and `GboardMigrationCoordinator` (one-tap export/import on Backup & Restore; Rambler codec reached reflectively across modules). Tests: `GboardMigrationBundleTest`.
+
+- 2026-11-29 (v32.6.1 blank-bar fix): `RamblerWaveformRuntime.maybeDraw` returned `true` (which
+  makes the patcher skip Gboard's own draw) even when the Hex renderers silently painted nothing
+  because `sim.getOpacity() * externalOpacity <= 0.002f`. Both renderers now return a boolean
+  "painted" result that `maybeDraw` forwards, and a near-zero reflected `globalAlpha` is read as
+  "no external fade" instead of a permanently invisible session. Root cause of the S10+ report
+  where the light bar was completely blank in both light and dark mode. Regression test:
+  `zeroExternalAlphaNeverSuppressesGboardsOwnBar`.

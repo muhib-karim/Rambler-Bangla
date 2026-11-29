@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.1] - 2026-11-29
+
+**Fix: light bar went completely blank while Rambler+ listened (S10+).**
+
+The patch makes `RamblerWaveformRuntime.maybeDraw` own the light bar whenever it returns `true` — Gboard then skips drawing its own bar. But both Hex renderers begin with `if (opacity <= 0.002f) return;`, painting nothing, while `maybeDraw` still returned `true`. Whenever `externalOpacity` (reflected from Gboard's private `globalAlpha`) read as ~0 for a session, every frame was an empty "I handled it" and the bar showed nothing at all — in light and dark mode alike.
+
+- Renderers now return whether they actually painted, and `maybeDraw` forwards that real result, so an empty frame falls through to Gboard's own bar instead of swallowing it.
+- A near-zero `globalAlpha` read is treated as "no external fade" instead of an invisible session, which is what made it permanent on the affected device.
+- New regression test `zeroExternalAlphaNeverSuppressesGboardsOwnBar`.
+
 ## [32.6.0] - 2026-11-29
 
 **One-tap move to a new phone, and a Hex-waveform fix.**
