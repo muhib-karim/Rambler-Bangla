@@ -9,9 +9,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class RamblerEnhancementsPatchTest {
     @Test
-    fun catalogPublishesAllFourteenSingleAppGboardRamblerPatches() {
+    fun catalogPublishesEverySingleAppGboardRamblerPatch() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(14, patches.size)
+        assertEquals(15, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
@@ -29,6 +29,7 @@ class RamblerEnhancementsPatchTest {
                 "Rambler Cursor-Aware Editing",
                 "Rambler App Context",
                 "Rambler Productivity Tools",
+                "Personalized Neural ASR Rescoring",
             ),
             names,
         )
