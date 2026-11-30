@@ -470,9 +470,28 @@ public final class RamblerAtMentionStripRuntime {
                 ic.deleteSurroundingText(tag.stripCaseLeftLen, 0);
             }
             ic.commitText(tag.token, 1);
+            // Gboard adds a trailing space when *it* commits a suggestion; we commit the re-cased
+            // word ourselves, so add it here — unless the next character already separates the
+            // words or is punctuation that must stay attached (e.g. the comma in "hello,").
+            if (needsTrailingSpace(ic.getTextAfterCursor(2, 0))) {
+                ic.commitText(" ", 1);
+            }
         } finally {
             ic.endBatchEdit();
         }
+    }
+
+    /** True when a committed word should be followed by a space to match Gboard's behaviour. */
+    static boolean needsTrailingSpace(CharSequence after) {
+        if (after == null || after.length() == 0) {
+            return true;
+        }
+        char next = after.charAt(0);
+        if (Character.isWhitespace(next) || next == '\n' || next == '\u00A0') {
+            return false;
+        }
+        // Sentence punctuation stays glued to the word; everything else gets a space.
+        return ".,;:!?)]}'\"…、。،؟".indexOf(next) < 0;
     }
 
     /** The controller that owns the strip's candidate list, or {@code null}. */

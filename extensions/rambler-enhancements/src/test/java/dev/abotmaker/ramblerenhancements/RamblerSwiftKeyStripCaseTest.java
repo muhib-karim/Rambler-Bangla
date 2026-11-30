@@ -93,4 +93,16 @@ public final class RamblerSwiftKeyStripCaseTest {
 
         RamblerSwiftKeyStripCase.resetForTesting();
     }
+
+    @Test
+    public void committedWordGetsATrailingSpaceLikeGboardsOwnSuggestions() {
+        assertTrue(RamblerAtMentionStripRuntime.needsTrailingSpace(null));
+        assertTrue(RamblerAtMentionStripRuntime.needsTrailingSpace(""));
+        assertTrue(RamblerAtMentionStripRuntime.needsTrailingSpace("next"));
+        assertFalse("already separated", RamblerAtMentionStripRuntime.needsTrailingSpace(" next"));
+        assertFalse("punctuation stays glued", RamblerAtMentionStripRuntime.needsTrailingSpace(","));
+        assertFalse(RamblerAtMentionStripRuntime.needsTrailingSpace("."));
+        assertTrue("closing bracket is not sentence punctuation here",
+                RamblerAtMentionStripRuntime.needsTrailingSpace("(") == false);
+    }
 }
