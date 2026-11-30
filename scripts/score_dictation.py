@@ -5,7 +5,12 @@ Phase 0 of docs/SPELLING-PLAN.md: measure before changing anything. Dictate each
 corpus utterance on the device, save one output line per utterance in corpus order,
 then run this script.
 
-Word error rate is Levenshtein distance on whitespace tokens (substitutions +
+Tokens are split exactly the way the on-device runtime normalizer splits them (see the
+tokenisation block below): zero-width joiners stay inside a Bengali word and hyphenated
+Bengali case suffixes are joined, so the score is computed on the same words the keyboard
+commits.
+
+Word error rate is Levenshtein distance on those tokens (substitutions +
 deletions + insertions over the expected token count). Every error is then put in one
 of the classes the plan names:
 
@@ -54,18 +59,56 @@ ENGLISH_WORDS_JAVA = _RAMBLER / "GboardRamblerEnglishWords.java"
 LOAN_TABLE = ROOT / "data/loanspell/loan-table.tsv"
 
 BENGALI = re.compile(r"[\u0980-\u09ff]")
-ZERO_WIDTH = dict.fromkeys(map(ord, "\u200c\u200d"))
-# Sentence punctuation is not part of a spoken word. The apostrophe is kept so English
-# contractions stay one token.
-PUNCTUATION = dict.fromkeys(
-    map(ord, "\u0964\u0965\u0965.,!?;:\"“”‘’()[]{}<>…—–-|/\\")
+
+# Tokenisation must match the on-device runtime normalizer
+# (GboardRamblerBanglaNormalizer.isBengaliWordChar / isJoinableCaseSuffix), otherwise the
+# score measures a different string than the one the keyboard actually commits:
+#
+# * A Bengali word is a maximal run of U+0980-U+09FF plus ZWNJ (U+200C) and ZWJ (U+200D).
+#   The zero-width joiners are word-internal in the runtime, so they are kept inside the
+#   token: stripping them would silently turn a joiner the recogniser dropped into an
+#   exact match, and would merge two words whose joiner the reference depends on.
+# * A hyphen (or Unicode dash) directly between two Bengali runs is a case-suffix join:
+#   the runtime appends suffixes such as -কে, -টা, -টি, -তে, -এর, -রা, -গুলো, -গুলা, -ই, -ও
+#   to the word instead of leaving the hyphen (``কাল-কে`` -> ``কালকে``), so the scorer joins
+#   them too. The runtime additionally requires the joined form to be a valid lexicon word
+#   or a guaranteed join (কাল/আজ+কে, ...+টা); that gate is deliberately NOT replicated --
+#   tokenisation must not depend on the lexicon, or regenerating the lexicon would move
+#   the WER without a single transcript changing. Any other hyphen is a separator.
+# * All other punctuation (danda, comma, period, ...) separates words; it never joins
+#   neighbours. The apostrophe is kept inside English contractions.
+#
+# Tokens are compared case-insensitively for ASCII and exactly for Bengali, where the
+# zero-width joiners above are significant.
+WORD_RUN = re.compile(r"[\u0980-\u09ff\u200c\u200d]+|[^\W_]+(?:['\u2019][^\W_]+)*", re.UNICODE)
+BENGALI_RUN = r"[\u0980-\u09ff\u200c\u200d]"
+HYPHENS = "\u002d\u2010\u2011\u2012\u2013\u2014\u2212"
+JOINABLE_CASE_SUFFIXES = (
+    "\u0997\u09c1\u09b2\u09cb",  # গুলো
+    "\u0997\u09c1\u09b2\u09be",  # গুলা
+    "\u09b0\u09be",              # রা
+    "\u0995\u09c7",              # কে
+    "\u099f\u09be",              # টা
+    "\u099f\u09bf",              # টি
+    "\u09a4\u09c7",              # তে
+    "\u098f\u09b0",              # এর
+    "\u0987",                    # ই
+    "\u0993",                    # ও
+)
+HYPHEN_SUFFIX_JOIN = re.compile(
+    "(?<=%s)[%s](?=(?:%s)(?!%s))" % (
+        BENGALI_RUN,
+        re.escape(HYPHENS),
+        "|".join(JOINABLE_CASE_SUFFIXES),
+        BENGALI_RUN,
+    )
 )
 
 
 def normalize(text):
-    """NFC, no zero-width joiners, punctuation as separators."""
+    """NFC, then the runtime's hyphenated-case-suffix join (``কাল-কে`` -> ``কালকে``)."""
     text = unicodedata.normalize("NFC", text or "")
-    return text.translate(ZERO_WIDTH).translate(PUNCTUATION)
+    return HYPHEN_SUFFIX_JOIN.sub("", text)
 
 
 def token_key(token):
@@ -75,7 +118,7 @@ def token_key(token):
 
 
 def tokenize(text):
-    return [token_key(t) for t in normalize(text).split()]
+    return [token_key(t) for t in WORD_RUN.findall(normalize(text))]
 
 
 def align(expected, actual):
