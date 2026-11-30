@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.8] - 2026-11-30
+
+**SwiftKey Mode is now fully inert when switched off, and labelled experimental.**
+
+- Turning SwiftKey Mode off (or its Shift-casing switch off) now clears the casings we appended
+  and restores Gboard's own suggestion strip, then stops touching anything. Previously the enabled
+  flags were read correctly but the re-cased entries stayed on the strip, so Gboard's normal Shift /
+  Caps Lock behaviour looked broken even with the feature disabled.
+- The restore runs once per disable, not on the ordinary third Shift tap — a forced strip recompute
+  mid-word is what left the strip blank there.
+- The Shift-casing toggle is now explicitly marked **EXPERIMENTAL — still buggy** in Settings, and
+  says what it actually does and that leaving it off gives stock Gboard behaviour.
+
 ## [32.6.7] - 2026-11-30
 
 **Suggestion strip stays Gboard's own; Shift casings are appended after it.**
