@@ -238,6 +238,10 @@ public final class RamblerWaveformRuntime {
         }
     }
 
+    static RamblerWaveformSettings.SettingsSnapshot resolveSettingsForLegacy(Context context) {
+        return resolveSettings(context);
+    }
+
     private static RamblerWaveformSettings.SettingsSnapshot resolveSettings(Context context) {
         RamblerWaveformSettings.SettingsSnapshot override = snapshotOverrideForTesting;
         if (override != null) {
@@ -298,6 +302,11 @@ public final class RamblerWaveformRuntime {
 
     private static DrawableState readDrawableState(Drawable drawable) {
         DrawableState state = new DrawableState();
+        if (drawable instanceof RamblerLegacyWaveformDrawable) {
+            // Android 12 and below: no Gboard shader exists; the legacy host carries the stage.
+            state.processing = ((RamblerLegacyWaveformDrawable) drawable).isProcessing();
+            return state;
+        }
         ReflectionHandles handles = resolveHandles(drawable.getClass());
         if (handles == null) {
             return state;
