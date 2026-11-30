@@ -19,7 +19,6 @@ object PatchCatalog {
         ramblerCursorEditingPatch,
         ramblerAppContextPatch,
         ramblerProductivityToolsPatch,
-        gboardPersonalizedNeuralRescoringPatch,
     )
 
     fun publishedInventory(version: String): String {
