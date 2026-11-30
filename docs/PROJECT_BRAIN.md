@@ -88,6 +88,18 @@ To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboar
 `com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
 package) and pull its splits, or upload the `.apks` again.
 
+### Status: v32.6.3 released (SwiftKey strip casing)
+
+Published [v32.6.3](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.3),
+`patches-32.6.3.mpp` (sha256 `a9ad4dfa…`), merged via #54 (`8496bda`).
+
+**Why Shift casing never showed on the strip:** `RamblerAtMentionStripRuntime.isStripFeatureActive`
+only returned true when **@-mention suggestions** or **text shortcuts** were enabled — both default
+off — so the entire strip pipeline bailed out and the re-cased word never reached the strip. Shift
+casing is now its own activation source. Also fixed the cycle: every tap now steps
+`lower → Title → UPPER` (the old rule only advanced if the second tap was within 300 ms, so a
+normal-paced tap reset to lowercase). Native double-tap Caps Lock is unaffected.
+
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
 on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
@@ -188,3 +200,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   `RamblerAtMentionStripRuntime.isStripFeatureActive` only allowed @-mentions/shortcuts (both
   default off). Shift casing now activates the strip, and every tap advances lower→Title→UPPER
   instead of requiring a sub-300 ms second tap.
+- 2026-11-30 v32.6.3: SwiftKey Shift casing was gated behind @-mentions/shortcuts (default off);
+  now activates the strip itself, and every tap cycles lower→Title→UPPER.
