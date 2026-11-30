@@ -2,6 +2,41 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.7.0] - 2026-11-30
+
+**Dictation accuracy becomes measurable, and Gboard's own personalization becomes available.**
+
+Nine releases of fixes went out judged by ear. This release adds the two things needed to improve
+accuracy honestly rather than by guesswork.
+
+### Phase 0 — measurement
+- `tests/dictation/bangla_eval.jsonl`: 65 real utterances (50 Bengali, 15 mixed Bangla-English).
+- `scripts/score_dictation.py`: stdlib-only scorer reporting word error rate and splitting errors into
+  the three classes that matter — **valid-but-wrong word**, **malformed spelling**, **missing token**.
+- 19 unit tests, including the shipped-lexicon decode and a fail-closed line-count check.
+
+### Phase 1 — personalized rescoring: designed, not shipped
+Gboard 18.5.4 does contain its own on-device personalized neural rescoring for speech
+(`enable_personalized_neural_rescoring_model`, `..._loader`), which is the mechanism behind "it gets
+better the more you use it". A patch to force those flags was written and then **withdrawn from this
+release**: its own fail-closed test did not hold, and it broke the developer-options loader test. It
+will ship only once it compiles, its tests prove the fail-closed paths, and the flag override is
+confirmed on device. Shipping an unverified flag override would risk changing behaviour for everyone.
+
+### Phase 2 — design, with numbers
+- `docs/CONTEXT-REPAIR-DESIGN.md`: built and benchmarked for real on 7.46M Bengali tokens from two
+  Leipzig corpora. Findings that changed the plan:
+  - a unigram back-off scores **0 % precision** — it always prefers the more frequent homophone;
+  - with positive bigram evidence only (count ≥ 5, ratio ≥ 8): **55 % recall at 99.998 % precision**;
+  - model cost ≈ **0.87 MB** in the APK, 0.66 µs per decision, so latency is a non-issue;
+  - **register mismatch**: `বাড়ি → যাব` occurs once and `বারি → যাব` never in formal corpora, so the
+    flagship bug may not be fixable from news text. That is why the model is designed but not shipped.
+- Also corrected: `জোরে` is missing from the shipped lexicon while `জর্জ` is present, which is the
+  real reason dictation prefers the wrong word.
+
+### Interim repairs
+- `বারি` + movement verb → `বাড়ি`; repeated `জর্জ` → `জোরে জোরে` (longest phrase first).
+
 ## [32.6.11] - 2026-11-30
 
 **Two transcription repairs for words that are valid Bengali but not what was said.**
