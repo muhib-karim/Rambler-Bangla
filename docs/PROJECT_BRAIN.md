@@ -216,3 +216,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   exist anywhere; only 3 styles ever existed, plus these stock looks.
 - 2026-11-30 v32.6.5: whole-strip recasing + GLIF gradient listening style; .mpp and signed APK
   published, updater verified.
+- 2026-11-30 v32.6.6: proved from the APK that Gboard's rendered candidate list is unreachable
+  (no List field on AbstractRamblerUiController or any helper it holds: psy/fkl/fkw/qcl/pbw/oxg),
+  so in-place re-casing can never work. The strip now offers all three casings of the touched word
+  at once instead of one cycling entry.
