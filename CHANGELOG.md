@@ -12,6 +12,12 @@ is now committed after the word, unless the next character already separates it 
 punctuation that must stay attached (`,` `.` `;` `:` `!` `?` `)` `]` `}` `'` `"` `…` and the Bengali
 danda).
 
+- **New switch** under SwiftKey Mode: **Space after an applied suggestion**, on by default so a
+  fresh install matches Gboard. It exists because the strip commits the re-cased word itself, which
+  bypasses Gboard's own commit path — Gboard's auto-space preference therefore cannot drive it.
+  (Gboard's `enable_auto_space_setting` is an experiment flag, not a user preference, so there is
+  nothing to read.)
+
 Regression test: `committedWordGetsATrailingSpaceLikeGboardsOwnSuggestions`.
 
 ## [32.6.9] - 2026-11-30
