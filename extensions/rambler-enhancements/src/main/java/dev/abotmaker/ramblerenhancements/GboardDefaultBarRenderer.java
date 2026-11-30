@@ -79,7 +79,8 @@ final class GboardDefaultBarRenderer {
     }
 
     private static int withAlpha(int color, int alpha) {
-        return (HexDotScopeSimulation.clamp(alpha, 0, 255) << 24) | (color & 0x00FFFFFF);
+        int a = Math.max(0, Math.min(255, alpha));
+        return (a << 24) | (color & 0x00FFFFFF);
     }
 
     /** Nudges a colour toward the surface so the processing bar reads as calmer than listening. */
