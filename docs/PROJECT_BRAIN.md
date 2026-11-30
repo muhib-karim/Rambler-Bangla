@@ -203,3 +203,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
 - 2026-11-30 v32.6.8: SwiftKey Mode is fully inert when switched off — one-shot strip restore then
   early return; Shift-casing toggle labelled EXPERIMENTAL in EN + zh-Hant. .mpp + signed APK
   published (sha256 686313b3… / 0b69371f…), updater URL 200.
+- 2026-11-30 v32.6.9: disable-restore scoped to casing candidates only (guarded by
+  `hasMutations`), so @-mention / numeral / shortcut strips are untouched and stay on their own
+  switches; docs consolidated to one Status block. Published .mpp (sha256 7349ebd7…) + signed APK
+  (sha256 4f67adcf…), updater URL 200.
