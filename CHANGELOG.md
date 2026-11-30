@@ -2,6 +2,40 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.8.0] - 2026-12-01
+
+**The dictionary now contains everyday inflected words — the real cause of most "spelling mistakes".**
+
+The shipped valid-lexicon had 89,557 stems but almost no inflections: `সন্ধ্যায়`, `রাস্তায়`, `ফোনটা`,
+`দামও`, `ঘরটা`, and most `-ের / -টা / -ায় / -ও / -রা` forms were absent. Since the repair engine's first
+question is "is this a valid word?", everyday speech kept failing it.
+
+- Lexicon **89,557 → 144,558 words** (+55,001 inflected forms, **0 removed**), produced by
+  `scripts/build_bangla_lexicon.py` — never hand-edited. The generator first proved it reproduces the
+  previous blob byte-for-byte, and three runs give an identical result.
+- Morphophonemics are real, not a suffix glued on: `ঘরের`, `রাস্তার`/`রাস্তায়`, `বাড়ির`/`বাড়িতে`,
+  `মেয়ের`. Verb forms are excluded by requiring a nominal-exclusive suffix as evidence, so `খেয়েছে`
+  cannot make the verb `খেয়েছ` expansionable.
+- **Corpus out-of-vocabulary rate: 6.02% → 2.08%.**
+- 13 regression tests for the new stage; suite 119 → 132, all green.
+
+**Gboard's own Voice correction list is now reachable.**
+Rambler forced 4 of Gboard's 6 voice-dictionary flags; the two gating the **Voice correction list**
+screen and its **Import/Export** menu were missing:
+`enable_rambler_voice_correction_list_setting`, `enable_rambler_voice_correction_list_import_export`.
+Both are now forced, matching upstream, so you can see and export what the recogniser has learned to
+correct.
+
+**Personalization — a correction to the record.** An audit of GboardWu, nl-morphe, PixelBoard and
+abotmaker found that **no** project forces Gboard's personalized neural rescoring
+(`enable_personalized_neural_rescoring_model`); that flag exists only in Rambler's own withdrawn
+patch. The personalization that genuinely ships is the dictionary + contact-biasing family, which is
+what this release unlocks.
+
+**Base version:** Gboard 18.5.4 stays the verified target. Upstream has moved to 18.8.0-beta, where a
+parameter type changes (`Lwim` → `Lauco`) and produces a silent VerifyError — toolbar and mic vanish
+without a crash. Migrating is a separate, larger piece of work.
+
 ## [32.7.0] - 2026-11-30
 
 **Dictation accuracy becomes measurable, and Gboard's own personalization becomes available.**
