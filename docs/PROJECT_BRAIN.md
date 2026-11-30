@@ -42,33 +42,27 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.8.0 released (patch suite + signed APK)
+### Status: v32.8.1 released (patch suite + signed APK)
 
-[v32.8.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.8.0): `patches-32.8.0.mpp`
-(sha256 `c3da261f…`) and signed APK (sha256 `e639920b…`), merged via #64 (`a5c9eefa`). Updater
-verified, URL 200. **132 Python tests** green.
+[v32.8.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.8.1): `patches-32.8.1.mpp`
+(sha256 `922931b6…`) and signed APK (sha256 `cefadc7c…`), merged via #65 (`bc38334`). Updater
+verified, URL 200. 135 Python tests green.
 
-**The structural spelling cause is fixed.** The valid-lexicon carried 89,557 stems but almost no
-inflections, so `সন্ধ্যায়`, `রাস্তায়`, `ফোনটা`, `দামও`, `ঘরটা` and most `-ের/-টা/-ায়/-ও/-রা` forms read
-as invalid — and the repair engine's first question is "is this a valid word?". Lexicon is now
-**144,558** words (+55,001 inflections, 0 removed), produced only through
-`scripts/build_bangla_lexicon.py`, which first proved it reproduces the previous blob byte-for-byte
-and is deterministic across three runs. Verb forms are excluded by requiring a nominal-exclusive
-suffix as evidence, so `খেয়েছে` cannot make `খেয়েছ` expandable. Corpus OOV **6.02% → 2.08%**.
+**Biasing-dictionary bloat is now impossible.** `RamblerContactsRuntime.MAX_NAMES` was **1000**, so a
+large address book seeded every contact into MUSE_STATS. Measured on a real device export:
+**1004 entries — 867 multi-word contact phrases, 120 single-token names, 0 Bengali words**. Every one
+competed with the spoken words, so dictation returned names. Clearing it to zero made dictation
+accurate again, confirming the diagnosis.
 
-**Gboard's Voice correction list unlocked.** Rambler forced 4 of Gboard's 6 voice-dictionary flags;
-added `enable_rambler_voice_correction_list_setting` and `..._import_export`, so the correction-list
-screen and its import/export menu are reachable.
+Fixes: contact seeding cap **1000 → 100**; new hard ceiling `RamblerMuseStatsBridge.MAX_WORDS = 500`
+(adds refused past it, bulk adds trimmed to remaining room — also blocks re-importing another
+keyboard's typing dictionary); Settings shows **"Dictionary is large" / "Dictionary is full"** with
+the count and limit. Tests: `RamblerDictionaryCeilingTest`.
 
-**Personalization — the record is now settled.** An audit of GboardWu, nl-morphe, PixelBoard and
-abotmaker found **no** upstream project forces `enable_personalized_neural_rescoring_model`; the flag
-exists only in Rambler's own withdrawn patch. Shipped personalization = the dictionary /
-contact-biasing family (now 6/6 flags). Re-attempting rescoring needs extensions-side runtime +
-catalog/digest work.
-
-**Base version:** 18.5.4 remains the only verified target. Upstream moved to 18.8.0-beta where
-`Lwim` → `Lauco` produces a silent VerifyError (toolbar and mic vanish, no crash). Migration is
-separate, larger work; 18.6.x is cast-compatible and would be the safer intermediate step.
+**Next queued:** port abotmaker's **Auto-Learn From My Fixes** (two-consistent-corrections rule,
+`RamblerLearnedFixes` + tracker on their origin/main). Hard requirements agreed: opt-in and default
+OFF, must respect the 500 ceiling, small per-session budget, visible and clearable, never learn in
+sensitive fields.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -211,3 +205,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   context-repair design, personalization patch withdrawn as unverified. .mpp + signed APK published.
 - 2026-12-01 v32.8.0: lexicon +55,001 inflected forms (OOV 6.02%→2.08%), Voice correction list flags
   forced (6/6), upstream audit settled the personalization question. .mpp + signed APK published.
+- 2026-12-01 v32.8.1: dictionary ceilings (contacts 1000→100, dictionary 500) after a measured
+  1004-entry contact-name blowout. .mpp + signed APK published. Next: Auto-Learn From My Fixes.
