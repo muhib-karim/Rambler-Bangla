@@ -137,8 +137,37 @@ public final class RamblerWaveformRuntime {
                 seedApplicationContext(context);
             }
             RamblerWaveformSettings.SettingsSnapshot settings = resolveSettings(context);
-            if (settings == null || settings.isStock()) {
+            if (settings == null) {
                 return false;
+            }
+            if (settings.isStock()) {
+                // API 33+: Gboard draws its own bar, so stay out of the way.
+                if (!RamblerLegacyWaveformRuntime.usesLegacyPath()) {
+                    return false;
+                }
+                // Android 10-12: Gboard has no light bar at all, so "Gboard Default" used to show
+                // nothing. Draw a stock-style bar instead so the option behaves everywhere.
+                Rect stockBounds = drawable.getBounds();
+                if (stockBounds == null || stockBounds.width() <= 8 || stockBounds.height() <= 8) {
+                    return false;
+                }
+                float stockDensity = context != null
+                        ? context.getResources().getDisplayMetrics().density
+                        : 3.0f;
+                long stockNow = SystemClock.uptimeMillis();
+                int stockLevel = (lastSpeechMs > 0L && (stockNow - lastSpeechMs) <= SPEECH_STALE_MS)
+                        ? speechLevel
+                        : 0;
+                DrawableState stockState = readDrawableState(drawable);
+                boolean stockPainted = session.stockBarRenderer.draw(
+                        canvas,
+                        stockBounds,
+                        stockDensity,
+                        resolveThemeAccent(context),
+                        stockLevel / 100.0f,
+                        stockState.externalOpacity,
+                        stockState.processing);
+                return stockPainted;
             }
 
             Rect bounds = drawable.getBounds();
@@ -429,6 +458,7 @@ public final class RamblerWaveformRuntime {
         final HexDotScopeRenderer renderer = new HexDotScopeRenderer();
         final HexAndroidWaveSimulation androidWaveSimulation = new HexAndroidWaveSimulation();
         final HexAndroidWaveRenderer androidWaveRenderer = new HexAndroidWaveRenderer();
+        final GboardDefaultBarRenderer stockBarRenderer = new GboardDefaultBarRenderer();
         final float[] edgeInsets = new float[2];
         WeakReference<View> hostView;
         int speechLevel;

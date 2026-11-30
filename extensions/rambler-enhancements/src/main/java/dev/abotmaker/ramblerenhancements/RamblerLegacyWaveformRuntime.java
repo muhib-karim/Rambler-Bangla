@@ -175,11 +175,12 @@ public final class RamblerLegacyWaveformRuntime {
         }
         RamblerWaveformSettings.SettingsSnapshot settings =
                 RamblerWaveformRuntime.resolveSettingsForLegacy(context);
-        if (settings == null || settings.isStock()) {
-            // "Gboard Default" means stock behaviour, and stock Gboard has no bar below API 33.
+        if (settings == null) {
             uninstall(view);
             return null;
         }
+        // "Gboard Default" included: stock Gboard has no light bar below API 33, so the runtime
+        // draws a stand-in rather than leaving the strip empty.
         synchronized (LOCK) {
             Installed current = INSTALLED.get(view);
             Drawable background = view.getBackground();
