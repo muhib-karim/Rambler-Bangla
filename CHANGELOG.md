@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.7] - 2026-11-30
+
+**Suggestion strip stays Gboard's own; Shift casings are appended after it.**
+
+Verified across every reachable route that Gboard's rendered candidate list cannot be intercepted in
+Gboard 18.5.4 — no `List` field on `AbstractRamblerUiController` or any helper it holds, the
+`requestCandidates(IZ)V` hook is `void`, and the `pkr.c(List, owu, Z)` publisher is an interface
+whose `PrimeKeyboard` implementation is a 28-byte stub with zero callers. Re-casing Gboard's own
+predictions is therefore not achievable from the patch layer.
+
+- Shift now **appends** the casings of the word under the cursor after Gboard's suggestions instead
+  of replacing the strip, and stops suppressing Gboard's render.
+- The step back to lowercase no longer forces a strip recompute — that asked Gboard for predictions
+  mid-word, where it has none, and blanked the whole strip on the third tap.
+
 ## [32.6.6] - 2026-11-30
 
 **Fix: tapping Shift left a single suggestion on the strip.**
