@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.5] - 2026-11-30
+
+**SwiftKey-style Shift now re-cases the whole suggestion strip, and Gboard Default gains its
+gradient look.**
+
+- **Whole-strip recasing:** tapping Shift now re-cases every prediction currently shown, the way
+  SwiftKey does, instead of appending a single re-cased word. Third tap restores Gboard's originals.
+  If Gboard's candidate list cannot be reached safely the old single-word path is used unchanged.
+- **Gboard Default (Gradient):** a second stock look. Gboard's own light-bar shader blends between a
+  solid colour and its four-colour "GLIF" gradient (`in_gradient_alpha`), and Gboard switches between
+  them while it listens. Both looks are now selectable; on Android 13+ the stock bar still draws
+  itself, so the gradient is inherited from Gboard.
+- Note: no additional listening animations exist in the Pixelboard or GboardWu/Gboard-patches
+  projects — verified by reading all three repos. Only these stock looks plus the two Hex
+  animations exist.
+
 ## [32.6.4] - 2026-11-30
 
 **Fix: "Gboard Default" showed an empty strip on Android 10-12.**
