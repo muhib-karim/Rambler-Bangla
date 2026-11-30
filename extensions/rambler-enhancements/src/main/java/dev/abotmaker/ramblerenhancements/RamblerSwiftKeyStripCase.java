@@ -23,7 +23,7 @@ public final class RamblerSwiftKeyStripCase {
     private static volatile int shiftCaseMode = CASE_NONE;
 
     /** Cycle order used when offering every casing of the touched word at once. */
-    private static final int[] CASE_CYCLE = {CASE_TITLE, CASE_UPPER};
+    private static final int[] CASE_CYCLE = {CASE_NONE, CASE_TITLE, CASE_UPPER};
 
     private RamblerSwiftKeyStripCase() {}
 
@@ -60,12 +60,13 @@ public final class RamblerSwiftKeyStripCase {
         // So instead of offering one cycling word — which left the strip with a single entry once
         // Shift was pressed — offer every casing of the touched word at once, the active step
         // first, so the strip stays populated and a tap applies the casing the user picked.
+        // Active step first, then every other casing including plain lowercase: the user needs a
+        // way back down, and offering all three keeps the strip populated instead of collapsing
+        // to whichever single variant Shift happens to point at.
         Set<String> ordered = new LinkedHashSet<String>();
-        String active = applyCase(word.text, mode);
-        if (!active.equals(word.text)) ordered.add(active);
+        ordered.add(applyCase(word.text, mode));
         for (int step : CASE_CYCLE) {
-            String variant = applyCase(word.text, step);
-            if (!variant.equals(word.text)) ordered.add(variant);
+            ordered.add(applyCase(word.text, step));
         }
         List<String> result = new ArrayList<String>(Math.min(ordered.size(), limit));
         for (String candidate : ordered) {
