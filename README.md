@@ -47,7 +47,7 @@
 Ordinary users don't need any coding or command line. Follow these 4 quick steps:
 
 ### Step 1 — Install (Choose Either Option)
-- **Option A — Direct APK (Fastest):** Download `RamblerBangla-v32.6.10-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. It installs **side-by-side** alongside stock Gboard (`Rambler Bangla`) with its own `র` logo.
+- **Option A — Direct APK (Fastest):** Download `RamblerBangla-v32.6.11-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. It installs **side-by-side** alongside stock Gboard (`Rambler Bangla`) with its own `র` logo.
 - **Option B — 1-Click Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)**, pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**.
 
 ### Step 2 — Add Only These 3 Keyboards (No `Bangla (Latin)` Needed!)
@@ -62,7 +62,7 @@ Open **Rambler Bangla → Settings → Languages → Add keyboard** and keep **j
 Open **Rambler Bangla → Settings → Voice typing** and enable **Rambler+**. It activates immediately on non-Pixel and Pixel Android phones without waiting for Google rollout gates.
 
 ### Step 4 — Tap the Mic & Switch Keyboards Anytime
-Switch keyboards with the globe key or spacebar — **Rambler Bangla v32.6.10** automatically instructs Google's live Gemini Rambler+ engine and the 0 ms post-commit orthography net to match whichever keyboard is active:
+Switch keyboards with the globe key or spacebar — **Rambler Bangla v32.6.11** automatically instructs Google's live Gemini Rambler+ engine and the 0 ms post-commit orthography net to match whichever keyboard is active:
 
 | Active Keyboard | Dictation Mode | What You Speak → What You Get |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ Switch keyboards with the globe key or spacebar — **Rambler Bangla v32.6.10** 
 
 ## SwiftKey Mode (Moving from Microsoft SwiftKey)
 
-Switching from **Microsoft SwiftKey** to Gboard is usually frustrating because Gboard hides or lacks several everyday SwiftKey habits. **Rambler Bangla v32.6.10** adds a dedicated **SwiftKey Mode** under **Settings → Patches → Keyboard** so SwiftKey users feel right at home immediately:
+Switching from **Microsoft SwiftKey** to Gboard is usually frustrating because Gboard hides or lacks several everyday SwiftKey habits. **Rambler Bangla v32.6.11** adds a dedicated **SwiftKey Mode** under **Settings → Patches → Keyboard** so SwiftKey users feel right at home immediately:
 
 | SwiftKey Habit | How Rambler Bangla Handles It |
 | --- | --- |
@@ -105,7 +105,7 @@ Switching from **Microsoft SwiftKey** to Gboard is usually frustrating because G
 
 Gboard's on-device **Rambler / Jetson** voice cleanup rewrites spoken Bengali into Romanized Latin letters (`"ami bhalo achi"` instead of `"আমি ভালো আছি"`), mangles mixed Bangla + English sentences, hides **Rambler+** behind rollout gates on non-Pixel devices, removed the old "Hide app icon" option, gives zero suggestion-strip completions after typing digits or `@`, and misses beloved SwiftKey ergonomics.
 
-**Rambler Bangla v32.6.10** solves all of these in one unified, fail-closed **Morphe 2.1.0** suite for **Gboard 18.5.4** (while keeping the original fail-closed **Gboard 18.3.1** Python smali patcher and 22-check synthetic CI suite intact):
+**Rambler Bangla v32.6.11** solves all of these in one unified, fail-closed **Morphe 2.1.0** suite for **Gboard 18.5.4** (while keeping the original fail-closed **Gboard 18.3.1** Python smali patcher and 22-check synthetic CI suite intact):
 
 - **Live Gemini Rambler+ Bangla & Mixed Fluency + Systemic Orthography Engine:** Refreshes Gboard 18.5.4's active language + layout (`Lpev;` / `ImeDef`) on every mic tap, injects Bangla Academy Unicode script rules straight into **Gemini Rambler+'s live `<custom_instruction>`**, and pairs a **20,609-entry CMU-validated Aksharantar loanword table** (eliminating noisy Banglish homograph collisions like `these → ঠেসে` or `will → বলল`) with a zero-delay offline Bengali lexicon featuring generalized trailing-`ো`, full-lexicon homophone (`পৌশ → পৌষ`), and missing-hasanta conjunct (`ফালগুন → ফাল্গুন`) repair.
 - **SwiftKey Mode + Instant `@Mention`, Full-Email & 1-Digit Personalized Strip:** Dedicated **SwiftKey Mode** under **Patches → Keyboard** plus native suggestion-strip personalization that learns `@handles`, `@domains`, full emails, and digit-starting IDs on-device — so typing **`1`** immediately suggests **`11name@gmail.com`** without typing to `11m` (strictly off in passwords, PIN/OTP fields, and incognito).
@@ -158,7 +158,7 @@ Gboard's on-device **Rambler / Jetson** voice cleanup rewrites spoken Bengali in
 
 ## Included Patches
 
-Rambler Bangla v32.6.10 ships **60 selectable Morphe patches** in one unified `.mpp` bundle targeting Gboard `18.5.4.993608717-release-arm64-v8a`:
+Rambler Bangla v32.6.11 ships **60 selectable Morphe patches** in one unified `.mpp` bundle targeting Gboard `18.5.4.993608717-release-arm64-v8a`:
 
 ### 1. Rambler Bangla — Bengali-First Voice, Personalized `@`/Email/Digit Strip & Clipboard Reorder (4 patches)
 
@@ -527,9 +527,9 @@ The patcher fails closed (`FAIL-CLOSED ABORT`) and writes no output rather than 
 
 ### Released
 
-- **v32.6.10 (2026-11-30)**, tag [v32.6.10](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.10): **Gboard's own suggestion strip is kept; Shift casings are appended after it** — verified exhaustively that Gboard 18.5.4 exposes no reachable handle on its rendered candidate list (no `List` field on `AbstractRamblerUiController` or any helper it owns; `requestCandidates(IZ)V` returns `void`; the `pkr.c(List, owu, Z)` publisher is an interface whose `PrimeKeyboard` implementation is a 28-byte stub with zero callers), so the strip is no longer replaced; the step back to lowercase also stops forcing a prediction recompute, which had blanked the strip mid-word on the third tap.
+- **v32.6.11 (2026-11-30)**, tag [v32.6.11](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.11): **Gboard's own suggestion strip is kept; Shift casings are appended after it** — verified exhaustively that Gboard 18.5.4 exposes no reachable handle on its rendered candidate list (no `List` field on `AbstractRamblerUiController` or any helper it owns; `requestCandidates(IZ)V` returns `void`; the `pkr.c(List, owu, Z)` publisher is an interface whose `PrimeKeyboard` implementation is a 28-byte stub with zero callers), so the strip is no longer replaced; the step back to lowercase also stops forcing a prediction recompute, which had blanked the strip mid-word on the third tap.
 - **v32.6.6 (2026-11-30)**, tag [v32.6.6](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.6): offers every casing of the touched word at once instead of one cycling entry.
-- **v32.6.5 (2026-11-30)**, tag [v32.6.5](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.5): adds a second stock look, **Gboard Default (Gradient)** — Gboard's own four-colour GLIF bar — and attempts whole-strip recasing (superseded by v32.6.10).
+- **v32.6.5 (2026-11-30)**, tag [v32.6.5](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.5): adds a second stock look, **Gboard Default (Gradient)** — Gboard's own four-colour GLIF bar — and attempts whole-strip recasing (superseded by v32.6.11).
 - **v32.6.4 (2026-11-30)**, tag [v32.6.4](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.4): draws a stock-style bar for **Gboard Default** on Android 10–12, where Gboard itself has no light bar at all, and refreshes the strip on every Shift step.
 - **v32.6.3 (2026-11-30)**, tag [v32.6.3](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.3): SwiftKey Shift casing now reaches the suggestion strip — it had been gated behind @-mentions/shortcuts, both off by default.
 - **v32.6.2 (2026-11-30)**, tag [v32.6.2](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.2): **fixes "no waveform at all" on Android 10–12** — Gboard gates its AGSL light bar on `SDK_INT >= 33`, so the patch now hosts the bar itself on older versions; every entry point is a no-op on Android 13+.
@@ -574,7 +574,7 @@ The patcher fails closed (`FAIL-CLOSED ABORT`) and writes no output rather than 
 | **CI & Verification** | GitHub Actions (`ci.yml`, `tests.yml`, `android-smoke.yml`): 88 Python tests, 22 static checks, 316 Gradle patch tests, Android 15 KVM ART+IME smoke test |
 
 ```text
-patches/              Unified Morphe Patcher 2.1.0 Gradle module (60 patches -> patches-32.6.10.mpp)
+patches/              Unified Morphe Patcher 2.1.0 Gradle module (60 patches -> patches-32.6.11.mpp)
 extensions/           Morphe Android extensions (gboard-patches.rve, calculator.rve, rambler-enhancements.rve)
 patches-bundle.json   Morphe Manager source manifest (auto-discovered by morphe.software/add-source)
 patches-list.json     Published 60-patch JSON catalog
