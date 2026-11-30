@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.11] - 2026-11-30
+
+**Two transcription repairs for words that are valid Bengali but not what was said.**
+
+Dictation occasionally returns a real word where the intended word was different. Those cannot be
+caught by a spell checker, because nothing is misspelt — so these are narrow *pattern* rules, each
+firing only where the written form cannot be what was spoken:
+
+- `বারি` (water) before a movement verb becomes `বাড়ি` (home): `বারি যাব → বাড়ি যাব`. A bare
+  `বারি` is left alone, because water is a real thing to talk about.
+- Repeated `জর্জ` (George) becomes `জোরে জোরে` (loudly): `অনেকের জর্জ জর্জ → অনেক জোরে জোরে`. A
+  single `জর্জ` is a name and is preserved.
+
+Regression tests: `GboardRamblerBanglaNormalizerRepairTest`.
+
 ## [32.6.10] - 2026-11-30
 
 **Applying a re-cased suggestion now adds the trailing space, like a normal Gboard suggestion.**
