@@ -82,6 +82,7 @@ public final class RamblerDictionaryCeilingTest {
     /** Minimal in-memory stand-in for Gboard's MUSE_STATS store. */
     private static final class FakeBackend implements RamblerMuseStatsBridge.Backend {
         List<String> words = new ArrayList<String>();
+        String instruction = "";
 
         @Override public List<String> readWords(Context context) {
             return new ArrayList<String>(words);
@@ -98,6 +99,15 @@ public final class RamblerDictionaryCeilingTest {
 
         @Override public boolean clearAllWords(Context context) {
             words.clear();
+            return true;
+        }
+
+        @Override public String readCustomInstruction(Context context) {
+            return instruction;
+        }
+
+        @Override public boolean writeCustomInstruction(Context context, String value) {
+            instruction = value;
             return true;
         }
     }
