@@ -80,9 +80,11 @@ public final class GboardRamblerBanglaNormalizer {
         //    it cannot mean water, and recognition regularly returns it for "বাড়ি" (home).
         // b) "জর্জ" (George) is a name; repeated like this it is never what was said, and
         //    recognition returns it for "জোরে জোরে" (loudly). The repetition is the guard, so a
-        //    genuine single "জর্জ" stays untouched.
-        {"জর্জ জর্জ", "জোরে জোরে"},
+        //    genuine single "জর্জ" stays untouched. Longest phrase first: otherwise the generic
+        //    rule rewrites the tail and "অনেকের" (of many) is left wrong.
+        {"অনেকের জর্জ জর্জ", "অনেক জোরে জোরে"},
         {"অনেকের জর্জ", "অনেক জোরে"},
+        {"জর্জ জর্জ", "জোরে জোরে"},
         {"জর্জ করে", "জোরে করে"},
         {"বারি যাব", "বাড়ি যাব"},
         {"বারি যাবো", "বাড়ি যাবো"},
