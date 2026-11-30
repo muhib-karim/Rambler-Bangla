@@ -347,11 +347,15 @@ public final class RamblerAtMentionStripRuntime {
             }
 
             handles.controllerAppendMethod.invoke(controller, nativeCandidates, null, Boolean.FALSE);
+            boolean caseAppend = resolved.renderKey != null && resolved.renderKey.startsWith("case|");
             synchronized (LOCK) {
-                nativeSuggestionsActive = true;
-                lastNativeRenderKey = resolved.renderKey;
+                nativeSuggestionsActive = !caseAppend;
+                lastNativeRenderKey = caseAppend ? null : resolved.renderKey;
             }
-            return true;
+            // Shift re-casing (option A): append our casings AFTER Gboard's own suggestions and then
+            // hand control straight back, so Gboard renders its normal strip plus ours. Suppressing
+            // here is what replaced the strip with a single cycling word.
+            return !caseAppend;
         } catch (Throwable ignored) {
             return false;
         }
