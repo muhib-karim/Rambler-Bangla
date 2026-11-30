@@ -100,6 +100,23 @@ casing is now its own activation source. Also fixed the cycle: every tap now ste
 `lower → Title → UPPER` (the old rule only advanced if the second tap was within 300 ms, so a
 normal-paced tap reset to lowercase). Native double-tap Caps Lock is unaffected.
 
+
+### Device state, 2026-11-30 (S23 Ultra, via wireless ADB `10.0.0.1:36783`)
+
+- Active IME is `com.aidev2024.ramblerbangla`, but the installed build is **v32.4.0**
+  (`lastUpdateTime=2026-11-28 16:09`), pulled to `/tmp/s23-rambler.apk`
+  (sha256 `641333…`). That build contains **no** `RamblerSwiftKeyStripCase`,
+  `setShiftCaseMode`, `buildCaseCandidates` or `RamblerLegacyWaveformRuntime` — i.e. the
+  SwiftKey strip re-casing did not exist yet, even though the settings toggle string
+  `gboard_patches_swiftkey_shift_case_title` was present. The reported "toggle is on but the
+  strip never changes" is therefore expected on that build: the switch has nothing behind it.
+- The S10+ is running v32.6.1, which has the strip code but the `isStripFeatureActive` gate bug
+  fixed in v32.6.3.
+- **Stock Gboard `com.google.android.inputmethod.latin` is NOT installed on the S23** (only the
+  two patched keyboards), so the APK input cannot be pulled from this phone either.
+- Wireless debugging pairing works from this proot: `adb pair 10.0.0.1:36161 <code>` succeeded,
+  then the debug port had to be found by scanning 30000-50000 (`36783` was live).
+
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
 on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
