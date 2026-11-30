@@ -215,3 +215,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   Google's cloud feature, not a patch behaviour.
 - 2026-11-30 v32.6.4: stock-style bar for Gboard Default on API<33; Shift casing refreshes every
   step. Signed APK published and updater verified.
+- 2026-11-30 v32.6.5: whole-strip recasing (`RamblerSwiftKeyStripRecase`, reflective candidate-list
+  discovery, fail-closed) + new `stock_gradient` listening style using Gboard's own GLIF stops.
+  Verified by reading Pixelboard/GboardWu/nl-morphe/abotmaker repos: NO extra listening animations
+  exist anywhere; only 3 styles ever existed, plus these stock looks.

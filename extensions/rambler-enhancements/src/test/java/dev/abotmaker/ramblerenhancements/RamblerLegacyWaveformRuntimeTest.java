@@ -1,5 +1,6 @@
 package dev.abotmaker.ramblerenhancements;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -180,5 +181,32 @@ public final class RamblerLegacyWaveformRuntimeTest {
         RamblerLegacyWaveformRuntime.onListeningLevel((Object) controller, 70);
         RamblerLegacyWaveformRuntime.onProcessing((Object) controller);
         RamblerLegacyWaveformRuntime.onStop((Object) controller);
+    }
+
+    @Test
+    public void gboardDefaultGradientDrawsOnLegacyDevices() {
+        RamblerLegacyWaveformRuntime.setSdkOverrideForTesting(31);
+        RamblerWaveformRuntime.setSnapshotOverrideForTesting(
+                snapshot(RamblerWaveformSettings.LISTENING_STOCK_GRADIENT));
+        RamblerLegacyWaveformRuntime.onSessionStart();
+        RamblerLegacyWaveformRuntime.onListeningLevel(host, 70);
+        Drawable background = host.getBackground();
+        assertTrue(background instanceof RamblerLegacyWaveformDrawable);
+        background.setBounds(0, 0, 600, 120);
+        Canvas canvas = new Canvas(Bitmap.createBitmap(600, 120, Bitmap.Config.ARGB_8888));
+        assertTrue(RamblerWaveformRuntime.maybeDraw(background, canvas));
+        RamblerLegacyWaveformRuntime.onStop(host);
+    }
+
+    @Test
+    public void gradientStyleIsAcceptedAndDistinctFromStock() {
+        assertEquals(RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
+                RamblerWaveformSettings.normalizeListeningStyle(
+                        RamblerWaveformSettings.LISTENING_STOCK_GRADIENT));
+        RamblerWaveformSettings.SettingsSnapshot gradient =
+                snapshot(RamblerWaveformSettings.LISTENING_STOCK_GRADIENT);
+        assertFalse(gradient.isStock());
+        assertTrue(gradient.isStockGradient());
+        assertTrue(gradient.isGboardDefault());
     }
 }

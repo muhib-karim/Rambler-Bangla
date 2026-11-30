@@ -140,7 +140,7 @@ public final class RamblerWaveformRuntime {
             if (settings == null) {
                 return false;
             }
-            if (settings.isStock()) {
+            if (settings.isGboardDefault()) {
                 // API 33+: Gboard draws its own bar, so stay out of the way.
                 if (!RamblerLegacyWaveformRuntime.usesLegacyPath()) {
                     return false;
@@ -166,7 +166,8 @@ public final class RamblerWaveformRuntime {
                         resolveThemeAccent(context),
                         stockLevel / 100.0f,
                         stockState.externalOpacity,
-                        stockState.processing);
+                        stockState.processing,
+                        settings.isStockGradient());
                 return stockPainted;
             }
 
