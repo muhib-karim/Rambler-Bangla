@@ -42,35 +42,20 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.6.9 released (patch suite + signed APK)
+### Status: v32.6.10 released (patch suite + signed APK)
 
-[v32.6.9](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.9) publishes
-`patches-32.6.9.mpp` and the maintainer-key signed
-`RamblerBangla-v32.6.9-gboard-18.5.4-arm64-v8a.apk` plus a workflow-generated `SHA256SUMS.txt`.
-60/60 patches. Every release since v32.6.0 shipped both artefacts, and the in-app updater was
-replayed against each `SHA256SUMS.txt` to confirm it resolves the APK digest.
+[v32.6.10](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.10): `patches-32.6.10.mpp`
+(sha256 `9b3e946e…`) and signed APK (sha256 `5df8c6ad…`), merged via #61 (`725dc41`). Updater
+verified, URL 200. 60/60 patches.
 
-**Waveform, settled.** Gboard gates its Rambler light bar on `SDK_INT >= 33` (the bar is an AGSL
-`RuntimeShader`), so on Android 10-12 Gboard never creates it and no draw hook can fire. The patch
-now hosts the bar itself below API 33 (`RamblerLegacyWaveformRuntime` / `RamblerLegacyWaveformDrawable`,
-driven from the controller lifecycle via `/range` invokes); every entry point is a no-op on API 33+.
-"Gboard Default" draws a stock-style band there via `GboardDefaultBarRenderer`, and
-`stock_gradient` adds Gboard's GLIF colour stops.
+Contents: applying a re-cased suggestion now adds Gboard's trailing space (unless the next character
+is already whitespace or punctuation that must stay attached), exposed as a **Space after an applied
+suggestion** switch under SwiftKey Mode, on by default. The switch exists because our manual commit
+bypasses Gboard's own commit path; Gboard's `enable_auto_space_setting` is an internal experiment
+flag, not a readable user preference.
 
-**SwiftKey strip casing, settled.** Gboard does not expose its rendered candidate list anywhere a
-patch can reach in 18.5.4: no `List` field on `AbstractRamblerUiController` or its helpers
-(`psy`, `fkl`, `fkw`, `qcl`, `pbw`, `oxg`); `requestCandidates(IZ)V` returns `void`; `pkr.c(List,
-owu, Z)` is an interface whose `PrimeKeyboard` implementation is a 28-byte stub with zero callers.
-Literal SwiftKey behaviour (re-casing Gboard's own predictions) is therefore unreachable. The feature
-is shipped as **experimental**: casings are appended after Gboard's suggestions, the toggle is
-labelled buggy in Settings (EN + zh-Hant), and switching it off performs a one-shot restore of
-Gboard's own strip. Disabling it never touches the @-mention or shortcut candidates — the restore is
-guarded by `RamblerSwiftKeyStripRecase.hasMutations()`.
-
-**Android 10-12 waveform, vocab:** stock Gboard has no light bar below API 33, so "Gboard Default"
-there means our stand-in band, not Gboard's.
-
-Breakdown of the wave of v32.6.0-v32.6.9 fixes is in `CHANGELOG.md` and the Session log below.
+Docs, `patches-bundle.json`, `patches-list.json` and the regenerated settings search index are all
+committed on `main`.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -207,3 +192,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   `hasMutations`), so @-mention / numeral / shortcut strips are untouched and stay on their own
   switches; docs consolidated to one Status block. Published .mpp (sha256 7349ebd7…) + signed APK
   (sha256 4f67adcf…), updater URL 200.
+- 2026-11-30 v32.6.10: trailing space after an applied re-cased suggestion + new "Space after an
+  applied suggestion" switch (default on). Search index regenerated and committed.
