@@ -77,6 +77,8 @@ public final class GboardSwiftKeyRuntime {
 
     // Shift state mirror (UI thread only)
     private static int caseMode = CASE_NONE;
+    /** True once we have cleared the strip after SwiftKey Mode (or its Shift casing) was turned off. */
+    private static boolean stripRestoredAfterDisable;
     private static long lastShiftPressMs;
     private static boolean shiftDown;
     private static boolean chordUsedDuringShift;
@@ -103,11 +105,16 @@ public final class GboardSwiftKeyRuntime {
             long nowMs = SystemClock.elapsedRealtime();
             CachedConfig cfg = configFor(ims, nowMs);
             if (!cfg.enabled) {
-                if (caseMode != CASE_NONE) {
-                    setCaseMode(ims, CASE_NONE);
+                // Fully inert: nothing below may touch Gboard's keys or its strip. Clear our strip
+                // residue exactly once on the transition, so switching SwiftKey Mode off restores
+                // Gboard's own suggestions instead of leaving re-cased entries behind.
+                if (caseMode != CASE_NONE || !stripRestoredAfterDisable) {
+                    setCaseModeForceRestore(ims, CASE_NONE);
+                    stripRestoredAfterDisable = true;
                 }
                 return false;
             }
+            stripRestoredAfterDisable = false;
             boolean press = "PRESS".equals(action);
 
             // 1. Typing Stats (fail-closed in sensitive fields).
@@ -131,11 +138,13 @@ public final class GboardSwiftKeyRuntime {
 
             // 3. SwiftKey-style Shift on the suggestion strip (mirror only, never suppress).
             if (!cfg.stripCaseEnabled) {
-                if (caseMode != CASE_NONE) {
-                    setCaseMode(ims, CASE_NONE);
+                if (caseMode != CASE_NONE || !stripRestoredAfterDisable) {
+                    setCaseModeForceRestore(ims, CASE_NONE);
+                    stripRestoredAfterDisable = true;
                 }
                 return false;
             }
+            stripRestoredAfterDisable = false;
             if (code == ShiftDeleteSession.SHIFT_DOWN && "DOWN".equals(action)) {
                 shiftDown = true;
                 chordUsedDuringShift = false;
@@ -203,6 +212,7 @@ public final class GboardSwiftKeyRuntime {
     public static void resetForTesting() {
         cachedConfig = null;
         caseMode = CASE_NONE;
+        stripRestoredAfterDisable = false;
         lastShiftPressMs = 0L;
         shiftDown = false;
         chordUsedDuringShift = false;
@@ -234,6 +244,15 @@ public final class GboardSwiftKeyRuntime {
         setCaseMode(ims, nextCaseModeOnShiftTap(caseMode, since));
     }
 
+    /** Clears our strip state even when the target mode is lowercase (one-shot disable path). */
+    private static void setCaseModeForceRestore(InputMethodService ims, int mode) {
+        if (caseMode == mode && stripRestoredAfterDisable) {
+            return;
+        }
+        caseMode = mode;
+        pushCaseModeToStrip(ims, mode, true);
+    }
+
     private static void setCaseMode(InputMethodService ims, int mode) {
         if (caseMode == mode) {
             return;
@@ -243,6 +262,10 @@ public final class GboardSwiftKeyRuntime {
     }
 
     private static void pushCaseModeToStrip(Object service, int mode) {
+        pushCaseModeToStrip(service, mode, false);
+    }
+
+    private static void pushCaseModeToStrip(Object service, int mode, boolean forceRestore) {
         if (stripCaseSetterMissing) {
             return;
         }
@@ -250,10 +273,10 @@ public final class GboardSwiftKeyRuntime {
             Method m = cachedStripCaseSetter;
             if (m == null) {
                 Class<?> cls = Class.forName(STRIP_CASE_CLASS);
-                m = cls.getMethod("setShiftCaseMode", Object.class, int.class);
+                m = cls.getMethod("setShiftCaseMode", Object.class, int.class, boolean.class);
                 cachedStripCaseSetter = m;
             }
-            m.invoke(null, service, Integer.valueOf(mode));
+            m.invoke(null, service, Integer.valueOf(mode), Boolean.valueOf(forceRestore));
         } catch (ClassNotFoundException | NoSuchMethodException missing) {
             stripCaseSetterMissing = true;
         } catch (Throwable ignored) {
