@@ -15,10 +15,13 @@ accuracy honestly rather than by guesswork.
   the three classes that matter — **valid-but-wrong word**, **malformed spelling**, **missing token**.
 - 19 unit tests, including the shipped-lexicon decode and a fail-closed line-count check.
 
-### Phase 1 — personalized rescoring (opt-in)
-- New patch **Personalized Neural ASR Rescoring**, `default = false`. It turns on Gboard 18.5.4's own
-  on-device personalized neural rescoring for speech, via the same override layer the Hidden Flags
-  patch already uses — the mechanism behind "it gets better the more you use it".
+### Phase 1 — personalized rescoring: designed, not shipped
+Gboard 18.5.4 does contain its own on-device personalized neural rescoring for speech
+(`enable_personalized_neural_rescoring_model`, `..._loader`), which is the mechanism behind "it gets
+better the more you use it". A patch to force those flags was written and then **withdrawn from this
+release**: its own fail-closed test did not hold, and it broke the developer-options loader test. It
+will ship only once it compiles, its tests prove the fail-closed paths, and the flag override is
+confirmed on device. Shipping an unverified flag override would risk changing behaviour for everyone.
 
 ### Phase 2 — design, with numbers
 - `docs/CONTEXT-REPAIR-DESIGN.md`: built and benchmarked for real on 7.46M Bengali tokens from two
