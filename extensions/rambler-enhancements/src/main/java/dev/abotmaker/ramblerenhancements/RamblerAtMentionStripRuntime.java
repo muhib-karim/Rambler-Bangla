@@ -580,9 +580,14 @@ public final class RamblerAtMentionStripRuntime {
         return resolved != null && !resolved.specs.isEmpty();
     }
 
-    private static boolean isStripFeatureActive(Context context) {
+    static boolean isStripFeatureActive(Context context) {
         return RamblerAtMentionStore.isEnabled(context)
-                || RamblerSwiftKeyShortcutsStore.isActive(context);
+                || RamblerSwiftKeyShortcutsStore.isActive(context)
+                // SwiftKey-style Shift re-casing rides the same strip pipeline. Without this the
+                // whole path bails whenever @-mentions and shortcuts are off (both default), so a
+                // re-cased word never reached the suggestion strip at all.
+                || RamblerSwiftKeyStripCase.currentShiftCaseMode()
+                        != RamblerSwiftKeyStripCase.CASE_NONE;
     }
 
     private static boolean isNumericOnlyField(EditorInfo info) {

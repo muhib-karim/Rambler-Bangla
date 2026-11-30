@@ -177,6 +177,25 @@ public final class RamblerEnhancementsTest {
                 RamblerWaveformRuntime.maybeDraw(drawable, canvas));
     }
 
+    /**
+     * The suggestion strip used to bail out unless @-mentions or text shortcuts were enabled, so
+     * SwiftKey-style Shift re-casing never reached the strip on a stock-configured install.
+     */
+    @Test
+    public void stripPipelineIsActiveWhileShiftCaseIsEngaged() {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerSwiftKeyStripCase.resetForTesting();
+        assertFalse("idle SwiftKey casing must not activate the strip",
+                RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
+        assertTrue("engaging Shift casing must activate the strip pipeline",
+                RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_NONE);
+        assertFalse(RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+    }
+
     @Test
     public void flagRuntimeGatesBySelectedFeatureAndRefreshesLive() {
         FakeOkiFlag surroundingLimit = new FakeOkiFlag(

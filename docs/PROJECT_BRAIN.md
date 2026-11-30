@@ -184,3 +184,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
 - 2026-11-30 v32.6.2: Android 10-12 had no waveform because Gboard gates its RuntimeShader light
   bar on API 33. Added an API<33 host driven from the controller lifecycle; 6 regression tests;
   .mpp released. Signed APK still blocked on the stock Gboard 18.5.4 input.
+- 2026-11-30 v32.6.3: SwiftKey Shift casing never reached the suggestion strip because
+  `RamblerAtMentionStripRuntime.isStripFeatureActive` only allowed @-mentions/shortcuts (both
+  default off). Shift casing now activates the strip, and every tap advances lower→Title→UPPER
+  instead of requiring a sub-300 ms second tap.
