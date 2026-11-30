@@ -2,6 +2,34 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.9.0] - 2026-12-01
+
+**Rambler now learns from your corrections — safely.**
+
+Ported abotmaker's Auto-Learn From My Fixes engine (v1.3.5) with the protections the recent dictionary
+blowout taught us.
+
+- **Two-consistent-corrections rule:** a fix is promoted only when the *same* `heard → meant` correction
+  has been seen twice, with **zero contradicting** corrections, and exactly one intended meaning. A
+  single correction is a candidate, never a rule.
+- **Opt-in, default off.** Setting `Learn from my fixes`, under Voice dictionary (MUSE_STATS).
+- **Cannot bloat the dictionary:** it refuses to record once `MAX_WORDS = 500` is reached, every write
+  goes through the same bridge (so the ceiling always applies), and it promotes at most **5 words per
+  session** (session resets on key hide or field switch).
+- **Never learns in sensitive fields** — reuses the existing password/PIN/incognito guard, plus a
+  defence-in-depth flag so a span left over from a normal field cannot learn after a PIN field.
+- **Visible and clearable:** learned words appear under Stored words, and "Clear all voice dictionary
+  words" now also clears the learner's records, so a cleared word cannot come back.
+- Deliberate deviation from upstream: deletions are **not** treated as fixes. Deleting dictated text says
+  nothing about intended spelling and is how a learner starts inventing rules.
+- 13 unit tests: default-off, one-correction-does-nothing, two-corrections-learns, contradiction blocks,
+  ceiling refusal, sensitive fields, session budget, failing backend never throws, and more.
+
+### Not verified on device
+Whether the surrounding-text reflection resolves on Gboard 18.5.4, the polling cost on the IME thread,
+and whether seeding reaches Gboard's UserFeatureCache. The 13 tests have not yet run under Robolectric in
+CI at the time of writing.
+
 ## [32.8.1] - 2026-12-01
 
 **A bloated biasing dictionary can no longer wreck dictation.**
