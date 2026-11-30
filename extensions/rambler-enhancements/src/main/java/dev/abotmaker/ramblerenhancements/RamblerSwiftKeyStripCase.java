@@ -22,6 +22,9 @@ public final class RamblerSwiftKeyStripCase {
     private static final int MAX_WORD_LEN = 48;
     private static volatile int shiftCaseMode = CASE_NONE;
 
+    /** Cycle order used when offering every casing of the touched word at once. */
+    private static final int[] CASE_CYCLE = {CASE_TITLE, CASE_UPPER};
+
     private RamblerSwiftKeyStripCase() {}
 
     public static void setShiftCaseMode(Object service, int mode) {
@@ -52,11 +55,20 @@ public final class RamblerSwiftKeyStripCase {
         if (mode == CASE_NONE || limit <= 0) return null;
         Word word = touchingWord(before, after);
         if (word == null || !isRecasable(word.text)) return null;
-        Set<String> out = new LinkedHashSet<String>();
-        String current = applyCase(word.text, mode);
-        if (!current.equals(word.text)) out.add(current);
-        List<String> result = new ArrayList<String>(Math.min(out.size(), limit));
-        for (String candidate : out) {
+        // Gboard's own predictions cannot be re-cased: the list it renders is not reachable from
+        // anything the runtime can hold (the controller and every helper it owns expose no List).
+        // So instead of offering one cycling word — which left the strip with a single entry once
+        // Shift was pressed — offer every casing of the touched word at once, the active step
+        // first, so the strip stays populated and a tap applies the casing the user picked.
+        Set<String> ordered = new LinkedHashSet<String>();
+        String active = applyCase(word.text, mode);
+        if (!active.equals(word.text)) ordered.add(active);
+        for (int step : CASE_CYCLE) {
+            String variant = applyCase(word.text, step);
+            if (!variant.equals(word.text)) ordered.add(variant);
+        }
+        List<String> result = new ArrayList<String>(Math.min(ordered.size(), limit));
+        for (String candidate : ordered) {
             if (result.size() >= limit) break;
             result.add(candidate);
         }
