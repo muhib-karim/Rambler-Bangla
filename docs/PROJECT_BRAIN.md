@@ -42,65 +42,35 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.6.1 released
+### Status: v32.6.9 released (patch suite + signed APK)
 
-Merged #52 (`76ae0e8`) and published
-[v32.6.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.1) with
-`patches-32.6.1.mpp`, the maintainer-key signed
-`RamblerBangla-v32.6.1-gboard-18.5.4-arm64-v8a.apk` and a workflow-generated
-`SHA256SUMS.txt`.
+[v32.6.9](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.9) publishes
+`patches-32.6.9.mpp` and the maintainer-key signed
+`RamblerBangla-v32.6.9-gboard-18.5.4-arm64-v8a.apk` plus a workflow-generated `SHA256SUMS.txt`.
+60/60 patches. Every release since v32.6.0 shipped both artefacts, and the in-app updater was
+replayed against each `SHA256SUMS.txt` to confirm it resolves the APK digest.
 
-v32.6.1 fixes the light bar being completely blank while Rambler+ listens: `maybeDraw`
-returned `true` (suppressing Gboard's own bar) even when the Hex renderers silently painted
-nothing because `sim.getOpacity() * externalOpacity <= 0.002f`. Renderers now report whether
-they painted and `maybeDraw` forwards that, so an empty frame falls back to Gboard's bar.
+**Waveform, settled.** Gboard gates its Rambler light bar on `SDK_INT >= 33` (the bar is an AGSL
+`RuntimeShader`), so on Android 10-12 Gboard never creates it and no draw hook can fire. The patch
+now hosts the bar itself below API 33 (`RamblerLegacyWaveformRuntime` / `RamblerLegacyWaveformDrawable`,
+driven from the controller lifecycle via `/range` invokes); every entry point is a no-op on API 33+.
+"Gboard Default" draws a stock-style band there via `GboardDefaultBarRenderer`, and
+`stock_gradient` adds Gboard's GLIF colour stops.
 
-Release gotcha also confirmed this round: right after a release is created from a not-yet-existing
-tag, `/releases/download/<tag>/<asset>` returns 404 for a minute or two while GitHub provisions the
-tag. Wait and retry before concluding an asset is broken.
+**SwiftKey strip casing, settled.** Gboard does not expose its rendered candidate list anywhere a
+patch can reach in 18.5.4: no `List` field on `AbstractRamblerUiController` or its helpers
+(`psy`, `fkl`, `fkw`, `qcl`, `pbw`, `oxg`); `requestCandidates(IZ)V` returns `void`; `pkr.c(List,
+owu, Z)` is an interface whose `PrimeKeyboard` implementation is a 28-byte stub with zero callers.
+Literal SwiftKey behaviour (re-casing Gboard's own predictions) is therefore unreachable. The feature
+is shipped as **experimental**: casings are appended after Gboard's suggestions, the toggle is
+labelled buggy in Settings (EN + zh-Hant), and switching it off performs a one-shot restore of
+Gboard's own strip. Disabling it never touches the @-mention or shortcut candidates — the restore is
+guarded by `RamblerSwiftKeyStripRecase.hasMutations()`.
 
-### Status: v32.6.2 released (patch suite)
+**Android 10-12 waveform, vocab:** stock Gboard has no light bar below API 33, so "Gboard Default"
+there means our stand-in band, not Gboard's.
 
-Published [v32.6.2](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.2) with
-`patches-32.6.2.mpp` (8,218,204 B, sha256 `c5c12e6c…`) and `SHA256SUMS.txt`. 60/60 patches,
-merged via #53 (`e0ac44e`).
-
-**Root cause of the missing waveform on Android 10-12**, verified directly on the reporter's
-Galaxy S10+ (SM-G975F, Android 12) over wireless ADB: the patch *was* installed and bound to the
-right classes (`fkl` drawable, `fkm` AGSL shader — both confirmed present in the installed APK), but
-Gboard's `AbstractRamblerUiController` gates every light-bar call on
-`Build.VERSION.SDK_INT >= 33`, because its bar is an AGSL `RuntimeShader`. Below Android 13 Gboard
-never creates the bar, so `maybeDraw` never ran. This affects every device on Android 10-12, not one
-model. Earlier v32.6.1 opacity work was a real bug but not this one.
-
-Fix: `RamblerLegacyWaveformRuntime` + `RamblerLegacyWaveformDrawable` hook the controller's
-speech-level (`p(I)V`), session-start (`m()V`), processing (`e()V`, identified by `in_noiseRatio`),
-done (`b()V`) and close (`i(Z)V`) and host the Hex bar on the controller's View field (`e`). All
-three concrete controllers (`flv`, `flw`, `flz`) call `super` for those, so hooking the abstract base
-covers them. Every entry point returns immediately on API 33+, leaving stock behaviour untouched.
-Resolution fails closed; injection uses `/range` invokes so it is register-count agnostic.
-Regression tests: `RamblerLegacyWaveformRuntimeTest` (6 cases).
-
-**Outstanding:** the signed APK. Morphe needs the stock `gboard-18.5.4.apks` as input; it is not
-stored locally (it only ever lived on a Colab VM that was recycled), the S10+ is currently off the
-network, and APKPure/APKMirror/divxland all refuse scripted downloads (403 / expired tokens).
-To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboard
-`com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
-package) and pull its splits, or upload the `.apks` again.
-
-### Status: v32.6.7 released (patch suite + signed APK)
-
-[v32.6.7](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.7): `patches-32.6.7.mpp`
-(sha256 `f189c3f0…`) and signed APK (sha256 `8c39ba75…`), merged via #58 (`11bc1f8`). Updater
-verified, URL 200.
-
-**SwiftKey strip casing — settled.** Gboard exposes no interception point for its rendered candidate
-list in 18.5.4: no `List` field on `AbstractRamblerUiController` or helpers (`psy`/`fkl`/`fkw`/`qcl`/
-`pbw`/`oxg`); `requestCandidates(IZ)V` returns `void`; `pkr.c(List, owu, Z)` is an interface whose
-`PrimeKeyboard` impl is a 28-byte stub with zero callers. Literal SwiftKey behaviour (re-casing
-Gboard's own predictions) is therefore NOT reachable. Shipped compromise (user chose option A):
-casings are appended AFTER Gboard's suggestions and Gboard's render is no longer suppressed; the
-step back to lowercase no longer forces a recompute (that blanked the strip mid-word).
+Breakdown of the wave of v32.6.0-v32.6.9 fixes is in `CHANGELOG.md` and the Session log below.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),

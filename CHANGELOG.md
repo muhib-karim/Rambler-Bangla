@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.9] - 2026-11-30
+
+**Turning off only the Shift-casing switch leaves every other strip feature working.**
+
+- The one-shot strip restore on disable now runs only when a casing was actually active. Previously
+  it could force a needless Gboard re-render the first time a key was pressed even if the casing
+  switch had never been used.
+- Confirmed by inspection that the restore is scoped: it is guarded by
+  `RamblerSwiftKeyStripRecase.hasMutations()` and only rewrites candidates we re-cased, so
+  **@-mentions, full-emails, 1-digit prefixes and text-expansion shortcuts are untouched**. Those
+  remain gated by their own switches, not by the Shift-casing one.
+- Documentation consolidated: `docs/PROJECT_BRAIN.md` now carries a single current Status block
+  instead of one per release, and README/site/bundle/patch list all read 32.6.9.
+
 ## [32.6.8] - 2026-11-30
 
 **SwiftKey Mode is now fully inert when switched off, and labelled experimental.**

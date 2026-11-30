@@ -77,8 +77,6 @@ public final class GboardSwiftKeyRuntime {
 
     // Shift state mirror (UI thread only)
     private static int caseMode = CASE_NONE;
-    /** True once we have cleared the strip after SwiftKey Mode (or its Shift casing) was turned off. */
-    private static boolean stripRestoredAfterDisable;
     private static long lastShiftPressMs;
     private static boolean shiftDown;
     private static boolean chordUsedDuringShift;
@@ -108,13 +106,13 @@ public final class GboardSwiftKeyRuntime {
                 // Fully inert: nothing below may touch Gboard's keys or its strip. Clear our strip
                 // residue exactly once on the transition, so switching SwiftKey Mode off restores
                 // Gboard's own suggestions instead of leaving re-cased entries behind.
-                if (caseMode != CASE_NONE || !stripRestoredAfterDisable) {
+                if (caseMode != CASE_NONE) {
+                    // Force the restore only when a casing was actually active: this hands the strip
+                    // back to Gboard and leaves the @-mention / shortcut candidates alone.
                     setCaseModeForceRestore(ims, CASE_NONE);
-                    stripRestoredAfterDisable = true;
                 }
                 return false;
             }
-            stripRestoredAfterDisable = false;
             boolean press = "PRESS".equals(action);
 
             // 1. Typing Stats (fail-closed in sensitive fields).
@@ -138,13 +136,13 @@ public final class GboardSwiftKeyRuntime {
 
             // 3. SwiftKey-style Shift on the suggestion strip (mirror only, never suppress).
             if (!cfg.stripCaseEnabled) {
-                if (caseMode != CASE_NONE || !stripRestoredAfterDisable) {
+                if (caseMode != CASE_NONE) {
+                    // Force the restore only when a casing was actually active: this hands the strip
+                    // back to Gboard and leaves the @-mention / shortcut candidates alone.
                     setCaseModeForceRestore(ims, CASE_NONE);
-                    stripRestoredAfterDisable = true;
                 }
                 return false;
             }
-            stripRestoredAfterDisable = false;
             if (code == ShiftDeleteSession.SHIFT_DOWN && "DOWN".equals(action)) {
                 shiftDown = true;
                 chordUsedDuringShift = false;
@@ -212,7 +210,6 @@ public final class GboardSwiftKeyRuntime {
     public static void resetForTesting() {
         cachedConfig = null;
         caseMode = CASE_NONE;
-        stripRestoredAfterDisable = false;
         lastShiftPressMs = 0L;
         shiftDown = false;
         chordUsedDuringShift = false;
@@ -246,9 +243,6 @@ public final class GboardSwiftKeyRuntime {
 
     /** Clears our strip state even when the target mode is lowercase (one-shot disable path). */
     private static void setCaseModeForceRestore(InputMethodService ims, int mode) {
-        if (caseMode == mode && stripRestoredAfterDisable) {
-            return;
-        }
         caseMode = mode;
         pushCaseModeToStrip(ims, mode, true);
     }
