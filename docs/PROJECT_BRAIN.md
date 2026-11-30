@@ -217,3 +217,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   now activates the strip itself, and every tap cycles lower→Title→UPPER.
 - 2026-11-30 v32.6.3 APK: signed APK published alongside the .mpp via private-test-build;
   in-app updater resolves the digest. Stock input came from APKPure (verified Google-signed).
+- 2026-11-30 v32.6.4: "Gboard Default" was blank on Android 10-12 because stock Gboard has no
+  light bar below API 33. Added `GboardDefaultBarRenderer` used only on the legacy path;
+  API 33+ untouched. Also recorded: the AI writing tool being greyed out in airplane mode is
+  Google's cloud feature, not a patch behaviour.

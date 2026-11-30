@@ -119,12 +119,33 @@ public final class RamblerLegacyWaveformRuntimeTest {
     }
 
     @Test
-    public void gboardDefaultStaysStockOnLegacyDevices() {
+    public void gboardDefaultDrawsAStockStyleBarOnLegacyDevices() {
         RamblerLegacyWaveformRuntime.setSdkOverrideForTesting(31);
+        RamblerWaveformRuntime.setSnapshotOverrideForTesting(
+                snapshot(RamblerWaveformSettings.LISTENING_STOCK));
+        RamblerLegacyWaveformRuntime.onSessionStart();
+        RamblerLegacyWaveformRuntime.onListeningLevel(host, 80);
+        Drawable background = host.getBackground();
+        assertTrue("Gboard Default must host the stand-in bar below API 33",
+                background instanceof RamblerLegacyWaveformDrawable);
+        background.setBounds(0, 0, 600, 120);
+        Canvas canvas = new Canvas(Bitmap.createBitmap(600, 120, Bitmap.Config.ARGB_8888));
+        boolean painted = RamblerWaveformRuntime.maybeDraw(background, canvas);
+        assertTrue("the stock-style bar must actually paint", painted);
+        RamblerLegacyWaveformRuntime.onStop(host);
+        assertNull(host.getBackground());
+    }
+
+    @Test
+    public void gboardDefaultLeavesAndroid13Alone() {
+        RamblerLegacyWaveformRuntime.setSdkOverrideForTesting(33);
         RamblerWaveformRuntime.setSnapshotOverrideForTesting(
                 snapshot(RamblerWaveformSettings.LISTENING_STOCK));
         RamblerLegacyWaveformRuntime.onListeningLevel(host, 80);
         assertNull(host.getBackground());
+        Canvas canvas = new Canvas(Bitmap.createBitmap(600, 120, Bitmap.Config.ARGB_8888));
+        assertFalse("on API 33+ Gboard draws its own bar",
+                RamblerWaveformRuntime.maybeDraw(new RamblerLegacyWaveformDrawable(), canvas));
     }
 
     @Test
