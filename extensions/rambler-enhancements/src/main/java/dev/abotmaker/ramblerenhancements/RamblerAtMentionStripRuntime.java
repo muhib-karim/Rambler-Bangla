@@ -410,7 +410,7 @@ public final class RamblerAtMentionStripRuntime {
         try {
             InputConnection ic = service.getCurrentInputConnection();
             if (tag.stripCase) {
-                commitStripCase(ic, tag);
+                commitStripCase(service, ic, tag);
                 // SwiftKey clears Shift once its suggestion is applied.
                 RamblerSwiftKeyStripCase.setShiftCaseMode(service, RamblerSwiftKeyStripCase.CASE_NONE);
                 return;
@@ -457,7 +457,8 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     /** Applies a SwiftKey-style re-cased word: only the tapped suggestion changes the text. */
-    private static void commitStripCase(InputConnection ic, NativeMentionTag tag) {
+    private static void commitStripCase(
+            InputMethodService service, InputConnection ic, NativeMentionTag tag) {
         if (ic == null) {
             return;
         }
@@ -473,11 +474,24 @@ public final class RamblerAtMentionStripRuntime {
             // Gboard adds a trailing space when *it* commits a suggestion; we commit the re-cased
             // word ourselves, so add it here — unless the next character already separates the
             // words or is punctuation that must stay attached (e.g. the comma in "hello,").
-            if (needsTrailingSpace(ic.getTextAfterCursor(2, 0))) {
+            if (isAutoSpaceEnabled(service)
+                    && needsTrailingSpace(ic.getTextAfterCursor(2, 0))) {
                 ic.commitText(" ", 1);
             }
         } finally {
             ic.endBatchEdit();
+        }
+    }
+
+    /** Reads the SwiftKey Mode "space after applied suggestion" switch without a hard dependency. */
+    private static boolean isAutoSpaceEnabled(Object service) {
+        try {
+            Class<?> cls = Class.forName(
+                    "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeySettings");
+            Object enabled = cls.getMethod("readAutoSpaceEnabled", Context.class).invoke(null, service);
+            return Boolean.TRUE.equals(enabled);
+        } catch (Throwable ignored) {
+            return true; // Default to Gboard-matching behaviour.
         }
     }
 
