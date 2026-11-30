@@ -102,7 +102,7 @@ public final class RamblerSwiftKeyStripCaseTest {
         assertFalse("already separated", RamblerAtMentionStripRuntime.needsTrailingSpace(" next"));
         assertFalse("punctuation stays glued", RamblerAtMentionStripRuntime.needsTrailingSpace(","));
         assertFalse(RamblerAtMentionStripRuntime.needsTrailingSpace("."));
-        assertTrue("closing bracket is not sentence punctuation here",
-                RamblerAtMentionStripRuntime.needsTrailingSpace("(") == false);
+        assertTrue("an opening bracket is a word boundary, so a space is right",
+                RamblerAtMentionStripRuntime.needsTrailingSpace("("));
     }
 }
