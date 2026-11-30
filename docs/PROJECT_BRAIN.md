@@ -226,3 +226,7 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   statically; .mpp + signed APK published and updater verified.
 - 2026-11-30 v32.6.7: strip keeps Gboard's suggestions, casings appended after; blank-on-3rd-tap
   fixed. Literal SwiftKey recasing proven unreachable in 18.5.4.
+- 2026-11-30 repo sync: README + docs/index.html now advertise v32.6.7 and the release history
+  covers v32.6.0–v32.6.7; patches-list.json version corrected (was stale at 32.4.0). Build scripts
+  must copy `patches/build/patches-list.json`, not the repo copy — the repo copy was being shipped
+  for several releases.
