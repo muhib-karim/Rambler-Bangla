@@ -42,30 +42,33 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.7.0 released (patch suite + signed APK)
+### Status: v32.8.0 released (patch suite + signed APK)
 
-[v32.7.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.7.0): `patches-32.7.0.mpp`
-(sha256 `8097bdb6…`) and signed APK (sha256 `0f099d96…`), merged via #63 (`7c89c5f`). Updater
-verified, URL 200. 119 Python tests green.
+[v32.8.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.8.0): `patches-32.8.0.mpp`
+(sha256 `c3da261f…`) and signed APK (sha256 `e639920b…`), merged via #64 (`a5c9eefa`). Updater
+verified, URL 200. **132 Python tests** green.
 
-**Dictation accuracy is now measured, not guessed.** `tests/dictation/bangla_eval.jsonl` (353
-utterances / 3,200 words) plus `scripts/score_dictation.py`, which splits errors into the three
-classes that need different fixes: valid-but-wrong word, malformed spelling, missing token.
+**The structural spelling cause is fixed.** The valid-lexicon carried 89,557 stems but almost no
+inflections, so `সন্ধ্যায়`, `রাস্তায়`, `ফোনটা`, `দামও`, `ঘরটা` and most `-ের/-টা/-ায়/-ও/-রা` forms read
+as invalid — and the repair engine's first question is "is this a valid word?". Lexicon is now
+**144,558** words (+55,001 inflections, 0 removed), produced only through
+`scripts/build_bangla_lexicon.py`, which first proved it reproduces the previous blob byte-for-byte
+and is deterministic across three runs. Verb forms are excluded by requiring a nominal-exclusive
+suffix as evidence, so `খেয়েছে` cannot make `খেয়েছ` expandable. Corpus OOV **6.02% → 2.08%**.
 
-**Root cause found for the `জর্জ`/`জোরে` bug:** `জোরে` was absent from the shipped 89,556-word
-lexicon while `জর্জ` was present. Fixed through the real generator (`scripts/build_bangla_lexicon.py`,
-which first reproduced the shipped blob byte-for-byte); delta is exactly one added word.
+**Gboard's Voice correction list unlocked.** Rambler forced 4 of Gboard's 6 voice-dictionary flags;
+added `enable_rambler_voice_correction_list_setting` and `..._import_export`, so the correction-list
+screen and its import/export menu are reachable.
 
-**`docs/CONTEXT-REPAIR-DESIGN.md` is measured, not theoretical** — built on 7.46M Bengali tokens
-(two Leipzig corpora) and benchmarked in Java. Key results: unigram back-off = 0% precision;
-positive bigram evidence only = 55% recall at 99.998% precision; model ≈0.87 MB; 0.66 µs/decision.
-Blocking finding: `বাড়ি → যাব` occurs once in 7.5M tokens and `বারি → যাব` never, so formal corpora
-may not fix a conversational bug. **Not shipped** for that reason.
+**Personalization — the record is now settled.** An audit of GboardWu, nl-morphe, PixelBoard and
+abotmaker found **no** upstream project forces `enable_personalized_neural_rescoring_model`; the flag
+exists only in Rambler's own withdrawn patch. Shipped personalization = the dictionary /
+contact-biasing family (now 6/6 flags). Re-attempting rescoring needs extensions-side runtime +
+catalog/digest work.
 
-**Personalized ASR rescoring exists** in Gboard (`enable_personalized_neural_rescoring_model`) but
-the patch written for it was **withdrawn from this release**: its fail-closed test did not hold and it
-broke the developer-options loader test. Re-attempt needs extensions-side runtime + catalog/digest
-work, not just patch-side.
+**Base version:** 18.5.4 remains the only verified target. Upstream moved to 18.8.0-beta where
+`Lwim` → `Lauco` produces a silent VerifyError (toolbar and mic vanish, no crash). Migration is
+separate, larger work; 18.6.x is cast-compatible and would be the safer intermediate step.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -206,3 +209,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   applied suggestion" switch (default on). Search index regenerated and committed.
 - 2026-12-01 v32.7.0: dictation harness (353 utterances), lexicon generator fix (জোরে), measured
   context-repair design, personalization patch withdrawn as unverified. .mpp + signed APK published.
+- 2026-12-01 v32.8.0: lexicon +55,001 inflected forms (OOV 6.02%→2.08%), Voice correction list flags
+  forced (6/6), upstream audit settled the personalization question. .mpp + signed APK published.
