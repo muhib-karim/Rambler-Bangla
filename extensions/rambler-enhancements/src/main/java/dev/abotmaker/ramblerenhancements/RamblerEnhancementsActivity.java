@@ -1636,6 +1636,22 @@ public final class RamblerEnhancementsActivity extends Activity {
     private void buildDictionaryAndContactsSection() {
         if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
             addSectionHeader("Voice dictionary (MUSE_STATS)");
+            List<String> dictEntries = RamblerMuseStatsBridge.readWords(this);
+            int dictCount = dictEntries == null ? 0 : dictEntries.size();
+            if (dictCount > RamblerMuseStatsBridge.MAX_WORDS / 2) {
+                // A big list is not a feature: every entry competes with the words being spoken.
+                addRow(
+                        dictCount >= RamblerMuseStatsBridge.MAX_WORDS
+                                ? "Dictionary is full"
+                                : "Dictionary is large",
+                        dictCount + " words stored (limit " + RamblerMuseStatsBridge.MAX_WORDS
+                                + "). Importing a typing dictionary from another keyboard pushes"
+                                + " contact names into Rambler and makes dictation return them"
+                                + " instead of what you said. Clear it and add words by hand.",
+                        String.valueOf(dictCount),
+                        false,
+                        null);
+            }
             addToggleRow(
                     "Use dictionary words",
                     "Send stored MUSE_STATS biasing words with every Rambler dictation.",

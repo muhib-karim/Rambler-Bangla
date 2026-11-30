@@ -2,6 +2,28 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.8.1] - 2026-12-01
+
+**A bloated biasing dictionary can no longer wreck dictation.**
+
+Root cause of "contact names keep coming into my dictation": `RamblerContactsRuntime.MAX_NAMES`
+was **1000**, so a large address book seeded every contact into Rambler's MUSE_STATS dictionary.
+A real report measured it: **1004 entries, 867 multi-word contact phrases, 120 single-token names,
+zero Bengali words**. Every one competed with the words being spoken, so the recogniser returned
+names instead.
+
+- Contact seeding cap **1000 → 100**.
+- New hard ceiling on the dictionary itself: **`RamblerMuseStatsBridge.MAX_WORDS = 500`**. Past it,
+  adds are refused (and a bulk add is trimmed to the remaining room) instead of silently degrading
+  recognition. This also protects against importing a typing dictionary again.
+- Settings now shows **"Dictionary is large"** / **"Dictionary is full"** with the stored count and
+  the limit, explaining why a big list hurts.
+- Tests: `RamblerDictionaryCeilingTest` (3 cases: sane ceilings, refusal at the ceiling, bulk add
+  trimmed to exactly the limit).
+
+If you were affected: **Clear all voice dictionary words**, turn **Use dictionary words** off, and
+deselect the **Rambler Contact Names** patch so it does not re-seed.
+
 ## [32.8.0] - 2026-12-01
 
 **The dictionary now contains everyday inflected words — the real cause of most "spelling mistakes".**
