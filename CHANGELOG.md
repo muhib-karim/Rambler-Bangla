@@ -2,6 +2,24 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.10] - 2026-11-30
+
+**Applying a re-cased suggestion now adds the trailing space, like a normal Gboard suggestion.**
+
+The strip commits the re-cased word itself (delete the surrounding word, insert the new casing), so
+Gboard's own post-suggestion spacing never ran and consecutive words ended up glued together. A space
+is now committed after the word, unless the next character already separates it or is sentence
+punctuation that must stay attached (`,` `.` `;` `:` `!` `?` `)` `]` `}` `'` `"` `…` and the Bengali
+danda).
+
+- **New switch** under SwiftKey Mode: **Space after an applied suggestion**, on by default so a
+  fresh install matches Gboard. It exists because the strip commits the re-cased word itself, which
+  bypasses Gboard's own commit path — Gboard's auto-space preference therefore cannot drive it.
+  (Gboard's `enable_auto_space_setting` is an experiment flag, not a user preference, so there is
+  nothing to read.)
+
+Regression test: `committedWordGetsATrailingSpaceLikeGboardsOwnSuggestions`.
+
 ## [32.6.9] - 2026-11-30
 
 **Turning off only the Shift-casing switch leaves every other strip feature working.**
