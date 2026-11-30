@@ -88,17 +88,17 @@ To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboar
 `com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
 package) and pull its splits, or upload the `.apks` again.
 
-### Status: v32.6.5 released (patch suite + signed APK)
+### Status: v32.6.6 released (patch suite + signed APK)
 
-[v32.6.5](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.5): `patches-32.6.5.mpp`
-(sha256 `807f6cf6…`) and signed `RamblerBangla-v32.6.5-gboard-18.5.4-arm64-v8a.apk`
-(sha256 `42485411…`), merged via #56 (`671a254`). Updater verified: SUMS resolves both digests,
-APK URL 200.
+[v32.6.6](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.6): `patches-32.6.6.mpp`
+(sha256 `4b753ca1…`) and signed `RamblerBangla-v32.6.6-gboard-18.5.4-arm64-v8a.apk`
+(sha256 `112f9336…`), merged via #57 (`da1897a`). Updater verified: SUMS resolves the APK digest,
+URL 200.
 
-Contents: whole-strip Shift recasing (`RamblerSwiftKeyStripRecase`, reflective candidate-list
-discovery, fail-closed with single-word fallback) and the new `stock_gradient` listening style
-(Gboard's own GLIF stops). Research confirmed no extra listening animations exist in Pixelboard,
-GboardWu, nl-morphe or abotmaker's repo.
+**Settled by reading the real APK:** Gboard's rendered candidate list is unreachable —
+`AbstractRamblerUiController` plus `psy`/`fkl`/`fkw`/`qcl`/`pbw`/`oxg` expose no `List` field. So
+in-place re-casing can never work, and v32.6.5 always collapsed to one appended word. The strip now
+offers all three casings of the touched word at once (`hello · Hello · HELLO`), active step first.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -220,3 +220,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   (no List field on AbstractRamblerUiController or any helper it holds: psy/fkl/fkw/qcl/pbw/oxg),
   so in-place re-casing can never work. The strip now offers all three casings of the touched word
   at once instead of one cycling entry.
+- 2026-11-30 v32.6.6: strip offers every casing at once; candidate-list reachability disproved
+  statically; .mpp + signed APK published and updater verified.
