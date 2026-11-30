@@ -43,6 +43,12 @@ EXTRA_VALID_SPOKEN = [
     "পুরা", "পুরাটা", "আসতেছে", "আসতেছি", "করতেছে", "করতেছি", "বলতেছে",
     "বলতেছি", "লিখতেছে", "লিখতেছি", "দেখতেছে", "দেখতেছি", "খুশি", "পোশাক",
     "রাইট", "নাও", "সেয়িং", "রিটেন", "শুড", "অ্যাজ", "ওয়েল", "সাপোজড",
+    # "জোরে" (loudly / forcefully) is everyday spoken Bangla, yet neither OpenBangla nor
+    # bn_BD lists it, while the name "জর্জ" (George) IS listed. Without the adverb the
+    # recogniser's out-of-vocabulary repair snaps "জোরে" to the higher-frequency name, so
+    # dictation writes "জর্জ" for "জোরে". The root "জোর" is already in the sources; only
+    # the locative/adverbial form is missing.
+    "জোরে",
 ]
 
 
