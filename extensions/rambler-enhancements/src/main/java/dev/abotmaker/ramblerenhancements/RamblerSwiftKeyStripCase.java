@@ -26,8 +26,10 @@ public final class RamblerSwiftKeyStripCase {
 
     public static void setShiftCaseMode(Object service, int mode) {
         shiftCaseMode = mode == CASE_TITLE || mode == CASE_UPPER ? mode : CASE_NONE;
-        if (service instanceof android.inputmethodservice.InputMethodService ims
-                && shiftCaseMode != CASE_NONE) {
+        if (service instanceof android.inputmethodservice.InputMethodService ims) {
+            // Refresh on EVERY step, including back to lowercase. Skipping the CASE_NONE refresh
+            // left the previous (upper-case) candidate on the strip, so the cycle appeared to stop
+            // after the second tap.
             RamblerAtMentionStripRuntime.refreshForStripCaseChange(ims);
         }
     }

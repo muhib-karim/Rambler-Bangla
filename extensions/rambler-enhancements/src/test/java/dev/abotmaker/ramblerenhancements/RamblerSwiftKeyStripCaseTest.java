@@ -57,4 +57,21 @@ public final class RamblerSwiftKeyStripCaseTest {
         assertNotNull(candidates);
         assertEquals("Hello", candidates.get(0));
     }
+
+    @Test
+    public void stripCaseModeAcceptsEveryCycleStep() {
+        RamblerSwiftKeyStripCase.resetForTesting();
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_TITLE,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_UPPER);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_UPPER,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_NONE);
+        assertEquals("the third step must return to lowercase, not stick", 
+                RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+    }
 }
