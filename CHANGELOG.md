@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.3] - 2026-11-30
+
+**Fix: SwiftKey-style Shift casing never appeared on the suggestion strip.**
+
+The strip pipeline was gated by `RamblerAtMentionStripRuntime.isStripFeatureActive`, which only
+returned true when **@-mention suggestions** or **text shortcuts** were enabled. Both default to
+off, so with SwiftKey Mode and Shift-casing switched on, every strip hook bailed out early and the
+re-cased word never reached the suggestion strip. Shift casing now counts as strip activity.
+
+- Every Shift tap advances the cycle: `lower → Title → UPPER → lower`. The previous rule only
+  reached `UPPER` when the second tap landed within 300 ms, so a normal-paced second tap silently
+  reset to lowercase instead of cycling. Gboard's own double-tap Caps Lock still works — those
+  events pass straight through, and a fast double tap lands on `UPPER` either way.
+- Regression tests: `stripPipelineIsActiveWhileShiftCaseIsEngaged` and the rewritten
+  `shiftTapCyclesStripCaseLikeSwiftKey`.
+
 ## [32.6.2] - 2026-11-29
 
 **Fix: no waveform at all on Android 10–12 (e.g. Galaxy S10+ on Android 12).**
