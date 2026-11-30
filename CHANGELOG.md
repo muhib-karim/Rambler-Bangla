@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.6] - 2026-11-30
+
+**Fix: tapping Shift left a single suggestion on the strip.**
+
+v32.6.5 tried to re-case the predictions Gboard was already showing. Verified against the real
+Gboard classes, that is impossible: `AbstractRamblerUiController` and every helper it owns
+(`psy`, `fkl`, `fkw`, `qcl`, the InputBundle wrapper `pbw`, the candidate holder `oxg`) expose
+**no `List` field**, so the rendered candidate list is unreachable from the runtime. The re-case
+therefore always fell through to the old path, which appended one word — collapsing the strip to a
+single cycling entry.
+
+- The strip now offers **every casing of the word under the cursor at once** (`hello · Hello ·
+  HELLO`), with the active step first. The strip stays populated and tapping a variant applies it.
+- Gboard's own predictions still cannot be re-cased — that would need an exit hook on
+  `requestCandidates` in the patch layer, which Gboard overwrites on its next render.
+
 ## [32.6.5] - 2026-11-30
 
 **SwiftKey-style Shift now re-cases the whole suggestion strip, and Gboard Default gains its
