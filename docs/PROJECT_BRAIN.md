@@ -42,20 +42,30 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.6.10 released (patch suite + signed APK)
+### Status: v32.7.0 released (patch suite + signed APK)
 
-[v32.6.10](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.10): `patches-32.6.10.mpp`
-(sha256 `9b3e946e…`) and signed APK (sha256 `5df8c6ad…`), merged via #61 (`725dc41`). Updater
-verified, URL 200. 60/60 patches.
+[v32.7.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.7.0): `patches-32.7.0.mpp`
+(sha256 `8097bdb6…`) and signed APK (sha256 `0f099d96…`), merged via #63 (`7c89c5f`). Updater
+verified, URL 200. 119 Python tests green.
 
-Contents: applying a re-cased suggestion now adds Gboard's trailing space (unless the next character
-is already whitespace or punctuation that must stay attached), exposed as a **Space after an applied
-suggestion** switch under SwiftKey Mode, on by default. The switch exists because our manual commit
-bypasses Gboard's own commit path; Gboard's `enable_auto_space_setting` is an internal experiment
-flag, not a readable user preference.
+**Dictation accuracy is now measured, not guessed.** `tests/dictation/bangla_eval.jsonl` (353
+utterances / 3,200 words) plus `scripts/score_dictation.py`, which splits errors into the three
+classes that need different fixes: valid-but-wrong word, malformed spelling, missing token.
 
-Docs, `patches-bundle.json`, `patches-list.json` and the regenerated settings search index are all
-committed on `main`.
+**Root cause found for the `জর্জ`/`জোরে` bug:** `জোরে` was absent from the shipped 89,556-word
+lexicon while `জর্জ` was present. Fixed through the real generator (`scripts/build_bangla_lexicon.py`,
+which first reproduced the shipped blob byte-for-byte); delta is exactly one added word.
+
+**`docs/CONTEXT-REPAIR-DESIGN.md` is measured, not theoretical** — built on 7.46M Bengali tokens
+(two Leipzig corpora) and benchmarked in Java. Key results: unigram back-off = 0% precision;
+positive bigram evidence only = 55% recall at 99.998% precision; model ≈0.87 MB; 0.66 µs/decision.
+Blocking finding: `বাড়ি → যাব` occurs once in 7.5M tokens and `বারি → যাব` never, so formal corpora
+may not fix a conversational bug. **Not shipped** for that reason.
+
+**Personalized ASR rescoring exists** in Gboard (`enable_personalized_neural_rescoring_model`) but
+the patch written for it was **withdrawn from this release**: its fail-closed test did not hold and it
+broke the developer-options loader test. Re-attempt needs extensions-side runtime + catalog/digest
+work, not just patch-side.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -194,3 +204,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   (sha256 4f67adcf…), updater URL 200.
 - 2026-11-30 v32.6.10: trailing space after an applied re-cased suggestion + new "Space after an
   applied suggestion" switch (default on). Search index regenerated and committed.
+- 2026-12-01 v32.7.0: dictation harness (353 utterances), lexicon generator fix (জোরে), measured
+  context-repair design, personalization patch withdrawn as unverified. .mpp + signed APK published.
