@@ -2,6 +2,7 @@ package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -182,18 +183,34 @@ public final class RamblerEnhancementsTest {
      * SwiftKey-style Shift re-casing never reached the strip on a stock-configured install.
      */
     @Test
-    public void stripPipelineIsActiveWhileShiftCaseIsEngaged() {
+    public void shiftCasingAloneActivatesTheStripPipeline() {
         Context context = RuntimeEnvironment.getApplication();
-        RamblerSwiftKeyStripCase.resetForTesting();
-        assertFalse("idle SwiftKey casing must not activate the strip",
-                RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+        // Turn off both pre-existing strip sources so only Shift casing can activate the pipeline.
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        assertNotNull("test needs real prefs", prefs);
+        boolean savedMentions =
+                prefs.getBoolean(RamblerAtMentionStore.PREF_KEY_ENABLED, true);
+        prefs.edit()
+                .putBoolean(RamblerAtMentionStore.PREF_KEY_ENABLED, false)
+                .putBoolean(RamblerSwiftKeyShortcutsStore.PREF_KEY_SWIFTKEY_ENABLED, false)
+                .commit();
+        try {
+            RamblerSwiftKeyStripCase.resetForTesting();
+            assertFalse("no strip source enabled and Shift idle: pipeline must be off",
+                    RamblerAtMentionStripRuntime.isStripFeatureActive(context));
 
-        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
-        assertTrue("engaging Shift casing must activate the strip pipeline",
-                RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+            RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
+            assertTrue("engaging Shift casing alone must activate the strip pipeline",
+                    RamblerAtMentionStripRuntime.isStripFeatureActive(context));
 
-        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_NONE);
-        assertFalse(RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+            RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_NONE);
+            assertFalse(RamblerAtMentionStripRuntime.isStripFeatureActive(context));
+        } finally {
+            prefs.edit()
+                    .putBoolean(RamblerAtMentionStore.PREF_KEY_ENABLED, savedMentions)
+                    .commit();
+            RamblerSwiftKeyStripCase.resetForTesting();
+        }
     }
 
     @Test
