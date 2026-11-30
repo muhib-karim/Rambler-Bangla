@@ -59,22 +59,34 @@ Release gotcha also confirmed this round: right after a release is created from 
 tag, `/releases/download/<tag>/<asset>` returns 404 for a minute or two while GitHub provisions the
 tag. Wait and retry before concluding an asset is broken.
 
-### Status: v32.6.2 in progress (Android 10-12 waveform)
+### Status: v32.6.2 released (patch suite)
 
-Debugged directly on the reporter's Galaxy S10+ (SM-G975F, Android 12) over wireless ADB.
-The hooks were installed and bound to the right classes (`fkl`/`fkm`), but Gboard's
-`AbstractRamblerUiController` wraps every light-bar call in `Build.VERSION.SDK_INT >= 33`
-(the bar is an AGSL `RuntimeShader`). Below Android 13 Gboard never creates the bar, so
-`maybeDraw` never ran. v32.6.1's opacity theory was a real bug but not this one.
+Published [v32.6.2](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.2) with
+`patches-32.6.2.mpp` (8,218,204 B, sha256 `c5c12e6c…`) and `SHA256SUMS.txt`. 60/60 patches,
+merged via #53 (`e0ac44e`).
+
+**Root cause of the missing waveform on Android 10-12**, verified directly on the reporter's
+Galaxy S10+ (SM-G975F, Android 12) over wireless ADB: the patch *was* installed and bound to the
+right classes (`fkl` drawable, `fkm` AGSL shader — both confirmed present in the installed APK), but
+Gboard's `AbstractRamblerUiController` gates every light-bar call on
+`Build.VERSION.SDK_INT >= 33`, because its bar is an AGSL `RuntimeShader`. Below Android 13 Gboard
+never creates the bar, so `maybeDraw` never ran. This affects every device on Android 10-12, not one
+model. Earlier v32.6.1 opacity work was a real bug but not this one.
 
 Fix: `RamblerLegacyWaveformRuntime` + `RamblerLegacyWaveformDrawable` hook the controller's
-speech-level (`p(I)V`), session-start (`m()V`), processing (`e()V`, has `in_noiseRatio`),
-done (`b()V`) and close (`i(Z)V`) methods and host the Hex bar on the controller's View
-field (`e`) on API < 33. All three concrete controllers (`flv`, `flw`, `flz`) call `super`
-for these methods. Every entry point returns immediately on API 33+.
+speech-level (`p(I)V`), session-start (`m()V`), processing (`e()V`, identified by `in_noiseRatio`),
+done (`b()V`) and close (`i(Z)V`) and host the Hex bar on the controller's View field (`e`). All
+three concrete controllers (`flv`, `flw`, `flz`) call `super` for those, so hooking the abstract base
+covers them. Every entry point returns immediately on API 33+, leaving stock behaviour untouched.
+Resolution fails closed; injection uses `/range` invokes so it is register-count agnostic.
+Regression tests: `RamblerLegacyWaveformRuntimeTest` (6 cases).
 
-Gotcha: the stock `gboard-18.5.4.apks` Morphe input is not stored locally; it only lived on
-the old Colab VM. A fresh Colab session needs it uploaded again before an APK can be built.
+**Outstanding:** the signed APK. Morphe needs the stock `gboard-18.5.4.apks` as input; it is not
+stored locally (it only ever lived on a Colab VM that was recycled), the S10+ is currently off the
+network, and APKPure/APKMirror/divxland all refuse scripted downloads (403 / expired tokens).
+To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboard
+`com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
+package) and pull its splits, or upload the `.apks` again.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -169,3 +181,6 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
 - 2026-11-29 v32.6.2: S10+ (Android 12) had no waveform because Gboard gates its RuntimeShader
   light bar on API 33. Added an API < 33 host (`RamblerLegacyWaveformRuntime`/`Drawable`) driven
   from the controller lifecycle; fail-closed resolution; idle self-stop after 30 s.
+- 2026-11-30 v32.6.2: Android 10-12 had no waveform because Gboard gates its RuntimeShader light
+  bar on API 33. Added an API<33 host driven from the controller lifecycle; 6 regression tests;
+  .mpp released. Signed APK still blocked on the stock Gboard 18.5.4 input.
