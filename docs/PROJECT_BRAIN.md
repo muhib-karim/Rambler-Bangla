@@ -88,17 +88,19 @@ To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboar
 `com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
 package) and pull its splits, or upload the `.apks` again.
 
-### Status: v32.6.6 released (patch suite + signed APK)
+### Status: v32.6.7 released (patch suite + signed APK)
 
-[v32.6.6](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.6): `patches-32.6.6.mpp`
-(sha256 `4b753ca1…`) and signed `RamblerBangla-v32.6.6-gboard-18.5.4-arm64-v8a.apk`
-(sha256 `112f9336…`), merged via #57 (`da1897a`). Updater verified: SUMS resolves the APK digest,
-URL 200.
+[v32.6.7](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.7): `patches-32.6.7.mpp`
+(sha256 `f189c3f0…`) and signed APK (sha256 `8c39ba75…`), merged via #58 (`11bc1f8`). Updater
+verified, URL 200.
 
-**Settled by reading the real APK:** Gboard's rendered candidate list is unreachable —
-`AbstractRamblerUiController` plus `psy`/`fkl`/`fkw`/`qcl`/`pbw`/`oxg` expose no `List` field. So
-in-place re-casing can never work, and v32.6.5 always collapsed to one appended word. The strip now
-offers all three casings of the touched word at once (`hello · Hello · HELLO`), active step first.
+**SwiftKey strip casing — settled.** Gboard exposes no interception point for its rendered candidate
+list in 18.5.4: no `List` field on `AbstractRamblerUiController` or helpers (`psy`/`fkl`/`fkw`/`qcl`/
+`pbw`/`oxg`); `requestCandidates(IZ)V` returns `void`; `pkr.c(List, owu, Z)` is an interface whose
+`PrimeKeyboard` impl is a 28-byte stub with zero callers. Literal SwiftKey behaviour (re-casing
+Gboard's own predictions) is therefore NOT reachable. Shipped compromise (user chose option A):
+casings are appended AFTER Gboard's suggestions and Gboard's render is no longer suppressed; the
+step back to lowercase no longer forces a recompute (that blanked the strip mid-word).
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -222,3 +224,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   at once instead of one cycling entry.
 - 2026-11-30 v32.6.6: strip offers every casing at once; candidate-list reachability disproved
   statically; .mpp + signed APK published and updater verified.
+- 2026-11-30 v32.6.7: strip keeps Gboard's suggestions, casings appended after; blank-on-3rd-tap
+  fixed. Literal SwiftKey recasing proven unreachable in 18.5.4.
