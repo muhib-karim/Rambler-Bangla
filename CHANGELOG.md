@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.6.4] - 2026-11-30
+
+**Fix: "Gboard Default" showed an empty strip on Android 10-12.**
+
+Gboard's own light bar is an AGSL `RuntimeShader`, which only exists on Android 13+. Below that,
+selecting *Gboard Default* had nothing to draw, so the strip stayed blank on phones like the S10+.
+The legacy host now draws a stock-style bar for that option: a centred rounded band with feathered
+ends that widens with the voice, matching the stock look closely enough that the option behaves the
+same on every supported Android version.
+
+- Android 13+ is untouched: Gboard still draws its own bar and the runtime stays out of the way.
+- Regression tests: `gboardDefaultDrawsAStockStyleBarOnLegacyDevices`,
+  `gboardDefaultLeavesAndroid13Alone`.
+
 ## [32.6.3] - 2026-11-30
 
 **Fix: SwiftKey-style Shift casing never appeared on the suggestion strip.**
