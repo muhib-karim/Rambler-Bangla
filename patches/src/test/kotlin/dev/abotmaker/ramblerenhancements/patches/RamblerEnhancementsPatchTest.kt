@@ -11,7 +11,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun catalogPublishesEverySingleAppGboardRamblerPatch() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(15, patches.size)
+        assertEquals(14, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
@@ -29,7 +29,6 @@ class RamblerEnhancementsPatchTest {
                 "Rambler Cursor-Aware Editing",
                 "Rambler App Context",
                 "Rambler Productivity Tools",
-                "Personalized Neural ASR Rescoring",
             ),
             names,
         )
