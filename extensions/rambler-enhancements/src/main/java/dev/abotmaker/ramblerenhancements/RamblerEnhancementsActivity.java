@@ -1660,6 +1660,44 @@ public final class RamblerEnhancementsActivity extends Activity {
                         RamblerEnhancementsSettings.writeUseDictionaryWords(this, checked);
                         refreshUi();
                     });
+            boolean autoLearnOn = RamblerEnhancementsSettings.readAutoLearnFixesEnabled(this);
+            addToggleRow(
+                    "Learn from my fixes",
+                    "Off by default. Watches how you correct dictated text and, only after the same"
+                            + " correction appears twice, adds the corrected word here so Rambler"
+                            + " recognises it next time. Never runs in password, PIN or incognito"
+                            + " fields, stops at the dictionary limit, and adds at most "
+                            + RamblerLearnedFixesTracker.SESSION_MAX_WORDS
+                            + " words per dictation session.",
+                    autoLearnOn,
+                    checked -> {
+                        RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(this, checked);
+                        refreshUi();
+                    });
+            if (autoLearnOn) {
+                addToggleRow(
+                        "Show a confirmation when a word is learned",
+                        "Briefly shows what was learned, for example: Rambler learned: \u2018heard\u2019"
+                                + " \u2192 \u2018meant\u2019. The words also appear under Stored words"
+                                + " above.",
+                        RamblerEnhancementsSettings.readAutoLearnToastEnabled(this),
+                        checked -> {
+                            RamblerEnhancementsSettings.writeAutoLearnToastEnabled(this, checked);
+                            refreshUi();
+                        });
+                List<RamblerLearnedFixes.FixRecord> learnedFixes =
+                        RamblerLearnedFixes.readActiveFixes(this);
+                List<RamblerLearnedFixes.FixRecord> pendingFixes =
+                        RamblerLearnedFixes.tracking(RamblerLearnedFixes.readRecords(this));
+                addRow(
+                        "Learned fixes",
+                        learnedFixes.size() + " learned, " + pendingFixes.size()
+                                + " waiting for a second identical correction. Clearing the voice"
+                                + " dictionary below also clears these.",
+                        Integer.toString(learnedFixes.size()),
+                        false,
+                        null);
+            }
             List<String> storedWords = RamblerMuseStatsBridge.readWords(this);
             boolean hasWords = storedWords != null && !storedWords.isEmpty();
             addRow(
@@ -1783,6 +1821,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "Clear all voice dictionary words?",
                 "This removes all words from Rambler's MUSE_STATS list.",
                 () -> runAsync(() -> {
+                    // Also drop the learner's records so a cleared word cannot come back.
+                    RamblerLearnedFixes.clearAll(this);
                     boolean ok = RamblerMuseStatsBridge.clearAllWords(this);
                     mainHandler.post(() -> {
                         showToast(ok
