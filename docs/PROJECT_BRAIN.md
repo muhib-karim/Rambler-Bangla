@@ -88,22 +88,17 @@ To produce the APK, either re-enable wireless debugging on the S10+ (stock Gboar
 `com.google.android.inputmethod.latin` is installed there, since the patched build is a separate
 package) and pull its splits, or upload the `.apks` again.
 
-### Status: v32.6.4 released (patch suite + signed APK)
+### Status: v32.6.5 released (patch suite + signed APK)
 
-[v32.6.4](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.4): `patches-32.6.4.mpp`
-(sha256 `caf5341d…`) and the signed `RamblerBangla-v32.6.4-gboard-18.5.4-arm64-v8a.apk`
-(sha256 `a4d4793c…`), merged via #55 (`0d15859`). Updater verified: SUMS resolves the APK digest,
-download URL 200.
+[v32.6.5](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.6.5): `patches-32.6.5.mpp`
+(sha256 `807f6cf6…`) and signed `RamblerBangla-v32.6.5-gboard-18.5.4-arm64-v8a.apk`
+(sha256 `42485411…`), merged via #56 (`671a254`). Updater verified: SUMS resolves both digests,
+APK URL 200.
 
-Contents: (a) "Gboard Default" now draws a stock-style bar on Android 10-12 via
-`GboardDefaultBarRenderer` (stock Gboard has no light bar below API 33, so that option was blank on
-the S10+); (b) Shift casing refreshes on **every** step, so tapping keeps cycling instead of
-freezing after the first tap.
-
-Open question from the user: exact SwiftKey semantics. Microsoft's own docs say the shift key cycles
-"When the cursor is touching any word ... Title Case, ALL CAPS, and lowercase", and community reports
-say tapping shift also re-cases the *prediction itself* so tapping the suggestion replaces the word.
-Currently we append one re-cased candidate; the user wants the strip to behave like SwiftKey's.
+Contents: whole-strip Shift recasing (`RamblerSwiftKeyStripRecase`, reflective candidate-list
+discovery, fail-closed with single-word fallback) and the new `stock_gradient` listening style
+(Gboard's own GLIF stops). Research confirmed no extra listening animations exist in Pixelboard,
+GboardWu, nl-morphe or abotmaker's repo.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -219,3 +214,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   discovery, fail-closed) + new `stock_gradient` listening style using Gboard's own GLIF stops.
   Verified by reading Pixelboard/GboardWu/nl-morphe/abotmaker repos: NO extra listening animations
   exist anywhere; only 3 styles ever existed, plus these stock looks.
+- 2026-11-30 v32.6.5: whole-strip recasing + GLIF gradient listening style; .mpp and signed APK
+  published, updater verified.
