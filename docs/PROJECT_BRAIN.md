@@ -230,3 +230,6 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   covers v32.6.0–v32.6.7; patches-list.json version corrected (was stale at 32.4.0). Build scripts
   must copy `patches/build/patches-list.json`, not the repo copy — the repo copy was being shipped
   for several releases.
+- 2026-11-30 v32.6.8: SwiftKey Mode is fully inert when switched off — one-shot strip restore then
+  early return; Shift-casing toggle labelled EXPERIMENTAL in EN + zh-Hant. .mpp + signed APK
+  published (sha256 686313b3… / 0b69371f…), updater URL 200.
