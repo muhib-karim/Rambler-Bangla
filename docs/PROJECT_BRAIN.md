@@ -42,27 +42,22 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
   whenever a test is added or removed.
 
-### Status: v32.8.1 released (patch suite + signed APK)
+### Status: v32.9.0 released (patch suite + signed APK)
 
-[v32.8.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.8.1): `patches-32.8.1.mpp`
-(sha256 `922931b6…`) and signed APK (sha256 `cefadc7c…`), merged via #65 (`bc38334`). Updater
-verified, URL 200. 135 Python tests green.
+[v32.9.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.9.0): `patches-32.9.0.mpp`
+(sha256 `117c716c…`) and signed APK (sha256 `fd2d379a…`), merged via #66 (`073a867`). Updater
+verified, URL 200. 132 Python tests + 13 new Java tests, all green in CI (Robolectric really runs).
 
-**Biasing-dictionary bloat is now impossible.** `RamblerContactsRuntime.MAX_NAMES` was **1000**, so a
-large address book seeded every contact into MUSE_STATS. Measured on a real device export:
-**1004 entries — 867 multi-word contact phrases, 120 single-token names, 0 Bengali words**. Every one
-competed with the spoken words, so dictation returned names. Clearing it to zero made dictation
-accurate again, confirming the diagnosis.
+**Auto-Learn From My Fixes** ported from abotmaker v1.3.5: a fix is promoted only when the same
+`heard → meant` correction is seen **twice**, with zero contradictions and one intended meaning.
+Hard safety, all enforced in code: opt-in and **default off**; refuses to record at
+`MAX_WORDS = 500` (checked before any write, every write through `RamblerMuseStatsBridge`); **5 words
+per session** (reset on key hide / field switch); never in password/PIN/incognito (existing guard plus
+a defence-in-depth flag); learned words visible under Stored words and cleared by "Clear all voice
+dictionary words". Deliberate deviation from upstream: deletions are not treated as fixes.
 
-Fixes: contact seeding cap **1000 → 100**; new hard ceiling `RamblerMuseStatsBridge.MAX_WORDS = 500`
-(adds refused past it, bulk adds trimmed to remaining room — also blocks re-importing another
-keyboard's typing dictionary); Settings shows **"Dictionary is large" / "Dictionary is full"** with
-the count and limit. Tests: `RamblerDictionaryCeilingTest`.
-
-**Next queued:** port abotmaker's **Auto-Learn From My Fixes** (two-consistent-corrections rule,
-`RamblerLearnedFixes` + tracker on their origin/main). Hard requirements agreed: opt-in and default
-OFF, must respect the 500 ceiling, small per-session budget, visible and clearable, never learn in
-sensitive fields.
+Unverified on device: whether the surrounding-text reflection resolves on 18.5.4, the 10 s poll cost
+on the IME thread, and whether seeding reaches Gboard's `UserFeatureCache`.
 
 ### Next step
 v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
@@ -207,3 +202,5 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   forced (6/6), upstream audit settled the personalization question. .mpp + signed APK published.
 - 2026-12-01 v32.8.1: dictionary ceilings (contacts 1000→100, dictionary 500) after a measured
   1004-entry contact-name blowout. .mpp + signed APK published. Next: Auto-Learn From My Fixes.
+- 2026-12-01 v32.9.0: Auto-Learn From My Fixes (opt-in, two-correction rule, 500 ceiling, 5/session).
+  .mpp + signed APK published; 13 Java tests verified in CI.
