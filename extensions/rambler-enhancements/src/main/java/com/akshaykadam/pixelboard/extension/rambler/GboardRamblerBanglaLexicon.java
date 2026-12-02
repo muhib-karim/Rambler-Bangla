@@ -378,10 +378,6 @@ public final class GboardRamblerBanglaLexicon {
                 return clean;
             }
         }
-        // Protect valid_stem + valid_suffix (e.g. পরতে, দইটা, কতটায়, ডেস্কটপে, শুকাতে) before L1/L2/L3/L4
-        if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
-            return clean;
-        }
         // Level 1: strict homophone skeleton (শ/স/ষ, ন/ণ, ি/ী, ু/ূ, য/জ, ড়/ঢ়/র, ৎ/ত, ং/ঙ, ঁ)
         String k1 = skeleton1(clean);
         String cand1 = s.l1Index.get(k1);
@@ -393,6 +389,10 @@ public final class GboardRamblerBanglaLexicon {
         String fullHomophone = repairSingleHomophoneInValid(s, clean);
         if (fullHomophone != null) {
             return fullHomophone;
+        }
+        // Protect valid_stem + valid_suffix (e.g. পরতে, দইটা, কতটায়, ডেস্কটপে, শুকাতে) before L2/L3/L4
+        if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
+            return clean;
         }
         // Full valid-set single missing-hasanta conjunct repair + Level 2..4 phonetic skeletons
         if (clean.length() >= 3) {
