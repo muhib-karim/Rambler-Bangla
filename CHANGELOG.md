@@ -2,6 +2,28 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.10.0] - 2026-12-02
+
+**Systemic Bangla dictation spelling overhaul, Auto-Learn surrounding-text fix, and stale contact-cap cleanup.**
+
+### Bangla dictation accuracy & orthography
+- **Fixed `skeleton2` `্জ` conjunct bug (`GboardRamblerBanglaLexicon`):** moved jofola detection (`consonant + ্ + য`) before `য → জ` folding so `র্জ`/`ঞ্জ`/`জ্জ` conjuncts (`জর্জ`, `চার্জ`, `চেঞ্জ`, `ইঞ্জিন`, `লজ্জা`, 171 spoken words) are no longer misread as `ে`, fixing `জড়ে → জোরে` (instead of `জড়ে → জর্জ`).
+- **Colloquial Bangladeshi verb endings (`-সি/-সে/-সো/-সিলাম/-সিলো/-সিল/-সেন → -ছি/-ছে/-ছো/-ছিলাম/-ছিলো/-ছিল/-ছেন`) & `-তাসি/-তাসে`:** generalized OOV verb repair for `বলসি`, `করসি`, `খাইসি`, `গেসি`, `দিসি`, `নিসি`, `দেখসি`, `লাগসে`, `আসসে`, `বলসিলাম`, `করসিলাম`, etc. (preserving valid `বেশে`).
+- **Preserved valid colloquial `-ো` verbs and inflected stems:** trailing-`ো` stripping is now restricted strictly to `্রো` conjuncts (`চৈত্রো → চৈত্র`, `মাত্রো → মাত্র`), keeping valid `-ো` forms (`বলো`, `বসো`, `দাবো`, `বলছিলো`) intact; `PROTECT_SUFFIXES` shields valid `stem + suffix` forms (`দইটা`, `কতটায়`, `ডেস্কটপে`, `শুকাতে`) from fuzzy L2/L3/L4 rewrites; Level-4 requires `clean.length() >= 5` so short words (`নানু`, `দাবো`) are never altered.
+- **Genitive `-েরতা* → -েরটা*` & space-separated enclitics:** repairs glued `এবারেরতাও → এবারেরটাও` / `বারেরতা → বারেরটা` (preserving abstract `-তা` nouns like `ক্ষমতাই`, `স্বাধীনতাই`, `দেবতাই`), plus word-bounded `কিছু খন → কিছুক্ষণ`, `ইংলিশ এ → ইংলিশে`, `বারের তা → বারেরটা`, `পুরা লেখ তা → পুরা লেখাটা`.
+- **Word-bounded context phrase repairs (`GboardRamblerBanglaNormalizer`):** fixed unbounded `String.replace()` so compound words (`ফোন এখন`, `দরবারির`, `নাম তার`) are never corrupted, and added high-precision context guards for `জোরে` (vs `জর্জ`), `আস্তে` (vs `আসতে`), `দিন` (vs `ডিন`), `অনেক` (vs `অনেকের`), `ক্লিন` (vs `কলিন`), `বাড়ি` (vs `বারি`), `কিবোর্ডে` (vs `কিবরদে`).
+- **Lexicon cold-start wait (`80 ms` during voice commits only):** prevents first dictation on cold start from skipping the 144,558-word orthography engine.
+- **Mixed mode & CMUdict loanwords:** added `moto`/`kobe`/`tor`/`tate` to `GboardRamblerSentenceLang.CONTEXT` (`বাংলা English ভালো moto বুঝে নাকি → ... মতো ...`, while keeping `"Moto phone"` English); fixed systematic CMUdict `-ted → ্টড`, `-ded → ্ডড`, and `transl*/transm* → ট্রানজ*` artifacts (`translated → ট্রান্সলেটেড`, `expected → এক্সপেক্টেড`, `ended → এন্ডেড`) plus curated entries (`clean → ক্লিন`, `whereas → হোয়্যারঅ্যাজ`, `phonetical → ফোনেটিক্যাল`, `rambler → রাম্বলার`).
+- **Live Gemini Rambler+ & Lite prompts:** strengthened `GEMINI_PURE_BANGLA_INSTRUCTION`, `GEMINI_MIXED_BANGLA_INSTRUCTION`, `ALL_BANGLA_SCRIPT_RULE`, and `MIXED_BN_EN_SCRIPT_RULE` with homophone and colloquial verb/enclitic guidance.
+
+### Auto-Learn & UI polish
+- **Auto-Learn From My Fixes (`f6d0952` + `v32.10.0`):** bound Gboard `18.5.4` `Lpcn;->l(III)Lpdx;` and `Lpdx` getters (`l`, `n`, `m`) via `RamblerDynamicConfig`, replaced unordered `Class.getMethods()` lookup with cached deterministic method handles, added `1,500 ms` initial settle delay before the `10 s` polls, wired `onVoiceStart()` and `onKeyboardHidden()`, and suppressed learning on sensitive fields.
+- **Stale contact-cap UI copy:** updated `"up to 1,000"` to `100` (`RamblerContactsRuntime.MAX_NAMES`) in Settings, patch metadata, and `README.md`.
+
+### Verification status
+- **Unit, CI & static bytecode:** verified by Python test suite, `GboardRamblerBanglaNormalizerRepairTest`, `RamblerBanglaRuntimeTest`, `RamblerLearnedFixesTest` (Robolectric), `RamblerEnhancementsPatchTest`, Gradle CI (`lintDebug`, `:patches:test`), and Colab Morphe build + JADX clean-decompile check on Gboard `18.5.4`.
+- **Awaiting on-device verification:** live microphone test of the new spelling fixes, Auto-Learn surrounding-text polling on physical hardware, and Gboard `UserFeatureCache` seeding propagation.
+
 ## [32.9.0] - 2026-12-01
 
 **Rambler now learns from your corrections — safely.**

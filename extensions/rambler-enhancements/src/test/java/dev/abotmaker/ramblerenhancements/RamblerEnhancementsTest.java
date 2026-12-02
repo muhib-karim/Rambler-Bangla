@@ -46,6 +46,9 @@ public final class RamblerEnhancementsTest {
         RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD = "h";
         RamblerDynamicConfig.PCN_GET_EDITOR_INFO_METHOD = "k";
         RamblerDynamicConfig.PCN_PERFORM_ACTION_METHOD = "y";
+        RamblerDynamicConfig.PCN_GET_SURROUNDING_METHOD = "l";
+        RamblerDynamicConfig.PDX_BEFORE_CURSOR_METHOD = "n";
+        RamblerDynamicConfig.PDX_AFTER_CURSOR_METHOD = "m";
         RamblerDynamicConfig.FEATURE_WAVEFORM = false;
         RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = false;
         RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = false;

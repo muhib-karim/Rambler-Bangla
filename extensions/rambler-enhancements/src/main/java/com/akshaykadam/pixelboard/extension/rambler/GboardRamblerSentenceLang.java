@@ -36,7 +36,7 @@ final class GboardRamblerSentenceLang {
       "lagbe", "thaki", "thake");
   // Words that are Bangla grammar AND common English/short forms: Bangla evidence only next to other Bangla
   // evidence (tumi to ashbe, age ami jabo); otherwise weak English (dictionary words) or neutral.
-  static final HashSet<String> CONTEXT = set("to", "take", "age", "pore", "tar", "o", "se", "re", "ra");
+  static final HashSet<String> CONTEXT = set("to", "take", "age", "pore", "tar", "o", "se", "re", "ra", "moto", "kobe", "tor", "tate");
   // High-frequency Bangla content words (weight 1) that the dictionary checks leave unknown.
   static final HashSet<String> BN_CONTENT = set(
       "onek", "beshi", "kotha", "shobai", "sobai", "ektu", "gorom", "thanda", "tay", "thak", "tarpor", "bhalo", "valo", "sundor",
