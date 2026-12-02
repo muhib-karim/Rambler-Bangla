@@ -143,7 +143,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertFalse("Romanized 'mishano' must convert in Mixed mode: " + mix1,
                 mix1.toLowerCase().contains("mishano"));
         Assert.assertTrue("Existing Bengali tail must stay intact: " + mix1,
-                mix1.contains("বাংলা ইংলিশ কথা মিশাই বুঝে."));
+                mix1.contains("বাংলা ইংলিশ কথা মিশাই বুঝে\u0964"));
 
         // Real Screenshot 1 mixed sentence #2 (Bangla clauses + English word + English tail clause)
         String mix2 = GboardRamblerScriptFix.processVoice(
@@ -223,9 +223,9 @@ public class RamblerBanglaRuntimeTest {
     public void atMentionStoreLearnsRanksFiltersAndRespectsEmailContext() {
         // 1. Completed token extraction (handles + full emails + email domains, ignores partial tail)
         java.util.List<String> extracted = RamblerAtMentionStore.extractCompletedTokens(
-                "ask @grok and @claude, then email user@gmail.com or @partial");
+                "ask @username and @team, then email user@example.com or @partial");
         Assert.assertEquals(
-                java.util.Arrays.asList("@grok", "@claude", "user@gmail.com", "@gmail.com"),
+                java.util.Arrays.asList("@username", "@team", "user@example.com", "@example.com"),
                 extracted);
 
         // 2. Active prefix extraction
@@ -237,9 +237,9 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertFalse(bare.emailDomainContext);
 
         RamblerAtMentionStore.ActivePrefix handlePrefix =
-                RamblerAtMentionStore.extractActivePrefix("ask @gr");
+                RamblerAtMentionStore.extractActivePrefix("ask @us");
         Assert.assertNotNull(handlePrefix);
-        Assert.assertEquals("@gr", handlePrefix.prefix);
+        Assert.assertEquals("@us", handlePrefix.prefix);
         Assert.assertEquals(3, handlePrefix.deleteCount);
         Assert.assertFalse(handlePrefix.emailDomainContext);
 
@@ -254,47 +254,47 @@ public class RamblerBanglaRuntimeTest {
 
         // 3. Frequency + recency ranking & personalized-only standalone '@' behavior
         java.util.List<RamblerAtMentionStore.Entry> learned = java.util.Arrays.asList(
-                new RamblerAtMentionStore.Entry("@claude", 5, 2000L),
-                new RamblerAtMentionStore.Entry("@grok", 9, 1000L),
-                new RamblerAtMentionStore.Entry("@anthropic.com", 4, 1500L));
+                new RamblerAtMentionStore.Entry("@team", 5, 2000L),
+                new RamblerAtMentionStore.Entry("@username", 9, 1000L),
+                new RamblerAtMentionStore.Entry("@example.org", 4, 1500L));
 
         // Standalone '@' must show ONLY learned entries (never fixed hardcoded email domains)
         java.util.List<String> onBareAt = RamblerAtMentionStore.suggest(learned, bare, 8);
         Assert.assertEquals(
-                java.util.Arrays.asList("@grok", "@claude", "@anthropic.com"),
+                java.util.Arrays.asList("@username", "@team", "@example.org"),
                 onBareAt);
         Assert.assertFalse(onBareAt.contains("@gmail.com"));
         Assert.assertTrue(RamblerAtMentionStore.suggest(
                 java.util.Collections.emptyList(), bare, 8).isEmpty());
 
-        java.util.List<String> onGr = RamblerAtMentionStore.suggest(learned, handlePrefix, 5);
-        Assert.assertEquals(java.util.Collections.singletonList("@grok"), onGr);
+        java.util.List<String> onHandle = RamblerAtMentionStore.suggest(learned, handlePrefix, 5);
+        Assert.assertEquals(java.util.Collections.singletonList("@username"), onHandle);
 
         // Explicit email-domain context ("user@g") still suggests matching email domains
         java.util.List<String> onEmailG = RamblerAtMentionStore.suggest(learned, emailPrefix, 5);
         Assert.assertEquals(java.util.Collections.singletonList("@gmail.com"), onEmailG);
 
         // 4. Pending-token commit validation (Send/Enter/Hide) & full-text extraction
-        Assert.assertTrue(RamblerAtMentionStore.isValidPendingTokenForCommit("@grok", false));
-        Assert.assertFalse(RamblerAtMentionStore.isValidPendingTokenForCommit("@g", false));
+        Assert.assertTrue(RamblerAtMentionStore.isValidPendingTokenForCommit("@username", false));
+        Assert.assertFalse(RamblerAtMentionStore.isValidPendingTokenForCommit("@u", false));
         Assert.assertFalse(RamblerAtMentionStore.isValidPendingTokenForCommit("@", false));
         Assert.assertTrue(RamblerAtMentionStore.isValidPendingTokenForCommit("@gmail.com", true));
-        Assert.assertFalse(RamblerAtMentionStore.isValidPendingTokenForCommit("@grok", true));
+        Assert.assertFalse(RamblerAtMentionStore.isValidPendingTokenForCommit("@username", true));
         Assert.assertEquals(
-                java.util.Arrays.asList("@grok", "@claude"),
-                RamblerAtMentionStore.extractAllTokens("ask @grok and @claude"));
+                java.util.Arrays.asList("@username", "@team"),
+                RamblerAtMentionStore.extractAllTokens("ask @username and @team"));
 
         // 5. In-memory record + forget + serialization round-trip
-        RamblerAtMentionStore.recordToken(null, "@grok", 100L);
-        RamblerAtMentionStore.recordToken(null, "@claude", 200L);
-        RamblerAtMentionStore.recordToken(null, "@grok", 300L);
+        RamblerAtMentionStore.recordToken(null, "@username", 100L);
+        RamblerAtMentionStore.recordToken(null, "@team", 200L);
+        RamblerAtMentionStore.recordToken(null, "@username", 300L);
         java.util.List<RamblerAtMentionStore.Entry> stored = RamblerAtMentionStore.readEntries(null);
         Assert.assertEquals(2, stored.size());
         String serialized = RamblerAtMentionStore.serializeEntries(stored);
         java.util.List<RamblerAtMentionStore.Entry> roundTrip =
                 RamblerAtMentionStore.deserializeEntries(serialized);
         Assert.assertEquals(2, roundTrip.size());
-        Assert.assertTrue(RamblerAtMentionStore.forgetToken(null, "@grok"));
+        Assert.assertTrue(RamblerAtMentionStore.forgetToken(null, "@username"));
         Assert.assertEquals(1, RamblerAtMentionStore.countLearned(null));
 
         // 6. Native Gboard fixed email_provider_completion stays OFF by default so fixed domains
@@ -380,7 +380,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("32.12.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("33.0.0", RamblerAutoUpdater.CURRENT_VERSION);
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));

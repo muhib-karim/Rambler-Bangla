@@ -850,6 +850,12 @@ public final class GboardRamblerScriptFix {
                     protectedChar[p] = true;
                 }
             }
+            java.util.regex.Matcher timeMatcher = GboardRamblerSegmentLock.TIME_SUFFIX.matcher(text);
+            while (timeMatcher.find()) {
+                for (int p = timeMatcher.start(); p < timeMatcher.end() && p < len; p++) {
+                    protectedChar[p] = true;
+                }
+            }
 
             java.util.ArrayList<java.lang.String> tokens = new java.util.ArrayList<>();
             java.util.ArrayList<java.lang.String> mapped = new java.util.ArrayList<>();
@@ -859,8 +865,17 @@ public final class GboardRamblerScriptFix {
                 char ch = text.charAt(idx);
                 if (isLatinLetter(ch)) {
                     int end = idx + 1;
-                    while (end < len && isLatinLetter(text.charAt(end))) {
-                        end++;
+                    while (end < len) {
+                        char nc = text.charAt(end);
+                        if (isLatinLetter(nc)) {
+                            end++;
+                        } else if ((nc == '\'' || nc == '\u2019')
+                                && end + 1 < len
+                                && isLatinLetter(text.charAt(end + 1))) {
+                            end++;
+                        } else {
+                            break;
+                        }
                     }
                     java.lang.String tok = text.substring(idx, end);
                     tokens.add(tok);
@@ -870,25 +885,34 @@ public final class GboardRamblerScriptFix {
                         k = 6;
                     } else if (tok.length() == 1) {
                         k = 4;
-                    } else if (!hasInternalUpper(tok)) {
-                        boolean apostropheBefore = idx > 0 && (text.charAt(idx - 1) == '\'' || text.charAt(idx - 1) == '\u2019');
-                        boolean apostropheAfter = end < len && (text.charAt(end) == '\'' || text.charAt(end) == '\u2019');
-                        if (!apostropheBefore && !apostropheAfter) {
-                            java.lang.String lo = tok.toLowerCase(java.util.Locale.US);
-                            if (banglaOnlyLayout && FORCE_BANGLA.contains(lo)) {
-                                conv = convertToken(isVoice ? lo : tok, lo);
-                                k = conv != null ? 1 : 0;
-                            } else if (ENGLISH.contains(lo)) {
-                                if (KEEP_TOKENS.contains(lo)) {
+                    } else {
+                        java.lang.String lo = tok.toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+                        if (lo.indexOf('\'') >= 0) {
+                            java.lang.String curatedContraction =
+                                    com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.CURATED_BANGLA_LOANS.get(lo);
+                            if (curatedContraction != null) {
+                                conv = curatedContraction;
+                                k = 1;
+                            }
+                        } else if (!hasInternalUpper(tok)) {
+                            boolean apostropheBefore = idx > 0 && (text.charAt(idx - 1) == '\'' || text.charAt(idx - 1) == '\u2019');
+                            boolean apostropheAfter = end < len && (text.charAt(end) == '\'' || text.charAt(end) == '\u2019');
+                            if (!apostropheBefore && !apostropheAfter) {
+                                if (banglaOnlyLayout && FORCE_BANGLA.contains(lo)) {
+                                    conv = convertToken(isVoice ? lo : tok, lo);
+                                    k = conv != null ? 1 : 0;
+                                } else if (ENGLISH.contains(lo)) {
+                                    if (KEEP_TOKENS.contains(lo)) {
+                                        k = FORCE_BANGLA.contains(lo) ? 3 : 2;
+                                    } else {
+                                        k = 2;
+                                    }
+                                } else if (KEEP_TOKENS.contains(lo)) {
                                     k = FORCE_BANGLA.contains(lo) ? 3 : 2;
                                 } else {
-                                    k = 2;
+                                    conv = convertToken(isVoice ? lo : tok, lo);
+                                    k = conv != null ? 1 : 0;
                                 }
-                            } else if (KEEP_TOKENS.contains(lo)) {
-                                k = FORCE_BANGLA.contains(lo) ? 3 : 2;
-                            } else {
-                                conv = convertToken(isVoice ? lo : tok, lo);
-                                k = conv != null ? 1 : 0;
                             }
                         }
                     }
@@ -955,7 +979,7 @@ public final class GboardRamblerScriptFix {
                         outTok = convertTokenLoan(tok, lo);
                     }
                 } else {
-                    java.lang.String lo = tok.toLowerCase(java.util.Locale.US);
+                    java.lang.String lo = tok.toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
                     // Pure Bangla priority: curated Bengali EXCEPTIONS -> curated loan overrides -> LoanSpell OVERRIDE -> 2,265-word Avro Tier-1 -> mapped -> LoanTable/transliterator
                     outTok = EXCEPTIONS.get(lo);
                     if (outTok == null) {
