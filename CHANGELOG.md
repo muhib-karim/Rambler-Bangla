@@ -2,6 +2,24 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.12.0] - 2026-12-02
+
+**Whole-project audit polish, code & CI hardening, and complete documentation/SVG parity.**
+
+### Code, CI & test quality
+- **Zero unchecked warnings & clean source headers (`GboardRamblerScriptFix`, `GboardRamblerEnglishWords`, `GboardRamblerSegmentLock`, `GboardRamblerTier1`):** parameterized raw `ArrayList`/`HashMap` declarations and locals in `GboardRamblerScriptFix` and removed stale decompiler `loaded from` banner comments.
+- **Lexicon & Settings Javadoc alignment (`GboardRamblerBanglaLexicon`, `GboardKeyboardAppearanceSettingsGroupFeature`):** updated lexicon counts from `190,405` to the actual `144,558` valid words (`+ 29,424` spoken frequency entries) and corrected the `Appearance & Theme` Javadoc (`AMOLED Dark Keyboard` is registered directly at `Patches → Keyboard`).
+- **Morphe patch metadata (`RamblerBanglaPatches.kt`, `patches-list.json`):** updated `Rambler Bangla Phonetic & Multilingual Engine` description to reflect the `v32.x` Gemini Rambler+ prompting, `20,609` Aksharantar/CMU loanword table, `25,000` Banglish list, and `144,558`-word lexicon.
+- **CI & Python test hygiene (`.github/workflows/ci.yml`, `tests/python/test_release_metadata.py`):** added `:extensions:calculator:testDebugUnitTest` and `:extensions:extension:testDebugUnitTest` (`dev.jason.gboardpatches.extension.swiftkey.*`) to CI; fixed the unclosed file handle leak in `test_release_metadata.py` (eliminating `2,558` `ResourceWarning` lines); and added regression guards for SVG/doc version parity, active documentation accuracy, and SHA-pinned GitHub Actions workflows with explicit `permissions:`.
+
+### Documentation & visual polish
+- **Homepage, GitHub Pages & SVGs (`README.md`, `docs/index.html`, `docs/banner.svg`, `docs/feature-showcase.svg`):** removed outdated `1-tap SwiftKey Preset` and inconsistent `190k`/`89,556` lexicon claims from active sections, aligned `SwiftKey Mode` docs with the `v32.5+` opt-in native-strip implementation, added `Auto-Learn From Fixes`, opt-in `Dictation Haptics`, and `Gboard-patches v4.6.0` voice battery/rotation fixes to feature highlights, fixed the mislabeled `v32.9.0` roadmap entry (with `v32.7.0`–`v32.8.1` milestones restored), and updated banners/cards to `v32.12.0`.
+- **Attribution, licensing & contributor guides (`ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `NOTICE`, `docs/LICENSING-AUDIT.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, `docs/VALIDATION.md`, `docs/RELEASING.md`):** synchronized upstream snapshot revisions (`jasonwu1994/Gboard-patches` `ac288df` v4.6.0; `abotmaker/gboard-rambler-enhancements` `e1e7406` v1.3.8) and documented both the primary `v32.x` Morphe 2.1 workflow and the legacy `18.3.1` standalone smali workflow cleanly.
+
+### Verification status
+- **Verified in CI / unit tests / Colab / DEX:** `141` Python unit tests (`python3 -W default`, `0` `ResourceWarning`s), CI gate & URL allowlist selftests, `:extensions:calculator:testDebugUnitTest`, `:extensions:extension:testDebugUnitTest`, `:extensions:rambler-enhancements:testDebugUnitTest` + `lintDebug`, `:patches:verifyGboardCapabilityWiring`, `:patches:test`, Colab `60/60` Morphe CLI patch build on Gboard `18.5.4`, local DEX duplicate-class check (`0` duplicates), maintainer APK signing (`679cfdec...`), and published asset SHA-256 verification.
+- **Awaiting physical-device verification:** real-hardware live mic Bangla dictation accuracy, battery/screen-rotation continuity during Rambler dictation, physical haptics vibration feel, Auto-Learn surrounding-text reflection, and `UserFeatureCache` seeding.
+
 ## [32.11.1] - 2026-12-02
 
 **Velar nasal (`ng + vowel → ঙ্গ`) transliteration, medial independent-vowel & Romanized `া` lexicon recovery, general noun classifier (`-তা* → -টা*`) repair, and spoken adverb/phrase fixes.**

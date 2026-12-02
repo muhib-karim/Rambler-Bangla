@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v32.11.1 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v32.12.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, MIT,
 MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
@@ -69,7 +69,7 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
   by `scripts/build_bangla_lexicon.py` to build `GboardRamblerBanglaLexiconData.java`.
 - **LibreOffice `bn_BD` Hunspell Dictionary** (`LibreOffice/dictionaries`, **GNU GPL v2.0+ / LGPL / MPL**) —
   https://github.com/LibreOffice/dictionaries/tree/master/bn_BD — 79,224 Bangladesh Bangla Academy
-  root entries combined into the 190,405-word offline valid Bengali lexicon.
+  root entries combined into the 144,558-word offline valid Bengali lexicon (including 55,001 productive inflections from 89,557 stems, plus 29,424 spoken frequency entries).
 - **HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`)** (`hermitdave/FrequencyWords`, **MIT / CC-BY-SA**) —
   https://github.com/hermitdave/FrequencyWords — OpenSubtitles spoken Bengali & English frequency rankings
   used to rank phonetic-skeleton spell-correction candidates (`v31.9.0+`) and top-25k loanwords (`v32.2.0`).

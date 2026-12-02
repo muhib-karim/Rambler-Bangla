@@ -13,14 +13,15 @@ import java.util.zip.GZIPInputStream;
 /**
  * Full-language offline Bengali orthography &amp; phonetic-skeleton spell-correction engine.
  *
- * <p>Backed by 190,405 authoritative Bengali words from OpenBangla Keyboard (GPL-3.0) and
- * LibreOffice {@code bn_BD} Hunspell (GPL-2.0+/LGPL/MPL), ranked by spoken Bengali usage
- * frequency from HermitDave FrequencyWords (MIT / CC-BY-SA).</p>
+ * <p>Backed by 144,558 authoritative Bengali words (including 55,001 productive inflections
+ * from 89,557 stems) built from OpenBangla Keyboard (GPL-3.0) and LibreOffice {@code bn_BD}
+ * Hunspell (GPL-2.0+/LGPL/MPL), with 29,424 spoken Bengali usage entries ranked from HermitDave
+ * FrequencyWords (MIT / CC-BY-SA).</p>
  *
  * <p>Design invariants:
  * <ul>
- *   <li><b>Zero false positives on valid Bengali words:</b> All 190,405 valid words are stored in
- *       a compact sorted UTF-8 byte blob (~4.5 MB, zero per-word String GC overhead) and checked
+ *   <li><b>Zero false positives on valid Bengali words:</b> All 144,558 valid words are stored in
+ *       a compact sorted UTF-8 byte blob (~3.5 MB, zero per-word String GC overhead) and checked
  *       via binary search in ~5 microseconds.</li>
  *   <li><b>Level-1 Strict Homophone Skeleton:</b> Collapses Bengali characters pronounced
  *       identically in spoken Bangla ({@code শ/স/ষ}, {@code ণ/ন}, {@code ি/ী}, {@code ু/ূ},
@@ -705,7 +706,7 @@ public final class GboardRamblerBanglaLexicon {
                 }
 
                 // 2. Load every sorted authoritative Bengali word (roots plus generated inflections) into a flat UTF-8 byte blob
-                //    + int[] offset table (zero 190K String heap bloat) and backfill formal L1 entries.
+                //    + int[] offset table (zero 144K String heap bloat) and backfill formal L1 entries.
                 byte[] validGz = decodeBase64Chunks(GboardRamblerBanglaLexiconData.validDeltaGzipBase64Chunks());
                 ByteArrayOutputStream blobOut = new ByteArrayOutputStream(3_500_000);
                 int maxCount = GboardRamblerBanglaLexiconData.VALID_COUNT + 16;

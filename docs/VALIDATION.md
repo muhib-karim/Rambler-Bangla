@@ -1,5 +1,8 @@
 # Validation status
 
+> **Current `v32.x` Morphe status (`Gboard 18.5.4`, 60 patches):** Live verification metrics live in [the repository README](../README.md#device-free-ci), [`CHANGELOG.md`](../CHANGELOG.md), and [`PROJECT_BRAIN.md`](PROJECT_BRAIN.md) (`141` Python unit tests, `22`-check synthetic static suite, `317` `:patches:test` checks, Android extension unit/Robolectric tests + lint, Colab `60/60` Morphe CLI + DEX checks, and Android 15 KVM ART/IME smoke tests).
+> The record below is the historical **2026-09-20 baseline validation** for the legacy Gboard `18.3.1` standalone smali pipeline.
+
 Date: 2026-09-20. Environment: offline Linux workspace, JDK 21, no device.
 
 ## A. Passed locally (no device required)

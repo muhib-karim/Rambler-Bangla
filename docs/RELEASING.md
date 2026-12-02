@@ -1,9 +1,20 @@
 # Releasing
 
-How a Rambler Bangla release is cut in this repository. Releases are
-**source only**: a release is a git tag, release notes and a provenance record.
-No APK is ever attached, because a patched keyboard contains Google's
-proprietary Gboard code (see [`LICENSING-AUDIT.md`](LICENSING-AUDIT.md)).
+How a Rambler Bangla release is cut in this repository.
+
+## Current `v32.x` Morphe Suite (Gboard 18.5.4, 60 Patches)
+
+1. **Version & metadata sync:** Bump `version` in `gradle.properties`, `CURRENT_VERSION` in `extensions/rambler-enhancements/.../RamblerAutoUpdater.java` (+ assertion in `RamblerBanglaRuntimeTest.java`), `patches-bundle.json`, `patches-list.json`, `CHANGELOG.md`, `ATTRIBUTION.md`, `README.md`, `docs/index.html`, `docs/banner.svg`, and `docs/feature-showcase.svg`. Ensure `python3 -W default -m unittest discover -s tests/python -v` (`test_release_metadata.py` + `test_docs_homepage.py`) passes with zero warnings and `0` private-email / local-path hits.
+2. **Pull Request & CI:** Open a PR against `main` (never push directly to `main`) and wait for all checks in `.github/workflows/ci.yml` and `.github/workflows/tests.yml` to pass (`Python unit tests`, `Static suite`, and `Morphe patches & Android extensions` including extension tests, lint, and `:patches:test`).
+3. **Build `.mpp` & patched Gboard `18.5.4` APK:** Run `:patches:buildAndroid` and `generatePatchesList`, patch an official Gboard `18.5.4.993608717-release-arm64-v8a` binary with `morphe-cli.jar` (`60/60`), verify `patches-list.json` parity and zero duplicate DEX classes, and merge the green PR.
+4. **Sign & publish Release:** Create a draft GitHub release on `main`, attach `patches-<version>.mpp` and `input.apk`, dispatch `.github/workflows/private-test-build.yml` to sign with the maintainer key (`679cfdec...`) and generate `SHA256SUMS.txt`, verify HTTP 200 and checksums, and publish.
+5. **Post-release sync PR:** Update `patches-bundle.json` `"created_at"` to the exact GitHub release UTC `published_at`, update [`docs/PROJECT_BRAIN.md`](PROJECT_BRAIN.md) and [`HANDOFF.md`](../HANDOFF.md), and merge via PR.
+
+---
+
+## Legacy `v29.x` Gboard `18.3.1` Standalone Release Workflow
+
+The detailed checklist below documents the legacy `v29.x` Gboard 18.3.1 source-only flow. Releases in that track are **source only**: a release is a git tag, release notes and a provenance record. No APK is attached, because a patched keyboard contains Google's proprietary Gboard code (see [`LICENSING-AUDIT.md`](LICENSING-AUDIT.md)).
 
 ## Contents
 

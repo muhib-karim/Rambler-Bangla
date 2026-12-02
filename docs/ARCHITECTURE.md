@@ -1,6 +1,9 @@
 # Architecture
 
-Rambler Bangla has three parts that meet at one method inside Gboard 18.3.1:
+Rambler Bangla runs two complementary tracks sharing the same fail-closed philosophy:
+
+- **Primary `v32.x` Morphe 2.1.0 Suite (`patches/`, `extensions/` — Gboard `18.5.4`):** 60 composable Kotlin/Dexlib2 patches + 3 `.rve` Java extensions (`gboard-patches.rve`, `calculator.rve`, `rambler-enhancements.rve`) delivering 3-mode Bangla/Mixed/English Gemini Rambler+ voice typing, a 144,558-word Bengali orthography lexicon + 20,609 Aksharantar/CMU loanwords, opt-in SwiftKey Mode & Dictation Haptics, Auto-Learn From Fixes, native `@mention`/email/1-digit strip, Clipboard Drag-to-Reorder, live AMOLED Dark, and SHA-256 verified in-app updates (see [the repository README](../README.md)).
+- **Legacy `v29.x` Standalone Smali Track (`standalone-patcher/`, `extension-src/` — Gboard `18.3.1`):** documented in detail below — three parts that meet at one method inside Gboard 18.3.1:
 
 1. a **fail-closed smali patcher** (`standalone-patcher/dex_patch.py`) driven by
    a hash-only profile (`fingerprints/gboard-18.3.1.json`),
@@ -185,7 +188,7 @@ hashes have one source. `build_fixture.sh` assembles `classes.dex` with smali,
 compiles the runtime with `javac` and d8 into `classes2.dex`, links the manifest
 with aapt2 and signs with a locally generated, fixture-only key.
 
-[`tests/run_tests.sh`](../tests/run_tests.sh) runs 21 checks in six stages:
+[`tests/run_tests.sh`](../tests/run_tests.sh) runs 22 checks in six stages:
 
 | Stage | What it asserts |
 | --- | --- |
@@ -196,10 +199,7 @@ with aapt2 and signs with a locally generated, fixture-only key.
 | 5. APK validation | Patched and re-signed fixture passes APK Signature Scheme v2 verification; androguard parses stock and patched APKs |
 | 6. Identity-rename round-trip | A label-variant fixture renamed to a label with an astral character reads the exact label back through aapt2's strict string-pool parser and androguard; guards the AXML UTF-16 length fix in `rename/axml_pool.py`. The fixture carries no package-identity strings, so this stage exercises the manifest label rewrite only, not package, DEX or arsc renaming |
 
-[`tests/python/test_dex_patch.py`](../tests/python/test_dex_patch.py) adds 26
-standard-library unit tests for the patcher's helpers and checks that the
-loanword override block in the Java runtime matches
-`data/loanspell/overrides.tsv`.
+[`tests/python/test_dex_patch.py`](../tests/python/test_dex_patch.py) adds 45 standard-library unit tests for the patcher's helpers and checks that the loanword override block in the Java runtime matches `data/loanspell/overrides.tsv` (part of the 141-test `tests/python/` suite).
 
 GitHub Actions runs both suites on every push to `main` and every pull request
 ([`ci.yml`](../.github/workflows/ci.yml)); [`tests.yml`](../.github/workflows/tests.yml)
