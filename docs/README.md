@@ -1,17 +1,15 @@
 # Documentation
 
-Index of the documentation in this folder. Start with the user guide if you want
-to apply the patch, or the architecture overview if you want to understand or
-change it. The project overview is in the [repository README](../README.md).
+Index of the documentation in this folder. For the current **v32.x Morphe 2.1 (60-patch, Gboard 18.5.4)** setup and build steps start with the [repository README](../README.md); see [USER_GUIDE.md](USER_GUIDE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for both the v32.x Morphe workflow and the legacy Gboard 18.3.1 standalone patcher.
 
 ## Guides
 
 | Document | What it covers |
 | --- | --- |
-| [USER_GUIDE.md](USER_GUIDE.md) | Prerequisites, the verify, patch and verify flow, signing and installing on your own device, layouts and settings, exit codes and troubleshooting |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Patcher pipeline (fingerprints, anchors, dataflow, smali patch, verify), the Java policy runtime, `extension-src`, and the CI suite with its synthetic APK |
-| [RELEASING.md](RELEASING.md) | Versioning, changelog, release notes, tags, the GitHub Release, fingerprint updates and signing policy |
-| [SIDE-BY-SIDE.md](SIDE-BY-SIDE.md) | The package rename that lets a build install next to the stock keyboard, and its verification results |
+| [USER_GUIDE.md](USER_GUIDE.md) | 2-minute Morphe setup (Gboard 18.5.4) plus the full legacy 18.3.1 verify/patch/sign/install flow, exit codes and troubleshooting |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Current v32.x Morphe/extension architecture plus the legacy 18.3.1 smali pipeline, policy runtime, `extension-src`, and synthetic CI suite |
+| [RELEASING.md](RELEASING.md) | Versioning, Morphe `.mpp` / release-manifest workflow, signing, changelog, release notes, and fingerprint updates |
+| [SIDE-BY-SIDE.md](SIDE-BY-SIDE.md) | The package rename that lets a build install next to stock Gboard (`com.aidev2024.ramblerbangla`), and its verification results |
 | [PROJECT_BRAIN.md](PROJECT_BRAIN.md) | Working memory for coding agents (see `AGENTS.md`): current status, next step and a session log |
 
 ## Evidence and validation
@@ -31,6 +29,8 @@ change it. The project overview is in the [repository README](../README.md).
 | [V29-DESIGN.md](V29-DESIGN.md) | V29 design: multilingual dictation and Bangla spelling normalization |
 | [V29-FIXTURES.md](V29-FIXTURES.md) | V29 named fixtures: intended output changes against v28d |
 | [V29-GBOARD-PARITY.md](V29-GBOARD-PARITY.md) | V29 Gboard parity study for multilingual dictation |
+| [SPELLING-PLAN.md](SPELLING-PLAN.md) | Bengali dictation error-class breakdown & systematic remediation plan |
+| [CONTEXT-REPAIR-DESIGN.md](CONTEXT-REPAIR-DESIGN.md) | Bigram context-repair design & 7.46M-token Leipzig corpus benchmark |
 
 ## Release notes
 
@@ -46,13 +46,15 @@ change it. The project overview is in the [repository README](../README.md).
 | --- | --- |
 | [spelling-corpus-v1.tsv](spelling-corpus-v1.tsv) | V29 spelling corpus: romanized input, v28d converter output and canonical spelling (52 entries) |
 | [index.html](index.html) | GitHub Pages landing page, served at <https://muhib-karim.github.io/Rambler-Bangla/> |
-| [banner.svg](banner.svg), [assets/](assets/) | Banner, icon, brand sheet, icon showcase, favicon and the test-run render |
+| [banner.svg](banner.svg), [feature-showcase.svg](feature-showcase.svg), [assets/](assets/) | Hero banner, six-card feature poster, icon, brand sheet, icon showcase, favicon and the test-run render |
 
 ## Elsewhere in the repository
 
+- [patches-bundle.json](../patches-bundle.json) and [patches-list.json](../patches-list.json): Morphe source manifest and 60-patch JSON inventory
 - [CHANGELOG.md](../CHANGELOG.md), [CONTRIBUTING.md](../CONTRIBUTING.md),
   [SECURITY.md](../SECURITY.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md),
-  [ATTRIBUTION.md](../ATTRIBUTION.md)
+  [ATTRIBUTION.md](../ATTRIBUTION.md), [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md),
+  [NOTICE](../NOTICE)
 - [ledger/](../ledger/): per-version build provenance records
 - [verification/](../verification/): dated verification records
 - [tests/v29.3/README.md](../tests/v29.3/README.md): V29.3 golden corpus and scorer

@@ -120,7 +120,8 @@ class ReleaseMetadataTests(unittest.TestCase):
             fp = os.path.join(ROOT, rel)
             if not os.path.isfile(fp) or os.path.getsize(fp) > 2_000_000:
                 continue
-            raw = open(fp, "rb").read()
+            with open(fp, "rb") as fh:
+                raw = fh.read()
             if b"\x00" in raw[:4096]:
                 continue
             text = raw.decode("utf-8", "replace")
@@ -132,6 +133,56 @@ class ReleaseMetadataTests(unittest.TestCase):
     def test_lexicon_script_has_no_hardcoded_workspace_path(self):
         script = _read_text("scripts/build_bangla_lexicon.py")
         self.assertNotIn("/root/" + "workspace", script)
+
+    def test_svg_banners_match_current_version_and_no_stale_claims(self):
+        gradle_m = re.search(r"^version\s*=\s*([^\s#]+)", self.gradle_props, re.M)
+        self.assertIsNotNone(gradle_m)
+        ver = f"v{gradle_m.group(1)}"
+
+        banner_svg = _read_text("docs/banner.svg")
+        showcase_svg = _read_text("docs/feature-showcase.svg")
+        self.assertIn(ver, banner_svg)
+        self.assertIn(ver, showcase_svg)
+
+        readme_active = _read_text("README.md").split("## Roadmap", 1)[0]
+        site_active = _read_text("docs/index.html").split('<section id="roadmap"', 1)[0]
+        stale_claims = ("SwiftKey Preset", "190k lexicon", "190k-lexicon", "89,556-word")
+        for label, body in (
+            ("docs/feature-showcase.svg", showcase_svg),
+            ("README.md (active)", readme_active),
+            ("docs/index.html (active)", site_active),
+        ):
+            for stale in stale_claims:
+                self.assertNotIn(stale, body, f"Stale claim {stale!r} in {label}")
+
+    def test_docs_reference_current_version(self):
+        gradle_m = re.search(r"^version\s*=\s*([^\s#]+)", self.gradle_props, re.M)
+        self.assertIsNotNone(gradle_m)
+        raw_ver = gradle_m.group(1)
+        tag_ver = f"v{raw_ver}"
+
+        self.assertIn(tag_ver, _read_text("README.md"))
+        self.assertIn(tag_ver, _read_text("docs/index.html"))
+        self.assertIn(tag_ver, _read_text("ATTRIBUTION.md"))
+        self.assertIn(f"## [{raw_ver}]", _read_text("CHANGELOG.md"))
+
+    def test_github_workflows_pin_actions_and_declare_permissions(self):
+        wf_dir = os.path.join(ROOT, ".github", "workflows")
+        workflows = sorted(
+            fn for fn in os.listdir(wf_dir) if fn.endswith((".yml", ".yaml"))
+        )
+        self.assertTrue(workflows)
+        for fn in workflows:
+            text = _read_text(os.path.join(".github", "workflows", fn))
+            self.assertRegex(text, r"(?m)^permissions:", f"{fn} missing permissions block")
+            for target in re.findall(r"uses:\s*([^\s#]+)", text):
+                if target.startswith("./"):
+                    continue
+                self.assertRegex(
+                    target,
+                    r"@[0-9a-f]{40}$",
+                    f"{fn} has unpinned action {target!r}",
+                )
 
 
 if __name__ == "__main__":
