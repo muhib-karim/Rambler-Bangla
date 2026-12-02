@@ -1322,7 +1322,8 @@ public final class GboardRamblerScriptFix {
                     sb.append(HASANTA);
                 }
                 if (z2) {
-                    sb.append("নগ");
+                    boolean pluralGulo = matchAt(str, i, "ulo") || matchAt(str, i, "ula");
+                    sb.append(pluralGulo ? "নগ" : "\u0999\u09cd\u0997");
                     z = true;
                 } else {
                     sb.append(ANUSVARA);

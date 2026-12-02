@@ -70,6 +70,22 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
     }
 
     @Test
+    public void v32111AccurateAndClauseFinalJoniNaAndAdverbEnclitic() {
+        GboardRamblerBanglaLexicon.loadBlockingForTesting();
+        assertEquals("অ্যাকিউরেট বাংলা টাইপ করে?",
+                GboardRamblerBanglaNormalizer.normalize("একুরেত বাংলা টাইপ করে?", true));
+        assertEquals("এই লেখাটা পুরোটা বাংলা কিবোর্ড দিয়ে লেখ।",
+                GboardRamblerBanglaNormalizer.normalize("এই লেখাতা পুরোটা বাংলা কিবোর্ড দিয়ে লেখ।", true));
+        assertEquals("পুরা কথাটা সুন্দরভাবেই লিখছে",
+                GboardRamblerBanglaNormalizer.normalize("পুরা কথাটা সুন্দর ভাবেই লিখছে", true));
+        assertEquals("কেন বুঝে জানি না।",
+                GboardRamblerBanglaNormalizer.normalize("কেন বুঝে জনি না।", true));
+        // Genuine subject name "জনি" before a non-clause-ending predicate stays intact.
+        assertEquals("জনি না আসলে আমি যাব",
+                GboardRamblerBanglaNormalizer.normalize("জনি না আসলে আমি যাব", true));
+    }
+
+    @Test
     public void negativeGuardsPreserveValidHomophoneNamesAndVerbs() {
         for (String valid : new String[] {
                 "জর্জ আসবে",

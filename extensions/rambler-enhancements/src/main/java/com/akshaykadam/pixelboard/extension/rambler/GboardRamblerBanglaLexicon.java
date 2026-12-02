@@ -92,6 +92,28 @@ public final class GboardRamblerBanglaLexicon {
         {"তা", "টা"},
     };
 
+    private static final String[][] NASAL_CONJUNCT_PAIRS = {
+        {"\u09a8\u0997", "\u0999\u09cd\u0997"}, {"\u09a8\u09cd\u0997", "\u0999\u09cd\u0997"}, {"\u0982\u0997", "\u0999\u09cd\u0997"},
+        {"\u09a8\u0995", "\u0999\u09cd\u0995"}, {"\u09a8\u09cd\u0995", "\u0999\u09cd\u0995"}, {"\u0982\u0995", "\u0999\u09cd\u0995"},
+        {"\u09a8\u0996", "\u0999\u09cd\u0996"}, {"\u09a8\u09cd\u0996", "\u0999\u09cd\u0996"}, {"\u0982\u0996", "\u0999\u09cd\u0996"},
+        {"\u09a8\u0998", "\u0999\u09cd\u0998"}, {"\u09a8\u09cd\u0998", "\u0999\u09cd\u0998"}, {"\u0982\u0998", "\u0999\u09cd\u0998"},
+        {"\u09a8\u099a", "\u099e\u09cd\u099a"}, {"\u09a8\u09cd\u099a", "\u099e\u09cd\u099a"},
+        {"\u09a8\u099b", "\u099e\u09cd\u099b"}, {"\u09a8\u09cd\u099b", "\u099e\u09cd\u099b"},
+        {"\u09a8\u099c", "\u099e\u09cd\u099c"}, {"\u09a8\u09cd\u099c", "\u099e\u09cd\u099c"},
+        {"\u09a8\u099d", "\u099e\u09cd\u099d"}, {"\u09a8\u09cd\u099d", "\u099e\u09cd\u099d"},
+    };
+
+    private static final char[] BENGALI_CONSONANTS = {
+        '\u0995', '\u0996', '\u0997', '\u0998', '\u0999',
+        '\u099a', '\u099b', '\u099c', '\u099d', '\u099e',
+        '\u099f', '\u09a0', '\u09a1', '\u09a2', '\u09a3',
+        '\u09a4', '\u09a5', '\u09a6', '\u09a7', '\u09a8',
+        '\u09aa', '\u09ab', '\u09ac', '\u09ad', '\u09ae',
+        '\u09af', '\u09b0', '\u09b2',
+        '\u09b6', '\u09b7', '\u09b8', '\u09b9',
+        '\u09dc', '\u09dd', '\u09df',
+    };
+
     private static final class Snapshot {
         final byte[] validBlob;
         final int[] validOffsets; // length = count + 1
@@ -265,6 +287,13 @@ public final class GboardRamblerBanglaLexicon {
                 return cand;
             }
         }
+        String nasalFixed = repairNasalConjunctInValid(s, clean);
+        if (nasalFixed != null) {
+            return nasalFixed;
+        }
+        String nggaForm = (clean.contains("\u09a8\u0997") || clean.contains("\u09a8\u09cd\u0997"))
+                ? clean.replace("\u09a8\u09cd\u0997", "\u0999\u09cd\u0997").replace("\u09a8\u0997", "\u0999\u09cd\u0997")
+                : null;
         // Colloquial Bengali verb endings (-তেসি -> -তেছি, -তেসে -> -তেছে, -তাসি -> -তাছি, etc.) on OOV verbs
         for (String[] pair : COLLOQUIAL_VERB_ENDINGS) {
             if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
@@ -292,12 +321,27 @@ public final class GboardRamblerBanglaLexicon {
                 }
             }
         }
-        // Genitive stem ending in -ের + তা* -> -ের + টা* (e.g. এবারেরতাও -> এবারেরটাও, বারেরতা -> বারেরটা)
+        // Genitive (-েরতা* -> -েরটা*) and general OOV noun classifier (-তা* -> -টা*),
+        // strictly guarded against abstract -তা nouns (stem+"তা" valid) and 2nd-person -তা verbs (stem+"তাম"/"তেন" valid).
         for (String[] pair : GENITIVE_TA_TO_TTA) {
-            if (clean.length() > pair[0].length() + 2 && clean.endsWith(pair[0])) {
+            if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
                 String stem = clean.substring(0, clean.length() - pair[0].length());
-                if (stem.endsWith("\u09c7\u09b0") && containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
+                if (stem.length() >= 3 && stem.endsWith("\u09c7\u09b0")
+                        && containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
                     return stem + pair[1];
+                }
+                if (!containsUtf8(s, (stem + "\u09a4\u09be").getBytes(StandardCharsets.UTF_8))) {
+                    boolean isBareTa = "\u09a4\u09be".equals(pair[0]);
+                    if (isBareTa
+                            && (containsUtf8(s, (stem + "\u09a4\u09be\u09ae").getBytes(StandardCharsets.UTF_8))
+                                    || containsUtf8(s, (stem + "\u09a4\u09c7\u09a8").getBytes(StandardCharsets.UTF_8)))) {
+                        return clean;
+                    }
+                    String target = stem + pair[1];
+                    if (containsUtf8(s, target.getBytes(StandardCharsets.UTF_8))
+                            || (!isBareTa && containsUtf8(s, (stem + "\u099f\u09be").getBytes(StandardCharsets.UTF_8)))) {
+                        return target;
+                    }
                 }
             }
         }
@@ -347,6 +391,20 @@ public final class GboardRamblerBanglaLexicon {
             String conjunct = repairMissingHasantaInValid(s, clean);
             if (conjunct != null) {
                 return conjunct;
+            }
+            String medialFixed = repairMedialIndependentVowelInValid(s, clean);
+            if (medialFixed == null && nggaForm != null) {
+                medialFixed = repairMedialIndependentVowelInValid(s, nggaForm);
+            }
+            if (medialFixed != null) {
+                return medialFixed;
+            }
+            String aakarFixed = repairRomanizedAakarInValid(s, clean);
+            if (aakarFixed == null && nggaForm != null) {
+                aakarFixed = repairRomanizedAakarInValid(s, nggaForm);
+            }
+            if (aakarFixed != null) {
+                return aakarFixed;
             }
             // Level 2: aspiration + ব্য/বে jofola + geminate skeleton (top 22K spoken words)
             String k2 = skeleton2(clean);
@@ -434,6 +492,144 @@ public final class GboardRamblerBanglaLexicon {
             }
         }
         return null;
+    }
+
+    private static String repairNasalConjunctInValid(Snapshot s, String word) {
+        for (String[] pair : NASAL_CONJUNCT_PAIRS) {
+            if (word.contains(pair[0])) {
+                String cand = word.replace(pair[0], pair[1]);
+                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                    return cand;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String repairMedialIndependentVowelInValid(Snapshot s, String word) {
+        int n = word.length();
+        for (int i = 1; i < n; i++) {
+            if (!isBengaliConsonant(word.charAt(i - 1))) {
+                continue;
+            }
+            char c = word.charAt(i);
+            String sign = medialVowelToSign(c);
+            if (sign == null) {
+                continue;
+            }
+            String signed = word.substring(0, i) + sign + word.substring(i + 1);
+            if (containsUtf8(s, signed.getBytes(StandardCharsets.UTF_8))) {
+                return signed;
+            }
+            if (n >= 5 && (c == '\u0986' || c == '\u0985')) {
+                String unique = null;
+                int hits = 0;
+                for (char ch : BENGALI_CONSONANTS) {
+                    String cand = word.substring(0, i) + ch + word.substring(i + 1);
+                    if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                        unique = cand;
+                        hits++;
+                        if (hits > 1) {
+                            break;
+                        }
+                    }
+                }
+                if (hits == 1) {
+                    return unique;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String medialVowelToSign(char c) {
+        switch (c) {
+            case '\u0985': return "";       // অ
+            case '\u0986': return "\u09be"; // আ -> া
+            default: return null;
+        }
+    }
+
+    private static String repairRomanizedAakarInValid(Snapshot s, String word) {
+        int n = word.length();
+        if (n < 7
+                || word.contains("\u09cd\u09af\u09be")
+                || word.contains("\u09cd\u099f")
+                || word.contains("\u09cd\u09a1")) {
+            return null;
+        }
+        int[] idxs = new int[4];
+        int count = 0;
+        for (int i = 0; i < n - 1; i++) {
+            if (word.charAt(i) != '\u09be') {
+                continue;
+            }
+            if (i >= 2 && word.charAt(i - 2) == '\u09cd' && word.charAt(i - 1) == '\u09af') {
+                continue;
+            }
+            char nxt = word.charAt(i + 1);
+            if (nxt == '\u0987' || nxt == '\u0989' || nxt == '\u0993'
+                    || nxt == '\u09df' || nxt == '\u09af') {
+                continue;
+            }
+            if (nxt == '\u09b0' && i + 2 < n && word.charAt(i + 2) == '\u09cd') {
+                continue;
+            }
+            if (count == 4) {
+                count = 5;
+                break;
+            }
+            idxs[count++] = i;
+        }
+        if (count >= 1 && count <= 4) {
+            String uniqueDrop = null;
+            int dropHits = 0;
+            int totalMasks = 1 << count;
+            for (int mask = 1; mask < totalMasks; mask++) {
+                StringBuilder sb = new StringBuilder(n);
+                for (int j = 0; j < n; j++) {
+                    boolean skip = false;
+                    for (int b = 0; b < count; b++) {
+                        if ((mask & (1 << b)) != 0 && idxs[b] == j) {
+                            skip = true;
+                            break;
+                        }
+                    }
+                    if (!skip) {
+                        sb.append(word.charAt(j));
+                    }
+                }
+                String cand = sb.toString();
+                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                    uniqueDrop = cand;
+                    dropHits++;
+                    if (dropHits > 1) {
+                        break;
+                    }
+                }
+            }
+            if (dropHits == 1) {
+                return uniqueDrop;
+            }
+        }
+        String uniqueCons = null;
+        int consHits = 0;
+        for (int i = 0; i < n; i++) {
+            if (word.charAt(i) != '\u09be') {
+                continue;
+            }
+            for (char ch : BENGALI_CONSONANTS) {
+                String cand = word.substring(0, i) + ch + word.substring(i + 1);
+                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                    uniqueCons = cand;
+                    consHits++;
+                    if (consHits > 1) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return consHits == 1 ? uniqueCons : null;
     }
 
     private static boolean isBengaliConsonant(char c) {

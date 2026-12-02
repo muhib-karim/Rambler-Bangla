@@ -22,6 +22,13 @@ public final class GboardRamblerBanglaNormalizer {
     private static final Map<String, String> SPELLING_FIXES;
     private static final Set<String> JOIN_ENCLITIC_I_BASES;
     private static final String[][] PHRASE_FIXES = {
+        {"সুন্দর ভাবেই", "সুন্দরভাবেই"},
+        {"ভালো ভাবেই", "ভালোভাবেই"},
+        {"সঠিক ভাবেই", "সঠিকভাবেই"},
+        {"সহজ ভাবেই", "সহজভাবেই"},
+        {"সম্পূর্ণ ভাবেই", "সম্পূর্ণভাবেই"},
+        {"স্বাভাবিক ভাবেই", "স্বাভাবিকভাবেই"},
+        {"সাধারণ ভাবেই", "সাধারণভাবেই"},
         {"সুন্দর ভাবে", "সুন্দরভাবে"},
         {"ভালো ভাবে", "ভালোভাবে"},
         {"সঠিক ভাবে", "সঠিকভাবে"},
@@ -443,6 +450,12 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("ওয়েরাজ", "হোয়্যারঅ্যাজ");
         m.put("এক্সপেক্টড", "এক্সপেক্টেড");
 
+        m.put("একুরেত", "অ্যাকিউরেট");
+        m.put("একুরেট", "অ্যাকিউরেট");
+        m.put("একিউরেট", "অ্যাকিউরেট");
+        m.put("একিউরেত", "অ্যাকিউরেট");
+        m.put("লেখাতা", "লেখাটা");
+
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
         Set<String> joinI = new HashSet<String>();
@@ -583,6 +596,9 @@ public final class GboardRamblerBanglaNormalizer {
         if (out.contains("এখান ")) {
             out = fixStandaloneEkhanToEkhon(out);
         }
+        if (out.contains("জনি না")) {
+            out = fixClauseFinalJoniNa(out);
+        }
 
         // 4. Pure Bangla mode: sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
         if (banglaOnly && out.indexOf('.') >= 0) {
@@ -672,6 +688,58 @@ public final class GboardRamblerBanglaNormalizer {
             i = after;
         }
         return sb.toString();
+    }
+
+    private static String fixClauseFinalJoniNa(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        int n = text.length();
+        int i = 0;
+        while (i < n) {
+            int idx = text.indexOf("জনি না", i);
+            if (idx < 0) {
+                sb.append(text, i, n);
+                break;
+            }
+            boolean leftBoundary = idx == 0 || !isBengaliWordChar(text.charAt(idx - 1));
+            int after = idx + "জনি না".length();
+            boolean rightBoundary = after == n || !isBengaliWordChar(text.charAt(after));
+            if (leftBoundary && rightBoundary) {
+                int nextNonSpace = after;
+                while (nextNonSpace < n && Character.isWhitespace(text.charAt(nextNonSpace))) {
+                    nextNonSpace++;
+                }
+                boolean endsClause = nextNonSpace == n
+                        || isClauseEndChar(text.charAt(nextNonSpace));
+                boolean precededByVerbContext = hasPrecedingWordContext(text, idx);
+                if (endsClause || precededByVerbContext) {
+                    sb.append(text, i, idx).append("জানি না");
+                    i = after;
+                    continue;
+                }
+            }
+            sb.append(text, i, after);
+            i = after;
+        }
+        return sb.toString();
+    }
+
+    private static boolean isClauseEndChar(char c) {
+        return c == '\u0964' || c == '.' || c == ',' || c == '?' || c == '!' || c == ';' || c == '\u2014';
+    }
+
+    private static boolean hasPrecedingWordContext(String text, int idx) {
+        String[] prefixes = {
+            "আমি ", "বুঝে ", "কেন ", "ঠিক ", "কিছু ", "কিছুই ", "তা ", "এটা "
+        };
+        for (String p : prefixes) {
+            int start = idx - p.length();
+            if (start >= 0
+                    && text.regionMatches(start, p, 0, p.length())
+                    && (start == 0 || !isBengaliWordChar(text.charAt(start - 1)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String replacePhraseBounded(String text, String src, String dst, boolean requireRightBoundary) {
