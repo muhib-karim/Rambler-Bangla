@@ -161,6 +161,7 @@ public final class GboardRamblerBanglaLexicon {
             t.setDaemon(true);
             t.setPriority(Thread.NORM_PRIORITY);
             t.start();
+            GboardRamblerBanglaLM.preload();
         } catch (Throwable ignored) {
             synchronized (GboardRamblerBanglaLexicon.class) {
                 loading = false;
@@ -173,6 +174,7 @@ public final class GboardRamblerBanglaLexicon {
 
     static void resetColdWaitForVoice() {
         COLD_WAITED.remove();
+        GboardRamblerBanglaLM.resetColdWaitForVoice();
     }
 
     /**
@@ -414,6 +416,20 @@ public final class GboardRamblerBanglaLexicon {
             if (aakarFixed != null) {
                 return aakarFixed;
             }
+            String aspFixed = repairSingleAspirationInValid(s, clean);
+            if (aspFixed != null) {
+                return aspFixed;
+            }
+            String jofolaNo = repairJofolaNoInValid(s, clean);
+            if (jofolaNo != null) {
+                return jofolaNo;
+            }
+            if (clean.length() == 4) {
+                String okarFixed = repairMissingOkar4Char(s, clean);
+                if (okarFixed != null) {
+                    return okarFixed;
+                }
+            }
             // Level 2: aspiration + ব্য/বে jofola + geminate skeleton (top 22K spoken words)
             String k2 = skeleton2(clean);
             String cand2 = s.l2Index.get(k2);
@@ -556,6 +572,86 @@ public final class GboardRamblerBanglaLexicon {
             case '\u0986': return "\u09be"; // আ -> া
             default: return null;
         }
+    }
+
+    /** Repairs a single missing/extra consonant aspiration when valid in the 144K lexicon uniquely (e.g. লিখচিলাম -> লিখছিলাম). */
+    private static String repairSingleAspirationInValid(Snapshot s, String word) {
+        int n = word.length();
+        if (n < 4) {
+            return null;
+        }
+        char[] buf = word.toCharArray();
+        String unique = null;
+        int hits = 0;
+        for (int i = 0; i < n; i++) {
+            char orig = buf[i];
+            char alt = aspirationPartner(orig);
+            if (alt == 0) {
+                continue;
+            }
+            buf[i] = alt;
+            String cand = new String(buf);
+            if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                unique = cand;
+                hits++;
+                if (hits > 1) {
+                    return null;
+                }
+            }
+            buf[i] = orig;
+        }
+        return hits == 1 ? unique : null;
+    }
+
+    private static char aspirationPartner(char c) {
+        switch (c) {
+            case '\u0995': return '\u0996'; // ক -> খ
+            case '\u0996': return '\u0995'; // খ -> ক
+            case '\u0997': return '\u0998'; // গ -> ঘ
+            case '\u0998': return '\u0997'; // ঘ -> গ
+            case '\u099a': return '\u099b'; // চ -> ছ
+            case '\u099b': return '\u099a'; // ছ -> চ
+            case '\u099c': return '\u099d'; // জ -> ঝ
+            case '\u099d': return '\u099c'; // ঝ -> জ
+            case '\u099f': return '\u09a0'; // ট -> ঠ
+            case '\u09a0': return '\u099f'; // ঠ -> ট
+            case '\u09a1': return '\u09a2'; // ড -> ঢ
+            case '\u09a2': return '\u09a1'; // ঢ -> ড
+            case '\u09a4': return '\u09a5'; // ত -> থ
+            case '\u09a5': return '\u09a4'; // থ -> ত
+            case '\u09a6': return '\u09a7'; // দ -> ধ
+            case '\u09a7': return '\u09a6'; // ধ -> দ
+            case '\u09aa': return '\u09ab'; // প -> ফ
+            case '\u09ab': return '\u09aa'; // ফ -> প
+            case '\u09ac': return '\u09ad'; // ব -> ভ
+            case '\u09ad': return '\u09ac'; // ভ -> ব
+            default: return 0;
+        }
+    }
+
+    /** Repairs OOV -নো words ending in phonetic -ন্য (e.g. যনো -> জন্য). */
+    private static String repairJofolaNoInValid(Snapshot s, String word) {
+        if (word.length() < 3 || !word.endsWith("\u09a8\u09cb")) {
+            return null;
+        }
+        String cand = word.substring(0, word.length() - 2) + "\u09a8\u09cd\u09af";
+        if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+            return cand;
+        }
+        return repairSingleHomophoneInValid(s, cand);
+    }
+
+    /** Repairs OOV 4-char words missing first-syllable ো against top-29K spoken words (e.g. লকযন -> লোকজন). */
+    private static String repairMissingOkar4Char(Snapshot s, String word) {
+        if (word.length() != 4 || !isBengaliConsonant(word.charAt(0)) || !isBengaliConsonant(word.charAt(1))) {
+            return null;
+        }
+        String cand = word.substring(0, 1) + '\u09cb' + word.substring(1);
+        String hit = s.l1Index.get(skeleton1(cand));
+        if (hit != null && hit.length() == cand.length()) {
+            return hit;
+        }
+        return null;
     }
 
     private static String repairRomanizedAakarInValid(Snapshot s, String word) {
@@ -764,6 +860,48 @@ public final class GboardRamblerBanglaLexicon {
         return false;
     }
 
+    /** Returns true iff any word in the 144,558-word lexicon starts with {@code prefix}. */
+    static boolean hasPrefix(String prefix) {
+        if (prefix == null || prefix.isEmpty()) {
+            return false;
+        }
+        Snapshot s = ensureSnapshotNonBlocking();
+        if (s == null || s.validCount == 0) {
+            return false;
+        }
+        byte[] key = prefix.getBytes(StandardCharsets.UTF_8);
+        int lo = 0;
+        int hi = s.validCount - 1;
+        byte[] blob = s.validBlob;
+        int[] offsets = s.validOffsets;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int start = offsets[mid];
+            int len = offsets[mid + 1] - start;
+            int cmp = comparePrefixUnsigned(blob, start, len, key);
+            if (cmp < 0) {
+                lo = mid + 1;
+            } else if (cmp > 0) {
+                hi = mid - 1;
+            } else {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int comparePrefixUnsigned(byte[] a, int aOff, int aLen, byte[] p) {
+        int min = Math.min(aLen, p.length);
+        for (int i = 0; i < min; i++) {
+            int va = a[aOff + i] & 0xFF;
+            int vb = p[i] & 0xFF;
+            if (va != vb) {
+                return va - vb;
+            }
+        }
+        return aLen >= p.length ? 0 : -1;
+    }
+
     private static int compareUnsigned(byte[] a, int aOff, int aLen, byte[] b) {
         int min = Math.min(aLen, b.length);
         for (int i = 0; i < min; i++) {
@@ -958,7 +1096,7 @@ public final class GboardRamblerBanglaLexicon {
     }
 
     /** Fast banded Levenshtein check returning true iff edit distance(a, b) <= maxDist. */
-    private static boolean editDistanceAtMost(String a, String b, int maxDist) {
+    static boolean editDistanceAtMost(String a, String b, int maxDist) {
         int la = a.length();
         int lb = b.length();
         if (Math.abs(la - lb) > maxDist) {

@@ -191,5 +191,11 @@ community keyboard themes from the Rboard Theme repository (`GboardThemesV3`):
   phonetic-skeleton candidate ranking (`v31.9.0+`) and top-25k loanwords (`v32.2.0`).
 - **AI4Bharat Aksharantar (`ben`)** (`ai4bharat/Aksharantar`) — **CC-BY-4.0**
   (https://huggingface.co/datasets/ai4bharat/Aksharantar) — human-verified Roman-to-Bengali
-  transliteration dataset compiled into `GboardRamblerLoanTableData.java` (20,609 CMU-validated
-  entries as of `v32.4.0+`) and `GboardRamblerBanglishData.java` (25,000 Shift-free entries, `v32.2.0+`).
+  transliteration dataset compiled into `GboardRamblerLoanTableData.java` (20,640 CMU-validated
+  entries as of `v34.0.0`) and `GboardRamblerBanglishData.java` (25,038 Shift-free entries, `v34.0.0`).
+- **OPUS OpenSubtitles (`bn` v2018 & v2024)** (`OPUS`) — https://opus.nlpl.eu/OpenSubtitles.php —
+  conversational Bengali dialogue corpus compiled with Leipzig Corpora Collection into
+  `GboardRamblerBanglaLMData.java` (`32,768` words, `160,000` context bigrams, `v34.0.0`).
+- **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University) — **CC-BY-4.0**
+  (https://wortschatz.uni-leipzig.de/en/download/Bengali) — standard Bengali prose frequencies
+  compiled into `GboardRamblerBanglaLMData.java` (`v34.0.0`).
