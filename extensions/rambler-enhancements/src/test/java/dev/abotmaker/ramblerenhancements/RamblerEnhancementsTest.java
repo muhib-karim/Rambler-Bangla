@@ -1949,9 +1949,20 @@ public final class RamblerEnhancementsTest {
             List<RamblerAtMentionStore.Entry> readBack = RamblerAtMentionStore.readEntries(context);
             assertEquals(1, readBack.size());
             assertEquals("@username", readBack.get(0).token);
+
+            RamblerAtMentionStore.recordPendingToken(context, "alice@company.org");
+            assertEquals(1, RamblerAtMentionStore.recordManualTokensFromText(context, "01711223344"));
+            RamblerAtMentionStore.resetCacheForTesting();
+            List<RamblerAtMentionStore.Entry> reloaded = RamblerAtMentionStore.readEntries(context);
+            assertEquals(4, reloaded.size());
+            // Most recently recorded entries appear first so Settings preview reflects new entries.
+            assertTrue(
+                    "01711223344".equals(reloaded.get(0).token)
+                            || "@company.org".equals(reloaded.get(0).token));
         } finally {
             RamblerAtMentionStore.replaceEntries(
                     context, Collections.<RamblerAtMentionStore.Entry>emptyList());
+            RamblerAtMentionStore.resetCacheForTesting();
         }
     }
 
