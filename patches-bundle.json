@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-02T07:24:00",
+  "created_at": "2026-12-02T08:00:19",
   "description": "Rambler Bangla v32.11.0 — Upstream Gboard 18.5.4 Rambler Battery & Screen-Rotation Fixes (skips Smart Dictation speech-service polling when Rambler is selected; 250 ms rotation deactivation grace; coalesced SBG availability checks), Opt-In Dictation Haptics (click/tick listening cues), Auto-Learn + Haptics Backup/Restore, Zero-Allocation Shift-Recase Controller Cache, Metadata/Privacy CI Guards, and Systemic Bangla Dictation Suite on top of SwiftKey Mode & 60 Morphe Patches.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v32.11.0/patches-32.11.0.mpp",
   "signature_download_url": "",
