@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-02T16:15:00",
+  "created_at": "2026-12-02T06:11:34",
   "description": "Rambler Bangla v32.10.0 — Systemic Bangla Dictation Spelling Overhaul (fixed skeleton2 য/জ conjunct collision, colloquial -সি/-সে/-সো/-সিলাম verbs, genitive -েরটা enclitics, word-bounded context/homophone repairs for জোরে/বাড়ি/আস্তে/দিন/অনেক/ক্লিন/কিবোর্ডে/কিছুক্ষণ, Mixed-mode Banglish collisions, CMU -ted/-ded/trans- loanwords, strengthened Gemini Rambler+ & Lite prompts), Auto-Learn From My Fixes surrounding-text getter bindings & lifecycle hooks, and contact-cap 100 UI copy fix on top of SwiftKey Mode & the 60-patch Morphe suite for Gboard 18.5.4.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v32.10.0/patches-32.10.0.mpp",
   "signature_download_url": "",

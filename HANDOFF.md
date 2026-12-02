@@ -1,58 +1,31 @@
 # Handoff — Rambler Bangla
 
-**Date:** 2026-11-28  
-**Repo:** `/root/workspace/rambler-work/Rambler-Bangla` (`origin/main`, tag `v32.5.0`)
+**Date:** 2026-12-02  
+**Repo:** `/root/workspace/rambler-work/Rambler-Bangla` (`origin/main`, tag `v32.10.0`, PR #68 `c547217`)
 
-## Current Objective
-1. **Completed:** Shipped **`Rambler Bangla v32.4.0`** (60-patch unified Morphe suite for Gboard `18.5.4.993608717-release-arm64-v8a`), delivering:
-   - **SwiftKey Mode (`Patches → Keyboard → SwiftKey Mode`, all OFF by default):** SwiftKey-style Shift case-cycling on the native suggestion strip (tap to apply, double-tap Caps Lock untouched), smart space trim before punctuation, custom text-expansion shortcuts, clipboard shortcuts and on-device typing stats. Only features Gboard lacks; the v32.4.0 1-tap Preset was removed.
-   - **Instant `@Mention`, Full-Email & 1-Digit Personalized Strip:** Typing `1` immediately suggests learned full emails/IDs like `11name@gmail.com` on Gboard's native strip, with strict password/PIN/OTP/incognito fail-closed protection.
-   - **Systemic Bangla Loanword & Orthography Overhaul:** CMU phonetic cross-check purging 2,540 noisy Aksharantar homograph hijacks (`these→দিজ`, `those→দোজ`, `will→উইল`, `who→হু`, `whose→হুজ`), plus generalized trailing-`ো`, full-lexicon homophone (`পৌশ→পৌষ`), missing-hasanta (`ফালগুন→ফাল্গুন`), 12 Bengali months + `মাস`, `আগের চে→আগের চেয়ে`, and `কিবোর্ড এ→কিবোর্ডে`.
-2. **Next (`v33.0.0`):** Offline AI Voice Mode (`sherpa-onnx` built-in engine + distinct offline mic icon + 1-tap on-demand downloads for NVIDIA Parakeet TDT v3 & AI4Bharat IndicConformer Bengali + optional Whisper Large-v3-Turbo).
-2. **Awaiting user approval before applying:**
-   - Proposed `AGENTS.md` cleanup and on-demand `.agents/skills/` split.
-   - Recommended script/tool consolidation (`scripts/`, `.github/scripts/`) and concise log-file output modes.
-   - Optional Firebase Test Lab Robo testing once `gcloud` + a Spark-plan Firebase project are configured.
+## Current Status
+- **Latest release:** [`v32.10.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.10.0) (60 Morphe patches targeting Gboard `18.5.4.993608717-release-arm64-v8a`, persistent maintainer signing key `679cfdec...`).
+- **Release assets (all HTTP 200 verified):**
+  - `patches-32.10.0.mpp` (`8,290,299` B, sha256 `a13cdde48233aba2c6fa073599ecef7e98ea9cafb9aaf24bd21520b32dfd5504`)
+  - `RamblerBangla-v32.10.0-gboard-18.5.4-arm64-v8a.apk` (`89,470,059` B, sha256 `aa7fdce4d4719a230b64fb155a10087cc44ac34d04c182020aa6f6c16ae10205`)
+  - `SHA256SUMS.txt` (resolved both digests cleanly for `RamblerAutoUpdater`)
+- **What `v32.10.0` delivered:**
+  - **Bangla dictation spelling overhaul:** Fixed `skeleton2` `্জ` conjunct collision via jofola pre-pass (`জড়ে → জোরে`, keeping `জর্জ`/`চার্জ`/`চেঞ্জ`/`ইঞ্জিন`/`লজ্জা`), added colloquial `-সি/-সে/-সো` verb repair and genitive `-েরতা → -েরটা`, restricted trailing-`-ো` stripping to `্রো` conjuncts, protected valid agglutinative suffixes before L2/L3/L4, and added `80 ms` active-voice wait in `GboardRamblerBanglaLexicon`; added word-bounded phrase matching + context-guarded repairs in `GboardRamblerBanglaNormalizer`; expanded Banglish exceptions, CMUdict loan rules, and Bangla Academy prompt instructions.
+  - **Auto-Learn From My Fixes binding & lifecycle:** Bound Gboard `18.5.4` `Lpcn;->l(III)Lpdx;` and `Lpdx` getters (`l`, `n`, `m`) via `RamblerDynamicConfig`, wired `onVoiceStart` and `onKeyboardHidden` lifecycle hooks, and set `1,500 ms` initial delay (opt-in, default off, `MAX_WORDS = 500`, `5/session`).
+  - **Contact-cap wording sync:** Updated UI/patch metadata (`patches-list.json`, `RamblerEnhancementsPatches.kt`, `RamblerEnhancementsActivity.java`, `README.md`) to reflect the `100` contact-name cap.
 
-## Completed Work
-- **`v31.3.1`** ([PR #37](https://github.com/muhib-karim/Rambler-Bangla/pull/37), `be69f33`, 60 Morphe patches):
-  - Fixed `v31.3.0` ART `VerifyError` in `Lrmt;-><init>(Context, Z)V` caused by R8 reusing `p1` (`Context`) as an `int` color return value (`move-result p1`) right before `return-void`, by switching the AMOLED dark toggle check in `NlMorpheGboardPatches.kt` to zero-arg `RamblerEnhancementsSettings.isAmoledDarkKeyboardEnabled()` (backed by `RamblerFlagRuntime.resolveContext()`).
-  - Added a clobbered-`p1` Dexlib2 unit test (`314` `:patches:test` total), strict clean-decompile JADX verification on `rmt` and `fqi`, and real ART `cmd package compile -m verify -f` + live IME activation checks in `.github/workflows/android-smoke.yml`.
-  - Confirmed loading cleanly on the maintainer's physical device after in-place upgrade over `v31.3.0`.
-- **`v31.3.0`** ([PR #36](https://github.com/muhib-karim/Rambler-Bangla/pull/36), superseded by `v31.3.1`):
-  - Introduced the live in-app **AMOLED Dark Keyboard** toggle (default `false`) and `gboardClipboardReorderPatch` (`Clipboard Drag-to-Reorder`) patching Gboard's clipboard `ItemTouchHelper.Callback` (`fqi`) via `RamblerClipboardReorderRuntime`.
-  - Added **Keyboard appearance & clipboard** live toggles directly on the main **Rambler Enhancements** hub screen (`RamblerEnhancementsActivity.java`).
-- **`v31.2.0`** ([PR #33](https://github.com/muhib-karim/Rambler-Bangla/pull/33), [PR #34](https://github.com/muhib-karim/Rambler-Bangla/pull/34), [PR #35](https://github.com/muhib-karim/Rambler-Bangla/pull/35)):
-  - Native Gboard suggestion-strip `@Mention` integration (`pbh`/`pbo`/`owu`/`phr`), full GPL-3.0/MIT/MPL-2.0/BSD/§7c licensing sync, and production-grade GitHub homepage.
-- **Colab cleanup:** Zero active Colab sessions (`colab sessions` verified empty).
+## Verified Decisions & Constraints
+- **Gboard `18.5.4` remains the only verified target:** Do not move to `18.8.0-beta` (`Lwim → Lauco` silent `VerifyError`) without explicit validation; `18.6.x` is the safer intermediate step if upgrading later.
+- **Persistent maintainer signing (`679cfdec...`):** Signed APKs are built from a draft release via `.github/workflows/private-test-build.yml`, preserving in-place upgrades and user data.
+- **Biasing dictionary ceilings unchanged:** `500` total words and `100` contact names; Bengali lexicon stays generated deterministically by `scripts/build_bangla_lexicon.py` (`144,558` words).
+- **No binaries in git & zero active Colab sessions:** Build/patch outputs stay out of git; Colab sessions terminated cleanly after downloading verified build artifacts.
 
-## Verified Decisions
-- **AMOLED Dark Keyboard default OFF + live toggle:** Prevents pitch-black surface flattening on stock Material You dark themes while keeping `#000000` OLED mode one tap away in Settings.
-- **Clipboard drag-to-reorder on `fqi` (`ItemTouchHelper.Callback`):** Preserves stock swipe-to-delete (`48`), keeps card opacity (`0.94f`) during drag instead of horizontal swipe-fade, replays `performLongClick()` on stationary tap-and-hold release so Pin/Delete popup still works, locks headers & Edit Mode, and persists order by reassigning the section's existing sorted descending timestamps so recent TTLs stay intact.
-- **Persistent maintainer signing (`679cfdec...`):** Always sign release APKs via `.github/workflows/private-test-build.yml` (`RAMBLER_KEYSTORE_BASE64`) so users upgrade in-place without uninstalling or losing learned `@mentions`/settings.
-- **No binaries in git:** Zero `.apk`, `.apks`, `.dex`, `.mpp`, `.rve`, or `.keystore` files tracked in git.
-
-## Relevant File Paths
-- **Morphe patches:** `patches/src/main/kotlin/dev/abotmaker/ramblerenhancements/patches/{NlMorpheGboardPatches,RamblerBanglaPatches,RamblerSharedPatches,PatchCatalog}.kt`
-- **Extensions / runtime:**
-  - `extensions/rambler-enhancements/src/main/java/dev/abotmaker/ramblerenhancements/{RamblerClipboardReorderRuntime,RamblerEnhancementsSettings,RamblerEnhancementsActivity,RamblerAtMentionStore,RamblerAtMentionStripRuntime,RamblerFlagRuntime,RamblerHiddenFlagOverrideRuntime}.java`
-  - `extensions/rambler-enhancements/src/main/java/com/akshaykadam/pixelboard/extension/rambler/{GboardRamblerScriptFix,GboardRamblerLayoutPair}.java`
-  - `extensions/extension/src/main/java/dev/jason/gboardpatches/extension/rambler/GboardRamblerStockPolicy.java`
-- **Docs & metadata:** `README.md`, `CHANGELOG.md`, `docs/index.html`, `docs/banner.svg`, `docs/feature-showcase.svg`, `docs/PROJECT_BRAIN.md`, `patches-bundle.json`, `patches-list.json`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `NOTICE`
-- **Release artifacts (`v31.3.1`, maintainer-signed cert `679cfdec...`):**
-  - `/sdcard/Download/RamblerBangla-v31.3.1-gboard-18.5.4-arm64-v8a.apk`
-  - `patches-31.3.1.mpp` on GitHub Release
-
-## Test Results (`v31.3.1`)
-- **Python unit tests & selftests:** **88/88** passed (1 skipped), `ci_gate_selftest.sh` **PASS**, `url_allowlist_selftest.sh` **PASS**.
-- **Colab Gradle, Morphe CLI & Strict JADX:** Full extension unit tests + Android Lint, `:patches:verifyGboardCapabilityWiring`, **314/314** `:patches:test`, **60/60** Morphe CLI patches on Gboard `18.5.4`, DEX markers & strict clean-decompile JADX checks on `rmt` & `fqi` — **PASS**.
-- **GitHub CI, Maintainer Signing & Hardened Android 15 KVM ART+IME Smoke Test:** Verified on PR #37 (`#46009864068`, `#46009864123`, `#46009925295`, `#46010359878`) and `v31.3.1` release.
-- **Physical device check:** Maintainer confirmed `v31.3.1` installed in-place cleanly and keyboard loads normally; ongoing real-world usage feedback pending.
-
-## Unresolved Issues
-- Awaiting maintainer's day-to-day phone feedback on `v31.3.1` (AMOLED toggle, clipboard drag-to-reorder, spoken Bangla ASR).
-- `gcloud` / Firebase Test Lab is not configured in this container.
+## Test Results (`v32.10.0`)
+- **Local Python & CI selftests:** `132/132` Python unit tests OK, `ci_gate_selftest.sh` PASS, `url_allowlist_selftest.sh` PASS.
+- **GitHub Actions (PR #68 `695ca99` → `c547217`):** `Morphe patches & Android extensions`, `Static suite`, `tests`, and `Python unit tests` all `success`; `private-test-build.yml` run `46822478530` `success`.
+- **Colab Morphe CLI & JADX/DEX:** `60/60` patches applied cleanly to stock Gboard `18.5.4`; `fhv.java`, `RamblerDynamicConfig`, `GboardRamblerBanglaLexicon` (`--show-bad-code`), `GboardRamblerBanglaNormalizer`, and `RamblerLearnedFixesTracker` inspected.
+- **Not yet verified on physical hardware:** Live mic Bangla dictation accuracy, Auto-Learn surrounding-text reflection on real `18.5.4`, `10 s` poll overhead on IME thread, and whether dictionary seeding reaches Gboard's `UserFeatureCache`.
 
 ## Exact Next Steps
-1. Address any real-device feedback reported by the maintainer on `v31.3.1`.
-2. On approval, apply the proposed `AGENTS.md` rewrite, `.agents/skills/` split, and script cleanups in a dedicated PR.
+1. Verify on a physical device: live mic Bangla dictation accuracy, Auto-Learn surrounding-text reflection, `10 s` poll IME-thread cost, and `UserFeatureCache` seeding (`verification_protocol_b`).
+2. Decide the next major track (`18.6.x`/`18.8.0-beta` Gboard bump, `v33.0.0` Offline Voice with `sherpa-onnx`, or extensions-side personalized neural ASR rescoring).
