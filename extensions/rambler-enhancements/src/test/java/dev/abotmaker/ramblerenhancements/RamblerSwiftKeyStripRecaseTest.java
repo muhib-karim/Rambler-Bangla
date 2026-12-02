@@ -122,7 +122,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         FakeCandidate hello = new FakeCandidate("hello", null);
         FakeCandidate help = new FakeCandidate("help", null);
         FakeCandidate bangla = new FakeCandidate("বাংলা", null);
-        FakeCandidate mention = new FakeCandidate("@grok", null);
+        FakeCandidate mention = new FakeCandidate("@username", null);
         List<Object> candidates = new ArrayList<Object>(
                 Arrays.asList(hello, help, bangla, mention));
 
@@ -136,7 +136,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         // Non-casable suggestions (Bangla script, @mentions) stay exactly as Gboard produced them.
         assertEquals("বাংলা", bangla.text.toString());
         assertNull(bangla.payload);
-        assertEquals("@grok", mention.text.toString());
+        assertEquals("@username", mention.text.toString());
         assertNull(mention.payload);
 
         RamblerAtMentionStripRuntime.NativeMentionTag tag =

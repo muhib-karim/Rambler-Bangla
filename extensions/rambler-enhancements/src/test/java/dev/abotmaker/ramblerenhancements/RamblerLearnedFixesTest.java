@@ -461,6 +461,18 @@ public final class RamblerLearnedFixesTest {
         }
     }
 
+    @Test
+    public void nfcDecomposedBengaliWithZwjTokenizesAndMatchesConsistentKeys() {
+        List<RamblerLearnedFixes.Word> words =
+                RamblerLearnedFixes.tokenizeWords("বা\u09a1\u09bc\u09c0 ও র\u200d্যা");
+        assertEquals(3, words.size());
+        assertEquals("\u09ac\u09be\u09dc\u09c0", words.get(0).text);
+        assertEquals("র\u200d্যা", words.get(2).text);
+        assertEquals(
+                RamblerLearnedFixes.wordKey("\u09ac\u09be\u09dc\u09c0"),
+                RamblerLearnedFixes.wordKey("বা\u09a1\u09bc\u09c0"));
+    }
+
     private static final class RecordingToast
             implements RamblerLearnedFixesTracker.ToastNotifier {
         String lastMessage;

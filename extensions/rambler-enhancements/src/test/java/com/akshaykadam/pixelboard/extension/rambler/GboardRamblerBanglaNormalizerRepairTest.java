@@ -100,4 +100,28 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
             assertEquals(valid, GboardRamblerBanglaNormalizer.normalize(valid, true));
         }
     }
+
+    @Test
+    public void v33UserDictionaryLoanSpellAndTimeSuffixGuardsWork() {
+        GboardRamblerBanglaLexicon.loadBlockingForTesting();
+        assertEquals(true, GboardRamblerLoanSpell.isKnownLoanOutput("ইংলিশ"));
+        assertEquals(true, GboardRamblerLoanSpell.isKnownLoanOutput("ডোন্ট"));
+        assertEquals(false, GboardRamblerLoanSpell.isKnownLoanOutput("অজানা_শব্দ_১২৩"));
+
+        // Lexicon normally repairs যাচছে -> যাচ্ছে, unless protected by user dictionary.
+        assertEquals("যাচ্ছে", GboardRamblerBanglaNormalizer.normalize("যাচছে", true));
+        try {
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(
+                    java.util.Collections.singletonList("যাচছে"));
+            assertEquals("যাচছে", GboardRamblerBanglaNormalizer.normalize("যাচছে", true));
+        } finally {
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(java.util.Collections.<String>emptySet());
+        }
+
+        String timePreserved = GboardRamblerScriptFix.processVoice("তারা 5pm বা 10:30am-এ আসবে।");
+        org.junit.Assert.assertTrue("TIME_SUFFIX 5pm must stay intact: " + timePreserved,
+                timePreserved.contains("5pm"));
+        org.junit.Assert.assertTrue("TIME_SUFFIX 10:30am must stay intact: " + timePreserved,
+                timePreserved.contains("10:30am"));
+    }
 }

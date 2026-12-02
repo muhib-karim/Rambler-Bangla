@@ -1,17 +1,13 @@
 # Contributing
 
-Thanks for helping. A few ground rules keep this project safe to use. Please
-also read the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks for helping improve Rambler Bangla. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) and these guidelines before opening a pull request.
 
 ## Where to start
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the patcher
-  pipeline, the policy runtime and the CI suite.
-- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) shows how the tools are run
-  end to end.
-- Bugs and ideas go in [issues](https://github.com/muhib-karim/Rambler-Bangla/issues/new/choose).
-  Security problems go to the private form described in
-  [`SECURITY.md`](SECURITY.md).
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the Morphe 2.1 patch suite, extension architecture, legacy standalone patcher, and CI suites.
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) covers user setup, 3-keyboard dictation, and troubleshooting.
+- Bug reports and feature ideas belong in [Issues](https://github.com/muhib-karim/Rambler-Bangla/issues/new/choose).
+- Security issues belong in private advisories (see [`SECURITY.md`](SECURITY.md)).
 
 ## Before you open a pull request
 
@@ -22,7 +18,7 @@ also read the [Code of Conduct](CODE_OF_CONDUCT.md).
    bash .github/scripts/ci_gate_selftest.sh && bash .github/scripts/url_allowlist_selftest.sh
    ```
 
-2. Run the Morphe & Android extension Gradle suite (when modifying `patches/` or `extensions/`; requires JDK 21, Android SDK 35/36, and `GITHUB_ACTOR` + `GITHUB_TOKEN` with `packages:read`):
+2. Run the Morphe & Android extension Gradle suite when modifying `patches/` or `extensions/` (requires JDK 21, Android SDK 35/36, and `GITHUB_ACTOR` + `GITHUB_TOKEN` with `packages:read`):
 
    ```bash
    ./gradlew --no-daemon \
@@ -42,7 +38,7 @@ also read the [Code of Conduct](CODE_OF_CONDUCT.md).
      --tests "dev.jason.gboardpatches.extension.swiftkey.*"
    ```
 
-3. For legacy 18.3.1 standalone-patcher changes, fetch the pinned toolchain and run the static suite:
+3. Optional — when touching `standalone-patcher/` or `extension-src/`, fetch the pinned toolchain and run the legacy 18.3.1 static suite:
 
    ```bash
    bash scripts/bootstrap_tools.sh
@@ -51,25 +47,17 @@ also read the [Code of Conduct](CODE_OF_CONDUCT.md).
    bash tests/run_tests.sh      # expect "TEST SUITE: 22 passed, 0 failed"
    ```
 
-   CI runs all three suites on every push and pull request.
-4. Keep changes small and targeted. Both patchers are fail-closed on purpose:
-   a fingerprint or bytecode-anchor mismatch must abort, never guess.
-5. Conversion or lexicon changes need regression fixtures/tests; update `README.md` test counts whenever Python tests are added or removed (`test_docs_homepage.py` enforces exact parity).
-6. If you change `data/loanspell/overrides.tsv`, regenerate the Java with
-   `data/loanspell/gen_java.py`; a unit test checks the two stay in sync.
-7. Update the docs and [`CHANGELOG.md`](CHANGELOG.md) when behaviour changes.
-   The pull request template has a short checklist.
+4. Keep changes focused and fail-closed: a fingerprint, bytecode-anchor, or dataflow mismatch must abort cleanly rather than guess.
+5. Conversion, normalizer, or lexicon changes require unit/regression tests. Keep the Python unit test count in `README.md` and `docs/index.html` synchronized (`test_docs_homepage.py` checks parity).
+6. If you modify `data/loanspell/overrides.tsv`, regenerate the Java table with `data/loanspell/gen_java.py` (tested in CI).
+7. Update [`CHANGELOG.md`](CHANGELOG.md) and relevant docs when user-visible behavior changes.
 
 ## What not to commit
 
-- APKs, dex files, keystores or signing keys (`.gitignore` blocks the common
-  ones).
-- Google or third-party app content. The test fixture is synthetic for
-  this reason. Fingerprints are stored as SHA-256 hashes, never as the full
-  strings.
-- API keys, tokens, or personal data, including diagnostic logs from a phone.
+- APKs, `.mpp`/`.rve` bundles, DEX files, keystores, or signing keys (`.gitignore` blocks common build artifacts).
+- Google proprietary assets or full prompt strings (store SHA-256 fingerprints and minimal identifying anchors only).
+- API keys, tokens, personal email addresses, local workspace paths, or private device diagnostics.
 
 ## Licence
 
-By contributing you agree your work is released under GPL-3.0, the
-project licence (see `LICENSE`).
+By contributing, you agree that your contributions are released under the GNU General Public License v3.0 (see [`LICENSE`](LICENSE)).

@@ -19,6 +19,27 @@ import java.util.Set;
  */
 public final class GboardRamblerBanglaNormalizer {
 
+    private static volatile Set<String> userDictWords = Collections.emptySet();
+
+    /** Updates the in-memory set of user voice-dictionary words excluded from lexicon coercion. */
+    public static void setUserDictionaryWords(java.util.Collection<String> words) {
+        if (words == null || words.isEmpty()) {
+            userDictWords = Collections.emptySet();
+            return;
+        }
+        HashSet<String> next = new HashSet<>(words.size());
+        for (String w : words) {
+            if (w == null) {
+                continue;
+            }
+            String trimmed = w.trim();
+            if (!trimmed.isEmpty()) {
+                next.add(Normalizer.normalize(trimmed, Normalizer.Form.NFC));
+            }
+        }
+        userDictWords = next.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(next);
+    }
+
     private static final Map<String, String> SPELLING_FIXES;
     private static final Set<String> JOIN_ENCLITIC_I_BASES;
     private static final String[][] PHRASE_FIXES = {
@@ -516,7 +537,8 @@ public final class GboardRamblerBanglaNormalizer {
                 String fixed = SPELLING_FIXES.get(word);
                 if (fixed != null) {
                     word = fixed;
-                } else if (!GboardRamblerLoanSpell.isCuratedLoanOutput(word)) {
+                } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(word)
+                        && !userDictWords.contains(word)) {
                     word = GboardRamblerBanglaLexicon.correctWord(word);
                 }
 
@@ -600,8 +622,9 @@ public final class GboardRamblerBanglaNormalizer {
             out = fixClauseFinalJoniNa(out);
         }
 
-        // 4. Pure Bangla mode: sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
-        if (banglaOnly && out.indexOf('.') >= 0) {
+        // Sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
+        // (runs in both Pure Bangla and Mixed mode whenever preceded by a Bengali word char)
+        if (out.indexOf('.') >= 0) {
             out = normalizeSentencePeriodsToDari(out);
         }
 
