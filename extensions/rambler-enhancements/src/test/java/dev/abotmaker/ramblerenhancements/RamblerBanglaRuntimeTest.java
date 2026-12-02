@@ -380,7 +380,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("32.11.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("32.11.1", RamblerAutoUpdater.CURRENT_VERSION);
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));
@@ -644,6 +644,40 @@ public class RamblerBanglaRuntimeTest {
                     GboardRamblerScriptFix.processVoice("বাংলা English ভালো moto বুঝে নাকি"));
             Assert.assertEquals("I bought a Moto phone.",
                     GboardRamblerScriptFix.processVoice("I bought a Moto phone."));
+        } finally {
+            GboardRamblerScriptFix.jvmLayoutKind = 0;
+            GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        }
+    }
+
+    @Test
+    public void v32111VelarNasalMedialVowelAndClassifierRegressions() {
+        Assert.assertTrue(
+                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon.loadBlockingForTesting() > 80000);
+        try {
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "ime_bengali_bangladesh");
+            GboardRamblerScriptFix.jvmLayoutKind = 1;
+
+            Assert.assertEquals("মঙ্গল জঙ্গল ইঙ্গিত আঙ্গুল সঙ্গীত।",
+                    GboardRamblerScriptFix.processVoice("mongol jongol ingit angul sangeet."));
+            Assert.assertEquals("ভবনগুলো দিনগুলো বাংলা সংবাদ।",
+                    GboardRamblerScriptFix.processVoice("bhobongulo dingulo bangla shongbad."));
+            Assert.assertEquals("মঙ্গল ইঙ্গিত আঙ্গুল বঙ্গভবন বঙ্গমাতা।",
+                    GboardRamblerScriptFix.processVoice("মনগল ইনগিত আনগুল বনগভবন বনগমাতা।"));
+            Assert.assertEquals("বঙ্গভবন বঙ্গভবন মহাভারত সমাধান পরামর্শ বঙ্গভবন বঙ্গমাতা বঙ্গানুবাদ।",
+                    GboardRamblerScriptFix.processVoice(
+                            "বঙ্গআবন বনগআবন মাহাভারাত সামাধান পারামর্শ বাঙ্গভবন বাঙ্গমাতা বাঙ্গানুবাদ।"));
+            Assert.assertEquals("লেখাটা লেখাটাই লেখাটাও কথাটা জায়গাটা সমস্যাটা।",
+                    GboardRamblerScriptFix.processVoice("লেখাতা লেখাতাই লেখাতাও কথাতা জায়গাতা সমস্যাতা।"));
+            // 2nd-person past habitual verbs (-তা) and abstract -তা nouns must survive untouched.
+            Assert.assertEquals("বলতা থাকতা আসতা জানতা খাইতা দিতা পাঠাতা স্বাধীনতাই নামতা একতা।",
+                    GboardRamblerScriptFix.processVoice(
+                            "বলতা থাকতা আসতা জানতা খাইতা দিতা পাঠাতা স্বাধীনতাই নামতা একতা।"));
+
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "ime_bengali_india_transliteration");
+            GboardRamblerScriptFix.jvmLayoutKind = 2;
+            Assert.assertEquals("ভালো বাংলা-English mix পুরা কথাটা সুন্দরভাবেই লিখছে",
+                    GboardRamblerScriptFix.processVoice("ভালো বাংলা-English mix পুরা কথাটা সুন্দর ভাবেই লিখছে"));
         } finally {
             GboardRamblerScriptFix.jvmLayoutKind = 0;
             GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);

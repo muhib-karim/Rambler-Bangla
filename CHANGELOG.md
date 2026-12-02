@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.11.1] - 2026-12-02
+
+**Velar nasal (`ng + vowel → ঙ্গ`) transliteration, medial independent-vowel & Romanized `া` lexicon recovery, general noun classifier (`-তা* → -টা*`) repair, and spoken adverb/phrase fixes.**
+
+- **Velar nasal transliteration (`GboardRamblerScriptFix.transliterate`):** emits `ঙ্গ` (`\u0999\u09cd\u0997`) instead of `নগ` for intervocalic `ng + vowel`, while preserving `-গুলো` / `-গুলা` plural suffixes (`ভবনগুলো`, `দিনগুলো`).
+- **Systemic OOV lexicon recovery (`GboardRamblerBanglaLexicon`):**
+  - Repairs unmerged nasal conjuncts (`নগ/ন্গ/ংগ → ঙ্গ`, `নক/ন্ক/ংক → ঙ্ক`, `নখ/ন্খ/ংখ → ঙ্খ`, `নঘ/ন্ঘ/ংঘ → ঙ্ঘ`, `নচ/ন্চ → ঞ্চ`, `নছ/ন্ছ → ঞ্ছ`, `নজ/ন্জ → ঞ্জ`, `নঝ/ন্ঝ → ঞ্ঝ`) directly against the valid lexicon.
+  - Repairs medial independent vowels after Bengali consonants (`আ → া`, `ই → ি`, `উ → ু`, `এ → ে`, `ও → ো`, `অ → ""`, plus unique single-consonant resolution for collapsed `আ`/`অ` in words `>= 5` chars) and Romanized `া` artifacts (unique subset stripping / dropped intervocalic consonant recovery in words `>= 7` chars excluding loanword clusters).
+  - Generalizes colloquial OOV noun classifier repair (`-তা* → -টা*` such as `লেখাতা → লেখাটা`, `কথাতা → কথাটা`, `জায়গাতা → জায়গাটা`) with strict guards preserving abstract `-তা` nouns (`স্বাধীনতাই`) and 2nd-person `-তা` verbs (`বলতা`, `থাকতা`, `আসতা`, `খাইতা`).
+- **Normalizer phrase, loanword & context repairs (`GboardRamblerBanglaNormalizer`):** repairs `একুরেত`/`একুরেট`/`একিউরেট` → `অ্যাকিউরেট`, compound adverb enclitics (`সুন্দর ভাবেই → সুন্দরভাবেই`, `ভালো ভাবেই → ভালোভাবেই`, etc.), and clause-final / verb-preceded `জনি না → জানি না` while keeping genuine name subjects (`জনি না আসলে...`).
+
 ## [32.11.0] - 2026-12-02
 
 **Upstream Gboard 18.5.4 voice stability & battery fixes, opt-in Dictation Haptics, Auto-Learn backup, Shift-recase cache, and privacy/metadata CI guards.**
