@@ -7,65 +7,54 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 
 ## Status
 
-- **Latest release ([`v32.11.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.11.1)):**
-  Merged via [PR #72](https://github.com/muhib-karim/Rambler-Bangla/pull/72) (`df712e8`), targeting
+- **Latest release ([`v32.12.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.12.0)):**
+  Merged via [PR #74](https://github.com/muhib-karim/Rambler-Bangla/pull/74) (`3b33dc8`), targeting
   Gboard `18.5.4.993608717-release-arm64-v8a` with **60 selectable Morphe patches**.
-  - Published assets (all HTTP 200 verified, `published_at = 2026-12-02T09:03:58Z`):
-    `patches-32.11.1.mpp` (`8,294,076` B, sha256 `d5ae1fc6…`),
-    maintainer-signed `RamblerBangla-v32.11.1-gboard-18.5.4-arm64-v8a.apk` (`679cfdec…`,
-    `89,486,443` B, sha256 `580bc75e…`, `private-test-build.yml` run `46847009871`),
+  - Published assets (all HTTP 200 verified, `published_at = 2026-12-02T09:59:58Z`):
+    `patches-32.12.0.mpp` (`8,294,225` B, sha256 `18305415…`),
+    maintainer-signed `RamblerBangla-v32.12.0-gboard-18.5.4-arm64-v8a.apk` (`679cfdec…`,
+    `89,486,443` B, sha256 `efad16f0…`, `private-test-build.yml` run `46855581167`),
     and `SHA256SUMS.txt` (`203` B).
-- **Systemic Bangla transliteration, lexicon recovery & normalizer fixes (`v32.11.1`):**
-  - `GboardRamblerScriptFix.transliterate()`: emits `ঙ্গ` (`\u0999\u09cd\u0997`) instead of
-    `নগ` for intervocalic `ng + vowel`, keeping `-গুলো` / `-গুলা` plurals (`ভবনগুলো`) intact.
-  - `GboardRamblerBanglaLexicon`: adds `repairNasalConjunctInValid` (`নগ/ন্গ/ংগ → ঙ্গ`,
-    `নক/ন্ক/ংক → ঙ্ক`, etc.), `repairMedialIndependentVowelInValid` (`আ → া`, `অ → ""`, plus
-    unique single-consonant resolution on words `>= 5` chars scoped after `hasValidStemAndSuffix`
-    so valid words like `দইটা` stay untouched), `repairRomanizedAakarInValid` (unique `া` subset
-    stripping / dropped consonant recovery on words `>= 7` chars without loanword clusters), and
-    generalized OOV noun classifier `-তা* → -টা*` repair (`লেখাতা → লেখাটা`, guarding abstract
-    `-তা` nouns and 2nd-person `-তা` verbs like `বলতা`/`আসতা`).
-  - `GboardRamblerBanglaNormalizer`: repairs `একুরেত`/`একুরেট`/`একিউরেট` → `অ্যাকিউরেট`,
-    `লেখাতা → লেখাটা` even pre-preload, compound adverb enclitics (`সুন্দর ভাবেই → সুন্দরভাবেই`),
-    and clause-final / verb-preceded `জনি না → জানি না` while keeping name subjects intact.
-- **Upstream Gboard `18.5.4` fixes & Enhancements (`v32.11.0` carried forward):**
-  - `GboardAdvancedVoiceRuntime`, `GboardAdvancedVoiceStockPolicy`,
-    `GboardRamblerOfficialSelectionRuntime`, `GboardRamblerStockPolicy`: process-latched
-    `isRamblerSelectedForProcess()`, `250 ms` rotation deactivation grace, and SBG coalescing,
-    keeping `enable_agentic_dictation = true`.
-  - `RamblerDictationHaptics` (opt-in click/tick cues), `RamblerBackupManager` (Auto-Learn +
-    Haptics export/restore), `RamblerSwiftKeyStripRecase` (`NO_LIST_CONTROLLERS` cache),
-    `tests/python/test_release_metadata.py` (6 metadata/privacy/path tests), privacy scrub, and
-    `org.gradle.jvmargs = -Xmx3g -XX:MaxMetaspaceSize=768m`.
+- **CI, code & documentation hardening (`v32.12.0`, carrying `v32.11.0`–`v32.11.1`):**
+  - **CI & metadata guards:** `.github/workflows/ci.yml` now runs `:extensions:calculator:testDebugUnitTest`
+    and `dev.jason.gboardpatches.extension.swiftkey.*` in addition to `advancedvoice.*`,
+    `rambler.*`, `rambler-enhancements` tests/lint, and `:patches:test`. `test_release_metadata.py`
+    enforces UTC `created_at`, `60`-patch `patches-list.json`, zero-hit privacy/workspace-path checks,
+    SVG/doc active-claim & version parity, and SHA-pinned workflows with `permissions`.
+  - **Code & bundle metadata:** Updated `patches/build.gradle.kts` (`Unified 60-patch Morphe suite`),
+    `RamblerBanglaPhonetic` / `patches-list.json` (`144,558`-word lexicon, `20,609` loanwords, `25,000`
+    Banglish words), and cleaned decompiler comments / raw-collection types across
+    `GboardRamblerScriptFix`, `GboardRamblerEnglishWords`, `GboardRamblerSegmentLock`,
+    `GboardRamblerTier1`, `GboardRamblerBanglaLexicon`, and `GboardKeyboardAppearanceSettingsGroupFeature`.
+  - **Docs & SVGs:** Synced `README.md`, `docs/index.html`, `docs/banner.svg`, `docs/feature-showcase.svg`,
+    `CHANGELOG.md`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `NOTICE`, `docs/LICENSING-AUDIT.md`,
+    `docs/ARCHITECTURE.md`, `docs/README.md`, `docs/RELEASING.md`, `docs/USER_GUIDE.md`,
+    `docs/VALIDATION.md`, `AGENTS.md`, `CONTRIBUTING.md`, and `.github/PULL_REQUEST_TEMPLATE.md`.
 - **Verification status:**
-  - **Verified in CI / unit tests / Colab / DEX:** `138` Python unit tests + CI gate / URL
-    allowlist selftests; `:extensions:extension:testDebugUnitTest`,
-    `:extensions:rambler-enhancements:testDebugUnitTest` (including `v32111` normalizer &
-    lexicon suites), `lintDebug`, and `:patches:test`; `60/60` Morphe CLI patch build on Gboard
-    `18.5.4`; local DEX check (`26,862` unique class defs across 7 DEX files, `0` duplicates,
-    `v32.11.1` methods/strings present); `0` personal-email hits in `.mpp` and DEX files.
-  - **Unverified on physical device:** live phone microphone dictation of the updated Bangla
-    rules alongside hardware battery/screen-rotation continuity, haptics vibration feel,
-    Auto-Learn surrounding-text reflection (`Lpcn;->l`/`Lpdx`), `10 s` poll overhead, and
-    whether dictionary seeding reaches Gboard's `UserFeatureCache`.
+  - **Verified (local, CI, Colab Morphe CLI, DEX):** `141` Python unit tests (`0` `ResourceWarning`s) +
+    CI gate / URL allowlist selftests + `0` forbidden hits across `1,280` tracked files; all `4`
+    GitHub Actions CI checks passed on PR #74 (`a873187`); Colab Gradle test/lint/build suite
+    built `patches-32.12.0.mpp` (`60` patches) and patched stock Gboard `18.5.4` cleanly (`26,862`
+    unique class defs across `7` DEX files, `0` duplicates, `0` privacy hits in `.mpp` and DEX).
+  - **Unverified on physical device:** live microphone Bangla dictation accuracy, hardware battery
+    and screen-rotation continuity during Rambler dictation, opt-in dictation haptics vibration feel,
+    Auto-Learn surrounding-text reflection (`Lpcn;->l`/`Lpdx`), `10 s` poll overhead, and whether
+    dictionary seeding reaches Gboard's `UserFeatureCache`.
 - `README.md` quotes the number of Python unit tests, and `tests/python/test_docs_homepage.py`
   fails if it is wrong. Update the number whenever a test is added or removed.
 
 ## Next step
 
-1. Verify on physical device: live mic Bangla dictation accuracy with the `v32.11.1` rules,
-   Rambler battery & screen-rotation continuity, dictation haptics feel, Auto-Learn
-   surrounding-text reflection (`Lpcn;->l` / `Lpdx`), `10 s` poll overhead, and whether
-   dictionary seeding reaches Gboard's `UserFeatureCache`.
-2. Decide if historical git commits containing old placeholder email examples also need history
-   rewriting (only via explicit `git filter-repo` authorization; `HEAD` and `v32.11.x` binaries
-   are clean).
+1. Verify on physical device: live mic Bangla dictation accuracy, Rambler battery & screen-rotation
+   continuity, dictation haptics feel, Auto-Learn surrounding-text reflection (`Lpcn;->l` / `Lpdx`),
+   `10 s` poll overhead, and whether dictionary seeding reaches Gboard's `UserFeatureCache`.
+2. Decide if historical pre-`v32.11.0` git commits need a `git filter-repo` history rewrite (`HEAD`
+   and binary assets are clean).
 3. Choose next milestone: Gboard `18.6.x` / `18.8.0-beta` (`Lwim → Lauco`) migration, `v33.0.0`
    Offline Voice (`sherpa-onnx` + Silero VAD + on-demand Parakeet TDT / IndicConformer models), or
    extensions-side personalized neural ASR rescoring.
-4. Maintain Gboard bindings and keep upstream attributions (`jasonwu1994/Gboard-patches`,
-   `abotmaker/gboard-rambler-enhancements`, `johninnld/nl-morphe-patches`) current in
-   `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`.
+4. Keep upstream syncs (`jasonwu1994/Gboard-patches`, `abotmaker/gboard-rambler-enhancements`,
+   `johninnld/nl-morphe-patches`) attributed in `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`.
 
 ## Session log
 
@@ -209,3 +198,4 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
   `SHA256SUMS.txt` published (HTTP 200); CI/unit/JADX green, physical-device verification pending.
 - 2026-12-02 v32.11.0: Upstream `jasonwu1994` v4.6.0 Gboard 18.5.4 battery & screen-rotation fixes (`isRamblerSelectedForProcess()`, `250 ms` deactivation delay, SBG check caching), opt-in Dictation Haptics (`RamblerDictationHaptics`), Auto-Learn + Haptics backup/restore (`RamblerBackupManager`), zero-allocation Shift-recase cache (`NO_LIST_CONTROLLERS`), privacy/path cleanup + metadata/privacy CI guards (`138` Python tests), and Gradle `-Xmx3g` CI fix; PR #70 (`90cbcc5`) merged, `patches-32.11.0.mpp` (`18bb2f31…`) + signed APK (`f96bffff…`) + `SHA256SUMS.txt` published (`2026-12-02T08:00:19Z`, all HTTP 200), CI/Colab 60/60/DEX (`26,862` unique classes, `0` duplicates, `0` privacy hits) verified; physical-device verification pending.
 - 2026-12-02 v32.11.1: Velar nasal (`ng + vowel → ঙ্গ`) transliteration (`GboardRamblerScriptFix`, keeping `-গুলো`/`-গুলা`), systemic OOV nasal-conjunct / medial-`আ`/`অ` / Romanized `া` & guarded noun classifier (`-তা* → -টা*`, keeping verbs like `বলতা` & abstract `-তা` nouns) lexicon recovery (`GboardRamblerBanglaLexicon`), and `অ্যাকিউরেট`/`সুন্দরভাবেই`/clause-final `জানি না` normalizer fixes (`GboardRamblerBanglaNormalizer`); PR #72 (`df712e8`) merged, `patches-32.11.1.mpp` (`d5ae1fc6…`) + signed APK (`580bc75e…`) + `SHA256SUMS.txt` published (`2026-12-02T09:03:58Z`, all HTTP 200), CI/Colab 60/60/DEX (`26,862` unique classes, `0` duplicates, `0` privacy hits) verified; physical-device verification pending.
+- 2026-12-02 v32.12.0: Final project polish, CI & test hardening (`:extensions:calculator:testDebugUnitTest` & `swiftkey.*` in `ci.yml`, `test_release_metadata.py` doc/SVG/workflow guards, `141` Python tests with `0` `ResourceWarning`s), `60-patch` metadata & Java generic/comment cleanup, and full docs/SVG/website sync (`README.md`, `docs/index.html`, SVGs, `CHANGELOG.md`, licensing/contributor/architecture docs); PR #74 (`3b33dc8`) merged, `patches-32.12.0.mpp` (`18305415…`) + signed APK (`efad16f0…`) + `SHA256SUMS.txt` published (`2026-12-02T09:59:58Z`, all HTTP 200), CI/Colab/DEX (`26,862` unique classes, `0` duplicates, `0` privacy hits) verified; physical-device verification pending.

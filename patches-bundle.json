@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-02T09:25:00",
+  "created_at": "2026-12-02T09:59:58",
   "description": "Rambler Bangla v32.12.0 — Final verified polish release: 3-mode Bangla/Mixed/English Gemini Rambler+ voice typing, 144,558-word Bengali lexicon (velar-nasal, medial-vowel & guarded noun-classifier repairs), opt-in Dictation Haptics, Auto-Learn From Fixes, SwiftKey Mode (all off by default), @mention/email/1-digit strip, Gboard 18.5.4 battery/rotation fixes, CI/code hardening & full docs parity across 60 Morphe patches.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v32.12.0/patches-32.12.0.mpp",
   "signature_download_url": "",
