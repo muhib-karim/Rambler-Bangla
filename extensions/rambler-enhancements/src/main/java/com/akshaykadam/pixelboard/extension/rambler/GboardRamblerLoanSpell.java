@@ -377,7 +377,18 @@ public final class GboardRamblerLoanSpell {
       "year", "ইয়ার",
       "vow", "ভাউ",
       "wrong", "রং",
-      "lot", "লট");
+      "lot", "লট",
+      "clean", "ক্লিন",
+      "thing", "থিং",
+      "whereas", "হোয়্যারঅ্যাজ",
+      "phonetical", "ফোনেটিক্যাল",
+      "alphabet", "অ্যালফাবেট",
+      "alphabets", "অ্যালফাবেটস",
+      "rambler", "রাম্বলার",
+      "translate", "ট্রান্সলেট",
+      "translated", "ট্রান্সলেটেড",
+      "translation", "ট্রান্সলেশন",
+      "expected", "এক্সপেক্টেড");
 
   private static final HashSet<String> CURATED_OUTPUTS = buildCuratedOutputs();
 
@@ -849,10 +860,17 @@ public final class GboardRamblerLoanSpell {
     if (s.contains("ন্চওয়")) {
       s = s.replace("ন্চওয়", "নচুয়া");
     }
+    if ((lo.startsWith("transl") || lo.startsWith("transm")) && s.startsWith("ট্রানজ")) {
+      s = "ট্রান্স" + s.substring(6);
+    }
     if (lo.endsWith("ted") && s.endsWith("টিড")) {
       s = s.substring(0, s.length() - 3) + "টেড";
+    } else if (lo.endsWith("ted") && s.endsWith("্টড")) {
+      s = s.substring(0, s.length() - 1) + "েড";
     } else if (lo.endsWith("ded") && s.endsWith("ডিড")) {
       s = s.substring(0, s.length() - 3) + "ডেড";
+    } else if (lo.endsWith("ded") && s.endsWith("্ডড")) {
+      s = s.substring(0, s.length() - 1) + "েড";
     }
     if ((lo.endsWith("nce") || lo.endsWith("nse")) && s.endsWith("নস")) {
       s = s.substring(0, s.length() - 2) + "ন্স";
