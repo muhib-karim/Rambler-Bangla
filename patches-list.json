@@ -1,5 +1,5 @@
 {
-  "version": "32.9.0",
+  "version": "32.10.0",
   "patches": [
     {
       "name": "AI Writing Tools",
@@ -520,7 +520,7 @@
     },
     {
       "name": "Rambler Contact Names",
-      "description": "Seeds up to 1,000 phone contact names into Rambler's MUSE_STATS voice dictionary (credited to nl-morphe-patches) when Contacts permission is granted, plus manual sync and reset controls. Verified on Gboard 18.5.4 (current GboardWu target); newer versions are best-effort and unverified.",
+      "description": "Seeds up to 100 phone contact names into Rambler's MUSE_STATS voice dictionary (credited to nl-morphe-patches) when Contacts permission is granted, plus manual sync and reset controls. Verified on Gboard 18.5.4 (current GboardWu target); newer versions are best-effort and unverified.",
       "use": true,
       "dependencies": [
         "Rambler Personal Dictionary"
