@@ -334,13 +334,13 @@ Rambler Bangla is **ready out-of-the-box as a Morphe Patcher 2.1.0 patch source*
 
 ```bash
 java -jar morphe-cli.jar patch \
-  -p patches-31.3.1.mpp \
+  -p patches-32.10.0.mpp \
   -o RamblerBangla-gboard-18.5.4.apk \
   --keystore your-release.keystore \
   Gboard_18.5.4.993608717-release-arm64-v8a.apks
 ```
 
-> **Bundle metadata:** [`patches-bundle.json`](patches-bundle.json) (Morphe Manager source manifest) · [`patches-list.json`](patches-list.json) (full 60-patch JSON inventory) · [`patches-31.3.1.mpp`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v31.3.1)
+> **Bundle metadata:** [`patches-bundle.json`](patches-bundle.json) (Morphe Manager source manifest) · [`patches-list.json`](patches-list.json) (full 60-patch JSON inventory) · [`patches-32.10.0.mpp`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.10.0)
 
 ---
 

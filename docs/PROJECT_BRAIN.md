@@ -7,69 +7,60 @@ you stop. Rules live in `AGENTS.md`; history lives in git and
 
 ## Status
 
-- `main` (`v32.5.0`) ships Rambler Bangla as a unified
-  Morphe Patcher 2.1.0 suite targeting Gboard `18.5.4.993608717-release-arm64-v8a`
-  with **60 selectable Morphe patches** and a persistent maintainer-signed
-  release APK (`679cfdec...` for in-place upgrades):
-  - **4 Rambler Bangla patches**: `Rambler Bangla Lite Script Policy`
-    (fail-closed SHA-256 fingerprint-guarded JetsonLite `fja.d` / `ezn.b` hooks,
-    supporting both Gboard 18.5.4 `adcb7fd5...` and 18.3.1 `347a9484...` cleanup
-    prompts plus Hinglish override `a0245134...`),
-    `Rambler Bangla Phonetic & Multilingual Engine` (complete V29.3+/V29.5
-    runtime + active Gboard locale handoff via `fhv.w()` + EN/BN pairing default
-    ON + fail-closed sensitive/password/incognito bypass),
-    `At-Mention & Email Strip Suggestions` (100% personalized `@grok` / `@claude` /
-    `@gmail.com` learning injected directly into Gboard's native suggestion strip
-    via `pbh` / `pbo` / `owu` / `phr` with native theme matching & drag-up-to-remove),
-    and `Clipboard Drag-to-Reorder` (4-direction `ItemTouchHelper.Callback` / `fqi`
-    drag-to-reorder within Pinned/Recent with persistent `ClipboardContentProvider`
-    timestamp reassignment + stationary long-press Pin/Delete fallback + live toggle).
-  - **3 `nl-morphe-patches` Gboard 18.5.4 ports**: `AMOLED Dark Keyboard`
-    (live-toggled `Lrmt;` `#000000` dark surfaces, default OFF so stock Material You
-    dark gray contrast stays normal), `Rambler Toolbar & Revert Extras`,
-    and `Hidden Flags Override` (`okf.g(olk.OVERRIDE)` -> `okq.e()`).
-  - **7 Gboard Rambler Enhancements patches** merged from
-    `abotmaker/gboard-rambler-enhancements` v1.3.4 (GPL-3.0).
-  - **46 Gboard Patches (GboardWu) patches** merged from
-    `jasonwu1994/Gboard-patches` v4.5.0 (GPL-3.0), with unconditional
-    `enable_agentic_dictation` activation fixing Rambler+ toggle under Voice
-    typing, `Package Rename` defaulting to `Rambler Bangla` /
-    `com.aidev2024.ramblerbangla`, and in-app author set to `muhib-karim`
-    (full upstream license credits in repo docs).
-- All legacy 18.3.1 standalone patcher files, 88 Python unit tests, and 22
-  static-suite checks remain intact and green.
-- `README.md` quotes the number of Python unit tests, and
-  `tests/python/test_docs_homepage.py` fails if it is wrong. Update the number
-  whenever a test is added or removed.
-
-### Status: v32.9.0 released (patch suite + signed APK)
-
-[v32.9.0](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.9.0): `patches-32.9.0.mpp`
-(sha256 `117c716c…`) and signed APK (sha256 `fd2d379a…`), merged via #66 (`073a867`). Updater
-verified, URL 200. 132 Python tests + 13 new Java tests, all green in CI (Robolectric really runs).
-
-**Auto-Learn From My Fixes** ported from abotmaker v1.3.5: a fix is promoted only when the same
-`heard → meant` correction is seen **twice**, with zero contradictions and one intended meaning.
-Hard safety, all enforced in code: opt-in and **default off**; refuses to record at
-`MAX_WORDS = 500` (checked before any write, every write through `RamblerMuseStatsBridge`); **5 words
-per session** (reset on key hide / field switch); never in password/PIN/incognito (existing guard plus
-a defence-in-depth flag); learned words visible under Stored words and cleared by "Clear all voice
-dictionary words". Deliberate deviation from upstream: deletions are not treated as fixes.
-
-Unverified on device: whether the surrounding-text reflection resolves on 18.5.4, the 10 s poll cost
-on the IME thread, and whether seeding reaches Gboard's `UserFeatureCache`.
-
-### Next step
-v33.0.0 Offline Voice: sherpa-onnx + Silero VAD embedded in the APK (0 MB models bundled),
-on-demand downloads for NVIDIA Parakeet TDT 0.6B v3 (English/European) and AI4Bharat
-IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offline mode.
+- **Latest release ([`v32.10.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.10.0)):**
+  Merged via [PR #68](https://github.com/muhib-karim/Rambler-Bangla/pull/68) (`c547217`), targeting
+  Gboard `18.5.4.993608717-release-arm64-v8a` with **60 selectable Morphe patches**.
+  - Published assets (HTTP 200 verified): `patches-32.10.0.mpp` (`8,290,299` B, sha256 `a13cdde4…`),
+    maintainer-signed `RamblerBangla-v32.10.0-gboard-18.5.4-arm64-v8a.apk` (`679cfdec…`,
+    `89,470,059` B, sha256 `aa7fdce4…`), and `SHA256SUMS.txt`.
+- **Bangla dictation spelling overhaul (`v32.10.0`):**
+  - `GboardRamblerBanglaLexicon`: pre-passes jofola before `য → জ` in `skeleton2` to fix `জড়ে → জোরে`
+    without colliding with `্জ` conjuncts (`জর্জ`/`চার্জ`/`চেঞ্জ`/`ইঞ্জিন`/`লজ্জা`); adds
+    `SHORT_COLLOQUIAL_VERB_ENDINGS` (`-সি/-সে/-সো` donto-so verbs, keeping `বেশে → বেসে`) and
+    `GENITIVE_TA_TO_TTA` (`-েরতা → -েরটা`, preserving abstract `-তা` nouns); restricts trailing-`-ো`
+    stripping to `্রো` conjuncts (`বলো`/`বসো`/`দাবো`/`বলছিলো` preserved); adds `PROTECT_SUFFIXES`
+    (`hasValidStemAndSuffix`) + `>= 5`-char L4 guard; awaits up to `80 ms` on
+    `ensureSnapshotNonBlocking()` only when voice dictation is active.
+  - `GboardRamblerBanglaNormalizer`: word-bounded `PHRASE_FIXES` / `PREFIX_PHRASE_FIXES`
+    (`replacePhraseBounded`), context-guarded repairs (`অনেকের → অনেক`, `ডিন → দিন`, `জর্জ → জোরে`,
+    `আসতে → আস্তে`, `কলিন → ক্লিন`, `বারি → বাড়ি`, `কিছু খন → কিছুক্ষণ`, `ইংলিশ এ → ইংলিশে`,
+    `এবারের তাও → এবারেরটাও`, `পুরা লেখ তা → পুরা লেখাটা`), and expanded `SPELLING_FIXES`.
+  - `GboardRamblerSentenceLang`, `GboardRamblerScriptFix`, `GboardRamblerLoanSpell`,
+    `RamblerCustomInstructionRules`, and `GboardRamblerLiteScriptRuntime`: added Banglish
+    exceptions (`moto`, `kobe`, `tor`, `tate`, dialect verbs), CMUdict `-ted`/`-ded`/`transl*`
+    loan rules + curated loanwords, and tightened Bangla Academy prompt instructions.
+- **Auto-Learn From My Fixes & contact-cap sync:**
+  - Opt-in (`default off`), two-correction rule, `MAX_WORDS = 500`, `5 words per session`,
+    password/PIN/incognito fail-closed. Bound Gboard `18.5.4` surrounding-text API
+    (`Lpcn;->l(III)Lpdx;` and `Lpdx` getters `l`/`n`/`m`) via `RamblerDynamicConfig`, wired
+    `onVoiceStart` (`RamblerDictationStats`) and `onKeyboardHidden` (`RamblerAtMentionStripRuntime`),
+    and set `1,500 ms` initial delay.
+  - Synced contact-seeding wording from `1,000` to `100` (`MAX_NAMES`) across Settings UI,
+    `patches-list.json`, `RamblerEnhancementsPatches.kt`, and `README.md`.
+- **Verification status:**
+  - **Verified in CI / unit tests / JADX:** `132` Python unit tests + CI gate / URL allowlist
+    selftests; extension Robolectric/JUnit tests (`RamblerEnhancementsTest`,
+    `RamblerLearnedFixesTest`, `GboardRamblerBanglaNormalizerRepairTest`, `RamblerBanglaRuntimeTest`)
+    and `:patches:test`; `60/60` Morphe CLI patch build on Gboard `18.5.4`; DEX/JADX checks
+    (`fhv.java`, `RamblerDynamicConfig`, `GboardRamblerBanglaLexicon` via `--show-bad-code`,
+    `GboardRamblerBanglaNormalizer`, `RamblerLearnedFixesTracker`).
+  - **Unverified on physical device:** live mic Bangla dictation accuracy, Auto-Learn
+    surrounding-text reflection on real `18.5.4`, `10 s` poll IME-thread cost, and whether
+    dictionary seeding reaches Gboard's `UserFeatureCache`.
+- `README.md` quotes the number of Python unit tests, and `tests/python/test_docs_homepage.py`
+  fails if it is wrong. Update the number whenever a test is added or removed.
 
 ## Next step
 
-1. Maintain Gboard version bindings as newer Gboard 18.5.4+ releases ship.
-2. Keep upstream syncs from `jasonwu1994/Gboard-patches` and
-   `abotmaker/gboard-rambler-enhancements` attributed in `ATTRIBUTION.md` and
-   `THIRD-PARTY-NOTICES.md`.
+1. Verify on physical device: live mic Bangla dictation accuracy, Auto-Learn surrounding-text
+   reflection (`Lpcn;->l` / `Lpdx`), `10 s` poll overhead, and whether dictionary seeding reaches
+   Gboard's `UserFeatureCache`.
+2. Choose next milestone: Gboard `18.6.x` / `18.8.0-beta` (`Lwim → Lauco`) migration, `v33.0.0`
+   Offline Voice (`sherpa-onnx` + Silero VAD + on-demand Parakeet TDT / IndicConformer models), or
+   extensions-side personalized neural ASR rescoring.
+3. Maintain Gboard bindings and keep upstream attributions (`jasonwu1994/Gboard-patches`,
+   `abotmaker/gboard-rambler-enhancements`, `johninnld/nl-morphe-patches`) current in
+   `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`.
 
 ## Session log
 
@@ -204,3 +195,10 @@ IndicConformer (Bengali), plus a distinct third mic icon on the toolbar for offl
   1004-entry contact-name blowout. .mpp + signed APK published. Next: Auto-Learn From My Fixes.
 - 2026-12-01 v32.9.0: Auto-Learn From My Fixes (opt-in, two-correction rule, 500 ceiling, 5/session).
   .mpp + signed APK published; 13 Java tests verified in CI.
+- 2026-12-02 v32.10.0: Bangla dictation spelling overhaul (`GboardRamblerBanglaLexicon`
+  `skeleton2`/jofola pre-pass, colloquial `-সি/-সে/-সো` verbs, `-েরতা → -েরটা`, `্রো`-only `-ো`
+  strip, suffix protection, 80 ms voice preload wait; word-bounded/context `GboardRamblerBanglaNormalizer`;
+  Banglish & CMUdict loanword rules; updated Gemini/JetsonLite instructions), Auto-Learn
+  surrounding-text binding (`Lpcn;->l`/`Lpdx`) + lifecycle hooks, and 100 contact-cap wording sync;
+  PR #68 (`c547217`) merged, `patches-32.10.0.mpp` (`a13cdde4…`) + signed APK (`aa7fdce4…`) +
+  `SHA256SUMS.txt` published (HTTP 200); CI/unit/JADX green, physical-device verification pending.
