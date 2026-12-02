@@ -454,6 +454,7 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("একুরেট", "অ্যাকিউরেট");
         m.put("একিউরেট", "অ্যাকিউরেট");
         m.put("একিউরেত", "অ্যাকিউরেট");
+        m.put("লেখাতা", "লেখাটা");
 
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
