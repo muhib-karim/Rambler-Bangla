@@ -1,10 +1,8 @@
 # User guide
 
-This guide walks through applying the Rambler Bangla patch to a Gboard APK you
-obtain yourself, checking the result, and installing it on your own device. It
-is based on the scripts in this repository: `scripts/bootstrap_tools.sh`,
-`standalone-patcher/dex_patch.py`, `scripts/verify_apk.sh` and
-`rename/rename_apk.py`.
+> **Using the current `v32.x` Morphe release on Gboard `18.5.4`?**
+> Follow the **[2-Minute Morphe Setup Guide](../README.md#how-to-set-up--use-rambler-bangla-2-minute-guide)** in the main README (`patches-bundle.json` in Morphe Manager or `morphe-cli.jar patch -p patches-<ver>.mpp ...`).
+> The rest of this document preserves the step-by-step workflow for the **legacy Gboard `18.3.1` standalone smali patcher** (`standalone-patcher/dex_patch.py`, `scripts/bootstrap_tools.sh`, `scripts/verify_apk.sh`, and `rename/rename_apk.py`).
 
 This repository distributes no APKs. A patched keyboard contains Google's
 proprietary Gboard code, which is not licensed for redistribution. Keep the

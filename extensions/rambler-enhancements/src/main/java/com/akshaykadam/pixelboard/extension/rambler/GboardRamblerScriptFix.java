@@ -1,6 +1,5 @@
 package com.akshaykadam.pixelboard.extension.rambler;
 
-/* loaded from: /content/v295-classes.dex */
 public final class GboardRamblerScriptFix {
     private static final java.lang.String ANUSVARA = "ং";
     private static final java.lang.String[][] CONSONANTS;
@@ -16,7 +15,7 @@ public final class GboardRamblerScriptFix {
     private static final java.lang.String TAG = "RamblerScriptFix";
     static final java.util.regex.Pattern URL_SPAN;
     private static final java.lang.String[][] VOWELS;
-    private static java.util.ArrayList diagBuffer;
+    private static java.util.ArrayList<java.lang.String> diagBuffer;
     private static java.text.SimpleDateFormat diagSdf;
     public static int jvmLayoutKind;
     private static volatile java.lang.String activeGboardLocale;
@@ -127,9 +126,9 @@ public final class GboardRamblerScriptFix {
     static void addDiag(java.lang.String str) {
         if (com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings.isDiagArmed()) {
             try {
-                java.util.ArrayList arrayList = diagBuffer;
+                java.util.ArrayList<java.lang.String> arrayList = diagBuffer;
                 if (arrayList == null) {
-                    arrayList = new java.util.ArrayList();
+                    arrayList = new java.util.ArrayList<>();
                     diagBuffer = arrayList;
                 }
                 java.lang.StringBuilder sb = new java.lang.StringBuilder();
@@ -294,11 +293,11 @@ public final class GboardRamblerScriptFix {
                         }
                     }
                     sb.append("--- ring buffer ---\n");
-                    java.util.ArrayList arrayList = diagBuffer;
+                    java.util.ArrayList<java.lang.String> arrayList = diagBuffer;
                     if (arrayList != null) {
                         int size3 = arrayList.size();
                         for (int i3 = 0; i3 < size3; i3++) {
-                            sb.append((java.lang.String) arrayList.get(i3));
+                            sb.append(arrayList.get(i3));
                             sb.append("\n");
                         }
                     }
@@ -351,7 +350,7 @@ public final class GboardRamblerScriptFix {
 
     public static void onDiagToggled(boolean z) {
         if (z) {
-            java.util.ArrayList arrayList = diagBuffer;
+            java.util.ArrayList<java.lang.String> arrayList = diagBuffer;
             if (arrayList != null) {
                 arrayList.clear();
                 return;
@@ -374,7 +373,7 @@ public final class GboardRamblerScriptFix {
     }
 
     static {
-        java.util.HashMap hashMap = new java.util.HashMap();
+        java.util.HashMap<java.lang.String, java.lang.String> hashMap = new java.util.HashMap<>();
         EXCEPTIONS = hashMap;
         hashMap.put("bhalo", "ভালো");
         hashMap.put("valo", "ভালো");
@@ -1112,7 +1111,7 @@ public final class GboardRamblerScriptFix {
         if (obj == null) {
             return list;
         }
-        java.util.ArrayList arrayList = new java.util.ArrayList(1);
+        java.util.ArrayList<java.lang.Object> arrayList = new java.util.ArrayList<>(1);
         arrayList.add(obj);
         return arrayList;
     }

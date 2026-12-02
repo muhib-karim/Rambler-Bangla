@@ -15,29 +15,49 @@ also read the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Before you open a pull request
 
-1. Run the fast unit tests (standard library only):
+1. Run the fast Python unit & CI guard tests (standard library only, expect `0` warnings):
 
    ```bash
-   python3 -m unittest discover -s tests/python -v
+   python3 -W default -m unittest discover -s tests/python -v
+   bash .github/scripts/ci_gate_selftest.sh && bash .github/scripts/url_allowlist_selftest.sh
    ```
 
-2. Fetch the toolchain and run the static suite:
+2. Run the Morphe & Android extension Gradle suite (when modifying `patches/` or `extensions/`; requires JDK 21, Android SDK 35/36, and `GITHUB_ACTOR` + `GITHUB_TOKEN` with `packages:read`):
+
+   ```bash
+   ./gradlew --no-daemon \
+     :extensions:extension:syncExtension \
+     :extensions:calculator:testDebugUnitTest \
+     :extensions:calculator:syncExtension \
+     :extensions:rambler-enhancements:testDebugUnitTest \
+     :extensions:rambler-enhancements:lintDebug \
+     :extensions:rambler-enhancements:syncExtension \
+     :patches:verifyGboardCapabilityWiring \
+     :patches:test \
+     :patches:buildAndroid \
+     generatePatchesList
+   ./gradlew --no-daemon :extensions:extension:testDebugUnitTest \
+     --tests "dev.jason.gboardpatches.extension.advancedvoice.*" \
+     --tests "dev.jason.gboardpatches.extension.rambler.*" \
+     --tests "dev.jason.gboardpatches.extension.swiftkey.*"
+   ```
+
+3. For legacy 18.3.1 standalone-patcher changes, fetch the pinned toolchain and run the static suite:
 
    ```bash
    bash scripts/bootstrap_tools.sh
    pip install androguard==4.1.4
    source tools/tool-env.sh
-   bash tests/run_tests.sh      # expect "22 passed, 0 failed"
+   bash tests/run_tests.sh      # expect "TEST SUITE: 22 passed, 0 failed"
    ```
 
-   CI runs the same steps on every push and pull request.
-3. Keep changes small and targeted. The patch is fail-closed on purpose:
-   a fingerprint mismatch must abort, never guess.
-4. Conversion changes need fixtures: add input/expected pairs so the
-   behaviour is locked by a test.
-5. If you change `data/loanspell/overrides.tsv`, regenerate the Java with
+   CI runs all three suites on every push and pull request.
+4. Keep changes small and targeted. Both patchers are fail-closed on purpose:
+   a fingerprint or bytecode-anchor mismatch must abort, never guess.
+5. Conversion or lexicon changes need regression fixtures/tests; update `README.md` test counts whenever Python tests are added or removed (`test_docs_homepage.py` enforces exact parity).
+6. If you change `data/loanspell/overrides.tsv`, regenerate the Java with
    `data/loanspell/gen_java.py`; a unit test checks the two stay in sync.
-6. Update the docs and [`CHANGELOG.md`](CHANGELOG.md) when behaviour changes.
+7. Update the docs and [`CHANGELOG.md`](CHANGELOG.md) when behaviour changes.
    The pull request template has a short checklist.
 
 ## What not to commit
