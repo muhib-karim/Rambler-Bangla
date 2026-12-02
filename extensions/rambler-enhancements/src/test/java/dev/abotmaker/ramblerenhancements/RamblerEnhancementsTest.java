@@ -892,10 +892,13 @@ public final class RamblerEnhancementsTest {
                 context, new RamblerTextPipeline.ReplaceRule(
                         "rp1", "teh", "the", false, false, null, true));
         RamblerTextPipeline.recordHistory(context, "com.whatsapp", "Private secret", 1234L);
+        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings
+                .setBanglaDigitsEnabled(context, false);
 
         String exported = RamblerBackupManager.exportJson(context);
         assertFalse("Private dictation history must not be included in backups",
                 exported.contains("Private secret"));
+        assertTrue(exported.contains("\"banglaDigitsEnabled\": false"));
 
         // Wipe everything and re-import!
         RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
@@ -922,6 +925,10 @@ public final class RamblerEnhancementsTest {
         assertEquals(1, RamblerTextPipeline.readSnippets(context).size());
         assertEquals(1, RamblerTextPipeline.readReplaceRules(context).size());
         assertEquals(Arrays.asList("Morphe", "GboardWu"), fakeDictWords);
+        assertFalse(com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings
+                .isBanglaDigitsEnabled(context));
+        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings
+                .setBanglaDigitsEnabled(context, true);
     }
 
     @Test

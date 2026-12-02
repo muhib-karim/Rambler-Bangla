@@ -101,6 +101,12 @@ public final class GboardRamblerBanglaNormalizer {
         {"কীবোর্ড এ", "কিবোর্ডে"},
         {"ফোন এ", "ফোনে"},
         {"অ্যাপ এ", "অ্যাপে"},
+        {"এটা তে", "এটাতে"},
+        {"ওটা তে", "ওটাতে"},
+        {"সেটা তে", "সেটাতে"},
+        {"আল্লাহর নেম", "আল্লাহর নামে"},
+        {"লেখ টা", "লেখাটা"},
+        {"লেখ-টা", "লেখাটা"},
         // Pattern repairs (longest phrases first), all word-bounded at both ends:
         {"অনেকের জর্জ জর্জ", "অনেক জোরে জোরে"},
         {"অনেকের জর্জ", "অনেক জোরে"},
@@ -475,6 +481,8 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("একুরেট", "অ্যাকিউরেট");
         m.put("একিউরেট", "অ্যাকিউরেট");
         m.put("একিউরেত", "অ্যাকিউরেট");
+        m.put("লেখটা", "লেখাটা");
+        m.put("লেখ-টা", "লেখাটা");
         m.put("লেখাতা", "লেখাটা");
 
         SPELLING_FIXES = Collections.unmodifiableMap(m);
@@ -562,6 +570,14 @@ public final class GboardRamblerBanglaNormalizer {
                                 suffix = GboardRamblerBanglaLexicon.correctWord(suffix);
                             }
                         }
+                        if ("লেখ".equals(word) && ("\u099f\u09be".equals(suffix)
+                                || "\u099f\u09bf".equals(suffix)
+                                || "\u099f\u09be\u0993".equals(suffix)
+                                || "\u099f\u09be\u0987".equals(suffix))) {
+                            sb.append("লেখা").append(suffix);
+                            i = sufEnd;
+                            continue;
+                        }
                         if (("\u0987".equals(suffix) && JOIN_ENCLITIC_I_BASES.contains(word))
                                 || (isJoinableCaseSuffix(suffix)
                                         && (GboardRamblerBanglaLexicon.isValid(word + suffix)
@@ -620,6 +636,13 @@ public final class GboardRamblerBanglaNormalizer {
         }
         if (out.contains("জনি না")) {
             out = fixClauseFinalJoniNa(out);
+        }
+        out = GboardRamblerBanglaLM.disambiguateSentence(out, userDictWords);
+        if (out.contains("লেখ")) {
+            out = fixNounLekhToLekha(out);
+        }
+        if (out.contains("আল")) {
+            out = fixAllahContext(out);
         }
 
         // Sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
@@ -841,5 +864,160 @@ public final class GboardRamblerBanglaNormalizer {
         return (c >= '\u0980' && c <= '\u09ff' && c != '\u0964' && c != '\u0965')
                 || c == '\u200c'
                 || c == '\u200d';
+    }
+
+    private static boolean isAnyWordChar(char c) {
+        return isBengaliWordChar(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    }
+
+    private static String extractPrevWord(String text, int pos) {
+        int j = pos - 1;
+        while (j >= 0 && (text.charAt(j) == ' ' || text.charAt(j) == '\t')) {
+            j--;
+        }
+        int end = j + 1;
+        while (j >= 0 && isAnyWordChar(text.charAt(j))) {
+            j--;
+        }
+        return end > j + 1 ? text.substring(j + 1, end) : "";
+    }
+
+    private static String extractNextWord(String text, int pos) {
+        int n = text.length();
+        int j = pos;
+        while (j < n && (text.charAt(j) == ' ' || text.charAt(j) == '\t')) {
+            j++;
+        }
+        int start = j;
+        while (j < n && isAnyWordChar(text.charAt(j))) {
+            j++;
+        }
+        return j > start ? text.substring(start, j) : "";
+    }
+
+    private static char nextNonSpaceChar(String text, int pos) {
+        int n = text.length();
+        int j = pos;
+        while (j < n && (text.charAt(j) == ' ' || text.charAt(j) == '\t')) {
+            j++;
+        }
+        return j < n ? text.charAt(j) : 0;
+    }
+
+    /** Repairs standalone noun লেখ -> লেখা when preceded/followed by clear noun context, preserving imperative দিয়ে লেখ।. */
+    private static String fixNounLekhToLekha(String text) {
+        StringBuilder sb = null;
+        int n = text.length();
+        int last = 0;
+        int i = 0;
+        while (i < n) {
+            int idx = text.indexOf("লেখ", i);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + "লেখ".length();
+            boolean leftOk = idx == 0 || !isAnyWordChar(text.charAt(idx - 1));
+            boolean rightOk = end == n || !isAnyWordChar(text.charAt(end));
+            if (leftOk && rightOk) {
+                String prev = extractPrevWord(text, idx).toLowerCase(java.util.Locale.US);
+                String next = extractNextWord(text, end);
+                char nextChar = nextNonSpaceChar(text, end);
+                boolean prevNounCtx = "বাংলা".equals(prev)
+                        || "বাংলাতে".equals(prev)
+                        || "পুরোটা".equals(prev)
+                        || "পুরাটা".equals(prev)
+                        || "সব".equals(prev)
+                        || "সাব".equals(prev)
+                        || "এই".equals(prev)
+                        || "ভালো".equals(prev)
+                        || "accurate".equals(prev)
+                        || "bangla".equals(prev);
+                boolean nextNounCtx = "আসবে".equals(next)
+                        || "আসে".equals(next)
+                        || "আসতে".equals(next)
+                        || "হয়েছে".equals(next)
+                        || "হয়ে".equals(next)
+                        || "হচ্ছে".equals(next)
+                        || "হয়".equals(next)
+                        || "টা".equals(next)
+                        || isHyphenOrDash(nextChar);
+                if (prevNounCtx || nextNounCtx) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 8);
+                    }
+                    sb.append(text, last, idx).append("লেখা");
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
+    }
+
+    /** Repairs clipped/misheard আল or আলা -> আল্লাহ in invocation/name context, leaving আল-কুরআন and আলাদা untouched. */
+    private static String fixAllahContext(String text) {
+        String out = replaceContextualWord(text, "আলা", "আল্লাহ", true);
+        return replaceContextualWord(out, "আল", "আল্লাহ", false);
+    }
+
+    private static String replaceContextualWord(String text, String src, String dst, boolean isAla) {
+        StringBuilder sb = null;
+        int n = text.length();
+        int last = 0;
+        int i = 0;
+        while (i < n) {
+            int idx = text.indexOf(src, i);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + src.length();
+            boolean leftOk = idx == 0 || (!isAnyWordChar(text.charAt(idx - 1)) && !isHyphenOrDash(text.charAt(idx - 1)));
+            boolean rightOk = end == n || (!isAnyWordChar(text.charAt(end)) && !isHyphenOrDash(text.charAt(end)));
+            if (leftOk && rightOk) {
+                String prev = extractPrevWord(text, idx);
+                String next = extractNextWord(text, end);
+                boolean match;
+                if (isAla) {
+                    match = "ওয়ার্ড".equals(prev) || "শব্দ".equals(prev) || "নাম".equals(prev)
+                            || "হে".equals(prev) || "ইয়া".equals(prev)
+                            || "তুমি".equals(next) || "রক্ষা".equals(next) || "ভরসা".equals(next)
+                            || "হাফেজ".equals(next) || "হাফিজ".equals(next)
+                            || "তাআলা".equals(next) || "তায়ালা".equals(next)
+                            || "ইজ".equals(next) || "নট".equals(next);
+                } else {
+                    boolean blocked = "কুরআন".equals(next) || "কোরআন".equals(next)
+                            || "হামদুলিল্লাহ".equals(next) || "আলামিন".equals(next) || "মদিনা".equals(next);
+                    match = !blocked && ("হে".equals(prev) || "ইয়া".equals(prev)
+                            || "মহান".equals(prev) || "পরম".equals(prev)
+                            || "তুমি".equals(next) || "আমাকে".equals(next) || "আমাদের".equals(next)
+                            || "রক্ষা".equals(next) || "ভরসা".equals(next)
+                            || "হাফেজ".equals(next) || "হাফিজ".equals(next)
+                            || "তাআলা".equals(next) || "তায়ালা".equals(next)
+                            || "রহমান".equals(next) || "রহিম".equals(next)
+                            || "মালিক".equals(next) || "রব".equals(next));
+                }
+                if (match) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 12);
+                    }
+                    sb.append(text, last, idx).append(dst);
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
     }
 }

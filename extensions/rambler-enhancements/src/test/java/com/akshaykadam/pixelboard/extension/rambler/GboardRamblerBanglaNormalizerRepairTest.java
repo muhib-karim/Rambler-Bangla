@@ -124,4 +124,57 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         org.junit.Assert.assertTrue("TIME_SUFFIX 10:30am must stay intact: " + timePreserved,
                 timePreserved.contains("10:30am"));
     }
+
+    @Test
+    public void v34StatisticalContextLmPhoneticDecoderAndG2pWorkSystemically() {
+        org.junit.Assert.assertTrue(GboardRamblerBanglaLexicon.loadBlockingForTesting() >= 85000);
+        org.junit.Assert.assertTrue(GboardRamblerBanglaLM.loadBlockingForTesting() >= 10000);
+
+        // Statistical Context LM positives
+        assertEquals("করতে পারে", GboardRamblerBanglaNormalizer.normalize("করতে পাড়ে", true));
+        assertEquals("বুঝতে পারে", GboardRamblerBanglaNormalizer.normalize("বুঝতে পাড়ে", true));
+        assertEquals("লিখতে পারে", GboardRamblerBanglaNormalizer.normalize("লিখতে পাড়ে", true));
+        assertEquals("সব কিছু ঠিক আছে", GboardRamblerBanglaNormalizer.normalize("সাব কিছু ঠিক আছে", true));
+        assertEquals("আল্লাহর নামে", GboardRamblerBanglaNormalizer.normalize("আল্লাহর নেম", true));
+        assertEquals("বাংলা লেখা হয়েছে", GboardRamblerBanglaNormalizer.normalize("বাংলা লেখ হয়েছে", true));
+        assertEquals("বাংলা লেখা আসবে", GboardRamblerBanglaNormalizer.normalize("বাংলা লেখ আসবে", true));
+        assertEquals("হে আল্লাহ তুমি রক্ষা করো",
+                GboardRamblerBanglaNormalizer.normalize("হে আল তুমি রক্ষা করো", true));
+
+        // Context LM negative guards (with LM explicitly loaded)
+        for (String valid : new String[] {
+                "নদীর পাড়ে",
+                "ডিম পাড়ে",
+                "সাব-কমিটি",
+                "সাব এডিটর",
+                "এই লেখাটা পুরোটা বাংলা কিবোর্ড দিয়ে লেখ।",
+                "জনি না আসলে আমি যাব",
+                "আল-কুরআন",
+                "আলাদা কথা",
+                "ডিন সাহেব",
+                "কলিন আসবে",
+                "বারি অনেক ঠান্ডা",
+                "মৃতদেহ উদ্ধারে ব্যস্ত"
+        }) {
+            assertEquals("Context LM must preserve: " + valid,
+                    valid, GboardRamblerBanglaNormalizer.normalize(valid, true));
+        }
+
+        // Whole-144K morphological recovery
+        assertEquals("লিখছিলাম", GboardRamblerBanglaNormalizer.normalize("লিখচিলাম", true));
+        assertEquals("জন্য", GboardRamblerBanglaNormalizer.normalize("যনো", true));
+        assertEquals("লোকজন", GboardRamblerBanglaNormalizer.normalize("লকযন", true));
+
+        // Lexicon-guided Phonetic Beam Decoder
+        assertEquals("পরিবর্তন", GboardRamblerPhoneticDecoder.decode("poriborton", null, null));
+        assertEquals("সমাধান", GboardRamblerPhoneticDecoder.decode("somadhan", null, null));
+        assertEquals("আউটপুটে", GboardRamblerPhoneticDecoder.decode("outpute", null, null));
+
+        // Rule-based English G2P + <English stem> + <Bengali suffix> hybrids
+        GboardRamblerScriptFix.ensureDictionary();
+        assertEquals("কিবোর্ডে",
+                GboardRamblerEnglishG2P.transliterate("keyboarde", GboardRamblerScriptFix.ENGLISH));
+        assertEquals("প্রজেক্টের",
+                GboardRamblerEnglishG2P.transliterate("projecter", GboardRamblerScriptFix.ENGLISH));
+    }
 }

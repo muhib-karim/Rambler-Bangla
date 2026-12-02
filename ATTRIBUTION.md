@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v33.0.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v34.0.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, MIT,
 MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
@@ -76,9 +76,15 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
 - **AI4Bharat Aksharantar (`ben`)** (`ai4bharat/Aksharantar`, **CC-BY-4.0**) —
   https://huggingface.co/datasets/ai4bharat/Aksharantar — human-verified Roman-to-Bengali transliteration
   pairs compiled by `scripts/build_bangla_loan_and_phonetic.py` into `GboardRamblerLoanTableData.java`
-  (20,609 CMU-validated English→Bengali loanwords) and
-  `GboardRamblerBanglishData.java` (25,000 Shift-free Banglish words validated against
+  (20,640 CMU-validated English→Bengali loanwords) and
+  `GboardRamblerBanglishData.java` (25,038 Shift-free Banglish words validated against
   OpenBangla + `bn_BD`).
+- **OPUS OpenSubtitles (`bn` v2018 & v2024)** (`OPUS`, **CC0 / open-subtitles corpus**) —
+  https://opus.nlpl.eu/OpenSubtitles.php — conversational Bengali dialogue frequencies compiled by
+  `scripts/build_bangla_context_lm.py` into `GboardRamblerBanglaLMData.java`.
+- **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University, **CC-BY-4.0**) —
+  https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali prose corpus blended into
+  `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams).
 
 ## Licensing & Non-Affiliation
 
