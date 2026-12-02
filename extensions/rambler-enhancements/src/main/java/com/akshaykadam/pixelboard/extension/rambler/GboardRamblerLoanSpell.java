@@ -18,7 +18,6 @@ public final class GboardRamblerLoanSpell {
   static volatile int diagColdMiss;
   static final java.util.concurrent.CountDownLatch READY = new java.util.concurrent.CountDownLatch(1);
   static volatile long loadMs = -1;
-  private static volatile int loggedColdMiss;
 
   static final HashMap<String, String> OVERRIDE = map(
       "tomorrow", "\u099f\u09c1\u09ae\u09b0\u09cb",
@@ -397,7 +396,42 @@ public final class GboardRamblerLoanSpell {
       "doesn't", "ডাজন্ট",
       "didn't", "ডিডন্ট",
       "isn't", "ইজন্ট",
-      "that's", "দ্যাটস");
+      "that's", "দ্যাটস",
+      "allah", "আল্লাহ",
+      "not", "নট",
+      "are", "আর",
+      "hundred", "হান্ড্রেড",
+      "thousand", "থাউজ্যান্ড",
+      "million", "মিলিয়ন",
+      "typed", "টাইপড",
+      "numbers", "নাম্বারস",
+      "number", "নাম্বার",
+      "accurately", "অ্যাকিউরেটলি",
+      "four", "ফোর",
+      "support", "সাপোর্ট",
+      "supports", "সাপোর্টস",
+      "supported", "সাপোর্টেড",
+      "onto", "অনটু",
+      "output", "আউটপুট",
+      "outputs", "আউটপুটস",
+      "use", "ইউজ",
+      "ramblers", "রাম্বলারস",
+      "keyboards", "কিবোর্ডস",
+      "profile", "প্রোফাইল",
+      "career", "ক্যারিয়ার",
+      "target", "টার্গেট",
+      "star", "স্টার",
+      "stars", "স্টারস",
+      "block", "ব্লক",
+      "mix", "মিক্স",
+      "pronunciation", "প্রোনাউন্সিয়েশন",
+      "interestingly", "ইন্টারেস্টিংলি",
+      "proper", "প্রপার",
+      "percent", "পার্সেন্ট",
+      "percentage", "পার্সেন্টেজ",
+      "solutions", "সল্যুশনস",
+      "appropriate", "অ্যাপ্রোপ্রিয়েট",
+      "excellent", "এক্সিলেন্ট");
 
   private static final HashSet<String> CURATED_OUTPUTS = buildCuratedOutputs();
   private static volatile HashSet<String> loanOutputs;
@@ -617,13 +651,6 @@ public final class GboardRamblerLoanSpell {
       COLD_WAITED.remove();
       GboardRamblerBanglaLexicon.resetColdWaitForVoice();
     } catch (Throwable e) { diagFailures++; }
-    try {
-      int c = diagColdMiss;
-      if (c != loggedColdMiss) {
-        loggedColdMiss = c;
-        GboardRamblerScriptFix.addDiag("wpe cold-miss total=" + c + " table=" + (table != null) + " loadMs=" + loadMs + " failures=" + diagFailures);
-      }
-    } catch (Throwable e) { diagFailures++; }
   }
 
   /**
@@ -794,6 +821,10 @@ public final class GboardRamblerLoanSpell {
    * In voice: brand overrides first, and a malformed letter-converter result gets its glide repaired (o + sign -> o + ya + sign).
    */
   static String token(String disp, String lo) {
+    return token(disp, lo, null, null);
+  }
+
+  static String token(String disp, String lo, String prevBn, String nextBn) {
     boolean v = inVoice();
     if (v) {
       try {
@@ -804,7 +835,7 @@ public final class GboardRamblerLoanSpell {
         }
       } catch (Throwable e) { diagFailures++; }
     }
-    String r = GboardRamblerScriptFix.convertTokenOrig(disp, lo);
+    String r = GboardRamblerScriptFix.convertTokenOrig(disp, lo, prevBn, nextBn);
     if (!v || r == null) return r;
     try {
       if (!GboardRamblerSentenceLang.wellFormed(r)) {
@@ -949,6 +980,20 @@ public final class GboardRamblerLoanSpell {
         && !lo.endsWith("se")
         && !lo.endsWith("ze")
         && !lo.endsWith("ge")
+        && !lo.endsWith("ges")
+        && !lo.endsWith("ays")
+        && !lo.endsWith("eys")
+        && !lo.endsWith("oys")
+        && s.endsWith("র্জ")
+        && s.length() >= 3) {
+      s = s.substring(0, s.length() - 1) + "স";
+    }
+    if (lo.endsWith("s")
+        && !lo.endsWith("ss")
+        && !lo.endsWith("se")
+        && !lo.endsWith("ze")
+        && !lo.endsWith("ge")
+        && !lo.endsWith("ges")
         && !lo.endsWith("ays")
         && !lo.endsWith("eys")
         && !lo.endsWith("oys")
@@ -958,6 +1003,14 @@ public final class GboardRamblerLoanSpell {
       if ("ডংনমলবগরভদটকপ".indexOf(prev) >= 0) {
         s = s.substring(0, s.length() - 1) + "স";
       }
+    }
+    if (lo.startsWith("number") && s.contains("নামবার")) {
+      s = s.replace("নামবার", "নাম্বার");
+    }
+    if (lo.endsWith("ped") && s.endsWith("প্ট")) {
+      s = s.substring(0, s.length() - 1) + "ড";
+    } else if (lo.endsWith("ked") && s.endsWith("ক্ট")) {
+      s = s.substring(0, s.length() - 1) + "ড";
     }
     return s;
   }

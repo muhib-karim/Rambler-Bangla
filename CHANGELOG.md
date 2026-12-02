@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [34.0.0] - 2026-12-03
+
+**Systemic Bengali & Mixed-mode dictation accuracy overhaul, default-ON Bengali numerals with Settings toggle, and removal of user-facing raw-text diagnostics.**
+
+### Systemic Bangla, Mixed-mode & loanword accuracy
+- **Offline Statistical Bengali Context Language Model (`GboardRamblerBanglaLM`, `GboardRamblerBanglaLMData`, `scripts/build_bangla_context_lm.py`):** Compiles a compact quantized Stupid-Backoff unigram + bigram model (`32,768` authoritative words, `160,000` context bigrams, pure Java, zero native `.so` bloat) from OPUS OpenSubtitles (`bn` v2018 + v2024) and Leipzig Corpora Collection (`ben_wikipedia_2021_300K`), strictly filtered against the `144,558`-word Bengali lexicon to resolve homophones and matra slips by adjacent clause context (`করতে পাড়ে` → `করতে পারে`, `সাব কিছু` → `সব কিছু`, `আল্লাহর নেম` → `আল্লাহর নামে`, `বাংলা লেখ হয়েছে` → `বাংলা লেখা হয়েছে`) while preserving valid idioms and names (`নদীর পাড়ে`, `ডিম পাড়ে`, `জনি না আসলে`, `মৃতদেহ উদ্ধারে ব্যস্ত`).
+- **Lexicon-guided Phonetic Beam Decoder & Rule-based English G2P (`GboardRamblerPhoneticDecoder`, `GboardRamblerEnglishG2P`):** Decodes arbitrary Romanized Banglish (`poriborton` → `পরিবর্তন`, `somadhan` → `সমাধান`) via prefix-pruned beam search over all `144,558` lexicon entries with agglutinative suffix peeling, and transliterates unseen English words plus `<English stem> + <Bengali suffix>` hybrids (`outpute` → `আউটপুটে`, `keyboarde` → `কিবোর্ডে`, `projecter` → `প্রজেক্টের`) through a rule-based Grapheme-to-Phoneme engine.
+- **Audited Aksharantar/CMU tables, 144K morphological recovery & Mixed-mode enclitics (`scripts/build_bangla_loan_and_phonetic.py`, `GboardRamblerBanglaLexicon`, `GboardRamblerLoanSpell`, `GboardRamblerSentenceLang`, `GboardRamblerScriptFix`, `GboardRamblerBanglaNormalizer`, `GboardRamblerLiteScriptRuntime`, `RamblerCustomInstructionRules`):** Purges corrupted/truncated rows via length-ratio, consonant-group, and `র`/`ড়` scoring (`20,640` loanwords + `25,038` Shift-free Banglish entries); adds whole-lexicon aspiration, `-ন্য`, and missing `ো` recovery (`লিখচিলাম` → `লিখছিলাম`, `যনো` → `জন্য`, `লকযন` → `লোকজন`); adds `<English/digit>-enclitic` handling in Mixed mode (`project-টা`, `output-এর`, `keyboard-এ`, `6-টা`) while protecting English hyphen compounds (`up-to-date`, `built-in`); adds Bangladeshi loanword overrides and context-aware `to` (`টু` vs `তো`).
+
+### Bengali numerals (`০-৯`) & privacy hardening
+- **Default-ON Bengali numerals on Pure Bangla (`GboardRamblerScriptFix`, `GboardRamblerScriptFixSettings`, `RamblerEnhancementsActivity`, `RamblerBackupManager`, live prompt rules):** Converts standalone ASCII digits and percentages to Bengali numerals (`100%` → `১০০%`, `2026` → `২০২৬`) on the native `বাংলা` keyboard while preserving URLs, emails, `@handles`, `#hashtags`, `am`/`pm` times (`5pm`, `10:30am`), and version/alphanumeric codes (`v34.0.0`); adds a **Bengali numerals (০-৯) on Bangla keyboard** toggle in Settings with full JSON backup/restore parity and synchronized Gemini/Lite prompt rules.
+- **Removed user-facing raw-text diagnostics (`GboardRamblerScriptFix`, `GboardRamblerScriptFixSettings`, `RamblerEnhancementsActivity`, `GboardRamblerLoanSpell`, `GboardRamblerSegmentLock`):** Completely removed the Settings diagnostics toggle, `diagBuffer`, `Downloads` text dump, `"ramblerdiag"` text trigger, and logcat text excerpts, enforced by a new regression test in `tests/python/test_release_metadata.py`.
+
 ## [33.0.0] - 2026-12-02
 
 **Production-grade overhaul: Bangla dictation & Mixed-mode accuracy, Auto-Learn pipeline & UI management, sensitive-field privacy locks, 60–120 Hz performance, complete backup/restore, cancellable updater, and repository hygiene.**
