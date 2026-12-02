@@ -50,6 +50,10 @@ class ReleaseMetadataTests(unittest.TestCase):
             "extensions/rambler-enhancements/src/main/java/dev/abotmaker/"
             "ramblerenhancements/RamblerAutoUpdater.java"
         )
+        cls.runtime_test_java = _read_text(
+            "extensions/rambler-enhancements/src/test/java/dev/abotmaker/"
+            "ramblerenhancements/RamblerBanglaRuntimeTest.java"
+        )
 
     def test_patches_bundle_schema_and_utc_timestamp(self):
         self.assertEqual(set(self.bundle.keys()), REQUIRED_BUNDLE_KEYS)
@@ -65,15 +69,22 @@ class ReleaseMetadataTests(unittest.TestCase):
             r'CURRENT_VERSION\s*=\s*"([^"]+)"', self.updater_java
         )
         self.assertIsNotNone(updater_m, "CURRENT_VERSION missing in RamblerAutoUpdater.java")
+        test_m = re.search(
+            r'assertEquals\("([^"]+)",\s*RamblerAutoUpdater\.CURRENT_VERSION\)',
+            self.runtime_test_java,
+        )
+        self.assertIsNotNone(test_m, "CURRENT_VERSION assertion missing in RamblerBanglaRuntimeTest.java")
 
         gradle_ver = gradle_m.group(1)
         bundle_ver = self.bundle["version"]
         list_ver = self.patch_list["version"]
         updater_ver = updater_m.group(1)
+        test_ver = test_m.group(1)
 
         self.assertEqual(bundle_ver, gradle_ver)
         self.assertEqual(list_ver, gradle_ver)
         self.assertEqual(updater_ver, gradle_ver)
+        self.assertEqual(test_ver, gradle_ver)
 
     def test_patches_bundle_download_url_matches_version(self):
         ver = self.bundle["version"]
