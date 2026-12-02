@@ -294,13 +294,6 @@ public final class GboardRamblerBanglaLexicon {
         String nggaForm = (clean.contains("\u09a8\u0997") || clean.contains("\u09a8\u09cd\u0997"))
                 ? clean.replace("\u09a8\u09cd\u0997", "\u0999\u09cd\u0997").replace("\u09a8\u0997", "\u0999\u09cd\u0997")
                 : null;
-        String medialFixed = repairMedialIndependentVowelInValid(s, clean);
-        if (medialFixed == null && nggaForm != null) {
-            medialFixed = repairMedialIndependentVowelInValid(s, nggaForm);
-        }
-        if (medialFixed != null) {
-            return medialFixed;
-        }
         // Colloquial Bengali verb endings (-তেসি -> -তেছি, -তেসে -> -তেছে, -তাসি -> -তাছি, etc.) on OOV verbs
         for (String[] pair : COLLOQUIAL_VERB_ENDINGS) {
             if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
@@ -398,6 +391,13 @@ public final class GboardRamblerBanglaLexicon {
             String conjunct = repairMissingHasantaInValid(s, clean);
             if (conjunct != null) {
                 return conjunct;
+            }
+            String medialFixed = repairMedialIndependentVowelInValid(s, clean);
+            if (medialFixed == null && nggaForm != null) {
+                medialFixed = repairMedialIndependentVowelInValid(s, nggaForm);
+            }
+            if (medialFixed != null) {
+                return medialFixed;
             }
             String aakarFixed = repairRomanizedAakarInValid(s, clean);
             if (aakarFixed == null && nggaForm != null) {
@@ -546,10 +546,6 @@ public final class GboardRamblerBanglaLexicon {
         switch (c) {
             case '\u0985': return "";       // অ
             case '\u0986': return "\u09be"; // আ -> া
-            case '\u0987': return "\u09bf"; // ই -> ি
-            case '\u0989': return "\u09c1"; // উ -> ু
-            case '\u098f': return "\u09c7"; // এ -> ে
-            case '\u0993': return "\u09cb"; // ও -> ো
             default: return null;
         }
     }

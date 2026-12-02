@@ -71,6 +71,7 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
 
     @Test
     public void v32111AccurateAndClauseFinalJoniNaAndAdverbEnclitic() {
+        GboardRamblerBanglaLexicon.loadBlockingForTesting();
         assertEquals("অ্যাকিউরেট বাংলা টাইপ করে?",
                 GboardRamblerBanglaNormalizer.normalize("একুরেত বাংলা টাইপ করে?", true));
         assertEquals("এই লেখাটা পুরোটা বাংলা কিবোর্ড দিয়ে লেখ।",
