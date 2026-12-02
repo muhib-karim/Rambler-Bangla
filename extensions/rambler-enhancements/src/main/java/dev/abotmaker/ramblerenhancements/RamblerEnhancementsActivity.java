@@ -1744,8 +1744,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "Sync contact names",
                     granted
                             ? "Permission granted · " + seededCount
-                            + " synced so far. Tap to add new contacts (up to 1,000)."
-                            : "Tap to grant Contacts permission and seed up to 1,000 contact names into Rambler's voice dictionary.",
+                            + " synced so far. Tap to add new contacts (up to "
+                            + RamblerContactsRuntime.MAX_NAMES + ")."
+                            : "Tap to grant Contacts permission and seed up to "
+                            + RamblerContactsRuntime.MAX_NAMES + " contact names into Rambler's voice dictionary.",
                     granted ? (seededCount + " synced") : "Grant",
                     true,
                     () -> {
