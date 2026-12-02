@@ -53,6 +53,16 @@ public final class RamblerSwiftKeyStripRecaseTest {
         int counter;
     }
 
+    static final class NoListHelper {
+        String name = "helper";
+    }
+
+    static final class NoListController {
+        String label = "x";
+        int count = 1;
+        final NoListHelper helper = new NoListHelper();
+    }
+
     private static Field textField;
     private static Field payloadField;
 
@@ -198,5 +208,17 @@ public final class RamblerSwiftKeyStripRecaseTest {
                         FakeCandidate.class, probe, "different"));
         assertNull(RamblerSwiftKeyStripRecase.findTextField(
                 FakeHelper.class, new FakeHelper(), sentinel));
+    }
+
+    @Test
+    public void controllersWithNoListFieldsShortCircuitAfterFirstInspection() {
+        NoListController noList = new NoListController();
+        assertNull(RamblerSwiftKeyStripRecase.findCandidateList(noList, FakeCandidate.class));
+        assertTrue(RamblerSwiftKeyStripRecase.isKnownNoListControllerForTesting(NoListController.class));
+        assertNull(RamblerSwiftKeyStripRecase.findCandidateList(noList, FakeCandidate.class));
+
+        NestedController nested = new NestedController();
+        assertNull(RamblerSwiftKeyStripRecase.findCandidateList(nested, FakeCandidate.class));
+        assertFalse(RamblerSwiftKeyStripRecase.isKnownNoListControllerForTesting(NestedController.class));
     }
 }

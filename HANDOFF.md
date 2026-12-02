@@ -1,7 +1,7 @@
 # Handoff — Rambler Bangla
 
 **Date:** 2026-12-02  
-**Repo:** `/root/workspace/rambler-work/Rambler-Bangla` (`origin/main`, tag `v32.10.0`, PR #68 `c547217`)
+**Repo:** `muhib-karim/Rambler-Bangla` (`origin/main`, tag `v32.10.0`, PR #68 `c547217`)
 
 ## Current Status
 - **Latest release:** [`v32.10.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v32.10.0) (60 Morphe patches targeting Gboard `18.5.4.993608717-release-arm64-v8a`, persistent maintainer signing key `679cfdec...`).

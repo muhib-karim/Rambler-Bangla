@@ -140,12 +140,12 @@ public final class RamblerAtMentionStore {
      * Extracts the active personalized prefix immediately preceding the cursor:
      * <ul>
      *   <li>{@code @...} standalone mention ({@code "ask @gr"} &rarr; {@code AT_MENTION})</li>
-     *   <li>{@code user@...} email domain ({@code "muhib@g"} &rarr; {@code EMAIL_DOMAIN})</li>
+     *   <li>{@code user@...} email domain ({@code "user@g"} &rarr; {@code EMAIL_DOMAIN})</li>
      *   <li>Digit-starting prefix from the very 1st digit ({@code "1"}, {@code "11"},
-     *       {@code "11muh"} &rarr; {@code DIGIT_PREFIX}) so typing {@code 1} immediately
-     *       suggests learned entries like {@code 11muhib.karim@gmail.com}</li>
+     *       {@code "11nam"} &rarr; {@code DIGIT_PREFIX}) so typing {@code 1} immediately
+     *       suggests learned entries like {@code 11name@example.com}</li>
      *   <li>Letter-starting email-local prefix containing {@code .}/{@code _}/{@code +}
-     *       ({@code "muhib.k"} &rarr; {@code EMAIL_LOCAL_PREFIX}) without interfering with
+     *       ({@code "user.n"} &rarr; {@code EMAIL_LOCAL_PREFIX}) without interfering with
      *       normal prose word suggestions</li>
      * </ul>
      */
@@ -194,7 +194,7 @@ public final class RamblerAtMentionStore {
         }
 
         // 2. Check active non-boundary token for digit-prefix ("1", "11", "11m") or
-        //    email-local prefix ("muhib.k").
+        //    email-local prefix ("user.n").
         int start = end;
         while (start > minStart && isEmailLocalChar(textBeforeCursor.charAt(start - 1))) {
             start--;
@@ -219,8 +219,8 @@ public final class RamblerAtMentionStore {
 
     /**
      * Extracts completed {@code @handle}, {@code @domain.tld}, full email addresses
-     * (e.g. {@code 11muhib.karim@gmail.com}), and digit-starting alphanumeric IDs
-     * (e.g. {@code 11muhib}) that are followed by whitespace or terminating punctuation.
+     * (e.g. {@code 11name@example.com}), and digit-starting alphanumeric IDs
+     * (e.g. {@code 11name}) that are followed by whitespace or terminating punctuation.
      * Bare numbers, OTPs, and number+unit pairs ({@code 10mb}, {@code 5pm}, {@code 2nd})
      * are strictly ignored.
      */
@@ -402,7 +402,7 @@ public final class RamblerAtMentionStore {
                         return ad ? -1 : 1;
                     }
                 } else if (active.kind == PrefixKind.DIGIT_PREFIX) {
-                    // Prioritize full emails (e.g. 11muhib.karim@gmail.com) when counts tie
+                    // Prioritize full emails (e.g. 11name@example.com) when counts tie
                     boolean ae = a.isFullEmail();
                     boolean be = b.isFullEmail();
                     if (ae != be && a.count == b.count) {
@@ -722,7 +722,7 @@ public final class RamblerAtMentionStore {
     }
 
     /**
-     * Digit-starting alphanumeric IDs/usernames (e.g. {@code 11muhib}, {@code 24x7support}).
+     * Digit-starting alphanumeric IDs/usernames (e.g. {@code 11name}, {@code 24x7support}).
      * Rejects bare numbers, OTPs, and common measurement/ordinal suffixes ({@code 10mb},
      * {@code 5pm}, {@code 2nd}, {@code 100px}) so everyday numbers never clutter suggestions.
      */

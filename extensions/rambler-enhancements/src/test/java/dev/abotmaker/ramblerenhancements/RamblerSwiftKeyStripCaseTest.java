@@ -37,8 +37,8 @@ public final class RamblerSwiftKeyStripCaseTest {
     public void mentionsEmailsDigitIdsBanglaAndEmojiAreNeverRecased() {
         assertFalse(RamblerSwiftKeyStripCase.isRecasable("@grok"));
         assertFalse(RamblerSwiftKeyStripCase.isRecasable("name@gmail.com"));
-        assertFalse(RamblerSwiftKeyStripCase.isRecasable("11muhib.karim@gmail.com"));
-        assertFalse(RamblerSwiftKeyStripCase.isRecasable("11muhib"));
+        assertFalse(RamblerSwiftKeyStripCase.isRecasable("11name@example.com"));
+        assertFalse(RamblerSwiftKeyStripCase.isRecasable("11name"));
         assertFalse(RamblerSwiftKeyStripCase.isRecasable("বাংলা"));
         assertFalse(RamblerSwiftKeyStripCase.isRecasable("hello😀"));
         assertFalse(RamblerSwiftKeyStripCase.isRecasable("12345"));

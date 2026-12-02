@@ -79,4 +79,8 @@ jobs:
             :patches:test \
             :patches:buildAndroid \
             generatePatchesList
+          ./gradlew --no-daemon \
+            :extensions:extension:testDebugUnitTest \
+            --tests "dev.jason.gboardpatches.extension.advancedvoice.*" \
+            --tests "dev.jason.gboardpatches.extension.rambler.*"
           ls -lh patches/build/libs/*.mpp patches-list.json

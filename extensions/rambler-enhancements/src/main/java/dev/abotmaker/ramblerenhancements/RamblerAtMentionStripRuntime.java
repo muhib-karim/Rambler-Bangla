@@ -594,13 +594,13 @@ public final class RamblerAtMentionStripRuntime {
                 // a tapped prediction would have nothing to replace.
                 return false;
             }
-            Field textField = resolveCandidateTextField(handles);
-            if (textField == null) {
-                return false;
-            }
             List<Object> candidates =
                     RamblerSwiftKeyStripRecase.findCandidateList(controller, handles.candidateClass);
             if (candidates == null || candidates.isEmpty()) {
+                return false;
+            }
+            Field textField = resolveCandidateTextField(handles);
+            if (textField == null) {
                 return false;
             }
             int recased = RamblerSwiftKeyStripRecase.recaseInPlace(
@@ -746,7 +746,7 @@ public final class RamblerAtMentionStripRuntime {
             CharSequence beforeCursor = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
             String beforeStr = beforeCursor == null ? "" : beforeCursor.toString();
 
-            // Field cleared (e.g. Send/Enter right after "@grok" or "11muhib.karim@gmail.com"): flush pending token.
+            // Field cleared (e.g. Send/Enter right after "@grok" or "11name@example.com"): flush pending token.
             if (beforeStr.isEmpty()) {
                 boolean shouldFlush;
                 boolean wasShowing;
