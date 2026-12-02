@@ -103,6 +103,12 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(context));
             behavior.put("spacebarLongPressMode",
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
+            behavior.put("dictationHapticsEnabled",
+                    RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
+            behavior.put("autoLearnFixesEnabled",
+                    RamblerEnhancementsSettings.readAutoLearnFixesEnabled(context));
+            behavior.put("autoLearnToastEnabled",
+                    RamblerEnhancementsSettings.readAutoLearnToastEnabled(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -299,6 +305,27 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "spacebarLongPressMode",
                                     RamblerEnhancementsSettings.DEFAULT_SPACEBAR_LONG_PRESS_MODE));
+                }
+                if (behavior.has("dictationHapticsEnabled")) {
+                    RamblerEnhancementsSettings.writeDictationHapticsEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "dictationHapticsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_DICTATION_HAPTICS_ENABLED));
+                }
+                if (behavior.has("autoLearnFixesEnabled")) {
+                    RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "autoLearnFixesEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_AUTO_LEARN_FIXES));
+                }
+                if (behavior.has("autoLearnToastEnabled")) {
+                    RamblerEnhancementsSettings.writeAutoLearnToastEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "autoLearnToastEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_AUTO_LEARN_TOAST));
                 }
                 restoredSections++;
             }

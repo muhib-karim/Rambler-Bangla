@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T06:11:34",
-  "description": "Rambler Bangla v32.10.0 — Systemic Bangla Dictation Spelling Overhaul (fixed skeleton2 য/জ conjunct collision, colloquial -সি/-সে/-সো/-সিলাম verbs, genitive -েরটা enclitics, word-bounded context/homophone repairs for জোরে/বাড়ি/আস্তে/দিন/অনেক/ক্লিন/কিবোর্ডে/কিছুক্ষণ, Mixed-mode Banglish collisions, CMU -ted/-ded/trans- loanwords, strengthened Gemini Rambler+ & Lite prompts), Auto-Learn From My Fixes surrounding-text getter bindings & lifecycle hooks, and contact-cap 100 UI copy fix on top of SwiftKey Mode & the 60-patch Morphe suite for Gboard 18.5.4.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v32.10.0/patches-32.10.0.mpp",
+  "created_at": "2026-12-02T07:24:00",
+  "description": "Rambler Bangla v32.11.0 — Upstream Gboard 18.5.4 Rambler Battery & Screen-Rotation Fixes (skips Smart Dictation speech-service polling when Rambler is selected; 250 ms rotation deactivation grace; coalesced SBG availability checks), Opt-In Dictation Haptics (click/tick listening cues), Auto-Learn + Haptics Backup/Restore, Zero-Allocation Shift-Recase Controller Cache, Metadata/Privacy CI Guards, and Systemic Bangla Dictation Suite on top of SwiftKey Mode & 60 Morphe Patches.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v32.11.0/patches-32.11.0.mpp",
   "signature_download_url": "",
-  "version": "32.10.0"
+  "version": "32.11.0"
 }
