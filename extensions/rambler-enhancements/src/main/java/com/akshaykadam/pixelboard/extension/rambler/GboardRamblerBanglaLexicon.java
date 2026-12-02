@@ -169,8 +169,14 @@ public final class GboardRamblerBanglaLexicon {
         }
     }
 
+    private static final ThreadLocal<Boolean> COLD_WAITED = new ThreadLocal<>();
+
+    static void resetColdWaitForVoice() {
+        COLD_WAITED.remove();
+    }
+
     /**
-     * Returns the loaded snapshot, waiting briefly (up to 80 ms) only during active voice commits
+     * Returns the loaded snapshot, waiting briefly (up to 80 ms, at most once per voice commit)
      * when cold-boot preload is still finishing; non-voice callers stay 0 ms non-blocking.
      */
     static Snapshot ensureSnapshotNonBlocking() {
@@ -179,7 +185,8 @@ public final class GboardRamblerBanglaLexicon {
             return s;
         }
         preload();
-        if (GboardRamblerLoanSpell.inVoice()) {
+        if (GboardRamblerLoanSpell.inVoice() && COLD_WAITED.get() != Boolean.TRUE) {
+            COLD_WAITED.set(Boolean.TRUE);
             try {
                 READY.await(80L, TimeUnit.MILLISECONDS);
             } catch (InterruptedException ie) {
@@ -371,6 +378,10 @@ public final class GboardRamblerBanglaLexicon {
                 return clean;
             }
         }
+        // Protect valid_stem + valid_suffix (e.g. পরতে, দইটা, কতটায়, ডেস্কটপে, শুকাতে) before L1/L2/L3/L4
+        if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
+            return clean;
+        }
         // Level 1: strict homophone skeleton (শ/স/ষ, ন/ণ, ি/ী, ু/ূ, য/জ, ড়/ঢ়/র, ৎ/ত, ং/ঙ, ঁ)
         String k1 = skeleton1(clean);
         String cand1 = s.l1Index.get(k1);
@@ -382,10 +393,6 @@ public final class GboardRamblerBanglaLexicon {
         String fullHomophone = repairSingleHomophoneInValid(s, clean);
         if (fullHomophone != null) {
             return fullHomophone;
-        }
-        // Protect valid_stem + valid_suffix (e.g. দইটা, কতটায়, ডেস্কটপে, শুকাতে) before fuzzy L2/L3/L4
-        if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
-            return clean;
         }
         // Full valid-set single missing-hasanta conjunct repair + Level 2..4 phonetic skeletons
         if (clean.length() >= 3) {
@@ -613,24 +620,7 @@ public final class GboardRamblerBanglaLexicon {
                 return uniqueDrop;
             }
         }
-        String uniqueCons = null;
-        int consHits = 0;
-        for (int i = 0; i < n; i++) {
-            if (word.charAt(i) != '\u09be') {
-                continue;
-            }
-            for (char ch : BENGALI_CONSONANTS) {
-                String cand = word.substring(0, i) + ch + word.substring(i + 1);
-                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
-                    uniqueCons = cand;
-                    consHits++;
-                    if (consHits > 1) {
-                        return null;
-                    }
-                }
-            }
-        }
-        return consHits == 1 ? uniqueCons : null;
+        return null;
     }
 
     private static boolean isBengaliConsonant(char c) {

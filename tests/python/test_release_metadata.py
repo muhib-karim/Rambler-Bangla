@@ -105,13 +105,22 @@ class ReleaseMetadataTests(unittest.TestCase):
                 f"patch[{idx}] ({patch.get('name')}) empty description",
             )
 
-    def test_no_private_email_or_local_secrets_paths_in_tracked_files(self):
+    def test_no_personal_emails_or_local_paths_in_tracked_files(self):
         forbidden = [
-            re.compile("11" + "muhib"),
-            re.compile("muhib" + r"\.karim@" + "gmail" + r"\.com"),
-            re.compile("muhib@" + "gmail" + r"\.com"),
-            re.compile("/root/" + r"\.dsh"),
-            re.compile("/root/" + r"\.gemini"),
+            re.compile(
+                r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@"
+                r"(?:gmail|yahoo|hotmail|outlook|icloud|live)\.(?:com|net|org)\b",
+                re.I,
+            ),
+            re.compile(
+                r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@proton(?:mail)?\.(?:com|me)\b",
+                re.I,
+            ),
+            re.compile(r"/" + r"root/"),
+            re.compile(r"11nam" + r"e"),
+            re.compile(r"@(?:grok|claude)\b", re.I),
+            re.compile(r"\bSM-[A-Z0-9]{4,}\b"),
+            re.compile(r"\bgofile\.io/d/[A-Za-z0-9]{5,}", re.I),
         ]
         hits = []
         for rel in _tracked_files():
@@ -130,9 +139,35 @@ class ReleaseMetadataTests(unittest.TestCase):
                     hits.append(f"{rel} matched {pat.pattern}")
         self.assertEqual(hits, [], f"Forbidden sensitive matches: {hits}")
 
-    def test_lexicon_script_has_no_hardcoded_workspace_path(self):
+    def test_no_internal_agent_docs_or_private_artifacts_tracked(self):
+        internal_prefixes = (
+            "ledger/",
+            "verification/",
+            "docs/releases/",
+            "docs/historical/",
+        )
+        internal_names = {
+            "HANDOFF.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "SKILLS_USED.md",
+            "PROJECT_BRAIN.md",
+            "SPELLING-PLAN.md",
+            "CONTEXT-REPAIR-DESIGN.md",
+            "BETA-PERSONALIZATION-ANALYSIS.md",
+            "EVIDENCE.md",
+            "VALIDATION.md",
+        }
+        binary_exts = (".apk", ".mpp", ".keystore", ".jks", ".p12")
+        bad = []
+        for rel in _tracked_files():
+            if rel.startswith(internal_prefixes) or os.path.basename(rel) in internal_names:
+                bad.append(rel)
+            elif rel.lower().endswith(binary_exts):
+                bad.append(rel)
         script = _read_text("scripts/build_bangla_lexicon.py")
-        self.assertNotIn("/root/" + "workspace", script)
+        self.assertNotIn("/" + "root/", script)
+        self.assertEqual(bad, [], f"Internal docs or binary artifacts tracked: {bad}")
 
     def test_svg_banners_match_current_version_and_no_stale_claims(self):
         gradle_m = re.search(r"^version\s*=\s*([^\s#]+)", self.gradle_props, re.M)
