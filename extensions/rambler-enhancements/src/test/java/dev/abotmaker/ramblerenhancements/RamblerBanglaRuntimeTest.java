@@ -380,7 +380,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("32.9.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("32.10.0", RamblerAutoUpdater.CURRENT_VERSION);
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));
@@ -579,6 +579,71 @@ public class RamblerBanglaRuntimeTest {
             GboardRamblerScriptFix.jvmLayoutKind = 3;
             Assert.assertNull("English keyboard must not inject Bangla instruction",
                     RamblerCustomInstructionRules.buildActiveBanglaScriptInstruction(null));
+        } finally {
+            GboardRamblerScriptFix.jvmLayoutKind = 0;
+            GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        }
+    }
+
+    @Test
+    public void v3210SystemicBanglaOrthographyAndMixedModeRegressions() {
+        Assert.assertTrue(
+                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon.loadBlockingForTesting() > 80000);
+        try {
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "ime_bengali_bangladesh");
+            GboardRamblerScriptFix.jvmLayoutKind = 1;
+
+            // 1. skeleton2 য->জ ordering fix: জড়ে -> জোরে (never জর্জ), while র্জ/ঞ্জ/জ্জ stay intact
+            Assert.assertEquals("জোরে", GboardRamblerScriptFix.processVoice("জড়ে"));
+            Assert.assertEquals("চার্জ চেঞ্জ ইঞ্জিন লজ্জা জর্জ।",
+                    GboardRamblerScriptFix.processVoice("চার্জ চেঞ্জ ইঞ্জিন লজ্জা জর্জ।"));
+
+            // 2. Colloquial -সি/-সে/-সো/-সিলাম verbs -> standard -ছি/-ছে/-ছো/-ছিলাম + negative guard
+            String[][] colloq = {
+                    {"বলসি", "বলছি"}, {"করসি", "করছি"}, {"খাইসি", "খাইছি"},
+                    {"গেসি", "গেছি"}, {"দিসি", "দিছি"}, {"নিসি", "নিছি"},
+                    {"দেখসি", "দেখছি"}, {"লাগসে", "লাগছে"}, {"আসসে", "আসছে"},
+                    {"বুঝসি", "বুঝছি"}, {"বুজসি", "বুঝছি"}, {"হইসে", "হইছে"},
+                    {"বলসিলাম", "বলছিলাম"}, {"করসিলাম", "করছিলাম"}
+            };
+            for (String[] pair : colloq) {
+                Assert.assertEquals("Colloquial verb " + pair[0], pair[1], GboardRamblerScriptFix.processVoice(pair[0]));
+            }
+            Assert.assertNotEquals("বেছে", GboardRamblerScriptFix.processVoice("বেশে"));
+
+            // 3. Valid Bangladeshi -ো forms and inflected stems stay intact (chaitro/matro still stripped)
+            for (String w : new String[] {
+                    "বলো", "বসো", "দাবো", "বলছিলো", "নানু",
+                    "দইটা", "কতটায়", "শুকাতে", "রিকশায়", "ডেস্কটপে", "প্ল্যাটফর্মে"
+            }) {
+                Assert.assertEquals("Must preserve valid form: " + w, w, GboardRamblerScriptFix.processVoice(w));
+            }
+            Assert.assertEquals("চৈত্র মাত্র", GboardRamblerScriptFix.processVoice("চৈত্রো মাত্রো"));
+
+            // 4. Genitive -েরতা* -> -েরটা*, while -তা abstract nouns stay untouched
+            Assert.assertEquals("এবারেরটাও বারেরটা", GboardRamblerScriptFix.processVoice("এবারেরতাও বারেরতা"));
+            for (String abst : new String[] {"ক্ষমতাই", "স্বাধীনতাই", "দেবতাই"}) {
+                Assert.assertEquals("Abstract -তা noun must stay intact: " + abst,
+                        abst, GboardRamblerScriptFix.processVoice(abst));
+            }
+
+            // 5. Loanwords from real-phone logs
+            String loans = GboardRamblerScriptFix.processVoice(
+                    "translated expected ended whereas phonetical rambler clean.");
+            for (String exp : new String[] {
+                    "ট্রান্সলেটেড", "এক্সপেক্টেড", "এন্ডেড", "হোয়্যারঅ্যাজ", "ফোনেটিক্যাল", "রাম্বলার", "ক্লিন"
+            }) {
+                Assert.assertTrue("Expected loanword '" + exp + "' in: " + loans, loans.contains(exp));
+            }
+
+            // 6. Mixed mode (abc -> বাংলা): Banglish collision "moto" inside Bengali clause converts,
+            // while English "Moto phone" stays English Latin
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "ime_bengali_india_transliteration");
+            GboardRamblerScriptFix.jvmLayoutKind = 2;
+            Assert.assertEquals("বাংলা English ভালো মতো বুঝে নাকি",
+                    GboardRamblerScriptFix.processVoice("বাংলা English ভালো moto বুঝে নাকি"));
+            Assert.assertEquals("I bought a Moto phone.",
+                    GboardRamblerScriptFix.processVoice("I bought a Moto phone."));
         } finally {
             GboardRamblerScriptFix.jvmLayoutKind = 0;
             GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);

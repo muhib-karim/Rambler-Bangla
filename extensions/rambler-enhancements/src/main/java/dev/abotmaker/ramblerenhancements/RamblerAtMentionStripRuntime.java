@@ -224,6 +224,8 @@ public final class RamblerAtMentionStripRuntime {
             clearStripCaseState();
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
+        } finally {
+            RamblerLearnedFixesTracker.onKeyboardHidden();
         }
     }
 

@@ -44,6 +44,13 @@ public final class GboardRamblerBanglaLexicon {
         "কে", "তে", "এর", "ই", "ও"
     };
 
+    private static final String[] PROTECT_SUFFIXES = {
+        "গুলোতে", "গুলোই", "গুলোর", "গুলোকে", "গুলাতে", "গুলাই", "গুলার",
+        "গুলো", "গুলা", "টুকু", "দেরকে", "দেরই", "দের", "টাকে", "টাতে", "টার", "টাও", "টাই", "টায়",
+        "টিকে", "টিতে", "টির", "টিও", "টিই", "টা", "টি", "কেও", "কেই", "তেও", "তেই",
+        "কে", "তে", "এর", "ের", "ে", "য়", "রা", "ই", "ও"
+    };
+
     private static final String[][] COLLOQUIAL_VERB_ENDINGS = {
         {"তেসিলাম", "তেছিলাম"},
         {"তেশিলাম", "তেছিলাম"},
@@ -61,6 +68,28 @@ public final class GboardRamblerBanglaLexicon {
         {"তেশে", "তেছে"},
         {"তেসো", "তেছো"},
         {"তেশো", "তেছো"},
+        {"তাসি", "তাছি"},
+        {"তাসে", "তাছে"},
+    };
+
+    private static final String[][] SHORT_COLLOQUIAL_VERB_ENDINGS = {
+        {"সিলাম", "ছিলাম"},
+        {"সিলা", "ছিলা"},
+        {"সিলো", "ছিলো"},
+        {"সিল", "ছিল"},
+        {"সেন", "ছেন"},
+        {"সি", "ছি"},
+        {"সে", "ছে"},
+        {"সো", "ছো"},
+    };
+
+    private static final String[][] GENITIVE_TA_TO_TTA = {
+        {"তাকে", "টাকে"},
+        {"তাতে", "টাতে"},
+        {"তার", "টার"},
+        {"তাও", "টাও"},
+        {"তাই", "টাই"},
+        {"তা", "টা"},
     };
 
     private static final class Snapshot {
@@ -107,7 +136,7 @@ public final class GboardRamblerBanglaLexicon {
         try {
             Thread t = new Thread(GboardRamblerBanglaLexicon::loadNow, "rambler-bn-lexicon");
             t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
+            t.setPriority(Thread.NORM_PRIORITY);
             t.start();
         } catch (Throwable ignored) {
             synchronized (GboardRamblerBanglaLexicon.class) {
@@ -118,9 +147,8 @@ public final class GboardRamblerBanglaLexicon {
     }
 
     /**
-     * Returns the loaded snapshot immediately with 0 ms blocking on the voice commit thread.
-     * If background preload is still warming on cold boot, kicks off async preload and returns
-     * {@code null} so dictation commits are never delayed.
+     * Returns the loaded snapshot, waiting briefly (up to 80 ms) only during active voice commits
+     * when cold-boot preload is still finishing; non-voice callers stay 0 ms non-blocking.
      */
     static Snapshot ensureSnapshotNonBlocking() {
         Snapshot s = snapshot;
@@ -128,7 +156,15 @@ public final class GboardRamblerBanglaLexicon {
             return s;
         }
         preload();
-        return null;
+        if (GboardRamblerLoanSpell.inVoice()) {
+            try {
+                READY.await(80L, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+            s = snapshot;
+        }
+        return s;
     }
 
     /** Deterministic blocking loader for JVM unit tests only (never called on voice commit thread). */
@@ -174,7 +210,7 @@ public final class GboardRamblerBanglaLexicon {
         if (s == null || s.validCount == 0) {
             return word;
         }
-        String direct = correctNoSuffix(s, word);
+        String direct = correctNoSuffix(s, word, true);
         if (!direct.equals(word)) {
             return direct;
         }
@@ -185,7 +221,7 @@ public final class GboardRamblerBanglaLexicon {
         for (String suf : SUFFIXES) {
             if (word.length() > suf.length() + 1 && word.endsWith(suf)) {
                 String stem = word.substring(0, word.length() - suf.length());
-                String fixedStem = correctNoSuffix(s, stem);
+                String fixedStem = correctNoSuffix(s, stem, false);
                 String outSuf = "তুকু".equals(suf) ? "টুকু" : suf;
                 if (!fixedStem.equals(stem) || !outSuf.equals(suf)) {
                     return fixedStem + outSuf;
@@ -195,7 +231,19 @@ public final class GboardRamblerBanglaLexicon {
         return word;
     }
 
-    private static String correctNoSuffix(Snapshot s, String word) {
+    private static boolean hasValidStemAndSuffix(Snapshot s, String word) {
+        for (String suf : PROTECT_SUFFIXES) {
+            if (word.length() > suf.length() + 1 && word.endsWith(suf)) {
+                String stem = word.substring(0, word.length() - suf.length());
+                if (containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String correctNoSuffix(Snapshot s, String word, boolean allowStemGuard) {
         if (word.length() < 2) {
             return word;
         }
@@ -217,7 +265,7 @@ public final class GboardRamblerBanglaLexicon {
                 return cand;
             }
         }
-        // Colloquial Bengali verb endings (-তেসি -> -তেছি, -তেসে -> -তেছে, etc.) on OOV verbs
+        // Colloquial Bengali verb endings (-তেসি -> -তেছি, -তেসে -> -তেছে, -তাসি -> -তাছি, etc.) on OOV verbs
         for (String[] pair : COLLOQUIAL_VERB_ENDINGS) {
             if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
                 String cand = clean.substring(0, clean.length() - pair[0].length()) + pair[1];
@@ -228,6 +276,31 @@ public final class GboardRamblerBanglaLexicon {
                 break;
             }
         }
+        // Short colloquial Bengali verb endings (-সি -> -ছি, -সে -> -ছে, -সো -> -ছো, -সিলাম -> -ছিলাম, etc.)
+        for (String[] pair : SHORT_COLLOQUIAL_VERB_ENDINGS) {
+            if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
+                String cand = clean.substring(0, clean.length() - pair[0].length()) + pair[1];
+                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                    return cand;
+                }
+                String c2 = s.l2Index.get(skeleton2(cand));
+                if (c2 != null
+                        && c2.endsWith(pair[1])
+                        && Math.abs(c2.length() - cand.length()) <= 1
+                        && editDistanceAtMost(skeleton1(cand), skeleton1(c2), 1)) {
+                    return c2;
+                }
+            }
+        }
+        // Genitive stem ending in -ের + তা* -> -ের + টা* (e.g. এবারেরতাও -> এবারেরটাও, বারেরতা -> বারেরটা)
+        for (String[] pair : GENITIVE_TA_TO_TTA) {
+            if (clean.length() > pair[0].length() + 2 && clean.endsWith(pair[0])) {
+                String stem = clean.substring(0, clean.length() - pair[0].length());
+                if (stem.endsWith("\u09c7\u09b0") && containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
+                    return stem + pair[1];
+                }
+            }
+        }
         // OOV word-final ৈ -> ই (Avro 'oi' diphthong artifact: সবৈ -> সবই, একৈ -> একই)
         if (clean.length() >= 3 && clean.charAt(clean.length() - 1) == '\u09c8') {
             String cand = clean.substring(0, clean.length() - 1) + '\u0987';
@@ -235,17 +308,22 @@ public final class GboardRamblerBanglaLexicon {
                 return cand;
             }
         }
-        // Generalized OOV trailing-ো (-o) strip across all 190,405 valid Bengali words
-        // Repairs ASR phonetic vowel-ending drift (e.g. চৈত্রো -> চৈত্র, মাত্রো -> মাত্র) while
-        // preserving all valid -ো words (ভালো, করো, বড়ো, etc., already matched above).
+        // Trailing -ো: strip ONLY after ro-fola conjunct (চৈত্রো -> চৈত্র, মাত্রো -> মাত্র);
+        // valid stems + -ো (বলো, বসো, দাবো, বলছিলো) are natural colloquial forms and stay untouched.
         if (clean.length() >= 3 && clean.charAt(clean.length() - 1) == '\u09cb') {
             String stripped = clean.substring(0, clean.length() - 1);
-            if (containsUtf8(s, stripped.getBytes(StandardCharsets.UTF_8))) {
-                return stripped;
-            }
-            String strippedL1 = s.l1Index.get(skeleton1(stripped));
-            if (strippedL1 != null) {
-                return strippedL1;
+            if (clean.length() >= 4
+                    && clean.charAt(clean.length() - 3) == '\u09cd'
+                    && clean.charAt(clean.length() - 2) == '\u09b0') {
+                if (containsUtf8(s, stripped.getBytes(StandardCharsets.UTF_8))) {
+                    return stripped;
+                }
+                String strippedL1 = s.l1Index.get(skeleton1(stripped));
+                if (strippedL1 != null) {
+                    return strippedL1;
+                }
+            } else if (containsUtf8(s, stripped.getBytes(StandardCharsets.UTF_8))) {
+                return clean;
             }
         }
         // Level 1: strict homophone skeleton (শ/স/ষ, ন/ণ, ি/ী, ু/ূ, য/জ, ড়/ঢ়/র, ৎ/ত, ং/ঙ, ঁ)
@@ -254,14 +332,17 @@ public final class GboardRamblerBanglaLexicon {
         if (cand1 != null) {
             return cand1;
         }
-        // Full 190,405-word single-char homophone repair (covers formal & literary words absent
+        // Full valid-set single-char homophone repair (covers formal & literary words absent
         // from top-29K spoken index, e.g. পৌশ -> পৌষ, শ্রাবন -> শ্রাবণ, আশ্বীন -> আশ্বিন)
         String fullHomophone = repairSingleHomophoneInValid(s, clean);
         if (fullHomophone != null) {
             return fullHomophone;
         }
-        // Full 190,405-word single missing-hasanta conjunct repair (e.g. ফালগুন -> ফাল্গুন,
-        // কারতিক -> কার্তিক, চৈতর -> চৈত্র, কিনতু -> কিন্তু, পর্যনত -> পর্যন্ত)
+        // Protect valid_stem + valid_suffix (e.g. দইটা, কতটায়, ডেস্কটপে, শুকাতে) before fuzzy L2/L3/L4
+        if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
+            return clean;
+        }
+        // Full valid-set single missing-hasanta conjunct repair + Level 2..4 phonetic skeletons
         if (clean.length() >= 3) {
             String conjunct = repairMissingHasantaInValid(s, clean);
             if (conjunct != null) {
@@ -276,7 +357,6 @@ public final class GboardRamblerBanglaLexicon {
                 return cand2;
             }
             // Level 3: Romanized Banglish dental<->retroflex (ট/ঠ/ত/থ, ড/ঢ/দ/ধ), initial আ<->অ, ৈ/ৌ
-            // Fixes থিকমতো->ঠিকমতো, ফাতাফাতি->ফাটাফাটি, আবস্থা->অবস্থা, মোটামুতি->মোটামুটি, তারাতারি->তাড়াতাড়ি, কথিন->কঠিন, etc.
             String k3 = skeleton3(clean);
             String cand3 = s.l3Index.get(k3);
             if (cand3 != null
@@ -284,14 +364,15 @@ public final class GboardRamblerBanglaLexicon {
                     && editDistanceAtMost(k1, skeleton1(cand3), 2)) {
                 return cand3;
             }
-            // Level 4: vowel-tolerant dental<->retroflex (drops া/ো/ু ambiguity, guarded by sk3 dist <= 1)
-            // Fixes একদাম->একদম, ফতাফাতি->ফাটাফাটি, পরাতা->পুরাটা across top 10K everyday spoken words.
-            String k4 = skeleton4(clean);
-            String cand4 = s.l4Index.get(k4);
-            if (cand4 != null
-                    && Math.abs(cand4.length() - clean.length()) <= 2
-                    && editDistanceAtMost(k3, skeleton3(cand4), 1)) {
-                return cand4;
+            // Level 4: vowel-tolerant dental<->retroflex (clean.length() >= 5 prevents short-word corruption)
+            if (clean.length() >= 5) {
+                String k4 = skeleton4(clean);
+                String cand4 = s.l4Index.get(k4);
+                if (cand4 != null
+                        && Math.abs(cand4.length() - clean.length()) <= 2
+                        && editDistanceAtMost(k3, skeleton3(cand4), 1)) {
+                    return cand4;
+                }
             }
         }
         return clean;
@@ -574,25 +655,32 @@ public final class GboardRamblerBanglaLexicon {
     }
 
     /**
-     * Level-2 Aspiration, Jofola (ব্য↔বে) &amp; Geminate Skeleton: catches missing/extra aspiration
-     * (বুযে->বুঝে, উপস্তিত->উপস্থিত), geminates (খাছি->খাচ্ছি), and initial jofola vowel shifts
-     * (বেবহার->ব্যবহার, বেক্তি->ব্যক্তি, বেস্ত->ব্যস্ত).
+     * Level-2 Aspiration, Jofola (ব্য↔বে) &amp; Geminate Skeleton: collapses jofola on actual
+     * অন্তঃস্থ য (virama + U+09AF, BEFORE য->জ folding so র্জ/ঞ্জ/জ্জ stay conjuncts!), plus
+     * geminates (খাছি->খাচ্ছি) and aspirated consonants.
      */
     static String skeleton2(String w) {
-        String s1 = skeleton1(w);
-        int n = s1.length();
-        StringBuilder sb = new StringBuilder(n);
-        for (int i = 0; i < n; i++) {
-            char c = s1.charAt(i);
-            // Collapse consonant + virama + য (jofola, e.g. ব্য -> বে) when not followed by া
-            if (i + 2 < n && s1.charAt(i + 1) == '\u09cd' && s1.charAt(i + 2) == '\u099c') {
-                sb.append(foldAspiration(c));
-                if (i + 3 >= n || s1.charAt(i + 3) != '\u09be') {
-                    sb.append('\u09c7'); // ে
+        int rawLen = w.length();
+        StringBuilder pre = new StringBuilder(rawLen);
+        for (int i = 0; i < rawLen; i++) {
+            char c = w.charAt(i);
+            // Collapse real jofola (consonant + ্ + য, NOT ্য + ় and NOT ্ + জ) when not followed by া
+            if (i + 2 < rawLen && w.charAt(i + 1) == '\u09cd' && w.charAt(i + 2) == '\u09af'
+                    && (i + 3 >= rawLen || w.charAt(i + 3) != '\u09bc')) {
+                pre.append(c);
+                if (i + 3 >= rawLen || w.charAt(i + 3) != '\u09be') {
+                    pre.append('\u09c7'); // ে
                 }
                 i += 2;
                 continue;
             }
+            pre.append(c);
+        }
+        String s1 = skeleton1(pre.toString());
+        int n = s1.length();
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            char c = s1.charAt(i);
             // Collapse doubled/aspirated geminate consonants (e.g. চ্ছ -> চ, ক্ক -> ক, ত্ত -> ত)
             if (i + 2 < n && s1.charAt(i + 1) == '\u09cd'
                     && foldAspiration(c) == foldAspiration(s1.charAt(i + 2))) {
