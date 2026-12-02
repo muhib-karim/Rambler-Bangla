@@ -200,12 +200,25 @@ public final class RamblerLearnedFixesTracker {
         }
     }
 
+    private static final java.util.concurrent.ExecutorService LEARN_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "rambler-auto-learn");
+                t.setDaemon(true);
+                return t;
+            });
+    private static volatile java.util.concurrent.Executor settledEditExecutor = LEARN_EXECUTOR;
+
     static void setToastNotifierForTesting(ToastNotifier notifier) {
         toastNotifier = notifier == null ? SYSTEM_TOAST : notifier;
     }
 
     static void setDictionaryForTesting(Dictionary seam) {
         dictionary = seam == null ? BRIDGE_DICTIONARY : seam;
+        settledEditExecutor = seam != null ? Runnable::run : LEARN_EXECUTOR;
+    }
+
+    static void setSettledEditExecutorForTesting(java.util.concurrent.Executor executor) {
+        settledEditExecutor = executor == null ? LEARN_EXECUTOR : executor;
     }
 
     static int sessionPromotedWordsForTesting() {
@@ -217,6 +230,7 @@ public final class RamblerLearnedFixesTracker {
     static void clearForTesting() {
         synchronized (LOCK) {
             cancelPollLocked();
+            settledEditExecutor = LEARN_EXECUTOR;
             liveTracker = null;
             activeAppContext = null;
             activeContextObject = null;
@@ -759,7 +773,12 @@ public final class RamblerLearnedFixesTracker {
         EditListener listener = new EditListener() {
             @Override
             public void onEditSettled(RamblerLearnedFixes.DictationEdit edit) {
-                handleSettledEdit(edit);
+                Context context = RamblerFlagRuntime.resolveContext();
+                if (context == null) {
+                    context = activeAppContext;
+                }
+                final Context targetContext = context;
+                settledEditExecutor.execute(() -> handleSettledEdit(targetContext, edit));
             }
         };
         liveTracker = new Tracker(target, activeClock, listener);
@@ -815,6 +834,7 @@ public final class RamblerLearnedFixesTracker {
         }
 
         List<RamblerLearnedFixes.FixRecord> toSeed;
+        int consumedBudget;
         synchronized (LOCK) {
             int room = remainingSessionBudgetLocked();
             if (room <= 0) {
@@ -829,23 +849,30 @@ public final class RamblerLearnedFixesTracker {
                     toSeed.add(fix);
                 }
             }
-            if (toSeed.isEmpty()) {
+            consumedBudget = toSeed.isEmpty()
+                    ? Math.min(room, outcome.newlyLearned.size())
+                    : toSeed.size();
+            if (consumedBudget <= 0) {
                 return false;
             }
-            sessionPromotedWords += toSeed.size();
+            sessionPromotedWords += consumedBudget;
         }
 
-        boolean seeded = seedWords(context, toSeed);
+        boolean seeded = toSeed.isEmpty() || seedWords(context, toSeed);
         if (isDebugLoggingEnabled()) {
             Log.d(TAG, "Auto-learn settled pairs=" + edit.pairs.size()
                     + " newlyLearned=" + outcome.newlyLearned.size()
+                    + " toSeed=" + toSeed.size()
                     + " seeded=" + seeded);
         }
         if (!seeded) {
             return false;
         }
+        List<RamblerLearnedFixes.FixRecord> toastFixes = toSeed.isEmpty()
+                ? outcome.newlyLearned
+                : toSeed;
         if (RamblerEnhancementsSettings.readAutoLearnToastEnabled(context)) {
-            String msg = formatAutoLearnedToast(toSeed);
+            String msg = formatAutoLearnedToast(toastFixes);
             if (msg != null) {
                 toastNotifier.showToast(context, msg);
             }
