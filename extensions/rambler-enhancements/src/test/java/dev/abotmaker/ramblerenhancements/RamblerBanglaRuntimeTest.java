@@ -223,9 +223,9 @@ public class RamblerBanglaRuntimeTest {
     public void atMentionStoreLearnsRanksFiltersAndRespectsEmailContext() {
         // 1. Completed token extraction (handles + full emails + email domains, ignores partial tail)
         java.util.List<String> extracted = RamblerAtMentionStore.extractCompletedTokens(
-                "ask @grok and @claude, then email muhib@gmail.com or @partial");
+                "ask @grok and @claude, then email user@gmail.com or @partial");
         Assert.assertEquals(
-                java.util.Arrays.asList("@grok", "@claude", "muhib@gmail.com", "@gmail.com"),
+                java.util.Arrays.asList("@grok", "@claude", "user@gmail.com", "@gmail.com"),
                 extracted);
 
         // 2. Active prefix extraction
@@ -244,7 +244,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertFalse(handlePrefix.emailDomainContext);
 
         RamblerAtMentionStore.ActivePrefix emailPrefix =
-                RamblerAtMentionStore.extractActivePrefix("muhib@g");
+                RamblerAtMentionStore.extractActivePrefix("user@g");
         Assert.assertNotNull(emailPrefix);
         Assert.assertEquals("@g", emailPrefix.prefix);
         Assert.assertEquals(2, emailPrefix.deleteCount);
@@ -270,7 +270,7 @@ public class RamblerBanglaRuntimeTest {
         java.util.List<String> onGr = RamblerAtMentionStore.suggest(learned, handlePrefix, 5);
         Assert.assertEquals(java.util.Collections.singletonList("@grok"), onGr);
 
-        // Explicit email-domain context ("muhib@g") still suggests matching email domains
+        // Explicit email-domain context ("user@g") still suggests matching email domains
         java.util.List<String> onEmailG = RamblerAtMentionStore.suggest(learned, emailPrefix, 5);
         Assert.assertEquals(java.util.Collections.singletonList("@gmail.com"), onEmailG);
 

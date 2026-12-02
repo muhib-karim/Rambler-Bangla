@@ -2,6 +2,28 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [32.11.0] - 2026-12-02
+
+**Upstream Gboard 18.5.4 voice stability & battery fixes, opt-in Dictation Haptics, Auto-Learn backup, Shift-recase cache, and privacy/metadata CI guards.**
+
+### Voice stability & battery fixes (`jasonwu1994/Gboard-patches` v4.6.0 on Gboard 18.5.4)
+- **Skip Smart Dictation flag overrides when Rambler is selected (`GboardAdvancedVoiceRuntime`, `GboardAdvancedVoiceStockPolicy`, `GboardRamblerOfficialSelectionRuntime`):** latches `isRamblerSelectedForProcess()` (staying `false` inside voice settings) so the Smart Dictation stack no longer connects the speech recognizer on every keyboard open when Rambler is active, while keeping `enable_agentic_dictation` forced ON so Rambler+ works without restart.
+- **Screen-rotation dictation continuity (`GboardRamblerStockPolicy`):** enforces `MIN_DEACTIVATION_DELAY_MS = 250L` for `agentic_dictation_deactivation_delay_ms` so rotating the screen does not drop an active Rambler session.
+- **Standard voice typing background savings:** adds `cache_and_coalesce_sbg_availability_checks` to `GboardAdvancedVoiceStockPolicy`.
+
+### Dictation haptics, backup & performance (`abotmaker` v1.3.8 + hardening)
+- **Opt-in Dictation Haptics (`RamblerDictationHaptics`, `RamblerDictationStats`, `RamblerEnhancementsSettings`, `RamblerEnhancementsActivity`):** off by default (`DEFAULT_DICTATION_HAPTICS_ENABLED = false`); plays a crisp start click (`PRIMITIVE_CLICK` / `EFFECT_CLICK`) and a softer stop tick (`PRIMITIVE_TICK` / `EFFECT_TICK`), falling back to `VibrationAttributes.USAGE_ALARM` on Android 13+ when system Touch feedback is off so the opt-in cue is not silently muted.
+- **Complete JSON Backup/Restore (`RamblerBackupManager`):** now exports and restores `dictationHapticsEnabled`, `autoLearnFixesEnabled`, and `autoLearnToastEnabled`.
+- **Zero wasted UI-thread reflection on Shift taps (`RamblerSwiftKeyStripRecase`, `RamblerAtMentionStripRuntime`):** caches `List`/helper `Field[]` per class, checks `findCandidateList` before allocating a probe candidate, and blacklists controllers with no `List` fields after first inspection (`NO_LIST_CONTROLLERS`).
+
+### Privacy, path hygiene & CI release guards
+- Scrubbed personal email handles from source docstrings, comments, and tests; made `scripts/build_bangla_lexicon.py` resolve the repository root dynamically (`__file__`); removed hardcoded workspace path from `HANDOFF.md`.
+- Added 6 Python regression tests in `tests/python/test_release_metadata.py` checking `patches-bundle.json` schema + UTC `created_at`, cross-manifest version parity, `download_url` parity, `patches-list.json` integrity, and privacy/path guards (`132 → 138` Python tests), plus `:extensions:extension:testDebugUnitTest` voice/Rambler unit tests in CI.
+
+### Verification status
+- **Unit tests & CI:** `138` Python unit tests, CI gate/allowlist selftests, `:extensions:extension:testDebugUnitTest`, `:extensions:rambler-enhancements:testDebugUnitTest` (Robolectric haptics & backup round-trip), `lintDebug`, `:patches:test`, Colab 60/60 Morphe CLI patching, and DEX checks.
+- **Awaiting physical-device verification:** real-hardware battery/rotation behaviour during live Rambler dictation, physical vibration feel, Bangla ASR spelling accuracy, Auto-Learn surrounding-text reflection, and `UserFeatureCache` seeding.
+
 ## [32.10.0] - 2026-12-02
 
 **Systemic Bangla dictation spelling overhaul, Auto-Learn surrounding-text fix, and stale contact-cap cleanup.**
