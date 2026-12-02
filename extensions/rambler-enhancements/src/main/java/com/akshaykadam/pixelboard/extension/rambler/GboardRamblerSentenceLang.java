@@ -200,20 +200,29 @@ final class GboardRamblerSentenceLang {
     return c >= '\u0980' && c <= '\u09FF';
   }
 
-  static boolean hasBengaliNeighbor(ArrayList<String> tok, int a, int b, int pos) {
+  static int immediatePrevTok(ArrayList<String> tok, int a, int pos) {
     for (int k = pos - 1; k >= a; k--) {
       String t = tok.get(k);
       if (t.isEmpty() || Character.isWhitespace(t.charAt(0))) continue;
-      if (isBengaliChar(t.charAt(0))) return true;
-      break;
+      return k;
     }
+    return -1;
+  }
+
+  static int immediateNextTok(ArrayList<String> tok, int b, int pos) {
     for (int k = pos + 1; k < b; k++) {
       String t = tok.get(k);
       if (t.isEmpty() || Character.isWhitespace(t.charAt(0))) continue;
-      if (isBengaliChar(t.charAt(0))) return true;
-      break;
+      return k;
     }
-    return false;
+    return -1;
+  }
+
+  static boolean hasBengaliNeighbor(ArrayList<String> tok, int a, int b, int pos) {
+    int lp = immediatePrevTok(tok, a, pos);
+    if (lp >= a && isBengaliChar(tok.get(lp).charAt(0))) return true;
+    int rn = immediateNextTok(tok, b, pos);
+    return rn >= a && isBengaliChar(tok.get(rn).charAt(0));
   }
 
   static void mark(boolean[] p, Matcher m, int n) {
@@ -267,12 +276,22 @@ final class GboardRamblerSentenceLang {
     // Resolve context words from their nearest word neighbours (non-context), including already-Bengali Unicode tokens.
     for (int x = 0; x < cls.length; x++) {
       if (cls[x] != T_CTX) continue;
+      int pos = a + x;
+      int lp = immediatePrevTok(tok, a, pos);
+      int rn = immediateNextTok(tok, b, pos);
+      boolean leftBn = lp >= a && (isBengaliChar(tok.get(lp).charAt(0)) || bnEvidence(cls, lp - a));
+      boolean rightBn = rn >= a && (isBengaliChar(tok.get(rn).charAt(0)) || bnEvidence(cls, rn - a));
+      boolean leftEn = lp >= a && enEvidence(cls, lp - a);
+      boolean rightEn = rn >= a && enEvidence(cls, rn - a);
       int p = prev(cls, x);
       int nx = next(cls, x);
-      boolean near = bnEvidence(cls, p) || bnEvidence(cls, nx)
-          || hasBengaliNeighbor(tok, a, b, a + x);
-      boolean bothSideBn = bnEvidence(cls, p) && bnEvidence(cls, nx);
-      boolean hasEngNeighbor = enEvidence(cls, p) || enEvidence(cls, nx);
+      boolean leftHasBn = leftBn || (!leftEn && bnEvidence(cls, p));
+      boolean rightHasBn = rightBn || (!rightEn && bnEvidence(cls, nx));
+      boolean near = leftHasBn || rightHasBn;
+      boolean bothSideBn = leftHasBn && rightHasBn;
+      boolean hasEngNeighbor = leftEn || rightEn
+          || (!leftBn && enEvidence(cls, p))
+          || (!rightBn && enEvidence(cls, nx));
       String lo = tok.get(a + x).toLowerCase(Locale.US);
       boolean englishLike = english.contains(lo) || "bangla".equals(lo) || "bengali".equals(lo);
       if (near && (!englishLike || !hasEngNeighbor || bothSideBn)) {
