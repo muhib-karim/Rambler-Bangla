@@ -1,15 +1,15 @@
-# Licensing audit (2026-11-28, v31.5.0)
+# Licensing audit (2026-12-02, v32.12.0)
 
 Scope: this repository (60-patch Morphe suite for Gboard 18.5.4 + legacy 18.3.1 standalone
-patcher) and all upstream open-source dependencies integrated through `v31.5.0`.
+patcher) and all upstream open-source dependencies integrated through `v32.12.0`.
 
 ## Repo contents (source & Morphe `.mpp` patch bundle)
 
 | Item | Upstream / Author | License | Compliance status |
 | --- | --- | --- | --- |
-| Rambler Bangla original code (3-mode Bangla/Mixed/English dictation, phonetic engine, custom brand logo, Hide launcher icon, native `@` mention strip, persistent clipboard drag-to-reorder) | `muhib-karim` & contributors | **GNU GPL v3.0** (`LICENSE`) | Compatible with all GPL-3.0, MIT, MPL-2.0, and BSD upstreams. |
-| Gboard Patches / GboardWu (46 patches + binding compiler + extension framework) | Jason Wu (`jasonwu1994/Gboard-patches`, commit `aa6cb2bb`) | **GNU GPL v3.0** + Morphe §7c | Full attribution, commit snapshot, and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
-| Gboard Rambler Enhancements (7 patches + dynamic resolver + Settings hub) | `@abotmaker` (`abotmaker/gboard-rambler-enhancements`, commit `5f7e50c2`, v1.3.4) | **GNU GPL v3.0** | Full attribution, commit snapshot, and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| Rambler Bangla original code (3-mode Bangla/Mixed/English dictation, phonetic engine, custom brand logo, Hide launcher icon, native `@` mention / email / 1-digit strip, SwiftKey Mode, in-app SHA-256 auto-updater, persistent clipboard drag-to-reorder) | `muhib-karim` & contributors | **GNU GPL v3.0** (`LICENSE`) | Compatible with all GPL-3.0, MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD upstreams. |
+| Gboard Patches / GboardWu (46 patches + binding compiler + extension framework) | Jason Wu (`jasonwu1994/Gboard-patches`, commit `ac288df`, v4.6.0) | **GNU GPL v3.0** + Morphe §7c | Full attribution, commit snapshot, and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| Gboard Rambler Enhancements (7 patches + dynamic resolver + Settings hub + Dictation Haptics) | `@abotmaker` (`abotmaker/gboard-rambler-enhancements`, commit `e1e7406`, v1.3.8) | **GNU GPL v3.0** | Full attribution, commit snapshot, and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
 | `nl-morphe-patches` / Dutch App Patches (AMOLED Dark, Rambler Extras, Hidden Flags, cloud activation pattern) | `@johninnld` (`johninnld/nl-morphe-patches`, commit `f5607c15`) | **GNU GPL v3.0** + Morphe §7c | Full attribution, commit snapshot, docs link, and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, `docs/index.html`, and source headers. |
 | PixelBoard (original 18.3.1 carrier & runtime ABI) | Akshay Kadam (`Akshayykadam/PixelBoard`) | **GNU GPL v3.0** | Full attribution and GPL §5a modification notice in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and source headers. |
 | Hex by Anomaly (waveform animations) | Christopher Langton (`anomalyco/hex`) | **MIT License** | Verbatim MIT copyright & permission notice preserved in `THIRD-PARTY-NOTICES.md`; credited in `ATTRIBUTION.md`, `README.md`, and `docs/index.html`. |
@@ -17,6 +17,10 @@ patcher) and all upstream open-source dependencies integrated through `v31.5.0`.
 | Morphe Patcher & CLI (`app.morphe.patches`) | `MorpheApp` (`morphe.software`) | **GNU GPL v3.0** + Section 7c | Verbatim Section 7c Project Name Restriction preserved in `NOTICE`; distinct product name ("Rambler Bangla") used; Morphe referenced only descriptively. |
 | Avro Keyboard phonetic dictionary | `OthmanAhmad/Avro` | **MPL 2.0** | Compatible with GPL-3.0 (MPL-2.0 §3.3); credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
 | CMU Pronouncing Dictionary | Carnegie Mellon University | **BSD-style** | Verbatim notice preserved in `NOTICE-cmudict.txt`; credited in `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`. |
+| OpenBangla Keyboard Dictionary | `OpenBangla/OpenBangla-Keyboard` | **GNU GPL v3.0** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| LibreOffice `bn_BD` Hunspell Dictionary | `LibreOffice/dictionaries` | **GNU GPL v2.0+ / LGPL / MPL** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`) | `hermitdave/FrequencyWords` | **MIT / CC-BY-SA** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| AI4Bharat Aksharantar (`ben`) | `ai4bharat/Aksharantar` | **CC-BY-4.0** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
 | smali / baksmali | JesusFreke | **BSD License** | Fetched at build time via pinned SHA-256 checksums (`scripts/bootstrap_tools.sh`), never vendored. |
 | Google Gboard binaries, DEX/smali dumps, models, keys | Google LLC (Proprietary) | **NOT in git** | `.gitignore` excludes `*.apk`, `*.apks`, `*.aab`, `*.dex`, `*.mpp`, `*.rve`, `*.jks`, `*.keystore`. Verified zero proprietary binaries in git history on `main`. |
 | Stock Google prompt-policy strings | Google LLC | Hash-only fingerprints | Referenced by SHA-256 fingerprint + minimal identifying anchors only; full 17.8 KB prompt never committed. |

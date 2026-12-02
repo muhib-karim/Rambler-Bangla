@@ -1,6 +1,5 @@
 package com.akshaykadam.pixelboard.extension.rambler;
 
-/* loaded from: /content/v295-classes.dex */
 public final class GboardRamblerSegmentLock {
     private static final int K_BANGLA = 1;
     private static final int K_DEMOTED = 9;
