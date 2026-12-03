@@ -46,8 +46,12 @@ class BanglaContextLmDataTests(unittest.TestCase):
         vocab = self.raw[off : off + vocab_len].decode("utf-8").split("\n")
         off += vocab_len
         self.assertEqual(len(vocab), vocab_cnt)
+        allowed_vocab = self.valid | builder.ONE_CHAR_BN_ALLOWED
         for w in vocab:
-            self.assertIn(w, self.valid, f"LM vocab word missing from lexicon: {w}")
+            self.assertTrue(
+                w in allowed_vocab,
+                f"LM vocab word missing from lexicon: {w}",
+            )
 
         off += vocab_cnt  # unigram quantized bytes
         w1_off = off

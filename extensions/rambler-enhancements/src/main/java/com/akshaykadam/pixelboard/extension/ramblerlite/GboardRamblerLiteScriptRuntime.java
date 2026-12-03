@@ -64,7 +64,9 @@ public final class GboardRamblerLiteScriptRuntime {
         + " — never আল/আলা for আল্লাহ, সাব for সব, লেখ as a noun, লকযন, যনো, লিখচিলাম, নোট for not, or আরে for are)."
         + " Distinguish spoken homophones by context (জোরে not জর্জ, বাড়ি not বারি, আস্তে not আসতে,"
         + " দিন not ডিন, অনেক not অনেকের unless possessive, করতে/বুঝতে পারে not পাড়ে, -ছি/-ছে not -সি/-সে,"
-        + " attached -টা/-টাও not তা/তাও). Use Bengali dari (।) to end Bengali sentences."
+        + " attached -টা/-টাও not তা/তাও, আছে vs আসে, পরে vs পড়ে)."
+        + " Follow modern Bangla Academy orthography (use -ি not archaic -ী in জরুরি, সরকারি, গাড়ি, বাড়ি, কাহিনি, শ্রেণি, স্টেশন, জিনিস, পুরস্কার;"
+        + " no extra া after ্য in ব্যক্তি, ব্যবহার, ব্যবসা, ব্যবস্থা, ব্যথা). Use Bengali dari (।) to end Bengali sentences."
         + " Restore any Romanized Bengali into natural Bengali Unicode."
         + " Keep URLs, emails, #hashtags, and @handles verbatim. Never translate semantic meaning.";
 
@@ -85,7 +87,8 @@ public final class GboardRamblerLiteScriptRuntime {
         + " Bengali-English transliteration (abc -> বাংলা). Write spoken Bengali"
         + " words and clauses in native Bengali Unicode script (বাংলা — including"
         + " সব, সবই, বানানটা, আসা, পাইছি, আনতে, আর, লেখা, জন্য, লিখছিলাম, লোকজন, মতো, বলছি, করছি, জোরে,"
-        + " বাড়ি, আস্তে, দিন, কিছুক্ষণ, পারে, and Bengali suffixes like output-এর, project-টা, keyboard-এ, 6-টা)"
+        + " বাড়ি, আস্তে, দিন, কিছুক্ষণ, পারে, আছে/আসে, পরে/পড়ে, জরুরি, সরকারি, গাড়ি, কাহিনি, ব্যক্তি, ব্যবহার,"
+        + " and Bengali suffixes like output-এর, project-টা, keyboard-এ, 6-টা)"
         + " and keep spoken English words and clauses in English Latin script, naturally"
         + " mixing both scripts within the same sentence when the speaker"
         + " switches languages. Restore Romanized Bengali words to Bengali"

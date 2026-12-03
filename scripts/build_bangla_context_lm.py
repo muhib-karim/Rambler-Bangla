@@ -46,6 +46,90 @@ MIN_BIGRAM_COUNT = 4.0
 
 CLAUSE_SPLIT_RE = re.compile(r"[.\u0964\u0965?!,;:\(\)\[\]\{\}\"'“”‘’—–\n\r\t]+")
 BN_TOKEN_RE = re.compile(r"^[\u0980-\u09FF\u200C\u200D]+$")
+ONE_CHAR_BN_ALLOWED = frozenset(("ও", "এ"))
+
+# Merge deprecated Bangla Academy spellings in historical corpora into modern standard forms
+# so context bigrams accumulate cleanly under modern spellings (e.g. জরুরি কথা, দাদির কাছে).
+CANONICAL_SPELLING_MAP = {
+    "জরুরী": "জরুরি",
+    "সরকারী": "সরকারি",
+    "গাড়ী": "গাড়ি",
+    "বাড়ী": "বাড়ি",
+    "শাড়ী": "শাড়ি",
+    "কাহিনী": "কাহিনি",
+    "শ্রেণী": "শ্রেণি",
+    "ধরণ": "ধরন",
+    "ধারনা": "ধারণা",
+    "দুরে": "দূরে",
+    "উচিৎ": "উচিত",
+    "জিনিষ": "জিনিস",
+    "পুরষ্কার": "পুরস্কার",
+    "নিশ্চই": "নিশ্চয়ই",
+    "ষ্টেশন": "স্টেশন",
+    "মাষ্টার": "মাস্টার",
+    "পোষ্ট": "পোস্ট",
+    "ভুত": "ভূত",
+    "বেশী": "বেশি",
+    "দেরী": "দেরি",
+    "বাকী": "বাকি",
+    "নীচে": "নিচে",
+    "চাকরী": "চাকরি",
+    "দামী": "দামি",
+    "রাজী": "রাজি",
+    "বিদেশী": "বিদেশি",
+    "ডিগ্রী": "ডিগ্রি",
+    "আসামী": "আসামি",
+    "দাবী": "দাবি",
+    "গরীব": "গরিব",
+    "ডাইনী": "ডাইনি",
+    "মুরগী": "মুরগি",
+    "দাদী": "দাদি",
+    "ঠাণ্ডা": "ঠান্ডা",
+    "তৈরী": "তৈরি",
+    "ইংরেজী": "ইংরেজি",
+    "পাখী": "পাখি",
+    "পৃথিবি": "পৃথিবী",
+    "ইতিমধ্যে": "ইতোমধ্যে",
+    "মূহুর্ত": "মুহূর্ত",
+    "মুহুর্ত": "মুহূর্ত",
+    "অদ্ভূত": "অদ্ভুত",
+    "পরিস্কার": "পরিষ্কার",
+    "আবিস্কার": "আবিষ্কার",
+    "সাধারন": "সাধারণ",
+    "কারন": "কারণ",
+    "দূর্ঘটনা": "দুর্ঘটনা",
+    "দূর্নীতি": "দুর্নীতি",
+    "দূর্বল": "দুর্বল",
+    "ভূল": "ভুল",
+    "ব্যাক্তি": "ব্যক্তি",
+    "ব্যাক্তিগত": "ব্যক্তিগত",
+    "ব্যাবহার": "ব্যবহার",
+    "ব্যাবসা": "ব্যবসা",
+    "ব্যাবস্থা": "ব্যবস্থা",
+    "ব্যাথা": "ব্যথা",
+    "ব্যাতিক্রম": "ব্যতিক্রম",
+    "ব্যাবহৃত": "ব্যবহৃত",
+    "ব্যাস্ত": "ব্যস্ত",
+}
+
+_CANONICAL_SUFFIXES = (
+    "গুলো", "গুলা", "গুলোর", "গুলোকে", "গুলোতে", "ভাবেই", "ভাবে",
+    "টার", "টির", "টাকে", "টাতে", "টায়", "টা", "টি",
+    "তে", "ের", "র", "ে", "য়", "কে", "রা", "দের", "ও", "ই",
+)
+
+
+def canonicalize_token(tok: str) -> str:
+    direct = CANONICAL_SPELLING_MAP.get(tok)
+    if direct is not None:
+        return direct
+    for suf in _CANONICAL_SUFFIXES:
+        if len(tok) > len(suf) + 1 and tok.endswith(suf):
+            stem = tok[: -len(suf)]
+            mapped = CANONICAL_SPELLING_MAP.get(stem)
+            if mapped is not None:
+                return mapped + suf
+    return tok
 
 
 def decode_java_gzip_chunks(java_path: pathlib.Path, method_name: str) -> bytes:
@@ -96,12 +180,19 @@ def ingest_sentence(
             continue
         prev_w: str | None = None
         for raw_tok in clause.split():
-            if len(raw_tok) < 2 or not BN_TOKEN_RE.match(raw_tok):
+            if not BN_TOKEN_RE.match(raw_tok):
                 prev_w = None
                 continue
-            if raw_tok not in valid_words:
-                prev_w = None
-                continue
+            if len(raw_tok) < 2:
+                if raw_tok not in ONE_CHAR_BN_ALLOWED:
+                    prev_w = None
+                    continue
+            else:
+                if raw_tok not in valid_words:
+                    raw_tok = canonicalize_token(raw_tok)
+                    if raw_tok not in valid_words:
+                        prev_w = None
+                        continue
             uni[raw_tok] += weight
             tokens_added += 1
             if prev_w is not None:
