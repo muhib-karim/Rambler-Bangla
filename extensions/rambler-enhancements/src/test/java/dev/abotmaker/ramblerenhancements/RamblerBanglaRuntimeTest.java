@@ -382,7 +382,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("34.0.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("35.0.0", RamblerAutoUpdater.CURRENT_VERSION);
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));
@@ -763,6 +763,46 @@ public class RamblerBanglaRuntimeTest {
             GboardRamblerScriptFixSettings.setBanglaDigitsOverrideForTesting(null);
             GboardRamblerScriptFix.jvmLayoutKind = 0;
             GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        }
+    }
+
+    @Test
+    public void v35SnippetsCombiningMarkDariAndVoiceStartSync() {
+        // 1. Bengali combining-mark boundary in applySnippets: "নাম" must NOT match inside "নামে"
+        java.util.List<RamblerTextPipeline.SnippetRule> rules = java.util.Collections.singletonList(
+                new RamblerTextPipeline.SnippetRule("r1", "নাম", "TITLE", true));
+        Assert.assertEquals("তার নামে ডাকো",
+                RamblerTextPipeline.applySnippets("তার নামে ডাকো", rules));
+        Assert.assertEquals("আমার TITLE ঠিক আছে",
+                RamblerTextPipeline.applySnippets("আমার নাম ঠিক আছে", rules));
+
+        // 2. Bengali dari (।) sentence start triggers lowercase normalization in Auto-Learn
+        RamblerLearnedFixes.DictationEdit edit = RamblerLearnedFixes.classifyEdit(
+                "আমি আসছি। Hellp world",
+                "আমি আসছি। Hellp world",
+                "আমি আসছি। Help world",
+                false);
+        Assert.assertEquals(RamblerLearnedFixes.Outcome.EDITED, edit.outcome);
+        Assert.assertEquals(1, edit.pairs.size());
+        Assert.assertEquals("help", edit.pairs.get(0).meant);
+
+        // 3. onVoiceStart & eager engine preload run safely on null/extension stubs without throwing
+        boolean prevPhonetic = RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
+        boolean prevLite = RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT;
+        try {
+            RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC = true;
+            RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT = true;
+            RamblerTextPipeline.preloadBanglaEnginesAsync();
+            RamblerTextPipeline.onVoiceStart(null);
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "ime_bengali_bangladesh");
+            Assert.assertEquals(
+                    GboardRamblerLiteScriptRuntime.ActiveKeyboardMode.ALL_BANGLA,
+                    GboardRamblerLiteScriptRuntime.getActiveKeyboardMode());
+        } finally {
+            RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC = prevPhonetic;
+            RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT = prevLite;
+            GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+            GboardRamblerLiteScriptRuntime.resetActiveKeyboardModeForTesting();
         }
     }
 

@@ -231,7 +231,7 @@ public final class GboardRamblerPhoneticDecoder {
     private static void expand(String lo, int pos, int n, BeamState st, List<BeamState>[] beams) {
         int rem = n - pos;
 
-        // Multi-char consonantal clusters first
+        // Multi-char consonantal & glide clusters first
         if (rem >= 3) {
             String s3 = lo.substring(pos, pos + 3);
             if ("kkh".equals(s3) || "ksh".equals(s3)) {
@@ -239,10 +239,24 @@ public final class GboardRamblerPhoneticDecoder {
             } else if ("chh".equals(s3)) {
                 pushConsonant(st, pos + 3, "\u099b", 0.02, beams); // ছ
                 pushConsonant(st, pos + 3, "\u099a", 0.35, beams); // চ
+            } else if ("cch".equals(s3)) {
+                pushConsonant(st, pos + 3, "\u099a\u09cd\u099b", 0.04, beams); // চ্ছ
+            } else if ("shw".equals(s3)) {
+                pushConsonant(st, pos + 3, "\u09b6\u09cd\u09ac", 0.08, beams); // শ্ব
             } else if ("nny".equals(s3)) {
                 pushConsonant(st, pos + 3, "\u09a8\u09cd\u09af", 0.15, beams); // ন্য
             } else if ("bhy".equals(s3)) {
                 pushConsonant(st, pos + 3, "\u09ad\u09cd\u09af", 0.15, beams); // ভ্য
+            } else if ("iye".equals(s3)) {
+                pushVowel(st, pos + 3, "\u09bf\u09af\u09bc\u09c7", "\u0987\u09af\u09bc\u09c7", 0.04, beams); // িয়ে
+                pushVowel(st, pos + 3, "\u09c0\u09af\u09bc\u09c7", "\u0988\u09af\u09bc\u09c7", 0.28, beams); // ীয়ে
+            } else if ("aye".equals(s3)) {
+                pushVowel(st, pos + 3, "\u09be\u09af\u09bc\u09c7", "\u0986\u09af\u09bc\u09c7", 0.05, beams); // ায়ে
+            } else if ("eye".equals(s3)) {
+                pushVowel(st, pos + 3, "\u09c7\u09af\u09bc\u09c7", "\u098f\u09af\u09bc\u09c7", 0.05, beams); // েয়ে
+            } else if ("oye".equals(s3)) {
+                pushState(st.bn + "\u09af\u09bc\u09c7", pos + 3, st.cost + 0.08, false, beams); // য়ে (hoye -> হয়ে)
+                pushState(st.bn + "\u0993\u09af\u09bc\u09c7", pos + 3, st.cost + 0.12, false, beams); // ওয়ে
             }
         }
 
@@ -272,8 +286,8 @@ public final class GboardRamblerPhoneticDecoder {
                 pushConsonant(st, pos + 2, "\u09b7", 0.14, beams); // ষ
                 pushConsonant(st, pos + 2, "\u09b8", 0.18, beams); // স
             } else if ("rh".equals(s2)) {
-                pushConsonant(st, pos + 2, "\u09dd", 0.05, beams); // ঢ়
-                pushConsonant(st, pos + 2, "\u09dc", 0.15, beams); // ড়
+                pushConsonant(st, pos + 2, "\u09a2\u09bc", 0.05, beams); // ঢ় (NFC)
+                pushConsonant(st, pos + 2, "\u09a1\u09bc", 0.15, beams); // ড় (NFC)
             } else if ("ng".equals(s2)) {
                 pushState(st.bn + "\u0982", pos + 2, st.cost + 0.05, false, beams); // ং
                 pushConsonant(st, pos + 2, "\u0999", 0.22, beams); // ঙ
@@ -284,6 +298,27 @@ public final class GboardRamblerPhoneticDecoder {
             } else if ("tt".equals(s2)) {
                 pushConsonant(st, pos + 2, "\u09a4\u09cd\u09a4", 0.08, beams); // ত্ত
                 pushConsonant(st, pos + 2, "\u09a4\u09cd\u09af", 0.26, beams); // ত্য (shotto -> সত্য)
+            } else if ("kk".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u0995\u09cd\u0995", 0.08, beams); // ক্ক
+            } else if ("gg".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u0997\u09cd\u0997", 0.08, beams); // গ্গ
+            } else if ("dd".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09a6\u09cd\u09a6", 0.08, beams); // দ্দ
+                pushConsonant(st, pos + 2, "\u09a1\u09cd\u09a1", 0.14, beams); // ড্ড
+            } else if ("ll".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09b2\u09cd\u09b2", 0.08, beams); // ল্ল
+            } else if ("mm".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09ae\u09cd\u09ae", 0.08, beams); // ম্ম
+            } else if ("pp".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09aa\u09cd\u09aa", 0.08, beams); // প্প
+            } else if ("bb".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09ac\u09cd\u09ac", 0.08, beams); // ব্ব
+            } else if ("sw".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09b8\u09cd\u09ac", 0.08, beams); // স্ব
+                pushConsonant(st, pos + 2, "\u09b6\u09cd\u09ac", 0.14, beams); // শ্ব
+            } else if ("ss".equals(s2)) {
+                pushConsonant(st, pos + 2, "\u09b8\u09cd\u09b8", 0.10, beams); // স্স
+                pushConsonant(st, pos + 2, "\u09b6\u09cd\u09ac", 0.18, beams); // শ্ব
             } else if ("ee".equals(s2)) {
                 pushVowel(st, pos + 2, "\u09c0", "\u0988", 0.04, beams);
                 pushVowel(st, pos + 2, "\u09bf", "\u0987", 0.35, beams);
@@ -294,6 +329,20 @@ public final class GboardRamblerPhoneticDecoder {
                 pushVowel(st, pos + 2, "\u09c8", "\u0990", 0.05, beams);
             } else if ("ou".equals(s2) || "ow".equals(s2)) {
                 pushVowel(st, pos + 2, "\u09cc", "\u0994", 0.05, beams);
+            } else if ("ai".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09be\u0987", "\u0986\u0987", 0.04, beams); // াই / আই
+                pushVowel(st, pos + 2, "\u09be\u09af\u09bc", "\u0986\u09af\u09bc", 0.12, beams); // ায় / আয়
+            } else if ("ei".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09c7\u0987", "\u098f\u0987", 0.04, beams); // েই / এই
+                pushVowel(st, pos + 2, "\u09c7\u09af\u09bc", "\u098f\u09af\u09bc", 0.14, beams); // েয়
+            } else if ("ao".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09be\u0993", "\u0986\u0993", 0.04, beams); // াও / আও
+            } else if ("au".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09be\u0989", "\u0986\u0989", 0.06, beams); // াউ / আউ
+            } else if ("ie".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09bf\u09af\u09bc\u09c7", "\u0987\u09af\u09bc\u09c7", 0.06, beams); // িয়ে
+            } else if ("ay".equals(s2)) {
+                pushVowel(st, pos + 2, "\u09be\u09af\u09bc", "\u0986\u09af\u09bc", 0.06, beams); // ায় / আয়
             }
         }
 
@@ -316,7 +365,7 @@ public final class GboardRamblerPhoneticDecoder {
                 } else {
                     pushVowel(st, pos + 1, "\u09c7", "\u098f", 0.05, beams); // এ
                     if (!st.bn.isEmpty()) {
-                        pushState(st.bn + "\u09df\u09c7", pos + 1, st.cost + 0.30, false, beams); // য়ে
+                        pushState(st.bn + "\u09af\u09bc\u09c7", pos + 1, st.cost + 0.30, false, beams); // য়ে (NFC)
                     }
                 }
                 break;
@@ -328,7 +377,7 @@ public final class GboardRamblerPhoneticDecoder {
                     pushVowel(st, pos + 1, "\u09bf", "\u0987", 0.05, beams); // ই
                     pushVowel(st, pos + 1, "\u09c0", "\u0988", 0.45, beams); // ঈ
                     if (!st.bn.isEmpty()) {
-                        pushState(st.bn + "\u09df", pos + 1, st.cost + 0.38, true, beams); // য় (baire->বাইরে)
+                        pushState(st.bn + "\u09af\u09bc", pos + 1, st.cost + 0.38, true, beams); // য় (NFC: baire->বাইরে)
                     }
                 }
                 break;
@@ -386,7 +435,7 @@ public final class GboardRamblerPhoneticDecoder {
             case 'd':
                 pushConsonant(st, pos + 1, "\u09a6", 0.0, beams); // দ
                 pushConsonant(st, pos + 1, "\u09a1", 0.14, beams); // ড
-                pushConsonant(st, pos + 1, "\u09dc", 0.32, beams); // ড়
+                pushConsonant(st, pos + 1, "\u09a1\u09bc", 0.32, beams); // ড় (NFC)
                 pushConsonant(st, pos + 1, "\u09a7", 0.65, beams);
                 break;
             case 'n':
@@ -415,9 +464,9 @@ public final class GboardRamblerPhoneticDecoder {
             case 'y':
                 if (st.prevConsonant) {
                     pushState(st.bn + "\u09cd\u09af", pos + 1, st.cost + 0.10, true, beams); // ্য jofola
-                    pushConsonant(st, pos + 1, "\u09df", 0.35, beams); // য়
+                    pushConsonant(st, pos + 1, "\u09af\u09bc", 0.35, beams); // য় (NFC)
                 } else {
-                    pushState(st.bn + "\u09df", pos + 1, st.cost + 0.04, true, beams); // য়
+                    pushState(st.bn + "\u09af\u09bc", pos + 1, st.cost + 0.04, true, beams); // য় (NFC)
                     if (st.bn.isEmpty()) {
                         pushState("\u0987", pos + 1, st.cost + 0.25, false, beams);
                     }
@@ -425,8 +474,8 @@ public final class GboardRamblerPhoneticDecoder {
                 break;
             case 'r':
                 pushConsonant(st, pos + 1, "\u09b0", 0.0, beams); // র
-                pushConsonant(st, pos + 1, "\u09dc", 0.16, beams); // ড়
-                pushConsonant(st, pos + 1, "\u09dd", 0.45, beams); // ঢ়
+                pushConsonant(st, pos + 1, "\u09a1\u09bc", 0.16, beams); // ড় (NFC)
+                pushConsonant(st, pos + 1, "\u09a2\u09bc", 0.45, beams); // ঢ় (NFC)
                 if (st.prevConsonant) {
                     pushState(st.bn + "\u09c3", pos + 1, st.cost + 0.42, false, beams); // ৃ (krishti)
                 }
@@ -450,7 +499,7 @@ public final class GboardRamblerPhoneticDecoder {
                 if (st.prevConsonant) {
                     pushState(st.bn + "\u09cd\u09ac", pos + 1, st.cost + 0.14, true, beams); // ্ব ba-phola
                 } else {
-                    pushState(st.bn + "\u0993\u09df", pos + 1, st.cost + 0.08, true, beams); // ওয়
+                    pushState(st.bn + "\u0993\u09af\u09bc", pos + 1, st.cost + 0.08, true, beams); // ওয় (NFC)
                 }
                 pushConsonant(st, pos + 1, "\u09ac", 0.28, beams);
                 break;
@@ -520,6 +569,6 @@ public final class GboardRamblerPhoneticDecoder {
     }
 
     private static boolean isBnConsonant(char c) {
-        return (c >= '\u0995' && c <= '\u09b9') || (c >= '\u09dc' && c <= '\u09df');
+        return (c >= '\u0995' && c <= '\u09b9') || (c >= '\u09dc' && c <= '\u09df') || c == '\u09bc';
     }
 }

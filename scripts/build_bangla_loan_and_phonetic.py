@@ -97,8 +97,21 @@ def clean_cmu(lo: str, bn: str) -> str:
         s = s[:-4] + "ওয়ান"
     if lo.endswith("ted") and s.endswith("টিড"):
         s = s[:-3] + "টেড"
+    elif lo.endswith("ted") and s.endswith("্টড"):
+        s = s[:-1] + "েড"
     elif lo.endswith("ded") and s.endswith("ডিড"):
         s = s[:-3] + "ডেড"
+    elif lo.endswith("ded") and s.endswith("্ডড"):
+        s = s[:-1] + "েড"
+    if (lo.endswith(("tion", "tions", "sion", "sions")) and "শান" in s):
+        s = s.replace("শান", "শন")
+    if lo.endswith("y") and s.endswith("ী") and lo in {
+        "february", "january", "dictionary", "company", "battery", "gallery",
+        "memory", "factory", "category", "history", "industry", "security",
+        "quality", "community", "university", "library", "diary", "story",
+        "energy", "technology", "policy", "country", "party", "copy", "referee",
+    }:
+        s = s[:-1] + "ি"
     if lo.endswith(("nce", "nse")) and s.endswith("নস"):
         s = s[:-2] + "ন্স"
     if lo.endswith(("ear", "eer")) and s.endswith("ির"):
@@ -218,6 +231,10 @@ def main():
     def bn_init_group(s: str) -> str:
         if not s:
             return ""
+        if s.startswith(("\u09a1\u09bc", "\u09a2\u09bc")):
+            return "R"
+        if s.startswith("\u09af\u09bc"):
+            return "V"
         c = s[0]
         if c in "কখগঘ":
             return "K"
@@ -396,6 +413,7 @@ def main():
         "solutions": "সল্যুশনস",
         "appropriate": "অ্যাপ্রোপ্রিয়েট",
         "excellent": "এক্সিলেন্ট",
+        "age": "এজ",
     }
     loan_final.update(LOAN_OVERRIDES)
 
@@ -428,13 +446,34 @@ def main():
                 continue
             if len(rom) >= 5 and len(n) < len(rom) * 0.45:
                 continue
+            if len(rom) <= 5 and len(n) > len(rom) + 3:
+                continue
             if expected_init and bn_init_group(n) not in expected_init:
+                continue
+            # Morphological final-segment consistency guards (kills onek->অনেকের, ashepashe->আশেপাশের, ajk->আজকাল, etc.)
+            if n.endswith(("ের", "দের", "টার", "টির", "গুলোর", "গুলার")) and not rom.endswith("r"):
+                continue
+            if n.endswith("\u09a1\u09bc") and "r" not in rom and "d" not in rom:
+                continue
+            if n.endswith("র") and not rom.endswith(("r", "ro", "re", "ri", "ra", "ru")):
+                continue
+            if n.endswith(("টা", "টি")) and not rom.endswith(("ta", "ti", "t", "to", "te")):
+                continue
+            if n.endswith(("গুলো", "গুলা")) and not rom.endswith(("gulo", "gula", "lo", "la")):
+                continue
+            if n.endswith("কে") and not rom.endswith(("ke", "k", "ka", "ki", "ko")):
+                continue
+            if n.endswith("তে") and not rom.endswith(("te", "t", "ta", "ti", "to")):
+                continue
+            if n.endswith("কাল") and not rom.endswith(("kal", "kaal")):
                 continue
             r = bn_rank.get(n, 999999)
             sc = wt * 20 + (max(1, 50 - r // 1000) if r < 50000 else 0)
             if len(rom) >= 4 and rom.endswith("a") and n.endswith(("া", "আ", "য়া")):
                 sc += 45
-            if has_plain_r and "ড়" not in n and "র" in n:
+            if rom.endswith("o") and n.endswith("\u09cb"):
+                sc += 35
+            if has_plain_r and "\u09a1\u09bc" not in n and "র" in n:
                 sc += 30
             valid_cands.append((n, sc, r))
         if not valid_cands:
@@ -501,6 +540,26 @@ def main():
         "naam": "নাম",
         "naame": "নামে",
         "namey": "নামে",
+        "onek": "অনেক",
+        "ajk": "আজকে",
+        "koro": "করো",
+        "bolo": "বলো",
+        "boso": "বসো",
+        "acho": "আছো",
+        "eshecho": "এসেছো",
+        "korecho": "করেছো",
+        "bolecho": "বলেছো",
+        "gecho": "গেছো",
+        "pathaiyechi": "পাঠিয়েছি",
+        "pathaichi": "পাঠাইছি",
+        "shono": "শোনো",
+        "dekho": "দেখো",
+        "rakho": "রাখো",
+        "thako": "থাকো",
+        "jano": "জানো",
+        "cheno": "চেনো",
+        "ashepashe": "আশেপাশে",
+        "kholo": "খোলো",
     }
     banglish_final.update(BANGLISH_OVERRIDES)
     print(f"Banglish table built: total={len(banglish_final)} (from {len(banglish_scored)} valid candidates)", flush=True)
