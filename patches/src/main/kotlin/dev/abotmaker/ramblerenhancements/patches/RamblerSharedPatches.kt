@@ -703,7 +703,10 @@ internal fun installCommitPipelineHook(targets: CommitPipelineTargets) {
 internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
     targets.onVoiceStartMethod.addInstructions(
         0,
-        "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceStart()V",
+        """
+        invoke-static {}, $DICTATION_STATS_TYPE->onVoiceStart()V
+        invoke-static/range {p0 .. p0}, $TEXT_PIPELINE_TYPE->onVoiceStart(Ljava/lang/Object;)V
+        """.trimIndent(),
     )
     targets.onListeningStopMethod.addInstructions(
         0,

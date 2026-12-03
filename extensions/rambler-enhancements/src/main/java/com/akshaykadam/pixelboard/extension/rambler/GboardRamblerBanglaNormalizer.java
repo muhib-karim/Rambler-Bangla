@@ -275,7 +275,6 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("শবশময়", "সবসময়");
         m.put("সবশময়", "সবসময়");
         m.put("শবচেয়ে", "সবচেয়ে");
-        m.put("শবচেয়ে", "সবচেয়ে");
         m.put("শবগুলো", "সবগুলো");
         m.put("শবগুলা", "সবগুলা");
         m.put("শবটা", "সবটা");
@@ -290,7 +289,6 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("শময়", "সময়");
         m.put("শময়ে", "সময়ে");
         m.put("শময়ের", "সময়ের");
-        m.put("শময়", "সময়");
         m.put("শমস্যা", "সমস্যা");
         m.put("শমস্যার", "সমস্যার");
         m.put("শমস্যাগুলো", "সমস্যাগুলো");
@@ -410,7 +408,6 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("অন্দারস্ট্যান্ডজ", "আন্ডারস্ট্যান্ডস");
         m.put("ক্লির্লি", "ক্লিয়ারলি");
         m.put("ওয়টেভার", "হোয়াটেভার");
-        m.put("ওয়াটেভার", "হোয়াটেভার");
         m.put("ফনেটিকস", "ফোনেটিকস");
         m.put("ফনেটিক", "ফোনেটিক");
         m.put("সুপসেড", "সাপোজড");
@@ -485,6 +482,62 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("লেখ-টা", "লেখাটা");
         m.put("লেখাতা", "লেখাটা");
 
+        // Modern Bangla Academy standard spellings (deprecated -ী/-ূ/-ষ্ট/-ণ -> modern forms)
+        m.put("জরুরী", "জরুরি");
+        m.put("সরকারী", "সরকারি");
+        m.put("গাড়ী", "গাড়ি");
+        m.put("বাড়ী", "বাড়ি");
+        m.put("শাড়ী", "শাড়ি");
+        m.put("কাহিনী", "কাহিনি");
+        m.put("শ্রেণী", "শ্রেণি");
+        m.put("ধরণ", "ধরন");
+        m.put("ধারনা", "ধারণা");
+        m.put("দুরে", "দূরে");
+        m.put("উচিৎ", "উচিত");
+        m.put("জিনিষ", "জিনিস");
+        m.put("পুরষ্কার", "পুরস্কার");
+        m.put("নিশ্চই", "নিশ্চয়ই");
+        m.put("ষ্টেশন", "স্টেশন");
+        m.put("মাষ্টার", "মাস্টার");
+        m.put("পোষ্ট", "পোস্ট");
+        m.put("ভুত", "ভূত");
+        m.put("বেশী", "বেশি");
+        m.put("দেরী", "দেরি");
+        m.put("বাকী", "বাকি");
+        m.put("নীচে", "নিচে");
+        m.put("চাকরী", "চাকরি");
+        m.put("দামী", "দামি");
+        m.put("রাজী", "রাজি");
+        m.put("বিদেশী", "বিদেশি");
+        m.put("ডিগ্রী", "ডিগ্রি");
+        m.put("আসামী", "আসামি");
+        m.put("দাবী", "দাবি");
+        m.put("গরীব", "গরিব");
+        m.put("ডাইনী", "ডাইনি");
+        m.put("মুরগী", "মুরগি");
+        m.put("দাদী", "দাদি");
+        m.put("ঠাণ্ডা", "ঠান্ডা");
+        m.put("প্লীজ", "প্লিজ");
+        m.put("তৈরী", "তৈরি");
+        m.put("ইংরেজী", "ইংরেজি");
+        m.put("পাখী", "পাখি");
+        m.put("পৃথিবি", "পৃথিবী");
+        m.put("ইতিমধ্যে", "ইতোমধ্যে");
+        m.put("মূহুর্ত", "মুহূর্ত");
+        m.put("মুহুর্ত", "মুহূর্ত");
+        m.put("অদ্ভূত", "অদ্ভুত");
+        m.put("পরিস্কার", "পরিষ্কার");
+        m.put("আবিস্কার", "আবিষ্কার");
+        m.put("সাধারন", "সাধারণ");
+        m.put("কারন", "কারণ");
+        m.put("দূর্ঘটনা", "দুর্ঘটনা");
+        m.put("দূর্নীতি", "দুর্নীতি");
+        m.put("দূর্বল", "দুর্বল");
+        m.put("ভূল", "ভুল");
+        m.put("সাক্ষাত", "সাক্ষাৎ");
+        m.put("যাবত", "যাবৎ");
+        m.put("টীম", "টিম");
+
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
         Set<String> joinI = new HashSet<String>();
@@ -542,12 +595,13 @@ public final class GboardRamblerBanglaNormalizer {
                     end++;
                 }
                 String word = text.substring(i, end);
-                String fixed = SPELLING_FIXES.get(word);
-                if (fixed != null) {
-                    word = fixed;
-                } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(word)
-                        && !userDictWords.contains(word)) {
-                    word = GboardRamblerBanglaLexicon.correctWord(word);
+                if (!userDictWords.contains(word)) {
+                    String fixed = lookupSpellingFix(word);
+                    if (fixed != null) {
+                        word = fixed;
+                    } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(word)) {
+                        word = GboardRamblerBanglaLexicon.correctWord(word);
+                    }
                 }
 
                 // Check for hyphenated enclitic immediately following this Bengali word (Bengali OR stray Latin -i/-o/-e)
@@ -652,6 +706,30 @@ public final class GboardRamblerBanglaNormalizer {
         }
 
         return out;
+    }
+
+    private static final String[] SPELLING_FIX_SUFFIXES = {
+        "গুলো", "গুলা", "গুলোর", "গুলোকে", "গুলোতে", "ভাবেই", "ভাবে",
+        "টার", "টির", "টাকে", "টাতে", "টায়", "টা", "টি",
+        "দেরকে", "দের", "তে", "ের", "র", "ে", "য়", "কে", "রা", "ও", "ই"
+    };
+
+    private static String lookupSpellingFix(String word) {
+        String exact = SPELLING_FIXES.get(word);
+        if (exact != null) {
+            return exact;
+        }
+        int len = word.length();
+        for (String suf : SPELLING_FIX_SUFFIXES) {
+            if (len > suf.length() + 1 && word.endsWith(suf)) {
+                String stem = word.substring(0, len - suf.length());
+                String fixedStem = SPELLING_FIXES.get(stem);
+                if (fixedStem != null) {
+                    return fixedStem + suf;
+                }
+            }
+        }
+        return null;
     }
 
     private static String stripDoubleNukta(String text) {

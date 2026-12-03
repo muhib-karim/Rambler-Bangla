@@ -38,7 +38,8 @@ final class GboardRamblerSentenceLang {
   // evidence (tumi to ashbe, age ami jabo); otherwise weak English (dictionary words) or neutral.
   static final HashSet<String> CONTEXT = set(
       "to", "take", "age", "pore", "tar", "o", "se", "re", "ra", "moto", "kobe", "tor", "tate",
-      "e", "er", "ta", "jar", "ki", "na", "ar", "eta", "ora", "ante");
+      "e", "er", "ta", "jar", "ki", "na", "ar", "eta", "ora", "ante",
+      "rate", "hate", "jane", "bose", "dine", "sore", "bare", "name", "nite", "mane", "bole", "kane");
   // High-frequency Bangla content words (weight 1) that the dictionary checks leave unknown.
   static final HashSet<String> BN_CONTENT = set(
       "onek", "beshi", "kotha", "shobai", "sobai", "ektu", "gorom", "thanda", "tay", "thak", "tarpor", "bhalo", "valo", "sundor",
@@ -249,6 +250,7 @@ final class GboardRamblerSentenceLang {
     int ap = lo.indexOf('\''); if (ap < 0) ap = lo.indexOf('\u2019');
     if (ap > 0 && english.contains(lo.substring(0, ap))) return T_EN;
     if (bool(H.INFLECTION, lo)) return T_EN;
+    if (GboardRamblerScriptFix.EXCEPTIONS.containsKey(lo)) return T_BN;
     if (GboardRamblerLoanSpell.banglish(lo) != null) return T_BN;
     if (GboardRamblerScriptFix.convertToken(lo, lo) == null) return T_UNK;
     if (BN_SUFFIX.matcher(lo).matches() || BN_DIGRAPH.matcher(lo).find()) return T_BN;
@@ -345,15 +347,24 @@ final class GboardRamblerSentenceLang {
       wb += 2;
       nb++;
     }
-    // Clause-level promotion for standalone Bengali noun determiner "ta" inside Bengali-framed mixed clauses (e.g. "whole message ta").
-    if (hasExistingBengali && wb >= we) {
+    // Clause-level promotion for standalone Bengali noun determiner "ta" and genitive "er" inside Bengali clauses
+    if (nb >= 1 && wb >= we) {
       for (int x = 0; x < cls.length; x++) {
         String lo = tok.get(a + x).toLowerCase(Locale.US);
         if (("ta".equals(lo) || "ti".equals(lo)) && cls[x] != T_BN_GRAM && !encliticFlags[x]) {
           int lp = immediatePrevTok(tok, a, a + x);
-          if (lp >= a && latin(tok.get(lp).charAt(0))) {
+          if (hasExistingBengali && lp >= a && latin(tok.get(lp).charAt(0))) {
             cls[x] = T_BN_GRAM;
             wb += 2;
+            nb++;
+          }
+        } else if ("er".equals(lo) && cls[x] == T_EN_WEAK) {
+          int lp = immediatePrevTok(tok, a, a + x);
+          int rn = immediateNextTok(tok, b, a + x);
+          if (lp >= a && rn >= a) {
+            cls[x] = T_BN_GRAM;
+            wb += 2;
+            we = Math.max(0.0, we - 0.5);
             nb++;
           }
         }
@@ -403,7 +414,8 @@ final class GboardRamblerSentenceLang {
         // Still convert definite Bengali tokens (T_BN_GRAM / T_BN) to Bengali Unicode while keeping all English Latin!
         String loTok = t.toLowerCase(Locale.US);
         if (nb >= 1 && (c == T_BN_GRAM || c == T_BN) && !english.contains(loTok)) {
-          String rendered = render(t, english, prevBn);
+          String nextBn = peekNextBn(tok, cls, a, b, x, english);
+          String rendered = render(t, english, prevBn, nextBn);
           out.append(rendered);
           prevBn = lastBengaliWord(rendered);
         } else {
@@ -419,10 +431,36 @@ final class GboardRamblerSentenceLang {
         prevBn = null;
         continue;
       }
-      String rendered = render(t, english, prevBn);
+      String nextBn = peekNextBn(tok, cls, a, b, x, english);
+      String rendered = render(t, english, prevBn, nextBn);
       out.append(rendered);
       prevBn = lastBengaliWord(rendered);
     }
+  }
+
+  private static String peekNextBn(
+      ArrayList<String> tok, int[] cls, int a, int b, int pos, Collection<?> english) {
+    for (int k = pos + 1; k < b; k++) {
+      String t = tok.get(k);
+      if (t.isEmpty() || isSpaceOnly(t)) continue;
+      String bn = lastBengaliWord(t);
+      if (bn != null) return bn;
+      int c = cls[k - a];
+      if (c == T_PROT || !latin(t.charAt(0))) return null;
+      if (c == T_EN || c == T_EN_GRAM || c == T_EN_WEAK) return null;
+      String lo = t.toLowerCase(Locale.US);
+      String h = GboardRamblerScriptFix.EXCEPTIONS.get(lo);
+      if (h != null) return h;
+      h = GboardRamblerScriptFix.COLLISION_BANGLA.get(lo);
+      if (h != null) return h;
+      h = GboardRamblerLoanSpell.banglish(lo);
+      if (h != null) return h;
+      if (!english.contains(lo)) {
+        return GboardRamblerScriptFix.convertToken(lo, lo);
+      }
+      return null;
+    }
+    return null;
   }
 
   private static boolean isSpaceOnly(String s) {
@@ -541,10 +579,14 @@ final class GboardRamblerSentenceLang {
    * other words via the letter converter (convertLoan as fallback). All-caps acronyms stay Latin (rc2 behaviour).
    */
   static String render(String t, Collection<?> english) throws Exception {
-    return render(t, english, null);
+    return render(t, english, null, null);
   }
 
   static String render(String t, Collection<?> english, String prevBn) throws Exception {
+    return render(t, english, prevBn, null);
+  }
+
+  static String render(String t, Collection<?> english, String prevBn, String nextBn) throws Exception {
     String lo = t.toLowerCase(Locale.US);
     if (t.length() == 1) {
       char c = t.charAt(0);
@@ -569,14 +611,29 @@ final class GboardRamblerSentenceLang {
       String v = (String) H.CONVERT_LOAN.invoke(null, lo, lo);  // NASA: read as a word
       return v != null && wellFormed(v) ? v : t;
     }
+    String exc = GboardRamblerScriptFix.EXCEPTIONS.get(lo);
+    if (exc != null) return exc;
+    String cur = GboardRamblerLoanSpell.CURATED_BANGLA_LOANS.get(lo);
+    if (cur != null) return cur;
+    String ovr = GboardRamblerLoanSpell.OVERRIDE.get(lo);
+    if (ovr != null) return ovr;
     String r = GboardRamblerTier1.get(lo);
     if (r != null) return r;
+    if (RETRO.contains(lo)) {
+      String collBn = GboardRamblerScriptFix.COLLISION_BANGLA.get(lo);
+      if (collBn != null) return collBn;
+      String bng = GboardRamblerLoanSpell.banglish(lo);
+      if (bng != null) return bng;
+    }
     String a, b;
     boolean bn = BN_GRAM.contains(lo) || CONTEXT.contains(lo) || BN_CONTENT.contains(lo) || COLLISION.contains(lo) || DEMOTION_EXEMPT.contains(lo);
     if (!RETRO.contains(lo) && (bn || !(english.contains(lo) || GboardRamblerScriptFix.hasInternalUpper(t)))) {
-      a = GboardRamblerScriptFix.convertToken(lo, lo, prevBn, null); b = (String) H.CONVERT_LOAN.invoke(null, t, lo);
+      String collBn = GboardRamblerScriptFix.COLLISION_BANGLA.get(lo);
+      a = collBn != null ? collBn : GboardRamblerScriptFix.convertToken(lo, lo, prevBn, nextBn);
+      b = (String) H.CONVERT_LOAN.invoke(null, t, lo);
     } else {
-      a = (String) H.CONVERT_LOAN.invoke(null, t, lo); b = GboardRamblerScriptFix.convertToken(lo, lo, prevBn, null);
+      a = (String) H.CONVERT_LOAN.invoke(null, t, lo);
+      b = GboardRamblerScriptFix.convertToken(lo, lo, prevBn, nextBn);
     }
     if (a != null && wellFormed(a)) return a;
     if (b != null && wellFormed(b)) return b;

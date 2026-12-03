@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v34.0.0 feature overview poster" width="100%" />
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v35.0.0 feature overview poster" width="100%" />
 </p>
 
 ---
@@ -40,8 +40,8 @@
 
 Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`com.aidev2024.ramblerbangla`) with its own `র` icon:
 
-- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v34.0.0-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate so **Settings → About → App updates** can download, SHA-256 verify, and install future updates in 1 tap.
-- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-34.0.0.mpp` from Releases.)*
+- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v35.0.0-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate so **Settings → About → App updates** can download, SHA-256 verify, and install future updates in 1 tap.
+- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-35.0.0.mpp` from Releases.)*
 
 ---
 
@@ -57,7 +57,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 | Active Keyboard | Mode | What You Speak → What You Get |
 | --- | --- | --- |
 | **`English (US)`** | **English / Phonetic Latin** | Stays strictly in English / phonetic Latin even if you speak Bangla (`ami bhalo achi`). |
-| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **100% Pure Bangla** | Fluent Bengali Unicode (`আমি ভালো আছি।`), converting spoken English loanwords naturally (`company` → `কোম্পানি`) and repairing spellings via the 144,558-word Bengali lexicon. |
+| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **100% Pure Bangla** | Fluent Bengali Unicode (`আমি ভালো আছি।`), converting spoken English loanwords naturally (`company` → `কোম্পানি`) and repairing spellings via the 144,354-word Bengali lexicon. |
 | **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **True Mixed Bangla + English** | Spoken Bangla words & clauses come out in **বাংলা** while English words & clauses stay in **English** inside the **same sentence**. |
 
 ---
@@ -66,7 +66,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 
 | Feature | What It Gives You Every Day |
 | --- | --- |
-| **3-Mode Bangla / Mixed / English Voice** | Live active-keyboard Gemini Rambler+ prompts paired with an offline 32,768-word / 160,000-bigram Bengali Context LM, lexicon-guided Phonetic Beam Decoder across 144,558 words, rule-based English G2P (`<English>+<Bengali suffix>` hybrids), 20,640 loanwords + contractions (`don't`, `it's`, `can't`), 25,038 Banglish words, default-ON Bengali numerals (`০-৯`), and natural Bengali dari (`।`) punctuation. |
+| **3-Mode Bangla / Mixed / English Voice** | Live active-keyboard Gemini Rambler+ prompts paired with an offline 32,768-word / 160,000-bigram Bengali Context LM, lexicon-guided Phonetic Beam Decoder across 144,354 words, rule-based English G2P (`<English>+<Bengali suffix>` hybrids), 20,642 loanwords + contractions (`don't`, `it's`, `can't`), 25,048 Banglish words, default-ON Bengali numerals (`০-৯`), and natural Bengali dari (`।`) punctuation. |
 | **Auto-Learn From Fixes** | Opt-in learner (off by default) that notices consistent repeated manual edits after dictation (two identical corrections, zero contradictions), adds words to your voice dictionary (500-word safety limit), and applies your learned fixes automatically. |
 | **SwiftKey Mode (All Off by Default)** | Opt-in migration tools under **Patches → Keyboard**: suggestion-strip Shift case cycling (`word` → `Word` → `WORD`, double-tap Caps Lock untouched), smart space trim before punctuation, text & clipboard shortcuts, and on-device typing stats. |
 | **Instant `@Mention`, Email & Digit Strip** | Learns `@handles` (`@username`), `@domains`, full emails (`42alex@example.com`), and digit-starting IDs on-device — typing `4` surfaces matching entries right on Gboard's native strip (matching AMOLED, Material You, Frosted Glass & Custom Themes). |
@@ -134,7 +134,7 @@ Every patcher path verifies exact SHA-256 fingerprints, method signatures, and r
 
 | Suite | What It Verifies |
 | --- | --- |
-| **143 Python unit tests** (`tests/python/`, stdlib only) | Patcher helpers, AXML UTF-16 safety, lexicon/loanword/LM table sync, release metadata & version parity (`test_release_metadata.py`), README/Pages integrity (`test_docs_homepage.py`), workflow SHA-pinning, and privacy/hygiene guards |
+| **144 Python unit tests** (`tests/python/`, stdlib only) | Patcher helpers, AXML UTF-16 safety, lexicon/loanword/LM table sync, release metadata & version parity (`test_release_metadata.py`), README/Pages integrity (`test_docs_homepage.py`), workflow SHA-pinning, and privacy/hygiene guards |
 | **Static suite**, 22 checks (`tests/run_tests.sh`) | 51 JVM policy assertions, synthetic zero-Google fixture APK build, end-to-end hook verification, fail-closed negative tests (exit 2 with no output), v2 signing, astral-label rename round-trip, and `scripts/verify_apk.sh` |
 | **Morphe & Android Extensions** (`./gradlew ...`) | `:patches:verifyGboardCapabilityWiring`, **317 `:patches:test`** checks, `:extensions:calculator:testDebugUnitTest`, `:extensions:extension:testDebugUnitTest` (`advancedvoice.*`, `rambler.*`, `swiftkey.*`), `:extensions:rambler-enhancements:testDebugUnitTest` + `lintDebug`, `:patches:buildAndroid`, and `generatePatchesList` |
 | **Android 15 KVM Emulator Smoke Test** (`android-smoke.yml`) | Manual workflow testing real ART `cmd package compile -m verify -f` verification and live IME startup |
@@ -205,7 +205,7 @@ Android verifies and optimizes the ~89 MB full keyboard package in the backgroun
 
 ## Roadmap
 
-- **Latest Release — [`v34.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v34.0.0) (2026-12-03):** Systemic Bangla & Mixed-mode voice accuracy overhaul — offline 32,768-word / 160,000-bigram Bengali Context LM, lexicon-guided Phonetic Beam Decoder + rule-based English G2P, audited 20,640 loanwords & 25,038 Banglish entries, 144K morphological recovery, Mixed-mode `<English/digit>-enclitic` suffixes, default-ON Bengali numerals (`০-৯`) on Pure Bangla with Settings toggle & backup parity, and removal of all user-facing raw-text diagnostics. Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest Release — [`v35.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v35.0.0) (2026-12-04):** Foolproof Bangla & Mixed-mode spelling accuracy overhaul — Unicode NFC nukta alignment across all tables & decoders, Bangla Academy & modern `-ো` verb lexicon cleanup (`144,354` valid words), guarded morphological & Context LM repairs, 3-letter VCe English G2P fix, Pure/Mixed collision disambiguation (`20,642` loanwords & `25,048` Banglish entries), ~7x faster cold-start preload, and Voice Dictionary / voice-start sync. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 - **Next:** Track Gboard `18.8.x` once upstream targets stabilize (`Lwim → Lauco`), explore optional on-demand offline voice (`sherpa-onnx` + IndicConformer/Parakeet), and expand physical-device regression verification.
 
 ---
