@@ -145,6 +145,7 @@ public final class RamblerAtMentionStripRuntime {
 
     public static void onInputViewStarted(Object receiver, EditorInfo info) {
         try {
+            RamblerTextPipeline.preloadBanglaEnginesAsync();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
                 return;
             }

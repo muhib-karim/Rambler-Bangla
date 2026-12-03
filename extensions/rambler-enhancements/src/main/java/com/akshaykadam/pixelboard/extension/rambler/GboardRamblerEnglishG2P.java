@@ -76,7 +76,7 @@ public final class GboardRamblerEnglishG2P {
                         return joined;
                     }
                     if ("e".equals(sufRom) && !isBnConsonantChar(stemBn.charAt(stemBn.length() - 1))) {
-                        return stemBn + "\u09df\u09c7"; // য়ে after vowel-ending stems
+                        return stemBn + "\u09af\u09bc\u09c7"; // য়ে (NFC) after vowel-ending stems
                     }
                 }
             }
@@ -89,11 +89,11 @@ public final class GboardRamblerEnglishG2P {
     }
 
     private static String[] findInflectedStem(String lo, Set<String> englishSet) {
-        if (GboardRamblerScriptFix.EXCEPTIONS.containsKey(lo)
-                || GboardRamblerTier1.get(lo) != null
-                || GboardRamblerLoanSpell.banglish(lo) != null) {
+        if (GboardRamblerScriptFix.EXCEPTIONS.containsKey(lo)) {
             return null;
         }
+        String t1 = GboardRamblerTier1.get(lo);
+        String bn = GboardRamblerLoanSpell.banglish(lo);
         int n = lo.length();
         boolean beamChecked = false;
         String beamDecoded = null;
@@ -115,17 +115,23 @@ public final class GboardRamblerEnglishG2P {
                 beamChecked = true;
                 beamDecoded = GboardRamblerPhoneticDecoder.decodeWordBeam(lo, null, null);
             }
-            if (beamDecoded != null) {
+            if (t1 != null || bn != null || beamDecoded != null) {
                 String stemBn = resolveEnglishStem(stem, englishSet);
                 String joined = null;
                 if (stemBn != null && !stemBn.isEmpty()) {
                     joined = GboardRamblerPhoneticDecoder.joinSuffix(stemBn, sufRom, sufBn);
                     if (joined == null && "e".equals(sufRom)
                             && !isBnConsonantChar(stemBn.charAt(stemBn.length() - 1))) {
-                        joined = stemBn + "\u09df\u09c7";
+                        joined = stemBn + "\u09af\u09bc\u09c7";
                     }
                 }
-                if (!beamDecoded.equals(joined)) {
+                if (t1 != null && !t1.equals(joined)) {
+                    continue;
+                }
+                if (bn != null && !bn.equals(joined)) {
+                    continue;
+                }
+                if (beamDecoded != null && !beamDecoded.equals(joined)) {
                     continue;
                 }
             }
@@ -675,7 +681,7 @@ public final class GboardRamblerEnglishG2P {
                         sb.append("\u09cd\u09af\u09be"); // ্যা
                     } else {
                         if (prevVowel) {
-                            sb.append('\u09df');
+                            sb.append("\u09af\u09bc");
                         }
                         sb.append("\u0985\u09cd\u09af\u09be"); // অ্যা
                     }
@@ -686,7 +692,7 @@ public final class GboardRamblerEnglishG2P {
                 if ("AO_SHORT".equals(p.code)) {
                     if (!prevConsonant) {
                         if (prevVowel) {
-                            sb.append('\u09df');
+                            sb.append("\u09af\u09bc");
                         }
                         sb.append('\u0985'); // অ (on, off, option)
                         prevVowel = true;
@@ -702,7 +708,7 @@ public final class GboardRamblerEnglishG2P {
                         sb.append("\u09be\u0989"); // াউ
                     } else {
                         if (prevVowel) {
-                            sb.append('\u09df');
+                            sb.append("\u09af\u09bc");
                         }
                         sb.append("\u0986\u0989"); // আউ (output -> আউটপুট)
                     }
@@ -715,7 +721,7 @@ public final class GboardRamblerEnglishG2P {
                         sb.append("\u09be\u0987"); // াই (typed -> টাইপড)
                     } else {
                         if (prevVowel) {
-                            sb.append('\u09df');
+                            sb.append("\u09af\u09bc");
                         }
                         sb.append("\u0986\u0987"); // আই
                     }
@@ -738,7 +744,7 @@ public final class GboardRamblerEnglishG2P {
                     sb.append(mapMatra(p.code));
                 } else {
                     if (prevVowel) {
-                        sb.append('\u09df'); // glide য় between vowels (fluency -> ফ্লুয়েন্সি)
+                        sb.append("\u09af\u09bc"); // glide য় (NFC) between vowels (fluency -> ফ্লুয়েন্সি)
                     }
                     sb.append(mapIndepVowel(p.code));
                 }
@@ -817,7 +823,7 @@ public final class GboardRamblerEnglishG2P {
             case "T": return "\u099f"; // ট
             case "TH": return "\u09a5"; // থ
             case "V": return "\u09ad"; // ভ
-            case "Y_GLIDE": return "\u09df"; // য়
+            case "Y_GLIDE": return "\u09af\u09bc"; // য় (NFC)
             case "NG": return "\u0982";
             default: return null;
         }
@@ -909,7 +915,13 @@ public final class GboardRamblerEnglishG2P {
     }
 
     private static boolean isEOnlyVowelWord(String w) {
-        return w.length() <= 3; // be, he, me, we, the
+        int n = w.length();
+        for (int k = 0; k < n - 1; k++) {
+            if (isV(w.charAt(k))) {
+                return false;
+            }
+        }
+        return n > 0 && w.charAt(n - 1) == 'e';
     }
 
     private static boolean isFrontEiy(char c) {
@@ -934,6 +946,6 @@ public final class GboardRamblerEnglishG2P {
     }
 
     private static boolean isBnConsonantChar(char c) {
-        return (c >= '\u0995' && c <= '\u09b9') || (c >= '\u09dc' && c <= '\u09df');
+        return (c >= '\u0995' && c <= '\u09b9') || (c >= '\u09dc' && c <= '\u09df') || c == '\u09bc';
     }
 }
