@@ -2,6 +2,23 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.0.1] - 2026-12-05
+
+**Urgent hotfix removing the Gemma 3 270M offline neural engine (with automatic legacy cache cleanup on upgrade) and delivering real-device Bangla & Mixed dictation accuracy fixes on the deterministic 3-mode orthography engine.**
+
+### Gemma 3 270M Removal & Automatic Storage Cleanup
+- **Withdrawn `neural-v1` (`rambler-gemma3-270m.gguf`) & stripped native JNI bloat:** Live on-device A/B testing showed the 270M generative model caused hallucinations, word drops, and Mixed-mode English corruptions compared to the deterministic engine. Removed `RamblerNeuralBanglaEngine`, `RamblerNeuralModelManager`, `RamblerNeuralLibraryLoader`, `librambler_neural_jni.so` (~5 MB APK savings), sharded native payload DEX classes, neural IME lifecycle hooks, and the neural settings UI, and unpublished the `neural-v1` release asset so no user can accidentally download it.
+- **Automatic legacy cache cleanup (`RamblerTextPipeline`):** Added a Direct-Boot-safe one-shot background sweep on startup that deletes any leftover `files/rambler-neural/` directory from `v37.0.0`, immediately reclaiming ~248 MB of storage for upgrading users.
+
+### Real-Device Bangla & Mixed (`abc → বাংলা`) Dictation Fixes
+- **Pure Bangla (`বাংলা`) verb, loanword & ASR normalizer repairs (`GboardRamblerScriptFix`, `GboardRamblerLoanSpell`, `GboardRamblerBanglaNormalizer`):**
+  - Added `"jay" → "যায়"` and `"hay" → "হয়"` to `COLLISION_BANGLA` and added contextual verb+`জে`/`বোঝা যে` → `যায়` repair (fixing `চলে জে`, `খাইতে জে`, `ঘুমাইতে জে`, `বোঝা জে`, `বোঝা যে নাকি` while preserving standalone names like `জে কে রাউলিং` and subordinate clauses like `বোঝা যে কত কঠিন`).
+  - Added curated modern tech/dictation loanwords (`gboard → জিবোর্ড`, `colab → কোল্যাব`, `colabe → কোল্যাবে`, `ready → রেডি`, `gemini`, `gemma`, `claude`, `chatgpt`, `openai`, `deepseek`, `pixel`, `python`, `kotlin`, `java`, `docker`, `linux`, `morphe`, `paragraph`, `switching`, `completely`, `phonetically`, `improvement`) and ASR garble repairs (`গবআরদ → জিবোর্ড`, `রাডি → রেডি`, `হায়ি → হয়ে`, `দন্ত মাজ* → দাঁত মাজ*`, `গুগল খুলবে মডেল/কোড/... → গুগল কোল্যাবে ...`).
+  - Added systemic `ংএর → ংয়ের` suffix normalization (`টাইপিংএর → টাইপিংয়ের`), standalone `আ` demonstrative/label repair (`আ পার্টটা → এই পার্টটা`, `আ পুরো → এই পুরো`, `আ ১: → এ ১:`, `A 1: → এ ১:`), and native-sentence `অ্যাজ → আজ` disambiguation while preserving English-in-Bangla idioms (`অ্যাজ ওয়েল`, `অ্যাজ ইন`).
+- **Mixed (`abc → বাংলা`) clause weighting & short Bangla grammar repairs (`GboardRamblerSentenceLang`):**
+  - Counted actual Bengali word runs (`existingBnWords`) instead of a flat single-word bonus so Bengali-heavy Mixed clauses are never misclassified as English.
+  - Promoted lowercase `"ar"` (`আর`) anywhere inside a Bangla-containing clause (preserving uppercase `"AR"`), added `"hay"` (`হয়`) to `CONTEXT` and `"saler"`/`"shaler"` (`সালের`) to `BN_CONTENT`, and prevented rare 2-letter English abbreviations (`ar`, `ki`, `na`, `ta`, `ra`, `re`, `se`) from trapping short Bangla words in Latin next to English tokens (`বাংলা ar English → বাংলা আর English`, `long paragraph-এ ki hay. → long paragraph-এ কি হয়।`, `2026 saler update-টা → 2026 সালের update-টা`) while keeping pure English sentences (`Farmers dry hay in summer.`, `AR glasses...`, `Please check my GitHub pull request...`) 100% untouched.
+
 ## [37.0.0] - 2026-12-05
 
 **Offline Rambler Neural Bangla Engine (`unsloth/gemma-3-270m-it` via universal `arm64-v8a` 16 KB-aligned `llama.cpp` JNI) with zero-config Wi-Fi auto-download, fail-closed heuristic fallback, and full 3-mode Bangla / Mixed / English voice typing.**

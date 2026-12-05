@@ -382,7 +382,8 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("37.0.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("37.0.1", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertTrue(RamblerAutoUpdater.isNewerVersion("v37.0.1", "37.0.0"));
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));
@@ -446,6 +447,26 @@ public class RamblerBanglaRuntimeTest {
         } finally {
             GboardRamblerScriptFix.jvmLayoutKind = 0;
         }
+    }
+
+    @Test
+    public void legacyNeuralCacheDirCleanupRemovesLeftoverFilesRecursively() throws Exception {
+        java.io.File root = java.nio.file.Files.createTempDirectory("rambler-legacy-neural-test").toFile();
+        java.io.File neuralDir = new java.io.File(root, "rambler-neural");
+        java.io.File nested = new java.io.File(neuralDir, "sub");
+        Assert.assertTrue(nested.mkdirs());
+        java.io.File fakeModel = new java.io.File(neuralDir, "rambler-gemma3-270m.gguf");
+        java.io.File fakeLib = new java.io.File(nested, "librambler_neural_jni.so");
+        Assert.assertTrue(fakeModel.createNewFile());
+        Assert.assertTrue(fakeLib.createNewFile());
+        Assert.assertTrue(neuralDir.isDirectory());
+
+        RamblerTextPipeline.cleanupLegacyNeuralCacheDir(neuralDir);
+        Assert.assertFalse("Legacy rambler-neural directory should be removed", neuralDir.exists());
+        // Calling on a missing directory is a safe no-op
+        RamblerTextPipeline.cleanupLegacyNeuralCacheDir(neuralDir);
+        //noinspection ResultOfMethodCallIgnored
+        root.delete();
     }
 
     @Test

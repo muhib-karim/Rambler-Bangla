@@ -405,6 +405,84 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         }
     }
 
+    @Test
+    public void v3701RealDevicePureBanglaAndMixedDictationFixes() {
+        GboardRamblerBanglaLexicon.loadBlockingForTesting();
+        GboardRamblerBanglaLM.loadBlockingForTesting();
+        GboardRamblerLoanSpell.loanTableSize();
+        GboardRamblerLoanSpell.banglishTableSize();
+        GboardRamblerScriptFix.ensureDictionary();
+
+        try {
+            // 1. Pure Bangla (বাংলা) real-device regressions (A1-A5 + spontaneous dictation)
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "ime_bengali_bangladesh");
+            GboardRamblerScriptFix.jvmLayoutKind = 1;
+
+            // jay -> যায় (both Romanized and Bengali ASR জে/যে slips), while preserving standalone name জে
+            assertEquals("সে সকালে চলে যায়, দুপুরে খাইতে যায় আর রাতে ঘুমাইতে যায়।",
+                    GboardRamblerScriptFix.processVoice("সে সকালে চলে জে, দুপুরে খাইতে জে আর রাতে ঘুমাইতে জে।"));
+            assertEquals("সে সকালে চলে যায়, দুপুরে খাইতে যায়, রাতে ঘুমাইতে যায়।",
+                    GboardRamblerScriptFix.processVoice("se sokale chole jay, dupure khaite jay, rate ghumaite jay."));
+            assertEquals("এই পার্টটা পুরোটা বাংলায় বলছি, দেখা যাক বোঝা যায় নাকি।",
+                    GboardRamblerScriptFix.processVoice("আ পার্টটা পুরোটা বাংলায় বলছি, দেখা যাক বোঝা যে নাকি।"));
+            assertEquals("বোঝা যায় না।", GboardRamblerScriptFix.processVoice("বোঝা জে না।"));
+            assertEquals("জে কে রাউলিং", GboardRamblerBanglaNormalizer.normalize("জে কে রাউলিং", true));
+            assertEquals("বোঝা যে কত কঠিন", GboardRamblerBanglaNormalizer.normalize("বোঝা যে কত কঠিন", true));
+
+            // Calendar + দন্ত মাজ -> দাঁত মাজ, রাডি -> রেডি, অ্যাজ -> আজ, গুগল খুলবে মডেলটা -> গুগল কোল্যাবে মডেলটা
+            assertEquals("এ ৩: পৌষ মাস, ফাল্গুন মাস, চৈত্র মাস আর রোজ সকালে দাঁত মাজ ভালো করে।",
+                    GboardRamblerScriptFix.processVoice("আ ৩: পৌষ মাস, ফাল্গুন মাস, চৈত্র মাস আর রোজ সকালে দন্ত মাজ ভালো করে।"));
+            assertEquals("এ ৪: আমি ১০০% রেডি, আজ গুগল কোল্যাবে মডেলটা আবার ফিক্স করব।",
+                    GboardRamblerScriptFix.processVoice("আ ৪: আমি ১০০% রাডি, অ্যাজ গুগল খুলবে মডেলটা আবার ফিক্স করব।"));
+            assertEquals("আমি ১০০% রেডি।",
+                    GboardRamblerScriptFix.processVoice("ami 100% ready."));
+
+            // gboard -> জিবোর্ড, colab/colabe -> কোল্যাব/কোল্যাবে, টাইপিংএর -> টাইপিংয়ের, আ পুরো -> এই পুরো
+            assertEquals("ইফ আই স্পিক ইন ইংলিশ অন দ্য বাংলা কিবোর্ড, গুগল জিবোর্ড শুড ফিক্স অল অফ দিজ স্পেলিংস।",
+                    GboardRamblerScriptFix.processVoice("If I speak in English on the Bangla keyboard, Google Gboard should fix all of these spellings."));
+            assertEquals("গুগল জিবোর্ড শুড ফিক্স অল অফ দিস স্পেলিং।",
+                    GboardRamblerScriptFix.processVoice("গুগল গবআরদ শুড ফিক্স অল অফ দিস স্পেলিং।"));
+            assertEquals("গুগল কোল্যাব ভালো।", GboardRamblerScriptFix.processVoice("Google Colab bhalo."));
+            assertEquals("বাংলা টাইপিংয়ের বানান সবই ঠিক।",
+                    GboardRamblerScriptFix.processVoice("বাংলা টাইপিংএর বানান সবই ঠিক।"));
+            assertEquals("এই পুরো পার্টটা ঠিকমতো আসতেছে না।",
+                    GboardRamblerScriptFix.processVoice("আ পুরো পার্টটা ঠিকমতো আসতেছে না।"));
+            // English-in-Bangla idioms with অ্যাজ must stay অ্যাজ (not আজ)
+            assertEquals("ইট শুড কাম অ্যাজ ইন ফোনেটিক্যাল বাংলা।",
+                    GboardRamblerScriptFix.processVoice("ইট শুড কাম অ্যাজ ইন ফোনেটিক্যাল বাংলা।"));
+            assertEquals("বাংলা ফোনেটিকস অ্যাজ ওয়েল রাইট নাও, রাইট?",
+                    GboardRamblerScriptFix.processVoice("বাংলা ফনেটিকস অ্যাজ ওয়েল রাইট নাউ, রাইট?"));
+
+            // 2. Mixed Bangla + English (abc -> বাংলা) real-device regressions (B1-B5)
+            GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "ime_bengali_india_transliteration");
+            GboardRamblerScriptFix.jvmLayoutKind = 2;
+
+            assertEquals("এখন বাংলা আর English সবকিছু সুন্দরভাবে মিশিয়ে বলছি, দেখা যাক কতটুকু ঠিক হয়।",
+                    GboardRamblerScriptFix.processVoice("এখন বাংলা ar English সবকিছু সুন্দরভাবে মিশিয়ে বলছি, দেখা যাক কতটুকু ঠিক hay."));
+            assertEquals("আগের চেয়ে much better, কিন্তু কিছু problem এখনও miss হয়ে গেছে, এগুলো ঠিক করতে হবে।",
+                    GboardRamblerScriptFix.processVoice("আগের চেয়ে much better, কিন্তু কিছু problem এখনও miss হায়ি গেছে, এগুলো ঠিক করতে হবে।"));
+            assertEquals("আমার laptop-এ Google Colab open করে 2026 সালের update-টা test করবো।",
+                    GboardRamblerScriptFix.processVoice("আমার laptop-a Google Colab open করে 2026 saler update-টা test করবো।"));
+            assertEquals("Please check my GitHub pull request before deploying the final release today.",
+                    GboardRamblerScriptFix.processVoice("Please check my GitHub pull request before deploying the final release today."));
+            assertEquals("প্রথম সেন্টেন্সটা পুরোটাই বাংলায় বললাম। Second sentence is completely in English to check switching. আর থার্ড sentence bangla আর english একসাথে mix করে বলছি যাতে বোঝা যায় long paragraph-এ কি হয়।",
+                    GboardRamblerScriptFix.processVoice("প্রথম সেন্টেন্সটা পুরোটাই বাংলায় বললাম। Second sentence is completely in English to check switching. আর থার্ড sentence bangla ar english একসাথে mix করে বলছি যাতে বোঝা যায় long paragraph-এ ki hay."));
+
+            // Strict English guards in Mixed mode (hay, AR, pure English sentences stay untouched)
+            for (String guard : new String[] {
+                    "Farmers dry hay in summer.",
+                    "AR glasses are getting lighter.",
+                    "Please check my GitHub pull request before deploying the final release today.",
+                    "Second sentence is completely in English to check switching."
+            }) {
+                assertEquals("Mixed guard altered: " + guard, guard, GboardRamblerScriptFix.processVoice(guard));
+            }
+        } finally {
+            GboardRamblerScriptFix.jvmLayoutKind = 0;
+            GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        }
+    }
+
     private static java.io.File findEvalJsonl() {
         java.io.File dir = new java.io.File(".").getAbsoluteFile();
         for (int i = 0; i < 6 && dir != null; i++) {
