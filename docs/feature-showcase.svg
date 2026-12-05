@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v37.0.0 — Feature Overview Poster</title>
-  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.0.0: Offline Gemma 3 270M Neural Bangla Engine, 3-Mode Bangla Mixed and English Voice Typing, Auto-Learn and Personalized @/Email/Digit Strip, SwiftKey Mode, Hex Waveforms and Drag Clipboard, and AMOLED Dark with SHA-256 Auto-OTA.</desc>
+  <title id="title">Rambler Bangla v37.0.1 — Feature Overview Poster</title>
+  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.0.1: Zero-Hallucination Bangla Orthography Engine, 3-Mode Bangla Mixed and English Voice Typing, Auto-Learn and Personalized @/Email/Digit Strip, SwiftKey Mode, Hex Waveforms and Drag Clipboard, and AMOLED Dark with SHA-256 Auto-OTA.</desc>
   <defs>
     <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -17,21 +17,21 @@
 
   <g font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
     <!-- Header -->
-    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.0.0</tspan></text>
-    <text x="44" y="78" font-size="14.5" fill="#AFC5DF">Offline Gemma 3 270M Neural Engine + 60 Morphe patches for Gboard 18.5.4 · 100% open-source GPL-3.0.</text>
+    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.0.1</tspan></text>
+    <text x="44" y="78" font-size="14.5" fill="#AFC5DF">Zero-Hallucination 3-Mode Bangla Voice Engine + 60 Morphe patches for Gboard 18.5.4 · 100% open-source GPL-3.0.</text>
 
     <!-- Row 1 -->
-    <!-- Card 1: Neural Engine (Flagship) -->
+    <!-- Card 1: Deterministic Orthography Engine -->
     <g transform="translate(44 104)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#F6B13E" stroke-opacity="0.55" stroke-width="1.5"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#F6B13E"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.7">NEW IN v37 · ON-DEVICE AI</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">Offline Neural Bangla Engine</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">Fine-tuned Gemma 3 270M running locally via</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">universal arm64-v8a llama.cpp JNI (16 KB pages).</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">Auto-downloads on Wi-Fi with fail-closed fallback.</text>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.7">UPDATED IN v37.0.1 · INSTANT</text>
+      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">Bangla Orthography &amp; LM Engine</text>
+      <text x="22" y="92" font-size="13" fill="#C4D7EC">144,346-word lexicon, 160k-bigram Context LM,</text>
+      <text x="22" y="112" font-size="13" fill="#C4D7EC">20k+ curated loanwords &amp; compound English G2P.</text>
+      <text x="22" y="132" font-size="13" fill="#C4D7EC">1-to-1 word fidelity with zero extra downloads.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">248 MiB Q5_K_M · Zero API keys · Sentinel safe</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">&lt;2 ms · Zero API keys · Zero hallucinations</text>
     </g>
 
     <!-- Card 2: 3-Mode Voice -->
@@ -44,7 +44,7 @@
       <text x="22" y="112" font-size="13" fill="#C4D7EC">Bengali (০-৯ or 0-9). abc → বাংলা blends</text>
       <text x="22" y="132" font-size="13" fill="#C4D7EC">Bangla &amp; English in the exact same sentence.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Mode 0/2 Bengali guard · 144k lex fallback</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Clause-aware Mixed classifier · 25k Banglish</text>
     </g>
 
     <!-- Card 3: Personalized Strip & Auto-Learn -->

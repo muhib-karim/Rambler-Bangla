@@ -40,7 +40,7 @@ final class GboardRamblerSentenceLang {
       "to", "take", "age", "pore", "tar", "o", "se", "re", "ra", "moto", "kobe", "tor", "tate",
       "e", "er", "ta", "jar", "ki", "na", "ar", "ora", "ante",
       "rate", "hate", "jane", "bose", "dine", "sore", "bare", "name", "nite", "mane", "bole", "kane",
-      "ken", "asi", "ber", "dar", "dei", "doi", "hai", "kara", "mana", "mere", "pete", "sara", "ses", "soho", "uni", "val", "fire", "sale");
+      "ken", "asi", "ber", "dar", "dei", "doi", "hai", "hay", "kara", "mana", "mere", "pete", "sara", "ses", "soho", "uni", "val", "fire", "sale");
   // High-frequency Bangla content words (weight 1) that the dictionary checks leave unknown.
   static final HashSet<String> BN_CONTENT = set(
       "onek", "beshi", "kotha", "shobai", "sobai", "ektu", "gorom", "thanda", "tay", "thak", "tarpor", "bhalo", "valo", "sundor",
@@ -51,7 +51,7 @@ final class GboardRamblerSentenceLang {
       "apu", "boro", "choto", "kharap", "mishti", "sokal", "bikel", "raat", "dupur", "shondha", "aste", "ashte", "taratari", "ekhuni",
       "ekdom", "kono", "keu", "amio", "tumio", "sheshe", "prothom", "korsi", "bolsi", "khaisi", "gesi", "hoise", "ashtese", "ashe",
       "jaitesi", "dekhsi", "parsi", "lagse", "kal", "jabe", "jaben", "ashen", "shuno", "shono",
-      "banan", "paishi", "paisi", "asha", "likhchilam", "lokjon", "lokzon", "sab", "jono", "mishaye", "bujhos", "bolleo", "ramlar");
+      "banan", "paishi", "paisi", "asha", "likhchilam", "lokjon", "lokzon", "sab", "jono", "mishaye", "bujhos", "bolleo", "ramlar", "saler", "shaler");
   // Short English chat forms: English evidence even though the dictionary does not carry them.
   static final HashSet<String> EN_SLANG = set(
       "lol", "omg", "brb", "btw", "idk", "lmao", "thx", "pls", "plz", "np", "ikr", "tbh", "imo", "asap", "wtf", "ttyl", "gtg",
@@ -341,11 +341,19 @@ final class GboardRamblerSentenceLang {
     double wb = 0, we = 0; int nb = 0;
     boolean first = true;
     boolean hasExistingBengali = false;
+    int existingBnWords = 0;
+    boolean inBnWord = false;
     int firstWordIdx = -1;
     for (int x = a; x < b; x++) {
       String t = tok.get(x);
       if (!t.isEmpty() && isBengaliChar(t.charAt(0))) {
         hasExistingBengali = true;
+        if (!inBnWord) {
+          existingBnWords++;
+          inBnWord = true;
+        }
+      } else {
+        inBnWord = false;
       }
       int c = classify(t, prot[start.get(x)], english);
       // A capitalised word inside the sentence that is Bangla only by spelling shape is a name (Dhaka, Rahim): no evidence.
@@ -406,8 +414,9 @@ final class GboardRamblerSentenceLang {
             || (!rightBn && enEvidence(cls, nx));
         String rawTok = tok.get(pos);
         String lo = rawTok.toLowerCase(Locale.US);
-        boolean englishLike = english.contains(lo) || "bangla".equals(lo) || "bengali".equals(lo);
-        if ("ar".equals(lo) && x == firstWordIdx && hasPreliminaryBangla && !"AR".equals(rawTok)) {
+        boolean englishLike = !isNonEnglishShortBangla(rawTok, lo)
+            && (english.contains(lo) || "bangla".equals(lo) || "bengali".equals(lo));
+        if ("ar".equals(lo) && hasPreliminaryBangla && !"AR".equals(rawTok)) {
           cls[x] = T_BN_GRAM;
           changed = true;
         } else if (near && ("ante".equals(lo) || !englishLike || !hasEngNeighbor || bothSideBn)) {
@@ -440,7 +449,8 @@ final class GboardRamblerSentenceLang {
           || (!rightBn && enEvidence(cls, nx));
       String rawTok = tok.get(pos);
       String lo = rawTok.toLowerCase(Locale.US);
-      boolean englishLike = english.contains(lo) || "bangla".equals(lo) || "bengali".equals(lo);
+      boolean englishLike = !isNonEnglishShortBangla(rawTok, lo)
+          && (english.contains(lo) || "bangla".equals(lo) || "bengali".equals(lo));
       if (near && ("ante".equals(lo) || !englishLike || !hasEngNeighbor || bothSideBn)) {
         cls[x] = T_BN_GRAM;
       } else {
@@ -463,9 +473,9 @@ final class GboardRamblerSentenceLang {
         default: break;
       }
     }
-    if (hasExistingBengali) {
-      wb += 2;
-      nb++;
+    if (existingBnWords > 0) {
+      wb += Math.max(2, existingBnWords);
+      nb += existingBnWords;
     }
     // Clause-level promotion for standalone Bengali noun determiner "ta" and genitive "er" inside Bengali clauses
     if (nb >= 1 && wb >= we) {
@@ -548,7 +558,8 @@ final class GboardRamblerSentenceLang {
         // English-heavy mixed Bangla + English clause (nb >= 1, e.g. "Ajke kalke client meeting and everything"):
         // Still convert definite Bengali tokens (T_BN_GRAM / T_BN) to Bengali Unicode while keeping all English Latin!
         String loTok = t.toLowerCase(Locale.US);
-        if (nb >= 1 && (c == T_BN_GRAM || c == T_BN) && !english.contains(loTok)) {
+        if (nb >= 1 && (c == T_BN_GRAM || c == T_BN)
+            && (!english.contains(loTok) || isNonEnglishShortBangla(t, loTok))) {
           String nextBn = peekNextBn(tok, cls, a, b, x, english);
           String rendered = render(t, english, prevBn, nextBn);
           out.append(rendered);
@@ -571,6 +582,14 @@ final class GboardRamblerSentenceLang {
       out.append(rendered);
       prevBn = lastBengaliWord(rendered);
     }
+  }
+
+  private static boolean isNonEnglishShortBangla(String rawTok, String lo) {
+    if (rawTok.equals(rawTok.toUpperCase(Locale.US)) && !lo.equals(rawTok)) {
+      return false;
+    }
+    return "ar".equals(lo) || "ki".equals(lo) || "na".equals(lo)
+        || "ta".equals(lo) || "ra".equals(lo) || "re".equals(lo) || "se".equals(lo);
   }
 
   private static String peekNextBn(
