@@ -39,8 +39,10 @@ import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettin
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -67,6 +69,15 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final int REQ_IMPORT_BACKUP = 4105;
     private static final int PREVIEW_WORD_LIMIT = 8;
     private static final String EXPORT_FILE_NAME = "rambler-voice-dictionary.txt";
+    static final int MAX_SAF_READ_BYTES = 5 * 1024 * 1024; // 5 MB hard cap for SAF imports
+    private static final String SAF_FILE_TOO_LARGE_MSG =
+            "File is too large (maximum supported size is 5 MB).";
+    static final String SECTION_HUB = "";
+    private static final String STATE_ACTIVE_SECTION = "state_active_section";
+    private static final String STATE_BACK_STACK = "state_back_stack";
+    private static final String STATE_PENDING_EXPORT_KIND = "state_pending_export_kind";
+    private static final String EXPORT_KIND_WORDS = "words";
+    private static final String EXPORT_KIND_BACKUP = "backup";
 
     private static final String[] LISTENING_VALUES = {
             RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
@@ -136,15 +147,20 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String SECTION_CONTACTS = "contacts";
     public static final String SECTION_HISTORY = "history";
     public static final String SECTION_HISTORY_LIST = "history_list";
+    public static final String SECTION_PERSONALIZED_STRIP = "personalized_strip";
     public static final String SECTION_BACKUP = "backup";
     public static final String SECTION_UPDATES = "updates";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private ScrollView rootScrollView;
     private LinearLayout contentContainer;
     private HexDotScopeSimulation.Stage previewStage = HexDotScopeSimulation.Stage.RECORDING;
-    private String pendingExportPayload;
+    private String pendingExportKind;
+    private final SectionNavigator navigator = new SectionNavigator();
+    private Object backInvokedCallback;
     private String activeSection;
     private String historySearchQuery = "";
+    private Runnable historyListRefreshCallback;
     private volatile List<RamblerCustomInstructionRules.AppEntry> installedAppsCache;
     private volatile Map<String, String> packageLabelCache;
     private volatile boolean loadingInstalledApps;
@@ -152,20 +168,81 @@ public final class RamblerEnhancementsActivity extends Activity {
     private volatile boolean checkingForUpdates;
     private boolean autoUpdateCheckedThisSession;
     private boolean isActivityResumed;
-    private boolean installReceiverRegistered;
     private AlertDialog activeUpdateProgressDialog;
     private static volatile java.io.File lastVerifiedApkFile;
     private static volatile String lastVerifiedApkName;
     private static volatile Intent pendingInstallConfirmIntent;
 
-    private final BroadcastReceiver installResultReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (intent != null && RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(intent.getAction())) {
-                mainHandler.post(() -> handleUpdateInstallIntent(intent));
+    private static final Object INSTALL_RECEIVER_LOCK = new Object();
+    private static volatile BroadcastReceiver appInstallResultReceiver;
+    private static volatile WeakReference<RamblerEnhancementsActivity> activeActivityRef =
+            new WeakReference<RamblerEnhancementsActivity>(null);
+
+    static final class SectionNavigator {
+        private String currentSection;
+        private final ArrayDeque<String> backStack = new ArrayDeque<String>();
+
+        void setRoot(String section) {
+            backStack.clear();
+            currentSection = normalizeSection(section);
+        }
+
+        String current() {
+            return currentSection;
+        }
+
+        boolean navigateTo(String section) {
+            String target = normalizeSection(section);
+            if ((target == null && currentSection == null)
+                    || (target != null && target.equals(currentSection))) {
+                return false;
+            }
+            backStack.push(currentSection == null ? SECTION_HUB : currentSection);
+            currentSection = target;
+            return true;
+        }
+
+        boolean navigateBack() {
+            if (backStack.isEmpty()) {
+                return false;
+            }
+            String previous = backStack.pop();
+            currentSection = (previous == null || previous.isEmpty())
+                    ? null
+                    : normalizeSection(previous);
+            return true;
+        }
+
+        boolean canGoBack() {
+            return !backStack.isEmpty();
+        }
+
+        ArrayList<String> snapshotBackStack() {
+            return new ArrayList<String>(backStack);
+        }
+
+        void restore(String savedCurrent, List<String> savedStack) {
+            backStack.clear();
+            currentSection = normalizeSection(savedCurrent);
+            if (savedStack != null) {
+                for (String token : savedStack) {
+                    backStack.addLast(token == null ? SECTION_HUB : token);
+                }
             }
         }
-    };
+    }
+
+    static final class BoundedReadResult {
+        final String content;
+        final boolean tooLarge;
+        final boolean readError;
+
+        BoundedReadResult(String content, boolean tooLarge, boolean readError) {
+            this.content = content;
+            this.tooLarge = tooLarge;
+            this.readError = readError;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -173,8 +250,16 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerFlagRuntime.seedAndRefreshIfNeeded(this);
         RamblerWaveformRuntime.seedApplicationContext(this);
         Intent launchIntent = getIntent();
-        activeSection = normalizeSection(
-                launchIntent == null ? null : launchIntent.getStringExtra(EXTRA_SECTION));
+        if (savedInstanceState != null) {
+            navigator.restore(
+                    savedInstanceState.getString(STATE_ACTIVE_SECTION),
+                    savedInstanceState.getStringArrayList(STATE_BACK_STACK));
+            activeSection = navigator.current();
+            pendingExportKind = savedInstanceState.getString(STATE_PENDING_EXPORT_KIND);
+        } else {
+            navigator.setRoot(launchIntent == null ? null : launchIntent.getStringExtra(EXTRA_SECTION));
+            activeSection = navigator.current();
+        }
         setTitle(titleForSection(activeSection));
         ActionBar actionBar = getActionBar();
         if (actionBar != null) {
@@ -186,6 +271,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         scroll.setFitsSystemWindows(true);
         scroll.setBackgroundColor(pal.background);
         scroll.setFillViewport(true);
+        rootScrollView = scroll;
 
         contentContainer = new LinearLayout(this);
         contentContainer.setOrientation(LinearLayout.VERTICAL);
@@ -194,26 +280,77 @@ public final class RamblerEnhancementsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(scroll);
-        registerInstallResultReceiver();
+        activeActivityRef = new WeakReference<RamblerEnhancementsActivity>(this);
+        registerInstallResultReceiver(this);
+        syncPredictiveBackCallback();
         handleUpdateInstallIntent(launchIntent);
         refreshUi();
         maybeRunAutoUpdateCheck();
     }
 
-    private void registerInstallResultReceiver() {
-        if (installReceiverRegistered) {
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_ACTIVE_SECTION, activeSection == null ? SECTION_HUB : activeSection);
+        outState.putStringArrayList(STATE_BACK_STACK, navigator.snapshotBackStack());
+        if (pendingExportKind != null) {
+            outState.putString(STATE_PENDING_EXPORT_KIND, pendingExportKind);
+        }
+    }
+
+    /** Static BroadcastReceiver so app-scoped registration never retains an Activity reference. */
+    private static final class InstallResultReceiver extends BroadcastReceiver {
+        private final Handler appMainHandler = new Handler(Looper.getMainLooper());
+
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null
+                    || !RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(intent.getAction())) {
+                return;
+            }
+            int status = intent.getIntExtra(
+                    android.content.pm.PackageInstaller.EXTRA_STATUS,
+                    android.content.pm.PackageInstaller.STATUS_FAILURE);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = extractConfirmIntent(intent);
+                if (confirm != null) {
+                    // Save immediately so screen rotation never drops the pending confirmation sheet.
+                    pendingInstallConfirmIntent = confirm;
+                }
+            }
+            appMainHandler.post(() -> {
+                RamblerEnhancementsActivity activity = activeActivityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.handleUpdateInstallIntent(intent);
+                }
+            });
+        }
+    }
+
+    private static void registerInstallResultReceiver(Context context) {
+        if (appInstallResultReceiver != null || context == null) {
             return;
         }
-        try {
-            IntentFilter filter = new IntentFilter(RamblerAutoUpdater.ACTION_INSTALL_RESULT);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(installResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-            } else {
-                registerReceiver(installResultReceiver, filter);
+        synchronized (INSTALL_RECEIVER_LOCK) {
+            if (appInstallResultReceiver != null) {
+                return;
             }
-            installReceiverRegistered = true;
-        } catch (Throwable err) {
-            Log.w(TAG, "Failed to register install result receiver", err);
+            try {
+                Context appCtx = context.getApplicationContext();
+                if (appCtx == null) {
+                    return;
+                }
+                BroadcastReceiver receiver = new InstallResultReceiver();
+                IntentFilter filter = new IntentFilter(RamblerAutoUpdater.ACTION_INSTALL_RESULT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    appCtx.registerReceiver(receiver, filter);
+                }
+                appInstallResultReceiver = receiver;
+            } catch (Throwable err) {
+                Log.w(TAG, "Failed to register install result receiver", err);
+            }
         }
     }
 
@@ -229,9 +366,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                 intent == null ? null : intent.getStringExtra(EXTRA_SECTION));
         if ((newSection == null && activeSection != null)
                 || (newSection != null && !newSection.equals(activeSection))) {
-            activeSection = newSection;
+            navigator.setRoot(newSection);
+            activeSection = navigator.current();
+            syncPredictiveBackCallback();
             setTitle(titleForSection(activeSection));
             refreshUi();
+            if (rootScrollView != null) {
+                rootScrollView.scrollTo(0, 0);
+            }
             if (SECTION_UPDATES.equals(activeSection)) {
                 autoUpdateCheckedThisSession = false;
                 maybeRunAutoUpdateCheck();
@@ -433,7 +575,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 .setView(statusView)
                 .setCancelable(false)
                 .setNegativeButton("Cancel", (d, w) -> {
-                    cancelFlag.set(true);
+                    RamblerAutoUpdater.cancelDownload(cancelFlag);
                     dismissUpdateProgressDialog();
                     showToast("Update download cancelled.");
                 })
@@ -492,6 +634,9 @@ public final class RamblerEnhancementsActivity extends Activity {
 
                             @Override
                             public void onStageError(String message) {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
                                 dismissUpdateProgressDialog();
                                 showInstallFallbackDialog("Could not prepare Android installer: " + message);
                             }
@@ -513,7 +658,18 @@ public final class RamblerEnhancementsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         isActivityResumed = true;
-        RamblerBackupManager.flushPendingDictionaryWords(this, true);
+        activeActivityRef = new WeakReference<RamblerEnhancementsActivity>(this);
+        final Context appCtx = getApplicationContext() != null ? getApplicationContext() : this;
+        runAsync(() -> {
+            int flushed = RamblerBackupManager.flushPendingDictionaryWords(appCtx, true);
+            if (flushed > 0) {
+                mainHandler.post(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        refreshUi();
+                    }
+                });
+            }
+        });
         refreshUi();
         if (pendingInstallConfirmIntent != null) {
             Intent confirm = pendingInstallConfirmIntent;
@@ -533,21 +689,85 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterPredictiveBackCallback();
+        mainHandler.removeCallbacksAndMessages(null);
+        historyListRefreshCallback = null;
         dismissUpdateProgressDialog();
-        if (installReceiverRegistered) {
-            installReceiverRegistered = false;
+        if (activeActivityRef.get() == this) {
+            activeActivityRef = new WeakReference<RamblerEnhancementsActivity>(null);
+        }
+        super.onDestroy();
+    }
+
+    private void syncPredictiveBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        try {
+            if (navigator.canGoBack()) {
+                if (backInvokedCallback == null) {
+                    android.window.OnBackInvokedCallback cb = () -> {
+                        if (!navigateBackInActivity()) {
+                            finish();
+                        }
+                    };
+                    getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                    backInvokedCallback = cb;
+                }
+            } else {
+                unregisterPredictiveBackCallback();
+            }
+        } catch (Throwable ignored) {
+            // Fall back to onBackPressed on devices/tests without a dispatcher.
+        }
+    }
+
+    private void unregisterPredictiveBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        Object cb = backInvokedCallback;
+        backInvokedCallback = null;
+        if (cb instanceof android.window.OnBackInvokedCallback) {
             try {
-                unregisterReceiver(installResultReceiver);
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                        (android.window.OnBackInvokedCallback) cb);
             } catch (Throwable ignored) {
             }
         }
-        super.onDestroy();
+    }
+
+    private boolean navigateBackInActivity() {
+        if (!navigator.navigateBack()) {
+            syncPredictiveBackCallback();
+            return false;
+        }
+        activeSection = navigator.current();
+        syncPredictiveBackCallback();
+        setTitle(titleForSection(activeSection));
+        refreshUi();
+        if (rootScrollView != null) {
+            rootScrollView.scrollTo(0, 0);
+        }
+        return true;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (navigateBackInActivity()) {
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item != null && item.getItemId() == android.R.id.home) {
-            finish();
+            if (!navigateBackInActivity()) {
+                finish();
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -557,20 +777,31 @@ public final class RamblerEnhancementsActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            pendingExportPayload = null;
+            pendingExportKind = null;
             return;
         }
         Uri uri = data.getData();
         if (requestCode == REQ_IMPORT_WORDS) {
             runAsync(() -> {
-                String content = readTextFromUri(uri);
-                LinkedHashSet<String> words = RamblerMuseStatsBridge.parseWordList(content);
+                BoundedReadResult read = readTextFromUri(uri);
+                if (read.tooLarge) {
+                    toastOnMain(SAF_FILE_TOO_LARGE_MSG);
+                    return;
+                }
+                if (read.readError) {
+                    toastOnMain("Could not read selected file.");
+                    return;
+                }
+                LinkedHashSet<String> words = RamblerMuseStatsBridge.parseWordList(read.content);
                 if (words.isEmpty()) {
                     toastOnMain("No valid words found to import.");
                     return;
                 }
                 boolean ok = RamblerMuseStatsBridge.addWords(this, words);
                 mainHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
                     showToast(ok
                             ? "Added " + words.size() + " words to Rambler voice dictionary."
                             : "Rambler dictionary isn't ready yet. Dictate once and try again.");
@@ -578,24 +809,31 @@ public final class RamblerEnhancementsActivity extends Activity {
                 });
             });
         } else if (requestCode == REQ_EXPORT_WORDS) {
-            final String payload = pendingExportPayload;
-            pendingExportPayload = null;
-            if (payload == null) {
-                return;
-            }
+            pendingExportKind = null;
             runAsync(() -> {
+                List<String> words = RamblerMuseStatsBridge.readWords(this);
+                if (words == null) {
+                    toastOnMain("Dictionary not ready yet. Dictate once first.");
+                    return;
+                }
+                if (words.isEmpty()) {
+                    toastOnMain("Voice dictionary is empty.");
+                    return;
+                }
+                String payload = RamblerMuseStatsBridge.formatExportText(words);
                 boolean ok = writeTextToUri(uri, payload);
                 toastOnMain(ok
                         ? "Exported Rambler voice dictionary."
                         : "Failed to write export file.");
             });
         } else if (requestCode == REQ_EXPORT_BACKUP) {
-            final String payload = pendingExportPayload;
-            pendingExportPayload = null;
-            if (payload == null) {
-                return;
-            }
+            pendingExportKind = null;
             runAsync(() -> {
+                String payload = RamblerBackupManager.exportJson(this);
+                if (payload == null || payload.trim().isEmpty() || "{}".equals(payload.trim())) {
+                    toastOnMain("Could not build backup data.");
+                    return;
+                }
                 boolean ok = writeTextToUri(uri, payload);
                 toastOnMain(ok
                         ? "Exported Rambler Enhancements backup (.json)."
@@ -603,10 +841,21 @@ public final class RamblerEnhancementsActivity extends Activity {
             });
         } else if (requestCode == REQ_IMPORT_BACKUP) {
             runAsync(() -> {
-                String content = readTextFromUri(uri);
+                BoundedReadResult read = readTextFromUri(uri);
+                if (read.tooLarge) {
+                    toastOnMain(SAF_FILE_TOO_LARGE_MSG);
+                    return;
+                }
+                if (read.readError) {
+                    toastOnMain("Could not read backup file.");
+                    return;
+                }
                 RamblerBackupManager.ImportResult result =
-                        RamblerBackupManager.importJson(this, content);
+                        RamblerBackupManager.importJson(this, read.content);
                 mainHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
                     showToast(result.message);
                     refreshUi();
                 });
@@ -646,6 +895,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 || SECTION_DICTIONARY.equals(section)
                 || SECTION_HISTORY.equals(section)
                 || SECTION_HISTORY_LIST.equals(section)
+                || SECTION_PERSONALIZED_STRIP.equals(section)
                 || SECTION_BACKUP.equals(section)
                 || SECTION_UPDATES.equals(section)) {
             return section;
@@ -679,6 +929,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (SECTION_HISTORY_LIST.equals(normalized)) {
             return "Dictation history";
         }
+        if (SECTION_PERSONALIZED_STRIP.equals(normalized)) {
+            return "Personalized strip (@, /, emails & numbers)";
+        }
         if (SECTION_BACKUP.equals(normalized)) {
             return "Backup & restore";
         }
@@ -689,15 +942,27 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void openSection(String section) {
-        Intent intent = new Intent(this, RamblerEnhancementsActivity.class);
-        intent.putExtra(EXTRA_SECTION, section);
-        startActivity(intent);
+        if (!navigator.navigateTo(section)) {
+            return;
+        }
+        activeSection = navigator.current();
+        syncPredictiveBackCallback();
+        setTitle(titleForSection(activeSection));
+        refreshUi();
+        if (rootScrollView != null) {
+            rootScrollView.scrollTo(0, 0);
+        }
+        if (SECTION_UPDATES.equals(activeSection)) {
+            autoUpdateCheckedThisSession = false;
+            maybeRunAutoUpdateCheck();
+        }
     }
 
     private void refreshUi() {
-        if (contentContainer == null) {
+        if (contentContainer == null || isFinishing() || isDestroyed()) {
             return;
         }
+        historyListRefreshCallback = null;
         contentContainer.removeAllViews();
 
         if (activeSection == null) {
@@ -729,6 +994,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (SECTION_HISTORY_LIST.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             buildHistoryListSection();
+        } else if (SECTION_PERSONALIZED_STRIP.equals(activeSection)
+                && RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
+            buildPersonalizedStripSection();
         } else if (SECTION_BACKUP.equals(activeSection)) {
             buildBackupSection();
         } else if (SECTION_UPDATES.equals(activeSection)) {
@@ -739,6 +1007,19 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void buildHubScreen() {
+        RamblerAutoUpdater.ReleaseInfo pendingUpdate = availableUpdateInfo;
+        boolean hasNewerUpdate = pendingUpdate != null
+                && RamblerAutoUpdater.isNewerVersion(
+                        pendingUpdate.tagName, RamblerAutoUpdater.CURRENT_VERSION);
+        if (hasNewerUpdate) {
+            addRow(
+                    "App update available (" + pendingUpdate.tagName + ")",
+                    "New SHA-256-verified Rambler Bangla release ready. Tap to view notes and update in-place.",
+                    "Update",
+                    true,
+                    () -> showUpdateAvailableDialog(pendingUpdate));
+        }
+
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             LinearLayout statsCard = RamblerStatsCardView.buildCard(
                     this, true, () -> openSection(SECTION_HISTORY), this::refreshUi);
@@ -895,12 +1176,43 @@ public final class RamblerEnhancementsActivity extends Activity {
                     () -> openSection(SECTION_HISTORY));
         }
 
+        if (RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
+            boolean stripOn = RamblerAtMentionStore.isEnabled(this);
+            int savedEntries = RamblerAtMentionStore.countLearned(this);
+            String stripBadge = stripOn ? (savedEntries + " saved") : "OFF";
+            String stripSummary = "Suggests @mentions, /commands, emails & numbers right on Gboard's native strip."
+                    + " Always off in password, OTP, and incognito fields.";
+            addRow(
+                    "Personalized strip (@mentions, /commands, emails & numbers)",
+                    stripSummary,
+                    stripBadge,
+                    true,
+                    () -> openSection(SECTION_PERSONALIZED_STRIP));
+        }
+
         addRow(
                 "Backup & restore (.json)",
                 "Export or import all settings, per-app rules, snippets, replace rules, and dictionary words.",
                 "JSON",
                 true,
                 () -> openSection(SECTION_BACKUP));
+
+        String updatesBadge = hasNewerUpdate
+                ? ("Update " + pendingUpdate.tagName)
+                : ("v" + RamblerAutoUpdater.CURRENT_VERSION);
+        String updatesSummary = hasNewerUpdate
+                ? ("New release " + pendingUpdate.tagName
+                        + " available. Tap to download, verify SHA-256, or configure auto-checks.")
+                : ("Installed v" + RamblerAutoUpdater.CURRENT_VERSION
+                        + " · Auto-check "
+                        + (RamblerEnhancementsSettings.readAutoCheckUpdates(this) ? "ON" : "OFF")
+                        + " · SHA-256 verified GitHub Releases.");
+        addRow(
+                "App updates",
+                updatesSummary,
+                updatesBadge,
+                true,
+                () -> openSection(SECTION_UPDATES));
 
         // In-app footer (upstream credits live in GitHub repository docs)
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
@@ -1011,7 +1323,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                 + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT
                 ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")
                 + (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
-                ? "3-Mode Phonetic + Mixed + Context LM engine: ACTIVE\n" : "Phonetic engine: not patched\n")
+                ? "3-Mode Phonetic + Mixed + Context LM engine: ACTIVE\n"
+                        + "150k lexicon · 160k bigrams + 64k skip-bigrams Context LM · 63 homophone groups\n"
+                : "Phonetic engine: not patched\n")
                 + "Converted voice commits: " + converted;
         addRow("Active Bangla layers", activeLayers, enabled ? "Active" : "Paused", false, null);
 
@@ -1654,8 +1968,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     private void buildDictionaryAndContactsSection() {
         if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
             addSectionHeader("Voice dictionary (MUSE_STATS)");
-            List<String> dictEntries = RamblerMuseStatsBridge.readWords(this);
-            int dictCount = dictEntries == null ? 0 : dictEntries.size();
+            final List<String> storedWords = RamblerMuseStatsBridge.readWords(this);
+            int dictCount = storedWords == null ? 0 : storedWords.size();
             if (dictCount > RamblerMuseStatsBridge.MAX_WORDS / 2) {
                 // A big list is not a feature: every entry competes with the words being spoken.
                 addRow(
@@ -1719,7 +2033,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                         hasAnyFixes,
                         hasAnyFixes ? this::openLearnedFixesDialog : null);
             }
-            List<String> storedWords = RamblerMuseStatsBridge.readWords(this);
             boolean hasWords = storedWords != null && !storedWords.isEmpty();
             addRow(
                     "Stored words",
@@ -1747,6 +2060,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 runAsync(() -> {
                                     boolean ok = RamblerMuseStatsBridge.addWords(this, words);
                                     mainHandler.post(() -> {
+                                        if (isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
                                         showToast(ok
                                                 ? "Added " + words.size() + " word(s)."
                                                 : "Dictionary not ready yet. Dictate once first.");
@@ -1826,7 +2142,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 showToast("Voice dictionary is empty.");
                 return;
             }
-            pendingExportPayload = RamblerMuseStatsBridge.formatExportText(words);
+            pendingExportKind = EXPORT_KIND_WORDS;
             try {
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1835,7 +2151,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 startActivityForResult(intent, REQ_EXPORT_WORDS);
             } catch (Throwable err) {
                 Log.w(TAG, "Export picker failed", err);
-                pendingExportPayload = null;
+                pendingExportKind = null;
                 showToast("Could not open save dialog.");
             }
         }), actionChipParams(0, dp(8)));
@@ -1848,6 +2164,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerLearnedFixes.clearAll(this);
                     boolean ok = RamblerMuseStatsBridge.clearAllWords(this);
                     mainHandler.post(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         showToast(ok
                                 ? "Cleared Rambler voice dictionary."
                                 : "Dictionary not ready yet.");
@@ -1971,6 +2290,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                 (word, onRemoved) -> runAsync(() -> {
                     boolean ok = RamblerMuseStatsBridge.removeWord(this, word);
                     mainHandler.post(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (ok) {
                             showToast("Removed \"" + word + "\".");
                             onRemoved.run();
@@ -2075,10 +2397,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         SimpleDateFormat fmt = new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault());
-        Map<String, String> labels = packageLabelCache;
 
         Runnable[] rebuildList = new Runnable[1];
         rebuildList[0] = () -> {
+            Map<String, String> labels = packageLabelCache;
             String query = historySearchQuery == null
                     ? ""
                     : historySearchQuery.trim().toLowerCase(Locale.ROOT);
@@ -2216,7 +2538,117 @@ public final class RamblerEnhancementsActivity extends Activity {
                 rebuildList[0].run();
             }
         });
+        historyListRefreshCallback = rebuildList[0];
         rebuildList[0].run();
+    }
+
+    private void buildPersonalizedStripSection() {
+        addSectionHeader("Personalized strip (@mentions, /commands, emails & numbers)");
+        boolean stripOn = RamblerAtMentionStore.isEnabled(this);
+        addToggleRow(
+                "Personalized @mentions, /commands, emails & numbers",
+                "Auto-learns standalone @handles, /commands (e.g. /swarm, /compact, /plan), full emails, and alphanumeric IDs on-device. Typing @ or / shows your top recent/frequent entries on the native strip. Always off in password, OTP, and incognito fields.",
+                stripOn,
+                checked -> {
+                    RamblerAtMentionStore.setEnabled(this, checked);
+                    refreshUi();
+                });
+
+        List<RamblerAtMentionStore.Entry> entries = RamblerAtMentionStore.readEntries(this);
+        boolean hasEntries = !entries.isEmpty();
+        String preview;
+        if (!hasEntries) {
+            preview = "No saved entries yet. Type any @handle, /command, or email — or add custom entries below.";
+        } else {
+            StringBuilder sb = new StringBuilder();
+            int limit = Math.min(entries.size(), PREVIEW_WORD_LIMIT);
+            for (int i = 0; i < limit; i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append(entries.get(i).token);
+            }
+            if (entries.size() > limit) {
+                sb.append(" (+").append(entries.size() - limit).append(" more)");
+            }
+            preview = sb.toString() + "\nTap to browse or remove individual entries.";
+        }
+
+        addRow(
+                "Saved @mentions, /commands, emails & numbers",
+                preview,
+                Integer.toString(entries.size()),
+                hasEntries,
+                hasEntries ? () -> openPersonalizedStripBrowserDialog(entries) : null);
+
+        addRow(
+                "+ Add @mentions, /commands, emails or numbers",
+                "Enter @handles, /commands, emails, or phone/ID numbers separated by spaces, commas, or new lines.",
+                "Add",
+                true,
+                () -> showTextInputDialog(
+                        "Add @mentions, /commands, emails or numbers",
+                        "@username /swarm /compact 42alex@example.com +8801712345678",
+                        "",
+                        raw -> {
+                            int added = RamblerAtMentionStore.recordManualTokensFromText(this, raw);
+                            if (added > 0) {
+                                showToast("Saved " + added + " personalized entry(s).");
+                                refreshUi();
+                            } else {
+                                showToast("Enter valid @handles, /commands, emails, or numbers (e.g. @user /plan).");
+                            }
+                        }));
+
+        if (hasEntries) {
+            addRow(
+                    "Clear all saved strip entries",
+                    "Removes all learned and manually added @mentions, /commands, emails, and numbers from this device.",
+                    "Clear",
+                    true,
+                    () -> new AlertDialog.Builder(this)
+                            .setTitle("Clear personalized strip entries?")
+                            .setMessage("Removes all " + entries.size()
+                                    + " saved @mentions, /commands, emails, and numbers from this device.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Clear", (d, w) -> {
+                                RamblerAtMentionStore.clearAll(this);
+                                showToast("Cleared personalized strip entries.");
+                                refreshUi();
+                            })
+                            .show());
+        }
+    }
+
+    private void openPersonalizedStripBrowserDialog(List<RamblerAtMentionStore.Entry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        String[] labels = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            RamblerAtMentionStore.Entry e = entries.get(i);
+            labels[i] = e.token + "  (\u00d7" + e.count + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Saved strip entries (" + entries.size() + ")")
+                .setItems(labels, (d, which) -> {
+                    RamblerAtMentionStore.Entry chosen = entries.get(which);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Remove \"" + chosen.token + "\"?")
+                            .setMessage("Removes this entry from personalized strip suggestions.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Remove", (d2, w2) -> {
+                                if (RamblerAtMentionStore.forgetToken(this, chosen.token)) {
+                                    showToast("Removed \"" + chosen.token + "\".");
+                                    refreshUi();
+                                } else {
+                                    showToast("Could not remove entry.");
+                                }
+                            })
+                            .show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void buildBackupSection() {
@@ -2225,23 +2657,20 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "Save waveform preset/colors, per-app rules, snippets, find/replace rules, behavior toggles, and voice dictionary words into one portable JSON file.",
                 "Export",
                 true,
-                () -> runAsync(() -> {
-                    String payload = RamblerBackupManager.exportJson(this);
-                    mainHandler.post(() -> {
-                        pendingExportPayload = payload;
-                        try {
-                            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                            intent.addCategory(Intent.CATEGORY_OPENABLE);
-                            intent.setType("application/json");
-                            intent.putExtra(Intent.EXTRA_TITLE, RamblerBackupManager.BACKUP_FILE_NAME);
-                            startActivityForResult(intent, REQ_EXPORT_BACKUP);
-                        } catch (Throwable err) {
-                            Log.w(TAG, "Backup export picker failed", err);
-                            pendingExportPayload = null;
-                            showToast("Could not open save dialog.");
-                        }
-                    });
-                }));
+                () -> {
+                    pendingExportKind = EXPORT_KIND_BACKUP;
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/json");
+                        intent.putExtra(Intent.EXTRA_TITLE, RamblerBackupManager.BACKUP_FILE_NAME);
+                        startActivityForResult(intent, REQ_EXPORT_BACKUP);
+                    } catch (Throwable err) {
+                        Log.w(TAG, "Backup export picker failed", err);
+                        pendingExportKind = null;
+                        showToast("Could not open save dialog.");
+                    }
+                });
         addRow(
                 "Import settings (.json)",
                 "Restore a previously exported Rambler Enhancements backup file.",
@@ -2284,7 +2713,13 @@ public final class RamblerEnhancementsActivity extends Activity {
             packageLabelCache = labels;
             loadingInstalledApps = false;
             mainHandler.post(() -> {
-                if (!isFinishing()) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (SECTION_HISTORY_LIST.equals(activeSection) && historyListRefreshCallback != null) {
+                    // Refresh only the list rows so searchInput keeps focus and typed text.
+                    historyListRefreshCallback.run();
+                } else {
                     refreshUi();
                 }
             });
@@ -2310,7 +2745,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             packageLabelCache = labels;
             loadingInstalledApps = false;
             mainHandler.post(() -> {
-                if (!isFinishing()) {
+                if (!isFinishing() && !isDestroyed()) {
                     callback.onReady(apps, labels);
                 }
             });
@@ -2319,6 +2754,9 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void syncContactsNow() {
         RamblerContactsRuntime.syncNowAsync(this, result -> mainHandler.post(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
             switch (result.getStatus()) {
                 case ADDED:
                     showToast("Synced " + result.getAddedCount() + " contact names.");
@@ -2658,21 +3096,36 @@ public final class RamblerEnhancementsActivity extends Activity {
         return sb.toString();
     }
 
-    private String readTextFromUri(Uri uri) {
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            if (in == null) {
-                return "";
-            }
+    static BoundedReadResult readBoundedUtf8(InputStream in, int maxBytes) {
+        if (in == null) {
+            return new BoundedReadResult("", false, true);
+        }
+        try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
+            int total = 0;
             int read;
             while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    return new BoundedReadResult("", true, false);
+                }
                 out.write(buffer, 0, read);
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            return new BoundedReadResult(
+                    new String(out.toByteArray(), StandardCharsets.UTF_8), false, false);
         } catch (Throwable err) {
             Log.w(TAG, "Failed to read imported file", err);
-            return "";
+            return new BoundedReadResult("", false, true);
+        }
+    }
+
+    private BoundedReadResult readTextFromUri(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            return readBoundedUtf8(in, MAX_SAF_READ_BYTES);
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to read imported file", err);
+            return new BoundedReadResult("", false, true);
         }
     }
 
@@ -2697,7 +3150,11 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void toastOnMain(String message) {
-        mainHandler.post(() -> showToast(message));
+        mainHandler.post(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                showToast(message);
+            }
+        });
     }
 
     private void showToast(String message) {

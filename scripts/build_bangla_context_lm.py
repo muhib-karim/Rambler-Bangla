@@ -39,10 +39,12 @@ OUT_JAVA = (
 )
 
 MAGIC = b"RBLM"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 MAX_VOCAB = 32768
 MAX_BIGRAMS = 160000
+MAX_SKIP_BIGRAMS = 64000
 MIN_BIGRAM_COUNT = 4.0
+MIN_SKIP_COUNT = 4.0
 
 CLAUSE_SPLIT_RE = re.compile(r"[.\u0964\u0965?!,;:\(\)\[\]\{\}\"'“”‘’—–\n\r\t]+")
 BN_TOKEN_RE = re.compile(r"^[\u0980-\u09FF\u200C\u200D]+$")
@@ -171,6 +173,7 @@ def ingest_sentence(
     valid_words: set[str],
     uni: dict[str, float],
     bi: dict[tuple[str, str], float],
+    skip: dict[tuple[str, str], float] | None = None,
 ) -> int:
     text = unicodedata.normalize("NFC", text)
     tokens_added = 0
@@ -178,25 +181,32 @@ def ingest_sentence(
         clause = clause.strip()
         if not clause:
             continue
+        prev2_w: str | None = None
         prev_w: str | None = None
         for raw_tok in clause.split():
             if not BN_TOKEN_RE.match(raw_tok):
+                prev2_w = None
                 prev_w = None
                 continue
             if len(raw_tok) < 2:
                 if raw_tok not in ONE_CHAR_BN_ALLOWED:
+                    prev2_w = None
                     prev_w = None
                     continue
             else:
                 if raw_tok not in valid_words:
                     raw_tok = canonicalize_token(raw_tok)
                     if raw_tok not in valid_words:
+                        prev2_w = None
                         prev_w = None
                         continue
             uni[raw_tok] += weight
             tokens_added += 1
             if prev_w is not None:
                 bi[(prev_w, raw_tok)] += weight
+            if skip is not None and prev2_w is not None:
+                skip[(prev2_w, raw_tok)] += weight
+            prev2_w = prev_w
             prev_w = raw_tok
     return tokens_added
 
@@ -208,6 +218,7 @@ def ingest_corpus_file(
     valid_words: set[str],
     uni: dict[str, float],
     bi: dict[tuple[str, str], float],
+    skip: dict[tuple[str, str], float] | None = None,
 ) -> tuple[int, int]:
     lines = 0
     toks = 0
@@ -219,8 +230,54 @@ def ingest_corpus_file(
                 tab = line.find("\t")
                 if tab >= 0:
                     line = line[tab + 1 :]
-            toks += ingest_sentence(line, weight, valid_words, uni, bi)
+            toks += ingest_sentence(line, weight, valid_words, uni, bi, skip)
     return lines, toks
+
+
+def _pack_pair_table(
+    pairs: dict[tuple[str, str], float],
+    uni: dict[str, float],
+    word_to_id: dict[str, int],
+    uni_logp: list[float],
+    max_pairs: int,
+    min_count: float,
+) -> tuple[bytearray, list[tuple[int, int, int, float]]]:
+    scored: list[tuple[float, int, int, int, float]] = []
+    for (w1, w2), c12 in pairs.items():
+        if c12 < min_count:
+            continue
+        id1 = word_to_id.get(w1)
+        id2 = word_to_id.get(w2)
+        if id1 is None or id2 is None:
+            continue
+        c1 = uni[w1]
+        p2_given_1 = min(1.0, c12 / c1)
+        lp12 = math.log10(max(1e-8, p2_given_1))
+        pmi_lift = max(0.05, lp12 - uni_logp[id2])
+        importance = c12 * pmi_lift
+        scored.append((importance, id1, id2, quantize_log10(lp12), c12))
+
+    scored.sort(key=lambda item: (-item[0], item[1], item[2]))
+    kept = scored[:max_pairs]
+    kept.sort(key=lambda item: (item[1], item[2]))
+
+    w1_bytes = bytearray(len(kept) * 2)
+    w2_bytes = bytearray(len(kept) * 2)
+    qb_bytes = bytearray(len(kept))
+    prev_w1 = 0
+    for idx, (_, id1, id2, q12, _) in enumerate(kept):
+        delta_w1 = id1 - prev_w1
+        prev_w1 = id1
+        struct.pack_into(">H", w1_bytes, idx * 2, delta_w1)
+        struct.pack_into(">H", w2_bytes, idx * 2, id2)
+        qb_bytes[idx] = q12
+
+    blob = bytearray()
+    blob += w1_bytes
+    blob += w2_bytes
+    blob += qb_bytes
+    summary = [(id1, id2, q12, c12) for _, id1, id2, q12, c12 in kept]
+    return blob, summary
 
 
 def build_lm_blob(
@@ -229,7 +286,10 @@ def build_lm_blob(
     max_vocab: int,
     max_bigrams: int,
     min_bigram_count: float,
-) -> tuple[bytes, list[str], list[tuple[int, int, int, float]]]:
+    skip: dict[tuple[str, str], float] | None = None,
+    max_skip_bigrams: int = MAX_SKIP_BIGRAMS,
+    min_skip_count: float = MIN_SKIP_COUNT,
+) -> tuple[bytes, list[str], list[tuple[int, int, int, float]], list[tuple[int, int, int, float]]]:
     total_tokens = sum(uni.values())
     if total_tokens <= 0:
         raise RuntimeError("No valid Bengali corpus tokens ingested")
@@ -245,71 +305,52 @@ def build_lm_blob(
         uni_logp[i] = lp
         uni_q[i] = quantize_log10(lp)
 
-    scored_bigrams: list[tuple[float, int, int, int, float]] = []
-    for (w1, w2), c12 in bi.items():
-        if c12 < min_bigram_count:
-            continue
-        id1 = word_to_id.get(w1)
-        id2 = word_to_id.get(w2)
-        if id1 is None or id2 is None:
-            continue
-        c1 = uni[w1]
-        p2_given_1 = min(1.0, c12 / c1)
-        lp12 = math.log10(max(1e-8, p2_given_1))
-        pmi_lift = max(0.05, lp12 - uni_logp[id2])
-        importance = c12 * pmi_lift
-        scored_bigrams.append((importance, id1, id2, quantize_log10(lp12), c12))
-
-    scored_bigrams.sort(key=lambda item: (-item[0], item[1], item[2]))
-    kept = scored_bigrams[:max_bigrams]
-    kept.sort(key=lambda item: (item[1], item[2]))
+    bi_blob, kept_bi = _pack_pair_table(
+        bi, uni, word_to_id, uni_logp, max_bigrams, min_bigram_count
+    )
+    skip_blob, kept_skip = _pack_pair_table(
+        skip or {}, uni, word_to_id, uni_logp, max_skip_bigrams, min_skip_count
+    )
 
     vocab_utf8 = "\n".join(vocab).encode("utf-8")
     out = bytearray()
-    out += struct.pack(">4sHHI", MAGIC, FORMAT_VERSION, len(vocab), len(kept))
+    out += struct.pack(">4sHHII", MAGIC, FORMAT_VERSION, len(vocab), len(kept_bi), len(kept_skip))
     out += struct.pack(">I", len(vocab_utf8))
     out += vocab_utf8
     out += uni_q
-
-    w1_bytes = bytearray(len(kept) * 2)
-    w2_bytes = bytearray(len(kept) * 2)
-    qb_bytes = bytearray(len(kept))
-    prev_w1 = 0
-    for idx, (_, id1, id2, q12, _) in enumerate(kept):
-        # Delta-encode non-decreasing w1 (0..N), store w2 as uint16
-        delta_w1 = id1 - prev_w1
-        prev_w1 = id1
-        struct.pack_into(">H", w1_bytes, idx * 2, delta_w1)
-        struct.pack_into(">H", w2_bytes, idx * 2, id2)
-        qb_bytes[idx] = q12
-
-    out += w1_bytes
-    out += w2_bytes
-    out += qb_bytes
-    kept_summary = [(id1, id2, q12, c12) for _, id1, id2, q12, c12 in kept]
-    return bytes(out), vocab, kept_summary
+    out += bi_blob
+    out += skip_blob
+    return bytes(out), vocab, kept_bi, kept_skip
 
 
-def emit_java(out_path: pathlib.Path, gz_bytes: bytes, vocab_count: int, bigram_count: int) -> None:
+def emit_java(
+    out_path: pathlib.Path,
+    gz_bytes: bytes,
+    vocab_count: int,
+    bigram_count: int,
+    skip_count: int = 0,
+) -> None:
     b64 = base64.b64encode(gz_bytes).decode("ascii")
     chunk_size = 48000
     chunks = [b64[i : i + chunk_size] for i in range(0, len(b64), chunk_size)]
     lines = [
         "package com.akshaykadam.pixelboard.extension.rambler;\n\n",
         "/**\n",
-        " * Generated statistical Bengali Context Language Model data.\n",
+        " * Generated statistical Bengali Context Language Model data (RBLM v2).\n",
         " *\n",
         f" * <p>Vocabulary: {vocab_count} authoritative Bengali words; "
-        f"Context bigrams: {bigram_count} ({len(gz_bytes)} B gzip).</p>\n",
-        " * <p>Sources: OPUS OpenSubtitles v2018 + v2024 Bengali (conversational dialogue) and "
-        "Leipzig Corpora Collection ben_wikipedia_2021_300K (CC-BY 4.0), filtered strictly "
+        f"Context bigrams: {bigram_count}; Skip-bigrams: {skip_count} ({len(gz_bytes)} B gzip).</p>\n",
+        " * <p>Sources: OPUS OpenSubtitles v2018 + v2024 Bengali (conversational dialogue), "
+        "Leipzig Corpora Collection ben_wikipedia_2021_300K (CC-BY 4.0), and clean Bangladeshi "
+        "spoken Bengali transcripts (OpenSLR-53, CC-BY-SA 4.0), filtered strictly "
         "against GboardRamblerBanglaLexiconData. Generated by "
         "{@code scripts/build_bangla_context_lm.py}.</p>\n",
         " */\n",
         "final class GboardRamblerBanglaLMData {\n",
         "    private GboardRamblerBanglaLMData() {}\n\n",
         f"    static final int VOCAB_COUNT = {vocab_count};\n",
-        f"    static final int BIGRAM_COUNT = {bigram_count};\n\n",
+        f"    static final int BIGRAM_COUNT = {bigram_count};\n",
+        f"    static final int SKIP_BIGRAM_COUNT = {skip_count};\n\n",
         "    static String[] lmGzipBase64Chunks() {\n",
         "        return new String[] {\n",
     ]
@@ -325,7 +366,9 @@ def main() -> None:
     ap.add_argument("--corpus-dir", default="/tmp/bn_lm_build")
     ap.add_argument("--max-vocab", type=int, default=MAX_VOCAB)
     ap.add_argument("--max-bigrams", type=int, default=MAX_BIGRAMS)
+    ap.add_argument("--max-skip-bigrams", type=int, default=MAX_SKIP_BIGRAMS)
     ap.add_argument("--min-bigram-count", type=float, default=MIN_BIGRAM_COUNT)
+    ap.add_argument("--min-skip-count", type=float, default=MIN_SKIP_COUNT)
     args = ap.parse_args()
 
     valid_words = load_valid_lexicon(LEXICON_JAVA)
@@ -334,32 +377,39 @@ def main() -> None:
     cdir = pathlib.Path(args.corpus_dir)
     uni: dict[str, float] = defaultdict(float)
     bi: dict[tuple[str, str], float] = defaultdict(float)
+    skip: dict[tuple[str, str], float] = defaultdict(float)
 
     wiki = cdir / "ben_wikipedia_2021_300K-sentences.txt"
     if not wiki.is_file():
         raise FileNotFoundError(f"Missing Leipzig Wikipedia file: {wiki}")
-    l_w, t_w = ingest_corpus_file(wiki, 1.0, True, valid_words, uni, bi)
+    l_w, t_w = ingest_corpus_file(wiki, 1.0, True, valid_words, uni, bi, skip)
     print(f"Wikipedia corpus: {l_w} lines, {t_w} valid tokens", flush=True)
 
     os18 = cdir / "opensub_v2018_bn.txt.gz"
     if not os18.is_file():
         raise FileNotFoundError(f"Missing OpenSubtitles v2018 file: {os18}")
-    l_18, t_18 = ingest_corpus_file(os18, 2.0, False, valid_words, uni, bi)
+    l_18, t_18 = ingest_corpus_file(os18, 2.0, False, valid_words, uni, bi, skip)
     print(f"OpenSubtitles v2018: {l_18} lines, {t_18} valid tokens", flush=True)
 
     os24 = cdir / "opensub_v2024_sample_bn.txt.gz"
     if os24.is_file():
-        l_24, t_24 = ingest_corpus_file(os24, 1.5, False, valid_words, uni, bi)
+        l_24, t_24 = ingest_corpus_file(os24, 1.5, False, valid_words, uni, bi, skip)
         print(f"OpenSubtitles v2024 sample: {l_24} lines, {t_24} valid tokens", flush=True)
 
-    raw_blob, vocab, kept = build_lm_blob(
-        uni, bi, args.max_vocab, args.max_bigrams, args.min_bigram_count
+    slr53 = cdir / "openslr53_bn.txt.gz"
+    if slr53.is_file():
+        l_53, t_53 = ingest_corpus_file(slr53, 2.5, False, valid_words, uni, bi, skip)
+        print(f"OpenSLR-53 BD spoken corpus: {l_53} lines, {t_53} valid tokens", flush=True)
+
+    raw_blob, vocab, kept, kept_skip = build_lm_blob(
+        uni, bi, args.max_vocab, args.max_bigrams, args.min_bigram_count,
+        skip=skip, max_skip_bigrams=args.max_skip_bigrams, min_skip_count=args.min_skip_count,
     )
     gz_blob = gzip.compress(raw_blob, compresslevel=9)
-    emit_java(OUT_JAVA, gz_blob, len(vocab), len(kept))
+    emit_java(OUT_JAVA, gz_blob, len(vocab), len(kept), len(kept_skip))
     print(
         f"WRITTEN {OUT_JAVA.name}: vocab={len(vocab)}, bigrams={len(kept)}, "
-        f"raw={len(raw_blob)} B, gzip={len(gz_blob)} B",
+        f"skip_bigrams={len(kept_skip)}, raw={len(raw_blob)} B, gzip={len(gz_blob)} B",
         flush=True,
     )
 

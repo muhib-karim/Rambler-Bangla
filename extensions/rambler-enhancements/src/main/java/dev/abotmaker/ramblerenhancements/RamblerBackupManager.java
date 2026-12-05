@@ -11,6 +11,7 @@ import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettin
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.Set;
  * Exports and imports the full Rambler Enhancements configuration (Hex waveform, per-app custom
  * instruction &amp; behavior rules, voice snippets, find &amp; replace rules, hands-free voice
  * actions, dictation behavior/reliability/session settings, Bangla script settings, Auto-Learn
- * fixes, SwiftKey shortcuts, @mentions, keyboard preferences, and MUSE_STATS voice dictionary
+ * fixes, SwiftKey shortcuts, @mentions &amp; /commands, keyboard preferences, and MUSE_STATS voice dictionary
  * words) as a single portable JSON file.
  *
  * <p>Intentionally excludes local dictation history entries from exports to protect privacy.</p>
@@ -28,6 +29,7 @@ import java.util.Set;
 public final class RamblerBackupManager {
     private static final String TAG = "RamblerEnhancements";
     public static final int SCHEMA_VERSION = 1;
+    public static final int MAX_BACKUP_JSON_BYTES = 5 * 1024 * 1024; // 5 MB hard cap
     public static final String BACKUP_FILE_NAME = "rambler-enhancements-backup.json";
     public static final String PREF_KEY_PENDING_RESTORE_WORDS =
             "pref_rambler_pending_restore_words_v1";
@@ -40,6 +42,16 @@ public final class RamblerBackupManager {
             "enable_system_clipboard_direct_paste_for_quick_paste";
     private static final String FLAG_NATIVE_EMAIL_COMPLETION =
             "enable_email_provider_completion";
+    static final String PREF_KEY_SWIFTKEY_SHIFT_CASE =
+            "pref_rambler_swiftkey_strip_case_enabled";
+    static final String PREF_KEY_SWIFTKEY_PUNCT_TRIM =
+            "pref_rambler_swiftkey_punct_trim_enabled";
+    static final String PREF_KEY_SWIFTKEY_TYPING_STATS =
+            "pref_rambler_swiftkey_typing_stats_enabled";
+    static final String PREF_KEY_SWIFTKEY_AUTO_SPACE =
+            "pref_rambler_swiftkey_auto_space";
+    private static final String SWIFTKEY_RUNTIME_CLASS =
+            "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyRuntime";
     private static volatile long lastPendingFlushMs = -1L;
 
     public static final class ImportResult {
@@ -201,7 +213,7 @@ public final class RamblerBackupManager {
             learnedObj.put("disabledIds", disabledFixesArr);
             root.put("learnedFixes", learnedObj);
 
-            // 9. Personalized @mentions & email store
+            // 9. Personalized @mentions, /commands & email store
             JSONObject mentionsObj = new JSONObject();
             mentionsObj.put("enabled", RamblerAtMentionStore.isEnabled(context));
             JSONArray mentionEntriesArr = new JSONArray();
@@ -225,7 +237,16 @@ public final class RamblerBackupManager {
                     RamblerSwiftKeyShortcutsStore.PREF_KEY_SWIFTKEY_ENABLED,
                     RamblerSwiftKeyShortcutsStore.DEFAULT_SWIFTKEY_ENABLED));
             swiftKeyObj.put("shortcutsEnabled", rPrefs != null && rPrefs.getBoolean(
-                    RamblerSwiftKeyShortcutsStore.PREF_KEY_SHORTCUTS_ENABLED, false));
+                    RamblerSwiftKeyShortcutsStore.PREF_KEY_SHORTCUTS_ENABLED,
+                    RamblerSwiftKeyShortcutsStore.DEFAULT_SHORTCUTS_ENABLED));
+            swiftKeyObj.put("shiftCaseEnabled", rPrefs != null && rPrefs.getBoolean(
+                    PREF_KEY_SWIFTKEY_SHIFT_CASE, false));
+            swiftKeyObj.put("punctTrimEnabled", rPrefs != null && rPrefs.getBoolean(
+                    PREF_KEY_SWIFTKEY_PUNCT_TRIM, false));
+            swiftKeyObj.put("typingStatsEnabled", rPrefs != null && rPrefs.getBoolean(
+                    PREF_KEY_SWIFTKEY_TYPING_STATS, false));
+            swiftKeyObj.put("autoSpaceEnabled", rPrefs == null || rPrefs.getBoolean(
+                    PREF_KEY_SWIFTKEY_AUTO_SPACE, true));
             JSONArray shortcutsArr = new JSONArray();
             for (RamblerSwiftKeyShortcutsStore.Shortcut s :
                     RamblerSwiftKeyShortcutsStore.readShortcuts(context)) {
@@ -261,7 +282,15 @@ public final class RamblerBackupManager {
     }
 
     public static ImportResult importJson(Context context, String rawJson) {
-        if (context == null || rawJson == null || rawJson.trim().isEmpty()) {
+        if (context == null || rawJson == null || rawJson.isEmpty()) {
+            return new ImportResult(false, "Backup file is empty.");
+        }
+        if (rawJson.length() > MAX_BACKUP_JSON_BYTES
+                || (rawJson.length() > MAX_BACKUP_JSON_BYTES / 4
+                        && rawJson.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP_JSON_BYTES)) {
+            return new ImportResult(false, "Backup file is too large (maximum supported size is 5 MB).");
+        }
+        if (rawJson.trim().isEmpty()) {
             return new ImportResult(false, "Backup file is empty.");
         }
         try {
@@ -528,7 +557,7 @@ public final class RamblerBackupManager {
                         clearPendingDictionaryWords(context);
                     } else {
                         savePendingDictionaryWords(context, words);
-                        lastPendingFlushMs = 0L;
+                        lastPendingFlushMs = -1L;
                         dictPending = true;
                     }
                 }
@@ -574,7 +603,7 @@ public final class RamblerBackupManager {
                 restoredSections++;
             }
 
-            // 9. Personalized @mentions & email store
+            // 9. Personalized @mentions, /commands & email store
             JSONObject mentionsObj = root.optJSONObject("atMentions");
             if (mentionsObj != null) {
                 if (mentionsObj.has("enabled")) {
@@ -621,22 +650,45 @@ public final class RamblerBackupManager {
                                 RamblerSwiftKeyShortcutsStore.PREF_KEY_SHORTCUTS_ENABLED,
                                 swiftKeyObj.optBoolean("shortcutsEnabled", false));
                     }
+                    if (swiftKeyObj.has("shiftCaseEnabled")) {
+                        ed.putBoolean(
+                                PREF_KEY_SWIFTKEY_SHIFT_CASE,
+                                swiftKeyObj.optBoolean("shiftCaseEnabled", false));
+                    }
+                    if (swiftKeyObj.has("punctTrimEnabled")) {
+                        ed.putBoolean(
+                                PREF_KEY_SWIFTKEY_PUNCT_TRIM,
+                                swiftKeyObj.optBoolean("punctTrimEnabled", false));
+                    }
+                    if (swiftKeyObj.has("typingStatsEnabled")) {
+                        ed.putBoolean(
+                                PREF_KEY_SWIFTKEY_TYPING_STATS,
+                                swiftKeyObj.optBoolean("typingStatsEnabled", false));
+                    }
+                    if (swiftKeyObj.has("autoSpaceEnabled")) {
+                        ed.putBoolean(
+                                PREF_KEY_SWIFTKEY_AUTO_SPACE,
+                                swiftKeyObj.optBoolean("autoSpaceEnabled", true));
+                    }
                     ed.commit();
                 }
                 JSONArray shortcutsArr = swiftKeyObj.optJSONArray("shortcuts");
                 if (shortcutsArr != null) {
-                    RamblerSwiftKeyShortcutsStore.clearAll(context);
+                    List<RamblerSwiftKeyShortcutsStore.Shortcut> imported =
+                            new ArrayList<RamblerSwiftKeyShortcutsStore.Shortcut>(
+                                    shortcutsArr.length());
                     for (int i = 0; i < shortcutsArr.length(); i++) {
                         JSONObject item = shortcutsArr.optJSONObject(i);
                         if (item == null) {
                             continue;
                         }
-                        RamblerSwiftKeyShortcutsStore.putShortcut(
-                                context,
+                        imported.add(new RamblerSwiftKeyShortcutsStore.Shortcut(
                                 item.optString("trigger", ""),
-                                item.optString("expansion", ""));
+                                item.optString("expansion", "")));
                     }
+                    RamblerSwiftKeyShortcutsStore.replaceShortcuts(context, imported);
                 }
+                invalidateSwiftKeyRuntimeCacheSafely();
                 restoredSections++;
             }
 
@@ -752,6 +804,15 @@ public final class RamblerBackupManager {
             }
             prefs.edit().putString(PREF_KEY_PENDING_RESTORE_WORDS, arr.toString()).apply();
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static void invalidateSwiftKeyRuntimeCacheSafely() {
+        try {
+            Class<?> runtimeCls = Class.forName(SWIFTKEY_RUNTIME_CLASS);
+            runtimeCls.getMethod("invalidateCache").invoke(null);
+        } catch (Throwable ignored) {
+            // Extension class optional in standalone unit tests.
         }
     }
 

@@ -1264,6 +1264,208 @@ class RamblerEnhancementsPatchTest {
         assertTrue(lpBranches["em"]!!.isNotEmpty())
     }
 
+    @Test
+    fun nativeRequestCandidatesHookEnforcesRegisterBounds4To16() {
+        fun makeRequestMethod(regCount: Int) = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lpbo;",
+                "aa",
+                listOf("I", "Z").map {
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        it,
+                        emptySet(),
+                        null,
+                    )
+                },
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    regCount,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        var threwLow = false
+        try {
+            installNativeRequestCandidatesHook(makeRequestMethod(3))
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threwLow = true
+        }
+        assertTrue("registerCount=3 must fail closed so v0 cannot clobber p0", threwLow)
+
+        var threwHigh = false
+        try {
+            installNativeRequestCandidatesHook(makeRequestMethod(17))
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threwHigh = true
+        }
+        assertTrue("registerCount=17 must fail closed for 4-bit invoke-static", threwHigh)
+
+        val okLow = makeRequestMethod(4)
+        installNativeRequestCandidatesHook(okLow)
+        assertEquals(
+            com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC,
+            okLow.implementation!!.instructions.first().opcode,
+        )
+
+        val okHigh = makeRequestMethod(16)
+        installNativeRequestCandidatesHook(okHigh)
+        assertEquals(
+            com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC,
+            okHigh.implementation!!.instructions.first().opcode,
+        )
+    }
+
+    @Test
+    fun agenticCtorStartupHookUsesInvokeStaticRangeForHighRegisterConstructors() {
+        val highRegCtor = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lkov;",
+                "<init>",
+                listOf("Landroid/content/Context;", "La;", "Lb;", "Lc;", "Ld;").map {
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        it,
+                        emptySet(),
+                        null,
+                    )
+                },
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    22,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc(
+                            com.android.tools.smali.dexlib2.Opcode.INVOKE_DIRECT_RANGE,
+                            16,
+                            1,
+                            com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+                                "Ladbc;",
+                                "<init>",
+                                emptyList(),
+                                "V",
+                            ),
+                        ),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+        val highRegClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lkov;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ladbc;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(highRegCtor),
+            ),
+        )
+        val targets = AgenticExtensionTargets(highRegClass, highRegClass.methods.single(), 1)
+        installAgenticCtorStartupHook(targets)
+        val insns = targets.contextConstructor.implementation!!.instructions.toList()
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, insns[1].opcode)
+        val ref = (insns[1] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            .reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals("onRamblerStart", ref.name)
+    }
+
+    @Test
+    fun nativeTextCandidatesAndHandleEventHooksEnforceRegisterSafety() {
+        fun makeTextCandidatesMethod(regCount: Int) = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lpbh;",
+                "K",
+                listOf("Z").map {
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
+                },
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    regCount,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        val tcHigh = makeTextCandidatesMethod(20)
+        installNativeTextCandidatesUpdatedHook(tcHigh)
+        assertEquals(
+            com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE,
+            tcHigh.implementation!!.instructions.first().opcode,
+        )
+
+        fun makeHandleEventMethod(regCount: Int) = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lphr;",
+                "aw",
+                listOf("Lohe;").map {
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
+                },
+                "Z",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    regCount,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                            com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                            0,
+                            0,
+                        ),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN,
+                            0,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        var threwTooSmall = false
+        try {
+            installNativeHandleEventHook(makeHandleEventMethod(2))
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threwTooSmall = true
+        }
+        assertTrue("registerCount=2 must fail closed so v0 cannot clobber p0", threwTooSmall)
+
+        val heHigh = makeHandleEventMethod(20)
+        installNativeHandleEventHook(heHigh)
+        assertEquals(
+            com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE,
+            heHigh.implementation!!.instructions.first().opcode,
+        )
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

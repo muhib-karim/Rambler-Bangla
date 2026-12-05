@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v37.0.1 — Feature Overview Poster</title>
-  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.0.1: Zero-Hallucination Bangla Orthography Engine, 3-Mode Bangla Mixed and English Voice Typing, Auto-Learn and Personalized @/Email/Digit Strip, SwiftKey Mode, Hex Waveforms and Drag Clipboard, and AMOLED Dark with SHA-256 Auto-OTA.</desc>
+  <title id="title">Rambler Bangla v37.1.0 — Feature Overview Poster</title>
+  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.1.0: Deterministic Bangla Orthography and RBLM v2 Context LM, 3-Mode Bangla Mixed and English Voice Typing, Personalized @Mention /Command Email and Digit Strip with Auto-Learn, Hardened SwiftKey Mode, Hex Waveforms and Atomic Drag Clipboard, and AMOLED Dark with Single-Flight SHA-256 OTA.</desc>
   <defs>
     <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -17,21 +17,21 @@
 
   <g font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
     <!-- Header -->
-    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.0.1</tspan></text>
-    <text x="44" y="78" font-size="14.5" fill="#AFC5DF">Zero-Hallucination 3-Mode Bangla Voice Engine + 60 Morphe patches for Gboard 18.5.4 · 100% open-source GPL-3.0.</text>
+    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.1.0</tspan></text>
+    <text x="44" y="78" font-size="14.5" fill="#AFC5DF">Zero-Hallucination 3-Mode Bangla &amp; Mixed Voice Engine + /Command Strip + 60 Morphe Patches for Gboard 18.5.4 · GPL-3.0.</text>
 
     <!-- Row 1 -->
-    <!-- Card 1: Deterministic Orthography Engine -->
+    <!-- Card 1: Deterministic Orthography & RBLM v2 Engine -->
     <g transform="translate(44 104)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#F6B13E" stroke-opacity="0.55" stroke-width="1.5"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#F6B13E"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.7">UPDATED IN v37.0.1 · INSTANT</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">Bangla Orthography &amp; LM Engine</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">144,346-word lexicon, 160k-bigram Context LM,</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">20k+ curated loanwords &amp; compound English G2P.</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">1-to-1 word fidelity with zero extra downloads.</text>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.7">UPGRADED IN v37.1.0 · RBLM v2</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Bangla Lexicon &amp; Context LM</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">150,230-word BD lexicon, 160k bigrams + 64k</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">skip-bigrams (16.68M tokens, OpenSLR-53),</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">63 zero-FP homophone groups &amp; 2-best Viterbi.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">&lt;2 ms · Zero API keys · Zero hallucinations</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">&lt;5 ms · Zero API keys · Zero hallucinations</text>
     </g>
 
     <!-- Card 2: 3-Mode Voice -->
@@ -39,36 +39,37 @@
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#8BE3A8"/>
       <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.7">3-KEYBOARD ROUTING</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">Bangla, Mixed &amp; English</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">English (US) stays untouched. বাংলা writes 100%</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">Bengali (০-৯ or 0-9). abc → বাংলা blends</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">Bangla &amp; English in the exact same sentence.</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Bangla, Mixed &amp; English</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">English (US) stays untouched. বাংলা writes</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">100% Bengali (০-৯ or 0-9). abc → বাংলা keeps</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">English clauses, brands &amp; ALL-CAPS acronyms.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Clause-aware Mixed classifier · 25k Banglish</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">20,607 Loanwords · 25,074 Banglish · G2P</text>
     </g>
 
-    <!-- Card 3: Personalized Strip & Auto-Learn -->
+    <!-- Card 3: Personalized Strip (@, /, Email, Digit) & Auto-Learn -->
     <g transform="translate(856 104)">
-      <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
+      <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#5FA3DA" stroke-opacity="0.6" stroke-width="1.5"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#5FA3DA"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">PERSONALIZED STRIP &amp; LEARNING</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">@Mentions, Emails &amp; Auto-Learn</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">Learns @handles, full emails &amp; digit IDs locally</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">on Gboard's native strip (drag up to remove),</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">plus opt-in two-fix Auto-Learn for repeated edits.</text>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">NEW IN v37.1.0 · STRIP &amp; LEARNING</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">@Mentions, /Commands &amp; Learn</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Learns @handles, standalone /commands,</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">emails &amp; digit IDs on Gboard's native strip,</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">plus opt-in Auto-Learn &amp; ReDoS regex guard.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#F6B13E">Zero password / PIN / OTP / incognito capture</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#F6B13E">Zero password / PIN / OTP / URL false capture</text>
     </g>
 
     <!-- Row 2 -->
     <!-- Card 4: SwiftKey Mode -->
     <g transform="translate(44 328)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.7">OPT-IN MIGRATION</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">SwiftKey Mode</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">Native suggestion-strip Shift casing cycle</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">(word → Word → WORD), smart punctuation trim,</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">text &amp; clipboard shortcuts, and local typing stats.</text>
+      <rect x="14" y="0" width="352" height="3" rx="1.5" fill="#8BE3A8" fill-opacity="0.65"/>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.7">OPT-IN MIGRATION · HARDENED</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">SwiftKey Mode</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Session-synced suggestion-strip Shift cycle</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">(word → Word → WORD), smart space trim,</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">Direct-Boot shortcuts &amp; local typing stats.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
       <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">All switches OFF by default · Caps Lock native</text>
     </g>
@@ -76,11 +77,12 @@
     <!-- Card 5: Hex Waveforms & Power Tools -->
     <g transform="translate(450 328)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
+      <rect x="14" y="0" width="352" height="3" rx="1.5" fill="#F6B13E" fill-opacity="0.65"/>
       <text x="22" y="34" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.7">WAVEFORMS &amp; POWER TOOLS</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">Hex Waves &amp; Drag Clipboard</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">Hex Dot Scope &amp; Wave (Android 10-16), Dictation</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">Haptics, permanent 4-way drag-reorder clipboard,</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">Web Clipboard, LAN FTP, Calculator &amp; OCR.</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Hex Waves &amp; Safe Drag Clipboard</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Hex Dot Scope &amp; Wave (Android 10-16),</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">atomic two-phase drag-reorder clipboard,</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">Dictation Haptics, LAN FTP, Calc &amp; OCR.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
       <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">Per-App Rules · Snippets · Bluetooth Mic</text>
     </g>
@@ -88,11 +90,12 @@
     <!-- Card 6: Themes & Auto-OTA -->
     <g transform="translate(856 328)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">LOOK, BACKUP &amp; UPDATES</text>
-      <text x="22" y="64" font-size="17.5" font-weight="800" fill="#F2F6FC">AMOLED Dark &amp; SHA-256 OTA</text>
-      <text x="22" y="92" font-size="13" fill="#C4D7EC">Live AMOLED #000000 toggle, Frosted Glass,</text>
-      <text x="22" y="112" font-size="13" fill="#C4D7EC">Hide Launcher Icon, full JSON/ZIP backups, and</text>
-      <text x="22" y="132" font-size="13" fill="#C4D7EC">cancellable 1-tap SHA256SUMS.txt app updates.</text>
+      <rect x="14" y="0" width="352" height="3" rx="1.5" fill="#5FA3DA" fill-opacity="0.65"/>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">LOOK, BACKUP &amp; AUTO-OTA</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">AMOLED Dark &amp; SHA-256 OTA</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Live AMOLED #000000 toggle, Frosted Glass,</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">in-app back stack + Hub update banner, 5 MB</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">backups &amp; single-flight SHA256SUMS.txt OTA.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
       <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Settings → About → Updates · Zero telemetry</text>
     </g>

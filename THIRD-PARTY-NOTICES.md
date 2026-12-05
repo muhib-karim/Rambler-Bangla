@@ -18,11 +18,11 @@ Morphe patches, target-binding compiler, and extension framework:
 - **Author:** Jason Wu (`@jasonwu1994`)
 - **Upstream Snapshot:** commit `ac288df` (v4.6.0, 2026-12-01)
 - **License:** **GNU General Public License v3.0** (with Morphe Section 7c notice)
-- **Modifications (2026-11-27 to 2026-12-02, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v32.12.0`),
+- **Modifications (2026-11-27 to 2026-12-05, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v37.1.0`),
   forced `enable_agentic_dictation` unconditionally true in `GboardRamblerStockPolicy`,
   added Rambler battery fix (`isRamblerSelectedForProcess()`), `250 ms` rotation deactivation grace,
-  and SBG coalescing, defaulted `Package Rename` to `Rambler Bangla` /
-  `com.aidev2024.ramblerbangla`, and updated in-app package metadata.
+  SwiftKey strip Shift session synchronization, and SBG coalescing, defaulted `Package Rename` to
+  `Rambler Bangla` / `com.aidev2024.ramblerbangla`, and updated in-app package metadata.
 
 ---
 
@@ -37,11 +37,12 @@ settings hub, and dynamic bytecode resolver:
 - **Author:** `@abotmaker`
 - **Upstream Snapshot:** commit `e1e7406` (v1.3.8, 2026-11-28)
 - **License:** **GNU General Public License v3.0**
-- **Modifications (2026-11-27 to 2026-12-02, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v32.12.0`),
+- **Modifications (2026-11-27 to 2026-12-05, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v37.1.0`),
   extended `RamblerFlagRuntime`, `RamblerTextPipeline`, `RamblerEnhancementsActivity`, and
-  `RamblerSharedPatches` with Bengali phonetic engine hooks, `nl-morphe-patches` 18.5.4 ports,
-  native Gboard suggestion-strip `@` mention integration, Auto-Learn From Fixes, and opt-in
-  Dictation Haptics.
+  `RamblerSharedPatches` with Bengali phonetic/orthography & `RBLM v2` Context LM engine hooks,
+  `nl-morphe-patches` 18.5.4 ports, native Gboard suggestion-strip `@` mention integration,
+  Auto-Learn From Fixes, opt-in Dictation Haptics, Direct-Boot & ReDoS hardening, atomic two-phase
+  clipboard image reorder, single-flight SHA-256 auto-updater, and Settings hub back stack & update banner.
 
 ---
 
@@ -181,8 +182,9 @@ community keyboard themes from the Rboard Theme repository (`GboardThemesV3`):
   (not vendored).
 - **OpenBangla Keyboard Dictionary** (`OpenBangla/OpenBangla-Keyboard`) — **GNU GPL v3.0**
   (https://github.com/OpenBangla/OpenBangla-Keyboard) — 159,384 authoritative Bengali words
-  compiled into `GboardRamblerBanglaLexiconData.java` (`v31.9.0`; 144,346 valid words including
-  54,495 inflections + 29,724 spoken frequency entries as of `v36.0.0`).
+  compiled into `GboardRamblerBanglaLexiconData.java` (`v31.9.0`; 150,230 valid words including
+  60,379 productive nominal & Bangladeshi colloquial verbal inflections + 29,724 spoken frequency
+  entries as of `v37.1.0`).
 - **LibreOffice `bn_BD` Hunspell Dictionary** (`LibreOffice/dictionaries`) — **GNU GPL v2.0+ / LGPL / MPL**
   (https://github.com/LibreOffice/dictionaries/tree/master/bn_BD) — Bangladesh Bangla Academy
   dictionary roots compiled into `GboardRamblerBanglaLexiconData.java` (`v31.9.0+`).
@@ -191,11 +193,16 @@ community keyboard themes from the Rboard Theme repository (`GboardThemesV3`):
   phonetic-skeleton candidate ranking (`v31.9.0+`) and top-25k loanwords (`v32.2.0`).
 - **AI4Bharat Aksharantar (`ben`)** (`ai4bharat/Aksharantar`) — **CC-BY-4.0**
   (https://huggingface.co/datasets/ai4bharat/Aksharantar) — human-verified Roman-to-Bengali
-  transliteration dataset compiled into `GboardRamblerLoanTableData.java` (20,663 CMU-validated
-  entries as of `v36.0.0`) and `GboardRamblerBanglishData.java` (25,069 Shift-free entries, `v36.0.0`).
+  transliteration dataset compiled into `GboardRamblerLoanTableData.java` (20,607
+  CMUdict-consonant-verified entries as of `v37.1.0`) and `GboardRamblerBanglishData.java`
+  (25,074 Shift-free entries, `v37.1.0`).
 - **OPUS OpenSubtitles (`bn` v2018 & v2024)** (`OPUS`) — https://opus.nlpl.eu/OpenSubtitles.php —
-  conversational Bengali dialogue corpus compiled with Leipzig Corpora Collection into
-  `GboardRamblerBanglaLMData.java` (`32,768` words, `160,000` context bigrams, `v36.0.0`).
+  conversational Bengali dialogue corpus compiled with Leipzig Corpora Collection and OpenSLR-53
+  into `GboardRamblerBanglaLMData.java` (`RBLM v2`: `32,768` words, `160,000` context bigrams +
+  `64,000` skip-bigrams, `725 KB` gzip, `v37.1.0`).
 - **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University) — **CC-BY-4.0**
   (https://wortschatz.uni-leipzig.de/en/download/Bengali) — standard Bengali prose frequencies
-  compiled into `GboardRamblerBanglaLMData.java` (`v36.0.0`).
+  compiled into `GboardRamblerBanglaLMData.java` (`v37.1.0`).
+- **OpenSLR-53 (Large Bengali ASR Training Data)** (Google / Kjartansson et al.) — **CC-BY-SA-4.0**
+  (https://www.openslr.org/53/) — clean Bangladeshi spoken Bengali transcripts blended into the
+  `16.68M`-token training corpus for `GboardRamblerBanglaLMData.java` (`RBLM v2`, `v37.1.0`).

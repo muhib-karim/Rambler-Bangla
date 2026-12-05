@@ -35,6 +35,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,7 +56,7 @@ import java.util.regex.Pattern;
  */
 public final class RamblerAutoUpdater {
     private static final String TAG = "RamblerUpdater";
-    public static final String CURRENT_VERSION = "37.0.1";
+    public static final String CURRENT_VERSION = "37.1.0";
     public static final String REPO_SLUG = "muhib-karim/Rambler-Bangla";
     public static final String RELEASE_API_URL =
             "https://api.github.com/repos/" + REPO_SLUG + "/releases/latest";
@@ -66,6 +68,9 @@ public final class RamblerAutoUpdater {
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 30_000;
     private static final int INSTALL_REQUEST_CODE = 0x5242;
+    private static final AtomicBoolean DOWNLOAD_IN_PROGRESS = new AtomicBoolean(false);
+    private static final AtomicReference<HttpURLConnection> ACTIVE_DOWNLOAD_CONN =
+            new AtomicReference<HttpURLConnection>();
 
     public static final class ReleaseInfo {
         public final String tagName;
@@ -206,6 +211,7 @@ public final class RamblerAutoUpdater {
         String apkName = "";
         String apkUrl = "";
         long apkSize = 0L;
+        boolean matchedPrimaryApk = false;
         String sumsUrl = "";
 
         int assetsStart = findTopLevelValueStart(json, "assets");
@@ -247,9 +253,17 @@ public final class RamblerAutoUpdater {
                     if (name != null && dl != null) {
                         String lower = name.toLowerCase(Locale.US);
                         if (lower.endsWith(".apk") && isAllowedDownloadUrl(dl)) {
-                            apkName = name;
-                            apkUrl = dl;
-                            apkSize = size;
+                            boolean isPrimary = name.startsWith("RamblerBangla-");
+                            if (isPrimary && !matchedPrimaryApk) {
+                                apkName = name;
+                                apkUrl = dl;
+                                apkSize = size;
+                                matchedPrimaryApk = true;
+                            } else if (!matchedPrimaryApk && apkName.isEmpty()) {
+                                apkName = name;
+                                apkUrl = dl;
+                                apkSize = size;
+                            }
                         } else if ("sha256sums.txt".equals(lower) && isAllowedDownloadUrl(dl)) {
                             sumsUrl = dl;
                         }
@@ -299,6 +313,17 @@ public final class RamblerAutoUpdater {
         return null;
     }
 
+    static boolean shouldAutoCheckNow(long lastMs, long nowMs) {
+        if (lastMs <= 0L) {
+            return true;
+        }
+        // Trigger a fresh check if the wall clock jumped backward (nowMs < lastMs).
+        if (nowMs < lastMs) {
+            return true;
+        }
+        return (nowMs - lastMs) >= AUTO_CHECK_INTERVAL_MS;
+    }
+
     public static void checkForUpdateAsync(Context context, boolean force, CheckCallback callback) {
         if (callback == null) {
             return;
@@ -309,7 +334,7 @@ public final class RamblerAutoUpdater {
                 return;
             }
             long lastMs = RamblerEnhancementsSettings.readLastUpdateCheckMs(appCtx);
-            if (lastMs > 0L && (System.currentTimeMillis() - lastMs) < AUTO_CHECK_INTERVAL_MS) {
+            if (!shouldAutoCheckNow(lastMs, System.currentTimeMillis())) {
                 return;
             }
         }
@@ -337,6 +362,32 @@ public final class RamblerAutoUpdater {
         worker.start();
     }
 
+    /** Cancels an active download and promptly disconnects its HTTP socket off the main thread. */
+    public static void cancelDownload(AtomicBoolean cancelFlag) {
+        if (cancelFlag != null) {
+            cancelFlag.set(true);
+        }
+        final HttpURLConnection conn = ACTIVE_DOWNLOAD_CONN.getAndSet(null);
+        if (conn != null) {
+            Thread disconnectThread = new Thread(() -> {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }, "rambler-update-cancel");
+            disconnectThread.setDaemon(true);
+            disconnectThread.start();
+        }
+    }
+
+    static boolean isDownloadInProgress() {
+        return DOWNLOAD_IN_PROGRESS.get();
+    }
+
+    static void setDownloadInProgressForTesting(boolean inProgress) {
+        DOWNLOAD_IN_PROGRESS.set(inProgress);
+    }
+
     public static void downloadAndVerifyAsync(
             Context context,
             ReleaseInfo info,
@@ -347,27 +398,37 @@ public final class RamblerAutoUpdater {
     public static void downloadAndVerifyAsync(
             Context context,
             ReleaseInfo info,
-            java.util.concurrent.atomic.AtomicBoolean cancelFlag,
+            AtomicBoolean cancelFlag,
             DownloadCallback callback) {
         if (context == null || info == null || callback == null) {
+            return;
+        }
+        if (cancelFlag != null && cancelFlag.get()) {
             return;
         }
         if (!info.hasDirectApk()) {
             callback.onError("No verified direct APK found on release " + info.tagName + ".");
             return;
         }
-        final Context appCtx = context.getApplicationContext();
+        if (!DOWNLOAD_IN_PROGRESS.compareAndSet(false, true)) {
+            callback.onError("An update download is already in progress.");
+            return;
+        }
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
         Handler main = new Handler(Looper.getMainLooper());
         Thread worker = new Thread(() -> {
-            File target = new File(appCtx.getCacheDir(), "rambler-bangla-update.apk");
-            File temp = new File(appCtx.getCacheDir(), "rambler-bangla-update.apk.part");
+            File cacheDir = appCtx.getCacheDir();
+            File target = new File(cacheDir, "rambler-bangla-update.apk");
+            File temp = null;
             try {
                 if (cancelFlag != null && cancelFlag.get()) {
                     return;
                 }
                 String expectedSha = null;
                 if (isAllowedDownloadUrl(info.sha256SumsUrl)) {
-                    String sums = httpGetText(info.sha256SumsUrl, "text/plain");
+                    String sums = httpGetTextCancellable(info.sha256SumsUrl, "text/plain", cancelFlag);
                     expectedSha = parseExpectedSha256(sums, info.apkName);
                 }
                 if (cancelFlag != null && cancelFlag.get()) {
@@ -378,8 +439,14 @@ public final class RamblerAutoUpdater {
                     return;
                 }
 
+                temp = File.createTempFile("rambler-bangla-update-", ".apk.part", cacheDir);
                 HttpURLConnection conn = openSafeConnection(info.apkDownloadUrl, "application/octet-stream");
+                ACTIVE_DOWNLOAD_CONN.set(conn);
                 try {
+                    if (cancelFlag != null && cancelFlag.get()) {
+                        conn.disconnect();
+                        return;
+                    }
                     int code = conn.getResponseCode();
                     if (code != HttpURLConnection.HTTP_OK) {
                         main.post(() -> callback.onError("Download failed (HTTP " + code + ")."));
@@ -398,8 +465,7 @@ public final class RamblerAutoUpdater {
                         int n;
                         while ((n = in.read(buf)) != -1) {
                             if (cancelFlag != null && cancelFlag.get()) {
-                                //noinspection ResultOfMethodCallIgnored
-                                temp.delete();
+                                conn.disconnect();
                                 return;
                             }
                             out.write(buf, 0, n);
@@ -418,15 +484,12 @@ public final class RamblerAutoUpdater {
                         }
                     }
                     if (cancelFlag != null && cancelFlag.get()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        temp.delete();
+                        conn.disconnect();
                         return;
                     }
                     String actualSha = toHex(md.digest());
                     if (!expectedSha.equalsIgnoreCase(actualSha)) {
                         // Fail closed: delete unverified file immediately
-                        //noinspection ResultOfMethodCallIgnored
-                        temp.delete();
                         main.post(() -> callback.onError("SHA-256 mismatch! Download aborted for safety."));
                         return;
                     }
@@ -435,24 +498,27 @@ public final class RamblerAutoUpdater {
                         target.delete();
                     }
                     if (!temp.renameTo(target)) {
-                        //noinspection ResultOfMethodCallIgnored
-                        temp.delete();
                         main.post(() -> callback.onError("Could not stage verified APK in cache."));
                         return;
                     }
                     main.post(() -> callback.onReadyToInstall(target, actualSha));
                 } finally {
+                    ACTIVE_DOWNLOAD_CONN.compareAndSet(conn, null);
                     conn.disconnect();
                 }
             } catch (Throwable err) {
-                //noinspection ResultOfMethodCallIgnored
-                temp.delete();
                 if (cancelFlag != null && cancelFlag.get()) {
                     return;
                 }
                 Log.w(TAG, "Update download failed", err);
                 String msg = err.getMessage() == null ? err.getClass().getSimpleName() : err.getMessage();
                 main.post(() -> callback.onError(msg));
+            } finally {
+                if (temp != null && temp.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temp.delete();
+                }
+                DOWNLOAD_IN_PROGRESS.set(false);
             }
         }, "rambler-update-download");
         worker.setDaemon(true);
@@ -599,23 +665,39 @@ public final class RamblerAutoUpdater {
             cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
             cv.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
             cv.put(MediaStore.Downloads.RELATIVE_PATH, "Download/");
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
             ContentResolver cr = context.getContentResolver();
             Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) {
                 throw new IOException("Could not create file in Downloads.");
             }
-            try (InputStream in = new BufferedInputStream(new FileInputStream(verifiedApk));
-                 OutputStream out = cr.openOutputStream(uri)) {
-                if (out == null) {
-                    throw new IOException("Could not open Downloads output stream.");
+            boolean completed = false;
+            try {
+                try (InputStream in = new BufferedInputStream(new FileInputStream(verifiedApk));
+                     OutputStream out = cr.openOutputStream(uri)) {
+                    if (out == null) {
+                        throw new IOException("Could not open Downloads output stream.");
+                    }
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                    }
+                    out.flush();
                 }
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
+                ContentValues publish = new ContentValues();
+                publish.put(MediaStore.Downloads.IS_PENDING, 0);
+                cr.update(uri, publish, null, null);
+                completed = true;
+                return "Download/" + fileName;
+            } finally {
+                if (!completed) {
+                    try {
+                        cr.delete(uri, null, null);
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
-            return "Download/" + fileName;
         }
         File ext = context.getExternalFilesDir(null);
         if (ext == null) {
@@ -647,8 +729,19 @@ public final class RamblerAutoUpdater {
     }
 
     private static String httpGetText(String rawUrl, String accept) throws IOException {
+        return httpGetTextCancellable(rawUrl, accept, null);
+    }
+
+    private static String httpGetTextCancellable(
+            String rawUrl, String accept, AtomicBoolean cancelFlag) throws IOException {
         HttpURLConnection conn = openSafeConnection(rawUrl, accept);
+        if (cancelFlag != null) {
+            ACTIVE_DOWNLOAD_CONN.set(conn);
+        }
         try {
+            if (cancelFlag != null && cancelFlag.get()) {
+                throw new IOException("Cancelled");
+            }
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
                 throw new IOException("HTTP " + code);
@@ -658,6 +751,9 @@ public final class RamblerAutoUpdater {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) {
+                    if (cancelFlag != null && cancelFlag.get()) {
+                        throw new IOException("Cancelled");
+                    }
                     out.write(buf, 0, n);
                     if (out.size() > 512 * 1024) {
                         throw new IOException("Response too large");
@@ -666,6 +762,9 @@ public final class RamblerAutoUpdater {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         } finally {
+            if (cancelFlag != null) {
+                ACTIVE_DOWNLOAD_CONN.compareAndSet(conn, null);
+            }
             conn.disconnect();
         }
     }

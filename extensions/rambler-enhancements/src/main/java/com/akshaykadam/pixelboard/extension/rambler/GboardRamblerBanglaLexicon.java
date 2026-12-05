@@ -51,6 +51,7 @@ public final class GboardRamblerBanglaLexicon {
         "গুলোতে", "গুলোই", "গুলোর", "গুলোকে", "গুলাতে", "গুলাই", "গুলার",
         "গুলো", "গুলা", "টুকু", "দেরকে", "দেরই", "দের", "টাকে", "টাতে", "টার", "টাও", "টাই", "টায়",
         "টিকে", "টিতে", "টির", "টিও", "টিই", "টা", "টি", "কেও", "কেই", "তেও", "তেই",
+        "\u09af\u09bc\u09c7\u09b0", "\u09af\u09bc\u09c7",
         "কে", "তে", "এর", "ের", "ে", "য়", "রা", "ই", "ও"
     };
 
@@ -239,7 +240,7 @@ public final class GboardRamblerBanglaLexicon {
     }
 
     public static boolean isValid(String word) {
-        if (word == null || word.length() < 2) {
+        if (word == null || word.length() < 2 || hasIllegalMatraAfterDeadChar(word)) {
             return false;
         }
         Snapshot s = ensureSnapshotNonBlocking();
@@ -247,6 +248,18 @@ public final class GboardRamblerBanglaLexicon {
             return false;
         }
         return containsUtf8(s, word.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Returns true if {@code word} is directly in the 150k lexicon OR a valid stem + compatible Bengali suffix. */
+    static boolean isKnownOrInflected(String word) {
+        if (word == null || word.length() < 2 || hasIllegalMatraAfterDeadChar(word)) {
+            return false;
+        }
+        Snapshot s = ensureSnapshotNonBlocking();
+        if (s == null || s.validCount == 0) {
+            return false;
+        }
+        return containsUtf8(s, word.getBytes(StandardCharsets.UTF_8)) || hasValidStemAndSuffix(s, word);
     }
 
     /**
@@ -265,7 +278,7 @@ public final class GboardRamblerBanglaLexicon {
         if (!direct.equals(word)) {
             return direct;
         }
-        if (containsUtf8(s, word.getBytes(StandardCharsets.UTF_8))) {
+        if (containsUtf8(s, word.getBytes(StandardCharsets.UTF_8)) || hasValidStemAndSuffix(s, word)) {
             return word;
         }
         // Agglutinative suffix stripping fallback (e.g. শবকিছুই -> সবকিছু + ই, সিক্ষকরা -> শিক্ষক + রা)
@@ -286,7 +299,7 @@ public final class GboardRamblerBanglaLexicon {
         return word;
     }
 
-    private static boolean isSuffixCompatible(String stem, String suf) {
+    static boolean isSuffixCompatible(String stem, String suf) {
         if (stem.isEmpty()) {
             return false;
         }
@@ -299,6 +312,9 @@ public final class GboardRamblerBanglaLexicon {
         if ("\u09c7\u09b0".equals(suf) || "\u09c7".equals(suf)) {
             return !vowelSignEnd && !indepVowelEnd && last != '\u09ce' && last != '\u0982' && last != '\u0983';
         }
+        if ("\u09af\u09bc\u09c7\u09b0".equals(suf) || "\u09af\u09bc\u09c7".equals(suf)) {
+            return last == '\u0982' || vowelSignEnd || indepVowelEnd;
+        }
         if ("\u09af\u09bc".equals(suf) || "\u09b0".equals(suf)) {
             return vowelSignEnd || indepVowelEnd;
         }
@@ -309,8 +325,18 @@ public final class GboardRamblerBanglaLexicon {
         for (String suf : PROTECT_SUFFIXES) {
             if (word.length() > suf.length() + 1 && word.endsWith(suf)) {
                 String stem = word.substring(0, word.length() - suf.length());
-                if (containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
-                    return true;
+                if (isSuffixCompatible(stem, suf)) {
+                    if (containsUtf8(s, stem.getBytes(StandardCharsets.UTF_8))) {
+                        return true;
+                    }
+                    // Khanda-ta morphophonemic stem match: বিদ্যুতের -> বিদ্যুৎ + ের, ভবিষ্যতের -> ভবিষ্যৎ + ের
+                    if (("\u09c7\u09b0".equals(suf) || "\u09c7".equals(suf))
+                            && stem.charAt(stem.length() - 1) == '\u09a4') {
+                        String khandaStem = stem.substring(0, stem.length() - 1) + '\u09ce';
+                        if (containsUtf8(s, khandaStem.getBytes(StandardCharsets.UTF_8))) {
+                            return true;
+                        }
+                    }
                 }
             }
         }
@@ -354,11 +380,15 @@ public final class GboardRamblerBanglaLexicon {
         // Colloquial Bengali verb endings (-তেসি -> -তেছি, -তেসে -> -তেছে, -তাসি -> -তাছি, etc.) on OOV verbs
         for (String[] pair : COLLOQUIAL_VERB_ENDINGS) {
             if (clean.length() > pair[0].length() + 1 && clean.endsWith(pair[0])) {
-                String cand = clean.substring(0, clean.length() - pair[0].length()) + pair[1];
+                String stem = clean.substring(0, clean.length() - pair[0].length());
+                String cand = stem + pair[1];
                 if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
                     return cand;
                 }
-                clean = cand;
+                if (containsUtf8(s, (stem + "তে").getBytes(StandardCharsets.UTF_8))
+                        || containsUtf8(s, (stem + "ে").getBytes(StandardCharsets.UTF_8))) {
+                    clean = cand;
+                }
                 break;
             }
         }
@@ -456,7 +486,7 @@ public final class GboardRamblerBanglaLexicon {
         if (fullHomophone != null) {
             return fullHomophone;
         }
-        // Protect valid_stem + valid_suffix (e.g. পরতে, দইটা, কতটায়, ডেস্কটপে, শুকাতে) before L2/L3/L4
+        // Protect valid_stem + valid_suffix (e.g. পরতে, দইটা, কতটায়, ডেস্কটপে, শুকাতে, মিটিংয়ের, বিদ্যুতের) before L2/L3/L4
         if (allowStemGuard && hasValidStemAndSuffix(s, clean)) {
             return clean;
         }
@@ -569,7 +599,7 @@ public final class GboardRamblerBanglaLexicon {
             for (char alt : alts) {
                 buf[i] = alt;
                 String cand = new String(buf);
-                if (containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
+                if (!hasIllegalMatraAfterDeadChar(cand) && containsUtf8(s, cand.getBytes(StandardCharsets.UTF_8))) {
                     return cand;
                 }
             }
@@ -1003,9 +1033,11 @@ public final class GboardRamblerBanglaLexicon {
                 }
 
                 // 2. Load every sorted authoritative Bengali word (roots plus generated inflections) into a flat UTF-8 byte blob
-                //    + int[] offset table (zero 144K String.getBytes overhead) and backfill formal/inflected L1 entries.
+                //    + int[] offset table (zero 144K String.getBytes overhead) and backfill formal/inflected L1 entries
+                //    using modern orthography preference (never alphabetical bias favoring ণ/ষ over ন/স).
+                java.util.HashSet<String> spokenL1Keys = new java.util.HashSet<>(l1.keySet());
                 byte[] validGz = decodeBase64Chunks(GboardRamblerBanglaLexiconData.validDeltaGzipBase64Chunks());
-                byte[] blob = new byte[4_200_000];
+                byte[] blob = new byte[4_400_000];
                 int blobPos = 0;
                 int maxCount = GboardRamblerBanglaLexiconData.VALID_COUNT + 64;
                 int[] offsets = new int[maxCount + 1];
@@ -1037,10 +1069,13 @@ public final class GboardRamblerBanglaLexicon {
                         offsets[count] = blobPos;
                         blobPos = appendUtf8(blob, blobPos, w);
                         count++;
-                        if (w.length() >= 3) {
+                        if (w.length() >= 3 && !hasIllegalMatraAfterDeadChar(w)) {
                             String k1 = skeleton1(w);
-                            if (!l1.containsKey(k1)) {
-                                l1.put(k1, w);
+                            if (!spokenL1Keys.contains(k1)) {
+                                String cur = l1.get(k1);
+                                if (cur == null || modernOrthoPenalty(w) < modernOrthoPenalty(cur)) {
+                                    l1.put(k1, w);
+                                }
                             }
                         }
                     }
@@ -1058,6 +1093,34 @@ public final class GboardRamblerBanglaLexicon {
                 READY.countDown();
             }
         }
+    }
+
+    /** Rejects malformed entries where a dependent vowel matra follows khanda-ta (ৎ) or anusvara (ং). */
+    private static boolean hasIllegalMatraAfterDeadChar(String w) {
+        for (int i = 1; i < w.length(); i++) {
+            char c = w.charAt(i);
+            if ((c >= '\u09be' && c <= '\u09cc') || c == '\u09d7') {
+                char prev = w.charAt(i - 1);
+                if (prev == '\u09ce' || prev == '\u0982' || prev == '\u0983') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Lower penalty prefers modern everyday letters (ন, স, ি, ু) over archaic/Sanskritized ones (ণ, ষ, ী, ূ) on ties. */
+    private static int modernOrthoPenalty(String w) {
+        int pen = 0;
+        for (int i = 0; i < w.length(); i++) {
+            char c = w.charAt(i);
+            if (c == '\u09a3' || c == '\u09b7' || c == '\u0988' || c == '\u098a') {
+                pen += 3;
+            } else if (c == '\u09c0' || c == '\u09c2' || c == '\u09ce' || c == '\u0999') {
+                pen += 1;
+            }
+        }
+        return pen;
     }
 
     /** Binary search on UTF-8 sorted byte blob (UTF-8 preserves BMP Unicode code-point order). */
