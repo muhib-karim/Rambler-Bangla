@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #define LOG_TAG "RamblerNeuralJNI"
@@ -24,7 +27,8 @@ static std::once_flag g_backend_init_once;
 struct NeuralEngineHandle {
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
-    llama_sampler * smpl = nullptr;
+    llama_sampler * smpl_mixed = nullptr;
+    llama_sampler * smpl_bn = nullptr;
     llama_batch_ext * batch = nullptr;
     std::mutex infer_mu;
     std::atomic<bool> closing{false};
@@ -33,10 +37,11 @@ struct NeuralEngineHandle {
     std::atomic<int64_t> deadline_ms{0};
 
     ~NeuralEngineHandle() {
-        if (batch) { llama_batch_ext_free(batch); batch = nullptr; }
-        if (smpl)  { llama_sampler_free(smpl); smpl = nullptr; }
-        if (ctx)   { llama_free(ctx); ctx = nullptr; }
-        if (model) { llama_model_free(model); model = nullptr; }
+        if (batch)      { llama_batch_ext_free(batch); batch = nullptr; }
+        if (smpl_bn)    { llama_sampler_free(smpl_bn); smpl_bn = nullptr; }
+        if (smpl_mixed) { llama_sampler_free(smpl_mixed); smpl_mixed = nullptr; }
+        if (ctx)        { llama_free(ctx); ctx = nullptr; }
+        if (model)      { llama_model_free(model); model = nullptr; }
     }
 };
 
@@ -112,6 +117,80 @@ static std::string detokenize_vec(
     if (n < 0) return "";
     out.resize((size_t)n);
     return out;
+}
+
+static bool decode_utf8_cp(const char * s, size_t len, size_t & i, uint32_t & cp) {
+    unsigned char c = (unsigned char)s[i];
+    if (c < 0x80) { cp = c; i += 1; return true; }
+    if ((c & 0xE0) == 0xC0 && i + 1 < len) {
+        cp = ((uint32_t)(c & 0x1F) << 6) | ((unsigned char)s[i + 1] & 0x3F);
+        i += 2; return true;
+    }
+    if ((c & 0xF0) == 0xE0 && i + 2 < len) {
+        cp = ((uint32_t)(c & 0x0F) << 12) | (((unsigned char)s[i + 1] & 0x3F) << 6) | ((unsigned char)s[i + 2] & 0x3F);
+        i += 3; return true;
+    }
+    if ((c & 0xF8) == 0xF0 && i + 3 < len) {
+        cp = ((uint32_t)(c & 0x07) << 18) | (((unsigned char)s[i + 1] & 0x3F) << 12) | (((unsigned char)s[i + 2] & 0x3F) << 6) | ((unsigned char)s[i + 3] & 0x3F);
+        i += 4; return true;
+    }
+    cp = c; i += 1; return false;
+}
+
+static bool is_allowed_bn_piece(const char * text) {
+    if (!text || !text[0]) return true;
+    size_t len = std::strlen(text);
+    size_t i = 0;
+    while (i < len) {
+        uint32_t cp = 0;
+        if (!decode_utf8_cp(text, len, i, cp)) return false;
+        if (cp < 0x80) {
+            if ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z')) return false;
+            continue;
+        }
+        if (cp == 0x2581) continue; // SentencePiece leading space
+        if (cp >= 0x0980 && cp <= 0x09FF) continue; // Bengali block
+        if (cp == 0x0964 || cp == 0x0965) continue; // Devanagari dari / double dari
+        if (cp == 0x200C || cp == 0x200D) continue; // ZWNJ / ZWJ
+        if (cp >= 0x2010 && cp <= 0x2026) continue; // dashes, curly quotes, ellipsis
+        return false;
+    }
+    return true;
+}
+
+static llama_sampler * build_bn_only_sampler(const llama_vocab * vocab) {
+    std::unordered_set<llama_token> keep;
+    std::vector<llama_token> probeToks;
+    tokenize_append(vocab, "__P0__ __P1__ __P2__ __P0__-এ __P1__-এর __P2__।", false, false, probeToks);
+    tokenize_append(vocab, " __P0__ __P1__ __P2__", false, false, probeToks);
+    for (llama_token t : probeToks) keep.insert(t);
+
+    const int32_t n_vocab = llama_vocab_n_tokens(vocab);
+    std::vector<llama_logit_bias> biases;
+    biases.reserve((size_t)n_vocab);
+    for (llama_token t = 0; t < n_vocab; ++t) {
+        if (keep.count(t) || llama_vocab_is_eog(vocab, t)) continue;
+        const int attr = (int)llama_vocab_get_attr(vocab, t);
+        if (attr & (LLAMA_TOKEN_ATTR_CONTROL | LLAMA_TOKEN_ATTR_BYTE | LLAMA_TOKEN_ATTR_UNDEFINED | LLAMA_TOKEN_ATTR_UNUSED)) {
+            continue;
+        }
+        const char * txt = llama_vocab_get_text(vocab, t);
+        if (!is_allowed_bn_piece(txt)) {
+            biases.push_back({t, -INFINITY});
+        }
+    }
+    auto sparams = llama_sampler_chain_default_params();
+    llama_sampler * chain = llama_sampler_chain_init(sparams);
+    if (!chain) return nullptr;
+    if (!biases.empty()) {
+        llama_sampler * lb = llama_sampler_init_logit_bias(n_vocab, (int32_t)biases.size(), biases.data());
+        if (!lb) { llama_sampler_free(chain); return nullptr; }
+        llama_sampler_chain_add(chain, lb);
+    }
+    llama_sampler * greedy = llama_sampler_init_greedy();
+    if (!greedy) { llama_sampler_free(chain); return nullptr; }
+    llama_sampler_chain_add(chain, greedy);
+    return chain;
 }
 
 static bool batch_set_tokens(llama_batch_ext * batch, const llama_token * tokens, int32_t n_tokens, llama_pos pos_0) {
@@ -209,8 +288,8 @@ Java_com_akshaykadam_pixelboard_extension_rambler_RamblerNeuralBanglaEngine_nati
         }
 
         auto sparams = llama_sampler_chain_default_params();
-        h->smpl = llama_sampler_chain_init(sparams);
-        if (!h->smpl) {
+        h->smpl_mixed = llama_sampler_chain_init(sparams);
+        if (!h->smpl_mixed) {
             LOGE("Failed to create llama_sampler_chain");
             return 0;
         }
@@ -219,7 +298,18 @@ Java_com_akshaykadam_pixelboard_extension_rambler_RamblerNeuralBanglaEngine_nati
             LOGE("Failed to create greedy sampler");
             return 0;
         }
-        llama_sampler_chain_add(h->smpl, greedy);
+        llama_sampler_chain_add(h->smpl_mixed, greedy);
+
+        const llama_vocab * vocab = llama_model_get_vocab(h->model);
+        if (!vocab) {
+            LOGE("Failed to get model vocab");
+            return 0;
+        }
+        h->smpl_bn = build_bn_only_sampler(vocab);
+        if (!h->smpl_bn) {
+            LOGE("Failed to create bn-only sampler");
+            return 0;
+        }
 
         h->batch = llama_batch_ext_init(h->ctx);
         if (!h->batch) {
@@ -261,7 +351,7 @@ Java_com_akshaykadam_pixelboard_extension_rambler_RamblerNeuralBanglaEngine_nati
         if (input.empty()) return nullptr;
 
         std::lock_guard<std::mutex> lock(h->infer_mu);
-        if (h->closing.load(std::memory_order_acquire) || !h->model || !h->ctx || !h->smpl || !h->batch) {
+        if (h->closing.load(std::memory_order_acquire) || !h->model || !h->ctx || !h->smpl_mixed || !h->smpl_bn || !h->batch) {
             return nullptr;
         }
 
@@ -276,19 +366,23 @@ Java_com_akshaykadam_pixelboard_extension_rambler_RamblerNeuralBanglaEngine_nati
         if (!vocab) return nullptr;
 
         // Tokenize template segments with parse_special=true and raw user input with parse_special=false
-        // to completely prevent special-token / turn-boundary injection.
-        std::string prefix = "<start_of_turn>user\n[BN" + std::to_string(mode) + "] ";
+        // to completely prevent special-token / turn-boundary injection. Keep the leading space attached
+        // to user input (" " + input) so Gemma-3 SentencePiece merges the leading U+2581 space with the
+        // first word identically to full-prompt PyTorch tokenization (verified 8/8 exact token ID parity).
+        std::string prefix = "<start_of_turn>user\n[BN" + std::to_string(mode) + "]";
+        std::string spacedInput = " " + input;
         std::string suffix = "<end_of_turn>\n<start_of_turn>model\n";
         std::vector<llama_token> promptToks;
-        promptToks.reserve(input.size() + 32);
+        promptToks.reserve(spacedInput.size() + 32);
         if (!tokenize_append(vocab, prefix, true, true, promptToks)) return nullptr;
-        if (!tokenize_append(vocab, input, false, false, promptToks)) return nullptr;
+        if (!tokenize_append(vocab, spacedInput, false, false, promptToks)) return nullptr;
         if (!tokenize_append(vocab, suffix, false, true, promptToks)) return nullptr;
 
         if (promptToks.empty() || promptToks.size() > 240) return nullptr;
 
+        llama_sampler * activeSmpl = (mode == 1) ? h->smpl_mixed : h->smpl_bn;
         llama_memory_clear(llama_get_memory(h->ctx), true);
-        llama_sampler_reset(h->smpl);
+        llama_sampler_reset(activeSmpl);
         if (!batch_set_tokens(h->batch, promptToks.data(), (int32_t)promptToks.size(), 0)) return nullptr;
         if (llama_process(h->ctx, LLAMA_PROCESS_TYPE_DECODE, h->batch) != 0) return nullptr;
 
@@ -304,7 +398,7 @@ Java_com_akshaykadam_pixelboard_extension_rambler_RamblerNeuralBanglaEngine_nati
 
         for (int step = 0; step < maxNew; ++step) {
             if (abort_callback(h.get())) return nullptr;
-            llama_token tok = llama_sampler_sample(h->smpl, h->ctx, -1);
+            llama_token tok = llama_sampler_sample(activeSmpl, h->ctx, -1);
             if (llama_vocab_is_eog(vocab, tok)) {
                 completed = true;
                 break;

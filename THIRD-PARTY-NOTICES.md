@@ -199,3 +199,57 @@ community keyboard themes from the Rboard Theme repository (`GboardThemesV3`):
 - **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University) — **CC-BY-4.0**
   (https://wortschatz.uni-leipzig.de/en/download/Bengali) — standard Bengali prose frequencies
   compiled into `GboardRamblerBanglaLMData.java` (`v36.0.0`).
+- **OpenSLR-53 Large Bengali ASR Training Data Set** (`openslr.org/53`, Oddur Kjartansson et al.,
+  Google LLC) — **CC-BY-SA-4.0** (https://creativecommons.org/licenses/by-sa/4.0/) — speaker-disjoint
+  Bengali speech transcripts and ASR error pairs used offline to train the `v37.0.0` neural Bangla
+  corrector (raw audio and transcripts are not redistributed in this repository).
+
+---
+
+## 10. `llama.cpp` (`ggml-org/llama.cpp`)
+
+The on-device neural Bangla & Mixed dictation engine statically links `llama.cpp` / `ggml` into
+the universal baseline `arm64-v8a` JNI library (`extensions/rambler-enhancements/native-payload/arm64-v8a/librambler_neural_jni.so`,
+built from `extensions/rambler-enhancements/src/main/cpp/rambler_neural_jni.cpp`):
+
+- **Repository:** https://github.com/ggml-org/llama.cpp
+- **License:** **MIT License**
+
+```text
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## 11. Gemma 3 270M (`google/gemma-3-270m-it` / `unsloth/gemma-3-270m-it`)
+
+The optional offline neural Bangla & Mixed dictation model (`rambler-gemma3-270m.gguf`, distributed
+separately via GitHub Releases tag `neural-v1` and never committed to git) is fine-tuned from
+**Gemma 3 270M** (`unsloth/gemma-3-270m-it`, derived from `google/gemma-3-270m-it`):
+
+- **Model Terms:** **Gemma Terms of Use** (https://ai.google.dev/gemma/terms)
+- **Prohibited Use Policy:** https://ai.google.dev/gemma/prohibited_use_policy
+- **Notice:** Gemma is provided under and subject to the Gemma Terms of Use found at
+  `ai.google.dev/gemma/terms`. Modified fine-tuned weights are distributed with this prominent
+  modification notice solely for offline Bengali and Mixed Bangla+English dictation spelling and
+  script post-processing inside Rambler Bangla.

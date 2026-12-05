@@ -552,7 +552,7 @@ def fetch_openslr53(res: dict | None = None) -> tuple[dict[str, tuple[str, str]]
                     gold_c = canon_bn_target(txt, mode=0)
                     if not gold_c or is_leaked(gold_c):
                         continue
-                    if shard_idx == 1 and train_v2_saved < 15000:
+                    if shard_idx in (0, 1) and train_v2_saved < 18000:
                         fp2 = clips_v2_dir / f"{uid}.mp3"
                         if not fp2.is_file():
                             fp2.write_bytes(abytes)
@@ -574,10 +574,10 @@ def fetch_openslr53(res: dict | None = None) -> tuple[dict[str, tuple[str, str]]
                                 if key not in seen_w2v:
                                     seen_w2v.add(key)
                                     w2v_pairs.append({"src": pred_c, "tgt": gold_c, "cer": round(cer_v, 3)})
-                if shard_idx >= 1 and train_v2_saved >= 15000 and len(w2v_pairs) >= 85000:
+                if shard_idx >= 1 and train_v2_saved >= 18000 and len(w2v_pairs) >= 85000:
                     break
             print(f"Processed openslr shard {shard_idx}/4: clips_v2={train_v2_saved}, wav2vec2={len(w2v_pairs)}", flush=True)
-            if len(w2v_pairs) >= 85000 and train_v2_saved >= 15000:
+            if len(w2v_pairs) >= 85000 and train_v2_saved >= 18000:
                 break
         with open(w2v_v2_cache, "w", encoding="utf-8") as fw:
             for item in w2v_pairs:
@@ -1012,12 +1012,10 @@ def extract_whisper_and_eval(utt_map, local_clips, eval_items, res: dict):
     random.Random(SEED + 2).shuffle(holdout_clips)
     random.Random(SEED + 3).shuffle(train_clips)
     gpu_bf16 = bool(json.loads(pathlib.Path("/content/gpu_info.json").read_text()).get("bf16", False)) if pathlib.Path("/content/gpu_info.json").is_file() else False
-    clip_cap = 15000 if gpu_bf16 else 11500
+    clip_cap = 18000 if gpu_bf16 else 11500
     train_clips = train_clips[:clip_cap]
 
     write_status("whisper_init", holdout_pool=len(holdout_clips), train_pool=len(train_clips), cached_wh=len(train_wh))
-
-    write_status("whisper_init", holdout_pool=len(holdout_clips), train_pool=len(train_clips))
 
     device = "cuda"
     dtype = torch.float16
@@ -1054,7 +1052,7 @@ def extract_whisper_and_eval(utt_map, local_clips, eval_items, res: dict):
         return [(uid, gold, t.strip()) for (uid, gold), t in zip(valid_meta, texts)]
 
     # 1. Held-out Whisper eval set (skip if pre-cached in eval_openslr.jsonl!)
-    bs = 24
+    bs = 64 if gpu_bf16 else 24
     if not have_eval_cache:
         for i in range(0, len(holdout_clips), bs):
             if len(eval_wh) >= 500:
@@ -2284,6 +2282,21 @@ def main():
         if heldout_slr_path.is_file():
             for gt in json.loads(heldout_slr_path.read_text(encoding="utf-8")):
                 lock_holdout_text(gt)
+        if args.stage in ("whisper", "all"):
+            whisper_dir = WORK / "whisper_cache"
+            whisper_dir.mkdir(parents=True, exist_ok=True)
+            eval_slr_cache = whisper_dir / "eval_openslr.jsonl"
+            if not eval_slr_cache.is_file():
+                slr_eval_items = [it for it in eval_items if it.get("bucket") == "eval_openslr_whisper"]
+                if slr_eval_items:
+                    with open(eval_slr_cache, "w", encoding="utf-8") as f:
+                        for it in slr_eval_items:
+                            f.write(json.dumps(it, ensure_ascii=False) + "\n")
+            utt_map, local_clips = fetch_openslr53(res)
+            train_wh, emp_subs = extract_whisper_and_eval(utt_map, local_clips, [], res)
+            if args.stage == "whisper":
+                write_status("STAGE_WHISPER_DONE", holdout=len(eval_items), whisper_train=len(train_wh), emp_subs=len(emp_subs), sec=round(time.time() - t_start, 1))
+                return
         _, raw_en_train = build_pure_english_list(holdout_count=200)
         en_train = [s for s in raw_en_train if not is_leaked(s)]
         print(f"Locked holdout from {holdout_src}: {len(eval_items)} items; en_train={len(en_train)}", flush=True)

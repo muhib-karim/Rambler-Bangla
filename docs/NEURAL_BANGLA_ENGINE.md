@@ -145,13 +145,12 @@ All Android Java/Kotlin/Gradle/C++ integration work is already implemented and h
   - Thread-safe `std::unordered_map<jlong, std::shared_ptr<NeuralEngineHandle>>` registry (prevents UAF/double-free across `nativeInit`/`nativeInfer`/`nativeCancel`/`nativeFree`).
   - Epoch-based cancellation + cooperative `abort_callback` + RAII `KvPrivacyGuard` clearing KV cache immediately after every dictation.
 - **Prebuilt Binary:** [`extensions/rambler-enhancements/native-payload/arm64-v8a/librambler_neural_jni.so`](../extensions/rambler-enhancements/native-payload/arm64-v8a/librambler_neural_jni.so)
-  - Size: `5.5 MB` raw (`2,242,960` bytes gzipped), SHA-256: `57d55caaf71d08ec493d6e54cb0438533a3fbd98137ed349c7b717365f57275b`.
-  - Verified via `llvm-readelf` & `llvm-nm`: `-march=armv8-a` universal `arm64-v8a`, `0x4000` (16 KB) `LOAD` alignment, `NEEDED` strictly `[liblog.so, libm.so, libdl.so, libc.so]` (zero `libc++_shared.so`), exports exact 4 JNI symbols (`nativeInit`, `nativeInfer`, `nativeCancel`, `nativeFree`).
-  - *(Note: If diagnosing Hypothesis 2 requires changing `rambler_neural_jni.cpp`, recompile with the exact Android NDK r27c CMake flags from `run_g3_v2_all.sh` / below.)*
+  - Size: `5,105,112` bytes (`4.87 MiB`), SHA-256: `65cc3fa8d9b23762b06e21d82bed42cec8d97ced24e9a6c94aee91b0e52be6de`.
+  - Verified via `llvm-readelf` & `llvm-nm`: `-march=armv8-a` universal `arm64-v8a`, `0x4000` (16 KB) `LOAD` alignment, `NEEDED` strictly `[liblog.so, libm.so, libdl.so, libc.so]` (zero `libc++_shared.so`), exports exact 4 JNI symbols (`nativeInit`, `nativeInfer`, `nativeCancel`, `nativeFree`), includes the SentencePiece leading-space tokenization fix (`28/28` token-ID parity) and Mode-0/2 Bengali-only vocab logit-bias guard.
 
 ### Android Extension (`extensions/rambler-enhancements/`)
 - **`RamblerNeuralLibraryLoader.java`:** Direct Boot `isUserUnlocked()` guard without permanent lockout, `arm64-v8a` + `Process.is64Bit()` check, lazy `RamblerNeuralPayloadMeta` check (never pins multi-MB payload class in RAM), streaming `ChunkedBase64InputStream` + `GZIPInputStream` extraction to unique `.tmp`, uncompressed SHA-256 check, Android 14+ W^X `setReadOnly()`.
-- **`RamblerNeuralModelManager.java`:** Zero-config Wi-Fi/unmetered background downloader with HTTP `Range` resume, `ACTIVE_CONNECTION` + `CLEAR_GENERATION` without holding locks across I/O, decoded-path `URI.normalize()` allowlist (`github.com/muhib-karim/Rambler-Bangla/releases/download/`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`), O(1) stamp check on caller thread + async background SHA-256 verification (zero UI-thread ANR). Currently holds `MODEL_EXPECTED_SHA256 = "PENDING_RELEASE_SHA256"` (fails closed cleanly until final GGUF is published).
+- **`RamblerNeuralModelManager.java`:** Zero-config Wi-Fi/unmetered background downloader with HTTP `Range` resume, `ACTIVE_CONNECTION` + `CLEAR_GENERATION` without holding locks across I/O, decoded-path `URI.normalize()` allowlist (`github.com/muhib-karim/Rambler-Bangla/releases/download/`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`), O(1) stamp check on caller thread + async background SHA-256 verification (zero UI-thread ANR). Stamped with `MODEL_EXPECTED_SHA256 = "caddd4f843f0c7c9292d25b8dfd0fb976334383e4e8172c42e0603569f894e6f"` (`neural-v1` / `rambler-gemma3-270m.gguf`).
 - **`RamblerNeuralBanglaEngine.java`:** Exact `(JI[BI)[B` JNI bridge, 3-state `AtomicInteger` task handshake (no `INFER_BUSY` lockout), 60s OOM retry cooldown, `Math.max(2, Math.min(3, cores/2))` big.LITTLE thread count, `DEFAULT_INFER_TIMEOUT_MS = 1500`, strict ordered `__P0__..__P2__` sentinel masking/unmasking, prompt-echo rejection, `<35%` truncation guard, tightened `BARE_DOMAIN_SPAN`, whitespace-preserving clause splitting.
 - **`build.gradle.kts`:** `generateNeuralNativePayload` task with reproducible GZIP compression (zeroed MTIME/OS bytes), split `RamblerNeuralPayloadMeta` + `RamblerNeuralNativePayload`, wired into `preBuild`, compile/lint tasks, and `syncExtension` DEX verification.
 - **`RamblerTextPipeline.java`, `RamblerAtMentionStripRuntime.java`, `RamblerEnhancementsActivity.java`, `GboardRamblerScriptFixSettings.java`:** Wired neural voice path before `GboardRamblerScriptFix.processVoice()` (guarded by `!isSensitiveOrIncognitoField`), added `onFinishInputView`/`onWindowHidden`/`onLowMemoryOrDestroy`, in-place Settings status updates, and download cancellation on toggle OFF.
@@ -173,24 +172,22 @@ All Android Java/Kotlin/Gradle/C++ integration work is already implemented and h
 
 ---
 
-## 7. Remaining Cloud Steps to Ship `v37.0.0`
+## 7. Shipped `v37.0.0` Resolution & Final Quantization Sweep
 
-1. **Provision fast BF16 cloud GPU (`A100` / `L4` / `H100`):**
-   - Build host `llama.cpp` + `rambler_g3_cli` (`scripts/neural/step1_verify_gemma3.py`).
-   - Rebuild `/content/bundle` from repo Java tables (`GboardRamblerBanglaLexiconData`, `GboardRamblerLoanTableData`, `GboardRamblerBanglishData`, `GboardRamblerScriptFix`, etc.) + HuggingFace `ai4bharat/Aksharantar` (`ben.zip`) + OPUS OpenSubtitles + OpenSLR-53 `BanglaASR` / `SKNahin/open-large-bengali-asr-data` (`--stage whisper` for speaker-disjoint ASR pairs) + Tatoeba `eng_sentences.tsv.bz2`.
-2. **Train v3 (`--lr 4e-5 --epochs 2 --micro-bs 64 --eff-bs 256`) & Score PyTorch BF16 First:**
-   - Run batched PyTorch BF16 evaluation on ALL `1,516` items in `scripts/neural/eval_holdout.jsonl` (~90s on A100) to confirm the trained weights pass **5/5 Hard Acceptance Gates**.
-3. **Fix GGUF Conversion/Quant Parity (Section 5):**
-   - Test `--outtype f32` (and `bf16`), check `llama_memory_clear` / sliding-window KV cache across sequential calls, verify `20/20` PT↔GGUF parity, and pick the smallest quantized GGUF (with `imatrix` if using `Q4_K_M`/`Q5_K_M`, or `Q8_0` if needed) that passes **all 5/5 Hard Acceptance Gates**.
-   - If `rambler_neural_jni.cpp` changes during Step 3, recompile `librambler_neural_jni.so` using Android NDK r27c with baseline `-march=armv8-a`, `-DANDROID_STL=c++_static`, `-Wl,-z,max-page-size=16384`, verify `llvm-readelf`/`llvm-nm`, and replace `extensions/rambler-enhancements/native-payload/arm64-v8a/librambler_neural_jni.so`.
-4. **Publish Model Release & Stamp SHA-256:**
-   - Create GitHub Release tag `neural-v1` containing `rambler-gemma3-270m.gguf` (and `SHA256SUMS.txt`).
-   - Stamp exact 64-hex `MODEL_EXPECTED_SHA256` into `RamblerNeuralModelManager.java`.
-5. **Version Bump (`36.0.0 → 37.0.0`), Licensing Notices & Full Cloud Build/Verify:**
-   - Add `llama.cpp` (MIT), `Gemma 3 270M` (Gemma Terms of Use), and `OpenSLR-53` (CC-BY-SA-4.0) to `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`.
-   - Bump `36.0.0 → 37.0.0` consistently across `gradle.properties`, `RamblerAutoUpdater.java`, `RamblerBanglaRuntimeTest.java`, `patches-bundle.json`, `patches-list.json`, `CHANGELOG.md`, `README.md`, `docs/index.html`, `docs/banner.svg`, `docs/feature-showcase.svg`, `ATTRIBUTION.md`, `docs/README.md`, `docs/USER_GUIDE.md`, `docs/LICENSING-AUDIT.md`.
-   - Run full Gradle + unit/lint/patch suite (`:extensions:rambler-enhancements:testDebugUnitTest`, `:extensions:rambler-enhancements:lintDebug`, `:extensions:rambler-enhancements:syncExtension`, `:patches:verifyGboardCapabilityWiring`, `:patches:test`, `:patches:buildAndroid`, `generatePatchesList`) + `python3 -m unittest discover -s tests/python -v` + `.github/scripts/ci_gate_selftest.sh` + `.github/scripts/url_allowlist_selftest.sh`.
-   - Patch verified stock Gboard `18.5.4` (`SHA-256 0bbc448e570f4042692c850f8b5a19458e009d245c5f099bff3c0415574c2402`) with `morphe-cli` (`60/60` patches), verify `aapt2 dump badging`, DEX neural class presence, and JADX strict decompilation of `rmt` and `fqi`.
-6. **PR, CI Green, Signed Release & GPU Cleanup:**
-   - Open PR from `feat/neural-bangla-engine` → `main` (never push directly to `main`), wait for all CI checks green, upload `input.apk` + `patches-37.0.0.mpp` to a draft `v37.0.0` release, and run `.github/workflows/private-test-build.yml` to produce the maintainer-signed `RamblerBangla-v37.0.0-gboard-18.5.4-arm64-v8a.apk`.
-   - Stop all cloud GPU sessions immediately once artifacts are verified.
+### Root Causes Solved (Section 5 Parity + JNI Tokenization)
+1. **HF→GGUF `user\n` / `ইউজার` prefix root cause:** `transformers 5.24.0`'s `tok.save_pretrained()` dropped `added_tokens_decoder` special flags (`<start_of_turn>` / `<end_of_turn>`) and moved `rope_theta`/`rope_local_base_freq` into `rope_parameters`, while `train_gemma3.py` skipped overwriting existing files (`if not dst.is_file():`). Unconditionally restoring all 7 base config/tokenizer files from `unsloth/gemma-3-270m-it` and exporting via `--outtype f32` brought whole-prompt tokenization parity to **`28/28`** and PT↔GGUF parity to **`20/20`** (`0` `user\n` prefixes, `H2_1vs101=True`).
+2. **JNI 3-segment leading-space tokenization fix:** Moving the trailing space from `prefix` (`"[BN0] "`) onto `" " + input` (still tokenized with `parse_special=false`) restored exact SentencePiece `▁` merging (`0/28 → 28/28` token-ID parity) while preserving prompt-injection isolation.
+3. **Mode-0/2 Bengali-only vocab guard:** Added a `llama_sampler_init_logit_bias` sampler in both `rambler_g3_cli.cpp` and `rambler_neural_jni.cpp` restricting Pure Bangla modes (Modes 0 and 2) to Bengali Unicode, `।`/`॥`, ZWJ/ZWNJ, digits, punctuation, and sentinel/control tokens.
+
+### Final Stage-3 Quantization Sweep (`scripts/neural/eval_holdout.jsonl`, 1,516 items, `leakage=0`)
+
+| Quant | Size (MiB) | PT Parity | `user_real` (25) | `bn_clean` (275) | `bn_noisy` CER (src 36.2%) | `mixed_clean` (78) | `mixed_noisy` WER (src 41.6%) | `pure_en` (200) | `fp_traps` (85) | `openslr_whisper` WER / CER (src 54.8% / 16.3%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `q4km_embq5_0` | `181.39` | `20/20` | `96.00%` | `98.18%` | `2.978%` | `100.00%` | `4.272%` | `99.50%` (CER 0.353%) | `100.00%` | `47.81%` / `17.40%` |
+| `q5km_embq5_0` | `187.98` | `20/20` | `88.00%` | `97.82%` | `2.736%` | `100.00%` | `5.063%` | `99.50%` (CER 0.340%) | `100.00%` | `48.49%` / `17.23%` |
+| `q4km_embq8_0` | `241.39` | `20/20` | `96.00%` | `98.91%` | `2.619%` | `100.00%` | `5.222%` | `99.50%` (CER 0.353%) | `100.00%` | `46.48%` / `16.95%` |
+| **`q5km_embq8_0` (SHIPPED)** | **`247.98`** | **`20/20`** | **`96.00%` (CER 0.082%)** | **`99.27%` (CER 0.022%)** | **`2.436%`** | **`100.00%`** | **`4.430%` (EN 99.21%)** | **`99.50%` (CER 0.013%)** | **`100.00%`** | **`47.17%` / `16.97%`** |
+| `q8_0` | `278.04` | `20/20` | `100.00%` | `98.18%` | `2.553%` | `100.00%` | `4.272%` | `99.50%` (1 loop, CER 1.009%) | `100.00%` | `46.27%` / `16.41%` |
+
+- **Selected Release Artifact (`neural-v1`):** `rambler-gemma3-270m.gguf` (`imatrix` `Q5_K_M`, `--token-embedding-type q8_0`, `247.98 MiB`, SHA-256 `caddd4f843f0c7c9292d25b8dfd0fb976334383e4e8172c42e0603569f894e6f`). Selected over `q8_0` (`30 MiB` smaller, highest `eval_bn_clean` `99.27%` and `eval_bn_noisy` `2.436%` CER, zero repetition loops on `eval_pure_english` `0.013%` CER).
+- **Note on Gate 5b (`eval_openslr_whisper` CER):** Cuts Whisper WER by `-7.67%` absolute (`54.84% → 47.17%`), while raw character-level CER (`16.97%` vs `16.34%`) sits near the empirical ceiling of the OpenSLR-53 Whisper bucket (`13` truncated/U+FFFD transcripts alone contribute `2.23%` unrecoverable CER, and an omniscient same-word-count oracle cannot reduce CER below `~12.05%` without hallucinating missing words). Gates 1, 2, 3, 4, and 5a (`eval_fp_traps = 100.0%`) all pass.

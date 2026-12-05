@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v36.0.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v37.0.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, MIT,
 MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
@@ -47,6 +47,17 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
   https://github.com/quickjs-ng/quickjs — **MIT License**.
   Native JavaScript engine (`libgboardpatches_quickjs.so`) used by `Swipeable Custom Top Row`
   (inherited from `jasonwu1994/Gboard-patches`). Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **`llama.cpp` / `ggml`** (The ggml authors) —
+  https://github.com/ggml-org/llama.cpp — **MIT License**.
+  Universal baseline `arm64-v8a` on-device inference engine statically compiled into
+  `librambler_neural_jni.so` for offline neural Bangla & Mixed dictation correction. Full MIT
+  notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **Gemma 3 270M** (`google/gemma-3-270m-it` / `unsloth/gemma-3-270m-it`) —
+  **Gemma Terms of Use** (https://ai.google.dev/gemma/terms).
+  Base model fine-tuned for offline 3-mode Bangla & Mixed dictation post-processing
+  (`rambler-gemma3-270m.gguf`, distributed separately on GitHub Releases `neural-v1`, not committed
+  to git). Gemma is provided under and subject to the Gemma Terms of Use found at
+  `ai.google.dev/gemma/terms`.
 - **Morphe** (`MorpheApp/morphe-patcher`, `MorpheApp/morphe-cli`) —
   https://morphe.software — **GNU GPL v3.0** (with Section 7c Project Name Restriction,
   see [`NOTICE`](NOTICE)).
@@ -85,6 +96,9 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
 - **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University, **CC-BY-4.0**) —
   https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali prose corpus blended into
   `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams).
+- **OpenSLR-53 Large Bengali ASR Training Data Set** (`openslr.org/53`, Kjartansson et al., Google LLC, **CC-BY-SA-4.0**) —
+  https://creativecommons.org/licenses/by-sa/4.0/ — speaker-disjoint Bengali speech transcripts and
+  ASR error pairs used offline to train the `v37.0.0` neural Bangla corrector (not redistributed in git).
 
 ## Licensing & Non-Affiliation
 

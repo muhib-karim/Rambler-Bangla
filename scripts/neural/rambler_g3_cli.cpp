@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 static void quiet_log(ggml_log_level level, const char * text, void * user_data) {
@@ -218,6 +220,75 @@ static std::string detokenize_vec(
     return out;
 }
 
+static bool decode_utf8_cp(const char * s, size_t len, size_t & i, uint32_t & cp) {
+    unsigned char c = (unsigned char)s[i];
+    if (c < 0x80) { cp = c; i += 1; return true; }
+    if ((c & 0xE0) == 0xC0 && i + 1 < len) {
+        cp = ((uint32_t)(c & 0x1F) << 6) | ((unsigned char)s[i + 1] & 0x3F);
+        i += 2; return true;
+    }
+    if ((c & 0xF0) == 0xE0 && i + 2 < len) {
+        cp = ((uint32_t)(c & 0x0F) << 12) | (((unsigned char)s[i + 1] & 0x3F) << 6) | ((unsigned char)s[i + 2] & 0x3F);
+        i += 3; return true;
+    }
+    if ((c & 0xF8) == 0xF0 && i + 3 < len) {
+        cp = ((uint32_t)(c & 0x07) << 18) | (((unsigned char)s[i + 1] & 0x3F) << 12) | (((unsigned char)s[i + 2] & 0x3F) << 6) | ((unsigned char)s[i + 3] & 0x3F);
+        i += 4; return true;
+    }
+    cp = c; i += 1; return false;
+}
+
+static bool is_allowed_bn_piece(const char * text) {
+    if (!text || !text[0]) return true;
+    size_t len = std::strlen(text);
+    size_t i = 0;
+    while (i < len) {
+        uint32_t cp = 0;
+        if (!decode_utf8_cp(text, len, i, cp)) return false;
+        if (cp < 0x80) {
+            if ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z')) return false;
+            continue;
+        }
+        if (cp == 0x2581) continue; // SentencePiece leading space
+        if (cp >= 0x0980 && cp <= 0x09FF) continue; // Bengali block
+        if (cp == 0x0964 || cp == 0x0965) continue; // Devanagari dari / double dari
+        if (cp == 0x200C || cp == 0x200D) continue; // ZWNJ / ZWJ
+        if (cp >= 0x2010 && cp <= 0x2026) continue; // dashes, curly quotes, ellipsis
+        return false;
+    }
+    return true;
+}
+
+static llama_sampler * build_bn_only_sampler(const llama_vocab * vocab) {
+    // Whitelist exact sentinel tokens (__P0__, __P1__, __P2__) so Pure Bangla modes never break masked spans.
+    std::unordered_set<llama_token> keep;
+    const std::string sent_probe = "__P0__ __P1__ __P2__ __P0__-এ __P1__-এর __P2__।";
+    for (llama_token t : tokenize_vec(vocab, sent_probe, false, false)) keep.insert(t);
+    for (llama_token t : tokenize_vec(vocab, " __P0__ __P1__ __P2__", false, false)) keep.insert(t);
+
+    const int32_t n_vocab = llama_vocab_n_tokens(vocab);
+    std::vector<llama_logit_bias> biases;
+    biases.reserve((size_t)n_vocab);
+    for (llama_token t = 0; t < n_vocab; ++t) {
+        if (keep.count(t) || llama_vocab_is_eog(vocab, t)) continue;
+        const int attr = (int)llama_vocab_get_attr(vocab, t);
+        if (attr & (LLAMA_TOKEN_ATTR_CONTROL | LLAMA_TOKEN_ATTR_BYTE | LLAMA_TOKEN_ATTR_UNDEFINED | LLAMA_TOKEN_ATTR_UNUSED)) {
+            continue;
+        }
+        const char * txt = llama_vocab_get_text(vocab, t);
+        if (!is_allowed_bn_piece(txt)) {
+            biases.push_back({t, -INFINITY});
+        }
+    }
+    auto sparams = llama_sampler_chain_default_params();
+    llama_sampler * chain = llama_sampler_chain_init(sparams);
+    if (!biases.empty()) {
+        llama_sampler_chain_add(chain, llama_sampler_init_logit_bias(n_vocab, (int32_t)biases.size(), biases.data()));
+    }
+    llama_sampler_chain_add(chain, llama_sampler_init_greedy());
+    return chain;
+}
+
 static std::string build_prompt(int mode, const std::string & input) {
     return "<start_of_turn>user\n[BN" + std::to_string(mode) + "] " + input + "<end_of_turn>\n<start_of_turn>model\n";
 }
@@ -291,11 +362,32 @@ static int run_parity(const char * model_path, const char * in_path, const char 
     while (std::getline(fin, line)) {
         if (line.empty()) continue;
         if (!parse_json_record(line, rec)) return 1;
-        std::string prompt = build_prompt(rec.mode, rec.text.empty() ? rec.input : rec.text);
+        std::string raw_in = rec.text.empty() ? rec.input : rec.text;
+        std::string prompt = build_prompt(rec.mode, raw_in);
         auto toks = tokenize_vec(vocab, prompt, true, true);
         std::string detok = detokenize_vec(vocab, toks, true, false);
+        // Compare JNI 3-segment tokenization (old trailing-space prefix vs space-prefixed user input)
+        std::vector<llama_token> t_old, t_fix;
+        {
+            auto p1 = tokenize_vec(vocab, "<start_of_turn>user\n[BN" + std::to_string(rec.mode) + "] ", true, true);
+            auto p2 = tokenize_vec(vocab, raw_in, false, false);
+            auto p3 = tokenize_vec(vocab, "<end_of_turn>\n<start_of_turn>model\n", false, true);
+            t_old.insert(t_old.end(), p1.begin(), p1.end());
+            t_old.insert(t_old.end(), p2.begin(), p2.end());
+            t_old.insert(t_old.end(), p3.begin(), p3.end());
+        }
+        {
+            auto p1 = tokenize_vec(vocab, "<start_of_turn>user\n[BN" + std::to_string(rec.mode) + "]", true, true);
+            auto p2 = tokenize_vec(vocab, " " + raw_in, false, false);
+            auto p3 = tokenize_vec(vocab, "<end_of_turn>\n<start_of_turn>model\n", false, true);
+            t_fix.insert(t_fix.end(), p1.begin(), p1.end());
+            t_fix.insert(t_fix.end(), p2.begin(), p2.end());
+            t_fix.insert(t_fix.end(), p3.begin(), p3.end());
+        }
         fout << "{\"id\":" << json_escape(rec.id)
              << ",\"toks\":" << int_array_json(toks)
+             << ",\"toks_3seg_old\":" << int_array_json(t_old)
+             << ",\"toks_3seg_fix\":" << int_array_json(t_fix)
              << ",\"detok\":" << json_escape(detok) << "}\n";
     }
     fout.flush();
@@ -349,8 +441,9 @@ int main(int argc, char ** argv) {
     }
 
     auto sparams = llama_sampler_chain_default_params();
-    llama_sampler * smpl = llama_sampler_chain_init(sparams);
-    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    llama_sampler * smpl_mixed = llama_sampler_chain_init(sparams);
+    llama_sampler_chain_add(smpl_mixed, llama_sampler_init_greedy());
+    llama_sampler * smpl_bn = build_bn_only_sampler(vocab);
     llama_batch_ext * batch = llama_batch_ext_init(ctx);
 
     std::ifstream fin(in_path);
@@ -372,6 +465,7 @@ int main(int argc, char ** argv) {
             prompt_toks.resize(240);
         }
 
+        llama_sampler * smpl = (mode == 1) ? smpl_mixed : smpl_bn;
         llama_memory_clear(llama_get_memory(ctx), true);
         llama_sampler_reset(smpl);
         batch_set_tokens(batch, prompt_toks.data(), (int32_t)prompt_toks.size(), 0);
@@ -452,7 +546,8 @@ int main(int argc, char ** argv) {
     std::printf("EVAL_DONE total=%d LOAD_MS=%.1f VM_RSS_MB=%.2f VM_HWM_MB=%.2f\n", count, load_ms, vm_rss_mb, vm_hwm_mb);
 
     llama_batch_ext_free(batch);
-    llama_sampler_free(smpl);
+    llama_sampler_free(smpl_bn);
+    llama_sampler_free(smpl_mixed);
     llama_free(ctx);
     llama_model_free(model);
     llama_backend_free();

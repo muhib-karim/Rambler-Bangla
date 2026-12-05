@@ -110,13 +110,26 @@ def verify_pt_gguf_parity(f16_path: pathlib.Path, q8_path: pathlib.Path):
 
 def ensure_gemma3_tokenizer_files(best_dir: pathlib.Path):
     from huggingface_hub import snapshot_download
-    base_dir = pathlib.Path(snapshot_download("unsloth/gemma-3-270m-it", allow_patterns=["tokenizer*", "*token*"]))
-    for fname in ("tokenizer.model", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "added_tokens.json"):
+    base_dir = pathlib.Path(
+        snapshot_download(
+            "unsloth/gemma-3-270m-it",
+            allow_patterns=["config.json", "generation_config.json", "tokenizer*", "*token*"],
+        )
+    )
+    for fname in (
+        "config.json",
+        "generation_config.json",
+        "tokenizer.model",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "special_tokens_map.json",
+        "added_tokens.json",
+    ):
         src = base_dir / fname
         dst = best_dir / fname
-        if src.is_file() and (not dst.is_file() or fname == "tokenizer.model"):
+        if src.is_file():
             shutil.copy2(src, dst)
-            print(f"Copied base tokenizer file: {fname}", flush=True)
+            print(f"Restored base file: {fname}", flush=True)
 
 
 def main():
@@ -124,19 +137,19 @@ def main():
         shutil.rmtree(OUT_DIR)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ensure_gemma3_tokenizer_files(BEST_DIR)
-    f16 = OUT_DIR / "rambler-gemma3-270m-f16.gguf"
+    f32 = OUT_DIR / "rambler-gemma3-270m-f32.gguf"
     q4km = OUT_DIR / "rambler-gemma3-270m-q4km-embq8_0.gguf"
     q4emb = OUT_DIR / "rambler-gemma3-270m-q4km-embq5_0.gguf"
     q8 = OUT_DIR / "rambler-gemma3-270m-q8_0.gguf"
 
-    run(f"python3 /content/llama.cpp/convert_hf_to_gguf.py {BEST_DIR} --outfile {f16} --outtype f16")
-    run(f"{QBIN} --token-embedding-type q5_0 {f16} {q4emb} Q4_K_M")
-    run(f"{QBIN} --token-embedding-type q8_0 {f16} {q4km} Q4_K_M")
-    run(f"{QBIN} {f16} {q8} Q8_0")
+    run(f"python3 /content/llama.cpp/convert_hf_to_gguf.py {BEST_DIR} --outfile {f32} --outtype f32")
+    run(f"{QBIN} --token-embedding-type q5_0 {f32} {q4emb} Q4_K_M")
+    run(f"{QBIN} --token-embedding-type q8_0 {f32} {q4km} Q4_K_M")
+    run(f"{QBIN} {f32} {q8} Q8_0")
 
-    verify_pt_gguf_parity(f16, q8)
-    if f16.exists():
-        f16.unlink()
+    verify_pt_gguf_parity(f32, q8)
+    if f32.exists():
+        f32.unlink()
 
     # Evaluate on full 1,516-item holdout using fast multi-core host CLI (compact q4emb first!)
     import os
