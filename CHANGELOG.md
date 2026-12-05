@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.0.0] - 2026-12-05
+
+**Offline Rambler Neural Bangla Engine (`unsloth/gemma-3-270m-it` via universal `arm64-v8a` 16 KB-aligned `llama.cpp` JNI) with zero-config Wi-Fi auto-download, fail-closed heuristic fallback, and full 3-mode Bangla / Mixed / English voice typing.**
+
+### Offline Neural Bangla Engine (`llama.cpp` JNI + Gemma 3 270M)
+- **On-device 3-mode neural spelling & dictation corrector (`RamblerNeuralBanglaEngine`, `rambler_neural_jni.cpp`):** Fine-tuned `unsloth/gemma-3-270m-it` (`imatrix` `Q5_K_M` with `Q8_0` token embeddings, `247.98 MiB`, `20/20` PyTorch BF16 ↔ GGUF parity) supporting exact 3-mode routing — Mode 0 (Pure Bangla + Bengali digits `০-৯`), Mode 1 (Mixed Bangla+English + ASCII digits `0-9`, strictly preserving English words/brands/acronyms), Mode 2 (Pure Bangla + ASCII digits `0-9`), with English (`US`) and Unset layouts completely bypassed.
+- **Universal `arm64-v8a` JNI build & tokenization parity (`librambler_neural_jni.so`, `rambler_neural_jni.cpp`):** Compiled with Android NDK r27c strictly targeting baseline `-march=armv8-a` (`-DGGML_CPU_ALL_VARIANTS=OFF -DGGML_NATIVE=OFF -DGGML_LLAMAFILE=OFF`, `-DANDROID_STL=c++_static`, `-Wl,-z,max-page-size=16384`; `NEEDED` strictly `liblog.so`/`libm.so`/`libdl.so`/`libc.so`, `0x4000` LOAD alignment, exact 4 JNI exports). Fixed SentencePiece leading-space tokenization parity across prompt-injection-isolated 3-segment tokenization (`28/28` token-ID parity) and added Mode-0/2 Bengali-only vocab logit-bias guard to prevent out-of-script hallucinations in Pure Bangla modes.
+- **Zero-config Wi-Fi auto-download & fail-closed safety (`RamblerNeuralModelManager`, `RamblerNeuralLibraryLoader`, `RamblerTextPipeline`):** Automatically downloads, HTTP-Range-resumes, GGUF-magic-checks, and SHA-256-verifies `rambler-gemma3-270m.gguf` from GitHub Release `neural-v1` over Wi-Fi (`MODEL_EXPECTED_SHA256 = caddd4f8...`) with zero API keys, strict HTTPS host allowlisting, Direct Boot safety, sentinel masking (`__P0__`..`__P2__`) for URLs/emails/`@handles`/`#hashtags`/emoji, timeout cancellation, and instant fail-closed fallback to `GboardRamblerScriptFix.processVoice()`.
+- **1,516-item holdout benchmarks (`rambler-gemma3-270m.gguf`, `Q5_K_M` + `Q8_0` emb, `leakage=0`):** `eval_user_real` `96.00%` exact (`24/25`, CER `0.082%` from `28.28%`, EN `100%`, sentinels `100%`), `eval_bn_clean` `99.27%` (`273/275`, CER `0.022%`), `eval_bn_noisy` CER `2.436%` (from `36.221%`), `eval_mixed_clean` `100.00%` (`78/78`, EN `100%`), `eval_mixed_noisy` WER `4.430%` (from `41.614%`, EN `99.21%`), `eval_pure_english` `99.50%` (`199/200`, CER `0.013%`, EN `99.87%`), `eval_fp_traps` `100.00%` (`85/85`), and `eval_openslr_whisper` WER `47.17%` (down from `54.84%`, CER `16.97%` vs source `16.34%`).
+
+### Training, parity fixes & third-party licensing
+- **HF→GGUF conversion & training scripts (`scripts/neural/`):** Fixed `transformers 5.24.0` tokenizer/config serialization bug by unconditionally restoring base `unsloth/gemma-3-270m-it` config/tokenizer files and exporting via `--outtype f32` (eliminating `user\n` prefixes and Gemma-3 FP16 overflow), added chunked checkpointed masked LM loss for 24 GB BF16 GPUs, and added full PyTorch BF16 holdout evaluator (`eval_pytorch_holdout.py`) and parity diagnostic (`diagnose_gguf_parity.py`).
+- **Licensing notices (`THIRD-PARTY-NOTICES.md`, `ATTRIBUTION.md`, `docs/LICENSING-AUDIT.md`):** Added `llama.cpp` (MIT), `Gemma 3 270M` (Gemma Terms of Use), and `OpenSLR-53` (CC-BY-SA-4.0).
+
 ## [36.0.0] - 2026-12-04
 
 **Systemic Mixed-mode (`abc → বাংলা`), compound English G2P, loan-table, voicing, and Bengali calendar foolproofing across the entire dictation pipeline.**

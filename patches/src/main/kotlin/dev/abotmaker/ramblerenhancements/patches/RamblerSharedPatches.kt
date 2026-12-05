@@ -20,6 +20,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.ClassDef
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
@@ -240,10 +241,13 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             val pipelineTargets = RamblerDynamicResolver.resolveCommitPipelineTargets(this, spacing)
             state.commitPipelineTargets = pipelineTargets
             installCommitPipelineHook(pipelineTargets)
-            if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
+            if (shouldInstallVoiceLifecycleHooks(state.selectedFeatures)) {
                 val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
                 state.voiceLifecycleTargets = lifecycleTargets
-                installVoiceLifecycleStatsHooks(lifecycleTargets)
+                installVoiceLifecycleStatsHooks(
+                    targets = lifecycleTargets,
+                    includeProductivityStats = RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures,
+                )
             }
         }
 
@@ -273,46 +277,146 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
 
         if (RamblerFeature.AT_MENTION_SUGGESTIONS in state.selectedFeatures) {
             state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
+        } else if (shouldInstallImeViewLifecycleHooks(state.selectedFeatures)) {
+            installImeViewLifecycleHooks(this)
         }
 
         rewriteDynamicConfigClinit(state)
     }
 }
 
-internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): NativeAtMentionTargets {
-    val inputViewType = "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
+internal fun shouldInstallVoiceLifecycleHooks(selectedFeatures: Set<RamblerFeature>): Boolean =
+    RamblerFeature.PRODUCTIVITY_TOOLS in selectedFeatures ||
+        RamblerFeature.BANGLA_PHONETIC in selectedFeatures
+
+internal fun shouldInstallImeViewLifecycleHooks(selectedFeatures: Set<RamblerFeature>): Boolean =
+    RamblerFeature.AT_MENTION_SUGGESTIONS in selectedFeatures ||
+        RamblerFeature.BANGLA_PHONETIC in selectedFeatures
+
+internal data class ImeLifecycleClassMatch(
+    val classType: String,
+    val inputViewFieldRef: String,
+)
+
+private data class ImeLifecycleClassTarget(
+    val imeClass: MutableClass,
+    val inputViewFieldRef: String,
+)
+
+private const val GBOARD_INPUT_VIEW_TYPE =
+    "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
+
+internal fun isImeLifecycleCandidate(
+    cls: ClassDef,
+    requireSelectionHook: Boolean,
+): String? {
+    val field = cls.instanceFields.firstOrNull { it.type == GBOARD_INPUT_VIEW_TYPE } ?: return null
+    val hasStart = cls.methods.any {
+        it.name == "onStartInputView" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
+            it.returnType == "V"
+    }
+    if (!hasStart) return null
+    val hasHidden = cls.methods.any {
+        it.name == "onWindowHidden" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+            it.parameterTypes.isEmpty() &&
+            it.returnType == "V"
+    }
+    if (!hasHidden) return null
+    if (requireSelectionHook) {
+        val hasSel = cls.methods.any {
+            it.name == "onUpdateSelection" &&
+                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                it.parameterTypes.map { p -> p.toString() } == listOf("I", "I", "I", "I", "I", "I") &&
+                it.returnType == "V"
+        }
+        if (!hasSel) return null
+    }
+    return field.name
+}
+
+internal fun resolveImeLifecycleClassMatch(
+    classes: Iterable<ClassDef>,
+    requireSelectionHook: Boolean = false,
+    classByTypeOut: MutableMap<String, ClassDef>? = null,
+    onClass: ((ClassDef) -> Unit)? = null,
+): ImeLifecycleClassMatch = resolveImeLifecycleClassMatch(
+    forEachClass = { visitor -> classes.forEach { cls -> visitor(cls) } },
+    requireSelectionHook = requireSelectionHook,
+    classByTypeOut = classByTypeOut,
+    onClass = onClass,
+)
+
+private fun resolveImeLifecycleClassMatch(
+    forEachClass: ((ClassDef) -> Unit) -> Unit,
+    requireSelectionHook: Boolean,
+    classByTypeOut: MutableMap<String, ClassDef>? = null,
+    onClass: ((ClassDef) -> Unit)? = null,
+): ImeLifecycleClassMatch {
     var imeClassType: String? = null
     var inputViewFieldName: String? = null
+
+    forEachClass { cls ->
+        classByTypeOut?.put(cls.type, cls)
+        onClass?.invoke(cls)
+        val fieldName = isImeLifecycleCandidate(cls, requireSelectionHook)
+        if (fieldName != null) {
+            if (imeClassType != null) {
+                throw PatchException(
+                    "FAIL-CLOSED: Multiple InputMethodService classes own InputView field: $imeClassType and ${cls.type}",
+                )
+            }
+            imeClassType = cls.type
+            inputViewFieldName = fieldName
+        }
+    }
+    val resolvedClass = imeClassType ?: throw PatchException(
+        if (requireSelectionHook) {
+            "FAIL-CLOSED: Could not find InputMethodService class with $GBOARD_INPUT_VIEW_TYPE field, onStartInputView, onWindowHidden, and onUpdateSelection"
+        } else {
+            "FAIL-CLOSED: Could not find InputMethodService class with $GBOARD_INPUT_VIEW_TYPE field, onStartInputView, and onWindowHidden"
+        },
+    )
+    val resolvedField = inputViewFieldName!!
+    return ImeLifecycleClassMatch(
+        classType = resolvedClass,
+        inputViewFieldRef = "$resolvedClass->$resolvedField:$GBOARD_INPUT_VIEW_TYPE",
+    )
+}
+
+private fun resolveImeLifecycleClass(
+    context: BytecodePatchContext,
+    requireSelectionHook: Boolean = false,
+    classByTypeOut: MutableMap<String, ClassDef>? = null,
+    onClass: ((ClassDef) -> Unit)? = null,
+): ImeLifecycleClassTarget {
+    val match = resolveImeLifecycleClassMatch(
+        forEachClass = { visitor -> context.classDefForEach { cls -> visitor(cls) } },
+        requireSelectionHook = requireSelectionHook,
+        classByTypeOut = classByTypeOut,
+        onClass = onClass,
+    )
+    return ImeLifecycleClassTarget(
+        imeClass = context.mutableClassDefBy(match.classType),
+        inputViewFieldRef = match.inputViewFieldRef,
+    )
+}
+
+internal fun installImeViewLifecycleHooks(context: BytecodePatchContext) {
+    val target = resolveImeLifecycleClass(context, requireSelectionHook = false)
+    installImeViewLifecycleHooksOnClass(target.imeClass)
+}
+
+internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): NativeAtMentionTargets {
     val classByType = hashMapOf<String, ClassDef>()
     var inputBundleClass: ClassDef? = null
-
-    context.classDefForEach { cls ->
-        classByType[cls.type] = cls
-        val field = cls.instanceFields.firstOrNull { it.type == inputViewType }
-        if (field != null) {
-            val hasStart = cls.methods.any {
-                it.name == "onStartInputView" &&
-                    it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
-                    it.returnType == "V"
-            }
-            val hasSel = cls.methods.any {
-                it.name == "onUpdateSelection" &&
-                    it.parameterTypes.map { p -> p.toString() } == listOf("I", "I", "I", "I", "I", "I") &&
-                    it.returnType == "V"
-            }
-            val hasHidden = cls.methods.any {
-                it.name == "onWindowHidden" && it.parameterTypes.isEmpty() && it.returnType == "V"
-            }
-            if (hasStart && hasSel && hasHidden) {
-                if (imeClassType != null) {
-                    throw PatchException(
-                        "FAIL-CLOSED: Multiple InputMethodService classes own InputView field: $imeClassType and ${cls.type}",
-                    )
-                }
-                imeClassType = cls.type
-                inputViewFieldName = field.name
-            }
-        }
+    val imeTarget = resolveImeLifecycleClass(
+        context = context,
+        requireSelectionHook = true,
+        classByTypeOut = classByType,
+    ) { cls ->
         val hasInputBundleTag = cls.methods.any { m ->
             m.implementation?.instructions?.any { insn ->
                 ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
@@ -328,13 +432,10 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
             inputBundleClass = cls
         }
     }
-    val resolvedClass = imeClassType
-        ?: throw PatchException("FAIL-CLOSED: Could not find InputMethodService class with $inputViewType field")
-    val resolvedField = inputViewFieldName!!
-    val imeClass = context.mutableClassDefBy(resolvedClass)
+    val imeClass = imeTarget.imeClass
     installAtMentionLifecycleHooksOnClass(
         imeClass = imeClass,
-        inputViewFieldRef = "$resolvedClass->$resolvedField:$inputViewType",
+        inputViewFieldRef = imeTarget.inputViewFieldRef,
     )
 
     val bundleDef = inputBundleClass
@@ -560,16 +661,53 @@ internal fun installNativeHandleEventHook(method: MutableMethod) {
     )
 }
 
-internal fun installAtMentionLifecycleHooksOnClass(
-    imeClass: MutableClass,
-    inputViewFieldRef: String,
-) {
-    val helperName = "ramblerBanglaAtMentionSelection"
-    val helperRef = "${imeClass.type}->$helperName(II)V"
+private val LEADING_STATIC_INVOKE_OPCODES = setOf(
+    Opcode.INVOKE_STATIC,
+    Opcode.INVOKE_STATIC_RANGE,
+)
 
+private val LEADING_DIRECT_INVOKE_OPCODES = setOf(
+    Opcode.INVOKE_DIRECT,
+    Opcode.INVOKE_DIRECT_RANGE,
+)
+
+private fun isMoveResultOpcode(opcode: Opcode): Boolean =
+    opcode == Opcode.MOVE_RESULT ||
+        opcode == Opcode.MOVE_RESULT_WIDE ||
+        opcode == Opcode.MOVE_RESULT_OBJECT
+
+internal fun advancePastMoveResult(
+    instructions: List<Instruction>,
+    candidateIndex: Int,
+): Int {
+    var insertAt = candidateIndex.coerceIn(0, instructions.size)
+    while (insertAt < instructions.size && isMoveResultOpcode(instructions[insertAt].opcode)) {
+        insertAt++
+    }
+    return insertAt
+}
+
+/**
+ * Finds the first safe instruction index after any leading invoke instructions matching [skipOpcodes].
+ * Never lands between an `invoke-*` (or `filled-new-array*`) and its immediately following `move-result*`.
+ */
+internal fun findSafeLeadingInsertIndex(
+    instructions: List<Instruction>,
+    skipOpcodes: Set<Opcode>,
+): Int {
+    var insertAt = 0
+    while (insertAt < instructions.size && instructions[insertAt].opcode in skipOpcodes) {
+        insertAt++
+        insertAt = advancePastMoveResult(instructions, insertAt)
+    }
+    return advancePastMoveResult(instructions, insertAt)
+}
+
+internal fun installImeViewLifecycleHooksOnClass(imeClass: MutableClass) {
     // 1. Hook onStartInputView right after any leading invoke-static hooks (e.g. Manual Incognito)
     val onStart = imeClass.methods.single {
         it.name == "onStartInputView" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
             it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
             it.returnType == "V"
     }
@@ -580,18 +718,105 @@ internal fun installAtMentionLifecycleHooksOnClass(
             ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputViewStarted") == true
     }
     if (!alreadyHasStart) {
-        var insertAt = 0
-        while (insertAt < startInsns.size &&
-            (startInsns[insertAt].opcode == Opcode.INVOKE_STATIC ||
-                startInsns[insertAt].opcode == Opcode.INVOKE_STATIC_RANGE)
-        ) {
-            insertAt++
-        }
+        val insertAt = findSafeLeadingInsertIndex(startInsns, LEADING_STATIC_INVOKE_OPCODES)
         onStart.addInstructions(
             insertAt,
             "invoke-static/range {p0 .. p1}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewStarted(Ljava/lang/Object;Landroid/view/inputmethod/EditorInfo;)V",
         )
     }
+
+    // 2. Hook onWindowHidden right after any leading invoke-static hooks (e.g. Editing Access Points)
+    val onHidden = imeClass.methods.single {
+        it.name == "onWindowHidden" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+            it.parameterTypes.isEmpty() &&
+            it.returnType == "V"
+    }
+    val hiddenInsns = onHidden.implementation?.instructions
+        ?: throw PatchException("onWindowHidden has no implementation")
+    val alreadyHasHidden = hiddenInsns.any {
+        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputWindowHidden") == true
+    }
+    if (!alreadyHasHidden) {
+        val insertAt = findSafeLeadingInsertIndex(hiddenInsns, LEADING_STATIC_INVOKE_OPCODES)
+        onHidden.addInstructions(
+            insertAt,
+            "invoke-static {}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputWindowHidden()V",
+        )
+    }
+
+    // 3. Hook onFinishInputView(Z)V if present so pending tokens flush & Bangla idle unload schedules when view finishes
+    val onFinishView = imeClass.methods.firstOrNull {
+        it.name == "onFinishInputView" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("Z") &&
+            it.returnType == "V"
+    }
+    val finishViewInsns = onFinishView?.implementation?.instructions
+    if (finishViewInsns != null) {
+        val alreadyHasFinish = finishViewInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputViewFinished") == true
+        }
+        if (!alreadyHasFinish) {
+            val insertAt = findSafeLeadingInsertIndex(finishViewInsns, LEADING_STATIC_INVOKE_OPCODES)
+            onFinishView.addInstructions(
+                insertAt,
+                "invoke-static/range {p0 .. p0}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewFinished(Ljava/lang/Object;)V",
+            )
+        }
+    }
+
+    // 4. Hook onDestroy()V, onLowMemory()V, and onTrimMemory(I)V if present to release native neural
+    //    Bangla resources immediately on teardown or memory pressure (0-arg static call needs zero
+    //    registers, never clobbers locals/params, and works for any registerCount).
+    val lowMemoryOrDestroyTargets = listOf(
+        imeClass.methods.firstOrNull {
+            it.name == "onDestroy" &&
+                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType == "V"
+        },
+        imeClass.methods.firstOrNull {
+            it.name == "onLowMemory" &&
+                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                it.parameterTypes.isEmpty() &&
+                it.returnType == "V"
+        },
+        imeClass.methods.firstOrNull {
+            it.name == "onTrimMemory" &&
+                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                it.parameterTypes.map { p -> p.toString() } == listOf("I") &&
+                it.returnType == "V"
+        },
+    )
+    val lowMemoryOrDestroyRef = "$TEXT_PIPELINE_TYPE->onLowMemoryOrDestroy()V"
+    for (lifecycleMethod in lowMemoryOrDestroyTargets) {
+        val insns = lifecycleMethod?.implementation?.instructions ?: continue
+        val alreadyHooked = insns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString() == lowMemoryOrDestroyRef
+        }
+        if (!alreadyHooked) {
+            val insertAt = findSafeLeadingInsertIndex(insns, LEADING_STATIC_INVOKE_OPCODES)
+            lifecycleMethod.addInstructions(
+                insertAt,
+                "invoke-static {}, $lowMemoryOrDestroyRef",
+            )
+        }
+    }
+}
+
+internal fun installAtMentionLifecycleHooksOnClass(
+    imeClass: MutableClass,
+    inputViewFieldRef: String,
+) {
+    val helperName = "ramblerBanglaAtMentionSelection"
+    val helperRef = "${imeClass.type}->$helperName(II)V"
+
+    // 1. Install shared IME view lifecycle hooks (onStartInputView, onWindowHidden, onFinishInputView, onDestroy/onLowMemory/onTrimMemory)
+    installImeViewLifecycleHooksOnClass(imeClass)
 
     // 2. Add private helper and hook onUpdateSelection after any leading invoke-direct helper (e.g. Calculator)
     imeClass.addHelperMethodIfMissing(
@@ -608,6 +833,7 @@ internal fun installAtMentionLifecycleHooksOnClass(
     )
     val onUpdate = imeClass.methods.single {
         it.name == "onUpdateSelection" &&
+            (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
             it.parameterTypes.map { p -> p.toString() } == listOf("I", "I", "I", "I", "I", "I") &&
             it.returnType == "V"
     }
@@ -618,13 +844,7 @@ internal fun installAtMentionLifecycleHooksOnClass(
             ?.reference?.toString() == helperRef
     }
     if (!alreadyHasUpdate) {
-        var insertAt = 0
-        while (insertAt < updateInsns.size &&
-            (updateInsns[insertAt].opcode == Opcode.INVOKE_DIRECT ||
-                updateInsns[insertAt].opcode == Opcode.INVOKE_DIRECT_RANGE)
-        ) {
-            insertAt++
-        }
+        val insertAt = findSafeLeadingInsertIndex(updateInsns, LEADING_DIRECT_INVOKE_OPCODES)
         val useRange = (onUpdate.implementation?.registerCount ?: 8) > 16
         if (useRange) {
             throw PatchException("FAIL-CLOSED: Unexpected registerCount > 16 in ${imeClass.type}->onUpdateSelection")
@@ -633,50 +853,6 @@ internal fun installAtMentionLifecycleHooksOnClass(
             insertAt,
             "invoke-direct {p0, p3, p4}, $helperRef",
         )
-    }
-
-    // 3. Hook onWindowHidden at entry
-    val onHidden = imeClass.methods.single {
-        it.name == "onWindowHidden" && it.parameterTypes.isEmpty() && it.returnType == "V"
-    }
-    val hiddenInsns = onHidden.implementation?.instructions
-        ?: throw PatchException("onWindowHidden has no implementation")
-    val alreadyHasHidden = hiddenInsns.any {
-        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-            ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputWindowHidden") == true
-    }
-    if (!alreadyHasHidden) {
-        onHidden.addInstructions(
-            0,
-            "invoke-static {}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputWindowHidden()V",
-        )
-    }
-
-    // 4. Hook onFinishInputView(Z)V if present so pending tokens flush when view finishes
-    val onFinishView = imeClass.methods.firstOrNull {
-        it.name == "onFinishInputView" &&
-            it.parameterTypes.map { p -> p.toString() } == listOf("Z") &&
-            it.returnType == "V"
-    }
-    val finishViewInsns = onFinishView?.implementation?.instructions
-    if (finishViewInsns != null) {
-        val alreadyHasFinish = finishViewInsns.any {
-            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-                ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputViewFinished") == true
-        }
-        if (!alreadyHasFinish) {
-            var insertAt = 0
-            while (insertAt < finishViewInsns.size &&
-                (finishViewInsns[insertAt].opcode == Opcode.INVOKE_STATIC ||
-                    finishViewInsns[insertAt].opcode == Opcode.INVOKE_STATIC_RANGE)
-            ) {
-                insertAt++
-            }
-            onFinishView.addInstructions(
-                insertAt,
-                "invoke-static/range {p0 .. p0}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewFinished(Ljava/lang/Object;)V",
-            )
-        }
     }
 }
 
@@ -700,18 +876,45 @@ internal fun installCommitPipelineHook(targets: CommitPipelineTargets) {
     )
 }
 
-internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
-    targets.onVoiceStartMethod.addInstructions(
-        0,
-        """
-        invoke-static {}, $DICTATION_STATS_TYPE->onVoiceStart()V
-        invoke-static/range {p0 .. p0}, $TEXT_PIPELINE_TYPE->onVoiceStart(Ljava/lang/Object;)V
-        """.trimIndent(),
-    )
-    targets.onListeningStopMethod.addInstructions(
-        0,
-        "invoke-static {}, $DICTATION_STATS_TYPE->onListeningStop()V",
-    )
+internal fun installVoiceLifecycleStatsHooks(
+    targets: VoiceLifecycleTargets,
+    includeProductivityStats: Boolean = true,
+) {
+    val onVoiceStartInsns = targets.onVoiceStartMethod.implementation?.instructions
+        ?: throw PatchException("onVoiceStart has no implementation")
+    val alreadyHasDictationStats = onVoiceStartInsns.any {
+        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference?.toString()?.contains("RamblerDictationStats;->onVoiceStart") == true
+    }
+    val alreadyHasTextPipeline = onVoiceStartInsns.any {
+        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference?.toString()?.contains("RamblerTextPipeline;->onVoiceStart") == true
+    }
+    val startHookLines = buildList {
+        if (includeProductivityStats && !alreadyHasDictationStats) {
+            add("invoke-static {}, $DICTATION_STATS_TYPE->onVoiceStart()V")
+        }
+        if (!alreadyHasTextPipeline) {
+            add("invoke-static/range {p0 .. p0}, $TEXT_PIPELINE_TYPE->onVoiceStart(Ljava/lang/Object;)V")
+        }
+    }
+    if (startHookLines.isNotEmpty()) {
+        targets.onVoiceStartMethod.addInstructions(0, startHookLines.joinToString("\n"))
+    }
+    if (includeProductivityStats) {
+        val onStopInsns = targets.onListeningStopMethod.implementation?.instructions
+            ?: throw PatchException("onListeningStop has no implementation")
+        val alreadyHasStop = onStopInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString()?.contains("RamblerDictationStats;->onListeningStop") == true
+        }
+        if (!alreadyHasStop) {
+            targets.onListeningStopMethod.addInstructions(
+                0,
+                "invoke-static {}, $DICTATION_STATS_TYPE->onListeningStop()V",
+            )
+        }
+    }
 }
 
 internal fun installToolbarAccessPointHooks(targets: AccessPointTargets) {

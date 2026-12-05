@@ -35,6 +35,8 @@ import android.widget.Toast;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLayoutPair;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings;
+import com.akshaykadam.pixelboard.extension.rambler.RamblerNeuralBanglaEngine;
+import com.akshaykadam.pixelboard.extension.rambler.RamblerNeuralModelManager;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -153,6 +155,10 @@ public final class RamblerEnhancementsActivity extends Activity {
     private boolean autoUpdateCheckedThisSession;
     private boolean isActivityResumed;
     private boolean installReceiverRegistered;
+    private RamblerNeuralModelManager.StatusListener neuralStatusListener;
+    private TextView neuralStatusValueView;
+    private TextView neuralStatusSummaryView;
+    private TextView neuralLayersSummaryView;
     private AlertDialog activeUpdateProgressDialog;
     private static volatile java.io.File lastVerifiedApkFile;
     private static volatile String lastVerifiedApkName;
@@ -514,6 +520,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         super.onResume();
         isActivityResumed = true;
         RamblerBackupManager.flushPendingDictionaryWords(this, true);
+        if (SECTION_BANGLA.equals(activeSection) && RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC) {
+            attachNeuralStatusListener();
+            RamblerNeuralModelManager.ensureAutoDownloadAsync(this);
+        }
         refreshUi();
         if (pendingInstallConfirmIntent != null) {
             Intent confirm = pendingInstallConfirmIntent;
@@ -528,11 +538,16 @@ public final class RamblerEnhancementsActivity extends Activity {
     @Override
     protected void onPause() {
         isActivityResumed = false;
+        detachNeuralStatusListener();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        detachNeuralStatusListener();
+        neuralStatusValueView = null;
+        neuralStatusSummaryView = null;
+        neuralLayersSummaryView = null;
         dismissUpdateProgressDialog();
         if (installReceiverRegistered) {
             installReceiverRegistered = false;
@@ -698,6 +713,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (contentContainer == null) {
             return;
         }
+        neuralStatusValueView = null;
+        neuralStatusSummaryView = null;
+        neuralLayersSummaryView = null;
         contentContainer.removeAllViews();
 
         if (activeSection == null) {
@@ -1005,15 +1023,44 @@ public final class RamblerEnhancementsActivity extends Activity {
                     refreshUi();
                 });
 
+        if (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC) {
+            addSectionHeader("Offline neural Bangla engine");
+            boolean neuralOn = GboardRamblerScriptFixSettings.isNeuralEnabled(this);
+            addToggleRow(
+                    "On-device neural engine (Gemma-3 270M)",
+                    "Zero-config offline arm64 neural model for natural Bangla & Mixed dictation (no API keys). Auto-downloads once on Wi-Fi and falls back seamlessly to the heuristic engine whenever unavailable.",
+                    neuralOn,
+                    checked -> {
+                        GboardRamblerScriptFixSettings.setNeuralEnabled(this, checked);
+                        if (checked) {
+                            RamblerNeuralModelManager.ensureAutoDownloadAsync(this);
+                        } else {
+                            RamblerNeuralModelManager.cancelDownload();
+                            RamblerNeuralBanglaEngine.onLowMemoryOrDestroy();
+                        }
+                        refreshUi();
+                    });
+
+            String neuralStatus = RamblerNeuralModelManager.getStatusText(this);
+            String neuralDetail = RamblerNeuralModelManager.getStatusDetail(this);
+            RowViews statusRow = addRow(
+                    "Offline neural model status",
+                    neuralDetail + "\nTap to download, redownload, or clear local model cache.",
+                    neuralStatus,
+                    true,
+                    this::showNeuralModelDialog);
+            neuralStatusValueView = statusRow.valueView;
+            neuralStatusSummaryView = statusRow.summaryView;
+        }
+
         addSectionHeader("Status");
-        int converted = GboardRamblerScriptFixSettings.getConvertedCount(this);
-        String activeLayers = "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
-                + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT
-                ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")
-                + (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
-                ? "3-Mode Phonetic + Mixed + Context LM engine: ACTIVE\n" : "Phonetic engine: not patched\n")
-                + "Converted voice commits: " + converted;
-        addRow("Active Bangla layers", activeLayers, enabled ? "Active" : "Paused", false, null);
+        RowViews layersRow = addRow(
+                "Active Bangla layers",
+                buildBanglaLayersSummary(),
+                enabled ? "Active" : "Paused",
+                false,
+                null);
+        neuralLayersSummaryView = layersRow.summaryView;
 
         if (RamblerDynamicConfig.FEATURE_HIDDEN_FLAGS || RamblerDynamicConfig.FEATURE_RAMBLER_EXTRAS) {
             addSectionHeader("Rambler voice extras (live override)");
@@ -1028,6 +1075,109 @@ public final class RamblerEnhancementsActivity extends Activity {
                 });
             }
         }
+    }
+
+    private String buildBanglaLayersSummary() {
+        int converted = GboardRamblerScriptFixSettings.getConvertedCount(this);
+        return "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
+                + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT
+                ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")
+                + (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
+                ? "3-Mode Phonetic + Mixed + Context LM engine: ACTIVE\n" : "Phonetic engine: not patched\n")
+                + (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
+                ? ("Offline neural engine: " + RamblerNeuralModelManager.getStatusText(this) + "\n") : "")
+                + "Converted voice commits: " + converted;
+    }
+
+    private void attachNeuralStatusListener() {
+        if (neuralStatusListener != null) {
+            return;
+        }
+        neuralStatusListener = (statusText, percent) -> {
+            if (isActivityResumed && !isFinishing() && !isDestroyed()
+                    && SECTION_BANGLA.equals(activeSection)) {
+                updateNeuralStatusViewsInPlace();
+            }
+        };
+        RamblerNeuralModelManager.addStatusListener(neuralStatusListener);
+    }
+
+    private void updateNeuralStatusViewsInPlace() {
+        if (neuralStatusValueView == null && neuralStatusSummaryView == null
+                && neuralLayersSummaryView == null) {
+            return;
+        }
+        String neuralStatus = RamblerNeuralModelManager.getStatusText(this);
+        String neuralDetail = RamblerNeuralModelManager.getStatusDetail(this);
+        if (neuralStatusValueView != null) {
+            neuralStatusValueView.setText(neuralStatus);
+        }
+        if (neuralStatusSummaryView != null) {
+            neuralStatusSummaryView.setText(
+                    neuralDetail + "\nTap to download, redownload, or clear local model cache.");
+        }
+        if (neuralLayersSummaryView != null) {
+            neuralLayersSummaryView.setText(buildBanglaLayersSummary());
+        }
+    }
+
+    private void detachNeuralStatusListener() {
+        if (neuralStatusListener != null) {
+            RamblerNeuralModelManager.removeStatusListener(neuralStatusListener);
+            neuralStatusListener = null;
+        }
+    }
+
+    private void showNeuralModelDialog() {
+        boolean downloading = RamblerNeuralModelManager.isDownloading();
+        boolean hasLocal = RamblerNeuralModelManager.hasLocalModelOrPartial(this);
+        String status = RamblerNeuralModelManager.getStatusText(this);
+        String detail = RamblerNeuralModelManager.getStatusDetail(this);
+        String message = "Status: " + status + "\n\n"
+                + detail + "\n\n"
+                + "Runs 100% locally on arm64-v8a with SHA-256 verified weights (no API keys or cloud requests).";
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Offline neural Bangla model")
+                .setMessage(message)
+                .setNegativeButton("Close", null);
+
+        if (downloading) {
+            builder.setPositiveButton("Cancel download", (d, w) -> {
+                RamblerNeuralModelManager.cancelDownload();
+                showToast("Neural model download cancelled.");
+                refreshUi();
+            });
+        } else {
+            String actionLabel = hasLocal ? "Redownload" : "Download now";
+            builder.setPositiveButton(actionLabel, (d, w) -> {
+                if (hasLocal) {
+                    RamblerNeuralBanglaEngine.onLowMemoryOrDestroy();
+                    RamblerNeuralModelManager.clearModel(this);
+                }
+                boolean started = RamblerNeuralModelManager.startDownloadAsync(this, true, null);
+                if (started) {
+                    showToast("Downloading offline neural Bangla model...");
+                } else {
+                    String err = RamblerNeuralModelManager.getLastError();
+                    showToast(err != null && !err.isEmpty()
+                            ? err
+                            : "Neural model download unavailable; using heuristic fallback.");
+                }
+                refreshUi();
+            });
+        }
+
+        if (hasLocal && !downloading) {
+            builder.setNeutralButton("Clear model", (d, w) -> {
+                RamblerNeuralBanglaEngine.onLowMemoryOrDestroy();
+                RamblerNeuralModelManager.clearModel(this);
+                showToast("Offline neural model cleared. Heuristic fallback active.");
+                refreshUi();
+            });
+        }
+
+        builder.show();
     }
 
     private void buildWaveformSection() {
@@ -2423,7 +2573,17 @@ public final class RamblerEnhancementsActivity extends Activity {
         contentContainer.addView(header, params);
     }
 
-    private void addRow(
+    private static final class RowViews {
+        final TextView valueView;
+        final TextView summaryView;
+
+        RowViews(TextView valueView, TextView summaryView) {
+            this.valueView = valueView;
+            this.summaryView = summaryView;
+        }
+    }
+
+    private RowViews addRow(
             String title,
             String summary,
             String badgeValue,
@@ -2454,8 +2614,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         topLine.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
+        TextView valueView = null;
         if (badgeValue != null && !badgeValue.isEmpty()) {
-            TextView valueView = new TextView(this);
+            valueView = new TextView(this);
             valueView.setText(badgeValue);
             valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             valueView.setTypeface(Typeface.DEFAULT_BOLD);
@@ -2480,6 +2641,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cardParams.bottomMargin = dp(9);
         contentContainer.addView(card, cardParams);
+        return new RowViews(valueView, summaryView);
     }
 
     private interface BooleanConsumer {
