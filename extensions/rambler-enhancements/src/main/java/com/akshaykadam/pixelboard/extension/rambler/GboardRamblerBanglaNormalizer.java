@@ -240,6 +240,11 @@ public final class GboardRamblerBanglaNormalizer {
         {"মাঘ মাশ", "মাঘ মাস"},
         {"ফাল্গুন মাশ", "ফাল্গুন মাস"},
         {"চৈত্র মাশ", "চৈত্র মাস"},
+        {"হায়ি গেছে", "হয়ে গেছে"},
+        {"হায়ি যায়", "হয়ে যায়"},
+        {"হায়ি গেল", "হয়ে গেল"},
+        {"দন্ত মেজে", "দাঁত মেজে"},
+        {"গুগল কলবে", "গুগল কোল্যাবে"},
     };
 
     private static final String[][] PREFIX_PHRASE_FIXES = {
@@ -251,6 +256,13 @@ public final class GboardRamblerBanglaNormalizer {
         {"একটু জর্জ কথা", "একটু জোরে কথা"},
         {"খুব জর্জ কথা", "খুব জোরে কথা"},
         {"আসতে চল", "আস্তে চল"},
+        {"দন্ত মাজ", "দাঁত মাজ"},
+        {"গুগল খুলবে মডেল", "গুগল কোল্যাবে মডেল"},
+        {"গুগল খুলবে কোড", "গুগল কোল্যাবে কোড"},
+        {"গুগল খুলবে রান", "গুগল কোল্যাবে রান"},
+        {"গুগল খুলবে ফিক্স", "গুগল কোল্যাবে ফিক্স"},
+        {"গুগল খুলবে টেস্ট", "গুগল কোল্যাবে টেস্ট"},
+        {"গুগল খুলবে ফাইল", "গুগল কোল্যাবে ফাইল"},
     };
 
     static {
@@ -537,6 +549,13 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("সাক্ষাত", "সাক্ষাৎ");
         m.put("যাবত", "যাবৎ");
         m.put("টীম", "টিম");
+        m.put("গবআরদ", "জিবোর্ড");
+        m.put("জিবর্ড", "জিবোর্ড");
+        m.put("গিবোর্ড", "জিবোর্ড");
+        m.put("রাডি", "রেডি");
+        m.put("হায়ি", "হয়ে");
+        m.put("ফোনেটিকাল", "ফোনেটিক্যাল");
+        m.put("ফনেটিক্যাল", "ফোনেটিক্যাল");
 
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
@@ -596,6 +615,9 @@ public final class GboardRamblerBanglaNormalizer {
                 }
                 String word = text.substring(i, end);
                 if (!userDictWords.contains(word)) {
+                    if (word.length() >= 4 && word.endsWith("ংএর")) {
+                        word = word.substring(0, word.length() - 3) + "ংয়ের";
+                    }
                     String fixed = lookupSpellingFix(word);
                     if (fixed != null) {
                         word = fixed;
@@ -698,6 +720,15 @@ public final class GboardRamblerBanglaNormalizer {
         }
         if (out.contains("আল")) {
             out = fixAllahContext(out);
+        }
+        if (out.contains("জে") || out.contains("বোঝা যে")) {
+            out = fixVerbJeToJay(out);
+        }
+        if (out.contains("আ ")) {
+            out = fixStandaloneAaDemonstrative(out);
+        }
+        if (out.contains("অ্যাজ")) {
+            out = fixContextualAsToAj(out);
         }
 
         // Sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
@@ -1285,6 +1316,226 @@ public final class GboardRamblerBanglaNormalizer {
                         sb = new StringBuilder(n + 8);
                     }
                     sb.append(text, last, idx).append("আষাঢ়");
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
+    }
+
+    private static final Set<String> JAY_PRECEDING_VERBS = buildSet(
+            "চলে", "বোঝা", "খাইতে", "খেতে", "ঘুমাইতে", "ঘুমাতে", "দেখতে", "দেখা",
+            "শুনতে", "শোনা", "বলতে", "বলা", "করতে", "করা", "যেতে", "যাইতে",
+            "আসতে", "থাকতে", "থাকা", "পড়তে", "পড়া", "লিখতে", "লেখা", "হয়ে",
+            "হতে", "দিয়ে", "নিয়ে", "কমে", "বেড়ে", "ভেঙে", "মিশে", "মরে",
+            "হেরে", "উঠে", "বসে", "পাওয়া", "নেওয়া", "দেওয়া", "যাওয়া", "চেনা",
+            "জানা", "মানা", "পালিয়ে", "উড়ে", "ভরে", "গলে", "সরে", "ঝরে",
+            "নড়ে", "খুলে", "ঢুকে", "বেরিয়ে", "ফিরে", "ছুটে", "দৌড়ে", "পৌঁছে",
+            "এগিয়ে", "পিছিয়ে", "হারিয়ে", "ফুরিয়ে", "শুকিয়ে", "পচে", "গিয়ে");
+
+    private static final Set<String> AA_DEMONSTRATIVE_FOLLOWERS = buildSet(
+            "পার্টটা", "পুরো", "পুরা", "পুরোটা", "পুরাটা", "জিনিসটা", "কাজটা",
+            "সমস্যাটা", "ব্যাপারটা", "মডেলটা", "কিবোর্ডটা", "লাইনটা", "অ্যাপটা",
+            "জায়গাটা", "লেখাটা", "কথাটা", "কারণে", "জন্য", "সময়", "সময়ে",
+            "বারের", "দিকে", "ভাবে", "রকম", "ধরনের", "পর্যন্ত", "অবস্থা",
+            "ক্ষেত্রে", "ব্যাপারে", "বিষয়ে");
+
+    private static final Set<String> AS_ENGLISH_FOLLOWERS = buildSet(
+            "ওয়েল", "ইন", "ইফ", "আ", "এ", "দ্য", "ইট", "ইউ", "সুন", "ফার",
+            "লং", "মাচ", "মেনি", "পার", "ফর", "টু", "অলওয়েজ", "ইউজুয়াল",
+            "ইজ", "অফ", "পসিবল", "আস", "শোন", "মেনশনড", "এক্সপেক্টেড");
+
+    private static final Set<String> BANGLA_SENTENCE_CUES = buildSet(
+            "আমি", "আমরা", "তুমি", "তোমার", "আপনি", "সে", "তারা", "আমার",
+            "করব", "করবো", "করছি", "করেছি", "করে", "হবে", "হচ্ছে", "গেছে",
+            "যাব", "যাবো", "আসবে", "বলছি", "থেকে", "আবার", "সকালে", "বিকেলে",
+            "রাতে", "দুপুরে", "সন্ধ্যায়", "মডেলটা", "কাজটা", "দিন", "খুব",
+            "অনেক", "সব", "কিন্তু", "তাই", "এখন", "ভালো");
+
+    /**
+     * Repairs Bengali ASR homophone slip {@code <verb> জে} -> {@code <verb> যায়} (e.g. চলে জে,
+     * খাইতে জে, ঘুমাইতে জে, বোঝা জে) and clause-final {@code বোঝা যে নাকি/না} -> {@code বোঝা যায়},
+     * while preserving genuine standalone names like জে কে রাউলিং and subordinate clauses.
+     */
+    private static String fixVerbJeToJay(String text) {
+        String out = text;
+        if (out.contains("জে") && !userDictWords.contains("জে")) {
+            StringBuilder sb = null;
+            int n = out.length();
+            int last = 0;
+            int i = 0;
+            while (i < n) {
+                int idx = out.indexOf("জে", i);
+                if (idx < 0) {
+                    break;
+                }
+                int end = idx + 2;
+                boolean leftOk = idx == 0 || !isAnyWordChar(out.charAt(idx - 1));
+                boolean rightOk = end == n || !isAnyWordChar(out.charAt(end));
+                if (leftOk && rightOk) {
+                    String prev = extractPrevWord(out, idx);
+                    if (JAY_PRECEDING_VERBS.contains(prev)) {
+                        if (sb == null) {
+                            sb = new StringBuilder(n + 8);
+                        }
+                        sb.append(out, last, idx).append("যায়");
+                        last = end;
+                        i = end;
+                        continue;
+                    }
+                }
+                i = idx + 1;
+            }
+            if (sb != null) {
+                sb.append(out, last, n);
+                out = sb.toString();
+            }
+        }
+        if (out.contains("বোঝা যে")) {
+            StringBuilder sb = null;
+            int n = out.length();
+            int last = 0;
+            int i = 0;
+            final String target = "বোঝা যে";
+            while (i < n) {
+                int idx = out.indexOf(target, i);
+                if (idx < 0) {
+                    break;
+                }
+                int end = idx + target.length();
+                boolean leftOk = idx == 0 || !isAnyWordChar(out.charAt(idx - 1));
+                boolean rightOk = end == n || !isAnyWordChar(out.charAt(end));
+                if (leftOk && rightOk) {
+                    String next = extractNextWord(out, end);
+                    char nextCh = nextNonSpaceChar(out, end);
+                    boolean clauseEnd = nextCh == 0 || isClauseEndChar(nextCh);
+                    boolean repairNext = clauseEnd
+                            || "নাকি".equals(next)
+                            || "কিনা".equals(next)
+                            || "না".equals(next);
+                    if (repairNext) {
+                        if (sb == null) {
+                            sb = new StringBuilder(n + 8);
+                        }
+                        sb.append(out, last, idx).append("বোঝা যায়");
+                        last = end;
+                        i = end;
+                        continue;
+                    }
+                }
+                i = idx + 1;
+            }
+            if (sb != null) {
+                sb.append(out, last, n);
+                out = sb.toString();
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Repairs standalone {@code আ} misheard from Bengali {@code এই} before demonstrative nouns
+     * (e.g. {@code আ পার্টটা} -> {@code এই পার্টটা}, {@code আ পুরো} -> {@code এই পুরো}) or from
+     * English letter labels before digits ({@code আ ১:} -> {@code এ ১:}).
+     */
+    private static String fixStandaloneAaDemonstrative(String text) {
+        StringBuilder sb = null;
+        int n = text.length();
+        int last = 0;
+        int i = 0;
+        while (i < n) {
+            int idx = text.indexOf("আ ", i);
+            if (idx < 0) {
+                break;
+            }
+            boolean leftOk = idx == 0 || !isAnyWordChar(text.charAt(idx - 1));
+            int end = idx + 1;
+            if (leftOk) {
+                String next = extractNextWord(text, end);
+                String repl = null;
+                if (AA_DEMONSTRATIVE_FOLLOWERS.contains(next)) {
+                    repl = "এই";
+                } else if (isNumericToken(next)) {
+                    repl = "এ";
+                }
+                if (repl != null) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 8);
+                    }
+                    sb.append(text, last, idx).append(repl);
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
+    }
+
+    /**
+     * Repairs {@code অ্যাজ} -> {@code আজ} when Rambler ASR mishears Bengali {@code আজ} as English
+     * {@code as} inside a native Bengali sentence, while leaving English-in-Bangla idioms like
+     * {@code অ্যাজ ওয়েল} / {@code অ্যাজ ইন} untouched.
+     */
+    private static String fixContextualAsToAj(String text) {
+        if (userDictWords.contains("অ্যাজ")) {
+            return text;
+        }
+        boolean hasBanglaCue = false;
+        int n = text.length();
+        int pos = 0;
+        while (pos < n) {
+            if (isBengaliWordChar(text.charAt(pos))) {
+                int wEnd = pos + 1;
+                while (wEnd < n && isBengaliWordChar(text.charAt(wEnd))) {
+                    wEnd++;
+                }
+                if (BANGLA_SENTENCE_CUES.contains(text.substring(pos, wEnd))) {
+                    hasBanglaCue = true;
+                    break;
+                }
+                pos = wEnd;
+            } else {
+                pos++;
+            }
+        }
+        if (!hasBanglaCue) {
+            return text;
+        }
+        StringBuilder sb = null;
+        int last = 0;
+        int i = 0;
+        final String target = "অ্যাজ";
+        while (i < n) {
+            int idx = text.indexOf(target, i);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + target.length();
+            boolean leftOk = idx == 0 || !isAnyWordChar(text.charAt(idx - 1));
+            boolean rightOk = end == n || !isAnyWordChar(text.charAt(end));
+            if (leftOk && rightOk) {
+                String prev = extractPrevWord(text, idx);
+                String next = extractNextWord(text, end);
+                boolean prevIsEnLoan = !prev.isEmpty() && GboardRamblerLoanSpell.isKnownLoanOutput(prev);
+                boolean nextIsAsIdiom = AS_ENGLISH_FOLLOWERS.contains(next);
+                if (!prevIsEnLoan && !nextIsAsIdiom) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 8);
+                    }
+                    sb.append(text, last, idx).append("আজ");
                     last = end;
                     i = end;
                     continue;

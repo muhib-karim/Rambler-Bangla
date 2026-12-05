@@ -431,7 +431,32 @@ public final class GboardRamblerLoanSpell {
       "percentage", "পার্সেন্টেজ",
       "solutions", "সল্যুশনস",
       "appropriate", "অ্যাপ্রোপ্রিয়েট",
-      "excellent", "এক্সিলেন্ট");
+      "excellent", "এক্সিলেন্ট",
+      "gboard", "জিবোর্ড",
+      "colab", "কোল্যাব",
+      "ready", "রেডি",
+      "gemini", "জেমিনি",
+      "gemma", "জেমা",
+      "claude", "ক্লড",
+      "chatgpt", "চ্যাটজিপিটি",
+      "openai", "ওপেনএআই",
+      "deepseek", "ডিপসিক",
+      "pixel", "পিক্সেল",
+      "python", "পাইথন",
+      "kotlin", "কটলিন",
+      "java", "জাভা",
+      "docker", "ডকার",
+      "linux", "লিনাক্স",
+      "morphe", "মর্ফি",
+      "pull", "পুল",
+      "request", "রিকোয়েস্ট",
+      "deploy", "ডিপ্লয়",
+      "deploying", "ডিপ্লয়িং",
+      "paragraph", "প্যারাগ্রাফ",
+      "switching", "সুইচিং",
+      "completely", "কমপ্লিটলি",
+      "phonetically", "ফোনেটিক্যালি",
+      "improvement", "ইমপ্রুভমেন্ট");
 
   private static final HashSet<String> CURATED_OUTPUTS = buildCuratedOutputs();
   private static volatile HashSet<String> loanOutputs;

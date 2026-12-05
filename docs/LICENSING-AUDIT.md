@@ -1,6 +1,6 @@
-# Licensing audit (`v37.0.0`)
+# Licensing audit (`v37.0.1`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v37.0.0`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v37.0.1`.
 
 ## Open-source & third-party compliance
 
@@ -13,8 +13,6 @@ Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standal
 | PixelBoard (legacy 18.3.1 carrier & runtime ABI) | Akshay Kadam (`Akshayykadam/PixelBoard`) | **GNU GPL v3.0** | Full attribution and GPL §5a modification notices preserved. |
 | Hex by Anomaly (waveform animations) | Christopher Langton (`anomalyco/hex`) | **MIT License** | Verbatim MIT notice in `THIRD-PARTY-NOTICES.md`; credited in `ATTRIBUTION.md` and UI. |
 | QuickJS / QuickJS-NG (`libgboardpatches_quickjs.so`) | Fabrice Bellard, Charlie Gordon & QuickJS-NG contributors | **MIT License** | Verbatim MIT notice in `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`. |
-| `llama.cpp` / `ggml` (`librambler_neural_jni.so`) | The ggml authors (`ggml-org/llama.cpp`) | **MIT License** | Universal `-march=armv8-a` static build; verbatim MIT notice in `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`. |
-| Gemma 3 270M (`rambler-gemma3-270m.gguf`) | Google LLC / Unsloth (`gemma-3-270m-it`) | **Gemma Terms of Use** | Fine-tuned offline GGUF distributed separately on GitHub Releases (`neural-v1`), never committed to git; Gemma Terms of Use & modification notice in `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`. |
 | Morphe Patcher & CLI (`app.morphe.patches`) | `MorpheApp` (`morphe.software`) | **GNU GPL v3.0** + Section 7c | Verbatim Section 7c Project Name Restriction preserved in `NOTICE`; distinct product name used. |
 | Avro Keyboard phonetic dictionary | `OthmanAhmad/Avro` | **MPL 2.0** | Compatible with GPL-3.0 (MPL-2.0 §3.3); credited in notices and README. |
 | CMU Pronouncing Dictionary | Carnegie Mellon University | **BSD-style** | Verbatim notice in `NOTICE-cmudict.txt`. |
@@ -23,7 +21,6 @@ Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standal
 | HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`) | `hermitdave/FrequencyWords` | **MIT / CC-BY-SA** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and README. |
 | AI4Bharat Aksharantar (`ben`) | `ai4bharat/Aksharantar` | **CC-BY-4.0** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and README. |
 | OPUS OpenSubtitles (`bn` v2018/v2024) & Leipzig Corpora (`ben_wikipedia_2021_300K`) | OPUS / Leipzig University | **Open corpus / CC-BY-4.0** | Compiled offline into `GboardRamblerBanglaLMData.java`; credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, README, and Pages. |
-| OpenSLR-53 Large Bengali ASR Training Data Set | Kjartansson et al., Google LLC (`openslr.org/53`) | **CC-BY-SA-4.0** | Used offline for speaker-disjoint neural training pairs (not redistributed in git); credited in `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`. |
 | smali / baksmali | JesusFreke | **BSD License** | Fetched at build time via SHA-256 checksums (`scripts/bootstrap_tools.sh`), not vendored. |
 | Proprietary Gboard binaries, DEX dumps, models, keys | Google LLC (Proprietary) | **Not in git** | `.gitignore` and CI keep `.apk`, `.apks`, `.dex`, `.mpp`, `.rve`, and keystores out of version control. Target prompt checks use SHA-256 hashes and minimal anchors only. |
 

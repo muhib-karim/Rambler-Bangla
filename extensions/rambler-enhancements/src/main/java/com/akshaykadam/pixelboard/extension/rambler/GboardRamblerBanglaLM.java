@@ -203,6 +203,23 @@ public final class GboardRamblerBanglaLM {
         return contextScore(s, prev, cand, next);
     }
 
+    private static boolean isNaturalAseSubject(String prev) {
+        if (prev == null) {
+            return false;
+        }
+        return "লেখা".equals(prev)
+                || "বানান".equals(prev)
+                || "মেসেজ".equals(prev)
+                || "কল".equals(prev)
+                || "ফোন".equals(prev)
+                || "রিপ্লাই".equals(prev)
+                || "নোটিফিকেশন".equals(prev)
+                || "উত্তর".equals(prev)
+                || "কথা".equals(prev)
+                || "আওয়াজ".equals(prev)
+                || "শব্দ".equals(prev);
+    }
+
     private static double contextScore(Snapshot s, String prev, String cand, String next) {
         double left = (prev != null && !prev.isEmpty())
                 ? bigramLogP(s, prev, cand)
@@ -319,6 +336,9 @@ public final class GboardRamblerBanglaLM {
             if (confGroup != null) {
                 for (String cand : confGroup) {
                     if (cand.equals(obs) || !GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, 3)) {
+                        continue;
+                    }
+                    if ("আসে".equals(obs) && "আছে".equals(cand) && isNaturalAseSubject(prev)) {
                         continue;
                     }
                     boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rambler Bangla: Offline Neural Bangla Engine &amp; 60-Patch Morphe Suite for Gboard 18.5.4</title>
-<meta name="description" content="Rambler Bangla v37.0.0 pairs an offline Gemma 3 270M neural dictation engine (universal arm64-v8a llama.cpp JNI) with 60 Morphe patches for Gboard 18.5.4: Pure Bangla, Mixed Bangla+English, Auto-Learn, SwiftKey Mode, personalized @mention/email/digit strip, Hex waveforms, AMOLED Dark, and SHA-256 verified updates. GPL-3.0.">
+<title>Rambler Bangla: 3-Mode Bangla &amp; Mixed Voice Engine &amp; 60-Patch Morphe Suite for Gboard 18.5.4</title>
+<meta name="description" content="Rambler Bangla v37.0.1 pairs a zero-hallucination offline Bangla orthography &amp; Context LM engine with 60 Morphe patches for Gboard 18.5.4: Pure Bangla, Mixed Bangla+English, Auto-Learn, SwiftKey Mode, personalized @mention/email/digit strip, Hex waveforms, AMOLED Dark, and SHA-256 verified updates. GPL-3.0.">
 <meta name="theme-color" content="#071222">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta property="og:title" content="Rambler Bangla v37.0.0">
-<meta property="og:description" content="Offline Gemma 3 270M neural Bangla and Mixed dictation plus 60 Morphe patches for Gboard 18.5.4.">
+<meta property="og:title" content="Rambler Bangla v37.0.1">
+<meta property="og:description" content="Instant zero-hallucination Bangla and Mixed voice typing plus 60 Morphe patches for Gboard 18.5.4.">
 <meta property="og:image" content="https://muhib-karim.github.io/Rambler-Bangla/assets/1-banner.png">
 <link rel="icon" href="assets/4-favicon.png">
 <style>
@@ -560,7 +560,6 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ul>
 <li><a href="#install">Install</a></li>
 <li><a href="#layouts">3-Mode voice</a></li>
-<li><a href="#benchmarks">Benchmarks</a></li>
 <li><a href="#features">Features</a></li>
 <li><a href="#how">How it works</a></li>
 <li><a href="#faq">FAQ</a></li>
@@ -576,22 +575,22 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wrap">
 <div class="hero-inner">
 <h1>Dictate in Bangla.<br><span class="accent">Get Bangla.</span></h1>
-<p class="lede">Offline Gemma 3 270M neural dictation correction and 60 Morphe patches for Gboard 18.5.4. Pure Bangla, true Mixed Bangla+English, zero API keys.</p>
+<p class="lede">Zero-hallucination 3-mode Bangla &amp; Mixed voice dictation engine and 60 Morphe patches for Gboard 18.5.4. Instant, offline, zero API keys.</p>
 <div class="hero-action">
-<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v37.0.0 APK</a>
+<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v37.0.1 APK</a>
 <a class="hero-link" href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">Add patch source to Morphe</a>
 </div>
 </div>
 
-<!-- Pure-CSS Interactive 3-Mode Neural Workbench (zero JavaScript) -->
-<div class="workbench" role="region" aria-label="Interactive offline neural dictation preview">
+<!-- Pure-CSS Interactive 3-Mode Dictation Workbench (zero JavaScript) -->
+<div class="workbench" role="region" aria-label="Interactive offline dictation preview">
 <input class="wb-radio" type="radio" name="nb-mode" id="m0" checked>
 <input class="wb-radio" type="radio" name="nb-mode" id="m1">
 <input class="wb-radio" type="radio" name="nb-mode" id="m2">
 <input class="wb-radio" type="radio" name="nb-mode" id="m3">
 
 <div class="wb-bar">
-<span class="wb-title">Real outputs from rambler-gemma3-270m.gguf (v37.0.0)</span>
+<span class="wb-title">Verified deterministic outputs in Rambler Bangla (v37.0.1)</span>
 <div class="wb-tabs" role="tablist" aria-label="Choose dictation keyboard mode">
 <label class="wb-tab" for="m0">Mode 0: Pure Bangla (০-৯)</label>
 <label class="wb-tab" for="m1">Mode 1: Mixed (abc → বাংলা)</label>
@@ -603,31 +602,31 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wb-panels">
 <div class="wb-panel p-m0">
 <div class="wb-case">
-<p class="wb-meta">Noisy Romanized + Bengali speech input</p>
-<p class="wb-in">ami ajj সকালে বাড়ি jabo.</p>
-<p class="wb-out" lang="bn">আমি আজ সকালে বাড়ি যাব।</p>
-<p class="wb-note">Fixed spelling, script, and Bengali dari offline with Mode-0 Bengali vocab guard.</p>
+<p class="wb-meta">Verb homophone &amp; ASR spelling repair</p>
+<p class="wb-in">সে সকালে চলে জে, দুপুরে খাইতে জে আর রাতে ঘুমাইতে জে।</p>
+<p class="wb-out" lang="bn">সে সকালে চলে যায়, দুপুরে খাইতে যায় আর রাতে ঘুমাইতে যায়।</p>
+<p class="wb-note">Repairs verb-linked জে/যে slips while keeping names like জে কে রাউলিং untouched.</p>
 </div>
 <div class="wb-case">
-<p class="wb-meta">Context-sensitive calendar &amp; voicing correction</p>
-<p class="wb-in">পৌষ মাজ, ফাল্গুন মাজ, চৈত্র মাজ।</p>
-<p class="wb-out" lang="bn">পৌষ মাস, ফাল্গুন মাস, চৈত্র মাস।</p>
-<p class="wb-note">Fixes calendar homophones while keeping "দাঁত মাজ ভালো করে।" 100% untouched.</p>
+<p class="wb-meta">Context-sensitive calendar &amp; loanword repair</p>
+<p class="wb-in">আ ৪: আমি ১০০% রাডি, অ্যাজ গুগল খুলবে মডেলটা আবার ফিক্স করব।</p>
+<p class="wb-out" lang="bn">এ ৪: আমি ১০০% রেডি, আজ গুগল কোল্যাবে মডেলটা আবার ফিক্স করব।</p>
+<p class="wb-note">Fixes ASR loanword garbles and converts numerals to Bengali ০-৯ offline.</p>
 </div>
 </div>
 
 <div class="wb-panel p-m1">
 <div class="wb-case">
 <p class="wb-meta">Intra-sentence Mixed Bangla + English input</p>
-<p class="wb-in">kal aamaar office এ meeting ache।</p>
-<p class="wb-out" lang="bn">কাল আমার office এ meeting আছে।</p>
-<p class="wb-note">Converts Bengali clauses to Unicode while keeping office and meeting in English.</p>
+<p class="wb-in">এখন বাংলা ar English সবকিছু সুন্দরভাবে মিশিয়ে বলছি, দেখা যাক কতটুকু ঠিক hay.</p>
+<p class="wb-out" lang="bn">এখন বাংলা আর English সবকিছু সুন্দরভাবে মিশিয়ে বলছি, দেখা যাক কতটুকু ঠিক হয়।</p>
+<p class="wb-note">Converts short Bangla grammar words while preserving English tokens cleanly.</p>
 </div>
 <div class="wb-case">
-<p class="wb-meta">Everyday mixed work &amp; study dictation</p>
-<p class="wb-in">আমি ajj online class karbo.</p>
-<p class="wb-out" lang="bn">আমি আজ online class করব।</p>
-<p class="wb-note">99.21% English word preservation and 89.4% noisy Mixed WER reduction on holdout.</p>
+<p class="wb-meta">Tech terms, enclitics &amp; years in Mixed mode</p>
+<p class="wb-in">আমার laptop-a Google Colab open করে 2026 saler update-টা test করবো।</p>
+<p class="wb-out" lang="bn">আমার laptop-এ Google Colab open করে 2026 সালের update-টা test করবো।</p>
+<p class="wb-note">Preserves English words and brands 100% while converting Bengali enclitics and saler.</p>
 </div>
 </div>
 
@@ -639,32 +638,32 @@ footer p{margin:0 0 10px;max-width:78ch}
 <p class="wb-note">Full Bengali script output while preserving ASCII numerals (0-9) cleanly.</p>
 </div>
 <div class="wb-case">
-<p class="wb-meta">Protected URLs, emails, handles, and emoji</p>
-<p class="wb-in">check https://example.com @username</p>
-<p class="wb-out" lang="bn">চেক https://example.com @username</p>
-<p class="wb-note">Strict __P0__..__P2__ sentinel masking ensures zero corruption of links or handles.</p>
+<p class="wb-meta">Protected URLs, emails, handles, and time spans</p>
+<p class="wb-in">check https://example.com @username 5pm</p>
+<p class="wb-out" lang="bn">চেক https://example.com @username 5pm</p>
+<p class="wb-note">Protected span guards ensure zero corruption of links, handles, emails, or times.</p>
 </div>
 </div>
 
 <div class="wb-panel p-m3">
 <div class="wb-case">
 <p class="wb-meta">English (US) keyboard stays completely bypassed</p>
-<p class="wb-in">ami bhalo achi, let's ship v37.0.0 today.</p>
-<p class="wb-out">ami bhalo achi, let's ship v37.0.0 today.</p>
-<p class="wb-note">Zero neural inference runs on English (US) or Unset layouts.</p>
+<p class="wb-in">ami bhalo achi, let's ship v37.0.1 today.</p>
+<p class="wb-out">ami bhalo achi, let's ship v37.0.1 today.</p>
+<p class="wb-note">Zero Bangla conversion runs on English (US) or Unset layouts.</p>
 </div>
 <div class="wb-case">
 <p class="wb-meta">Password, PIN, OTP, and incognito fields</p>
 <p class="wb-in">IME_FLAG_NO_PERSONALIZED_LEARNING / password</p>
 <p class="wb-out">Fail-closed bypass: zero processing, zero history.</p>
-<p class="wb-note">Neural correction, Auto-Learn, @mentions, and stats all shut off automatically.</p>
+<p class="wb-note">Script fix, Auto-Learn, @mentions, and stats all shut off automatically.</p>
 </div>
 </div>
 </div>
 
 <div class="wb-foot">
-<span><strong>Universal arm64-v8a JNI:</strong> baseline armv8-a, 16 KB page aligned, llama.cpp static build</span>
-<span><strong>Auto-managed model:</strong> Wi-Fi download from neural-v1 (248 MiB, SHA-256 verified)</span>
+<span><strong>Zero-hallucination engine:</strong> 144,346-word Bangla lexicon · 160,000-bigram Context LM · 20,663+ loanwords</span>
+<span><strong>Instant &amp; self-contained:</strong> under 2 ms on-device · zero extra downloads · zero API keys</span>
 </div>
 </div>
 </div>
@@ -679,9 +678,9 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 <div class="prose">
 <ul class="ticks">
-<li><b>Official Release APK (fastest):</b> Download <code>RamblerBangla-v37.0.0-gboard-18.5.4-arm64-v8a.apk</code> from <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">GitHub Releases</a> and install it. Signed consistently with the maintainer key so future releases update in-place under <b>Settings → About → App updates</b>.</li>
+<li><b>Official Release APK (fastest):</b> Download <code>RamblerBangla-v37.0.1-gboard-18.5.4-arm64-v8a.apk</code> from <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">GitHub Releases</a> and install it. Signed consistently with the maintainer key so future releases update in-place under <b>Settings → About → App updates</b>.</li>
 <li><b>Self-Patch with Morphe Manager:</b> Install <a href="https://morphe.software">Morphe Manager</a>, add <code>https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json</code>, select official Gboard <code>18.5.4.993608717-release-arm64-v8a</code>, choose patches, and tap Patch.</li>
-<li><b>Zero-config Neural Model Sync:</b> Once installed on Wi-Fi, Rambler Bangla automatically downloads, HTTP-Range-resumes, and SHA-256-verifies <code>rambler-gemma3-270m.gguf</code> (247.98 MiB) from release <code>neural-v1</code>. While downloading or offline, dictation falls back cleanly to the built-in 144,346-word heuristic engine.</li>
+<li><b>Zero extra downloads:</b> Everything runs offline immediately after install with no API keys or external model files. Upgrading from <code>v37.0.0</code> automatically clears any leftover 248 MB legacy cache directory on startup.</li>
 </ul>
 </div>
 </div>
@@ -693,31 +692,10 @@ footer p{margin:0 0 10px;max-width:78ch}
 <p class="sub">Enable <b>Rambler+</b> under Voice typing, then keep just these three keyboards under <b>Languages</b> (no <code>Bangla (Latin)</code> keyboard needed).</p>
 <div class="table" role="region" aria-labelledby="layouts-h" tabindex="0">
 <table>
-<tr><th scope="col">Active keyboard</th><th scope="col">Neural &amp; script mode</th><th scope="col">What comes out when you speak</th></tr>
+<tr><th scope="col">Active keyboard</th><th scope="col">Script mode</th><th scope="col">What comes out when you speak</th></tr>
 <tr><td><code>English (US)</code></td><td>English / Phonetic Latin bypass</td><td>Completely bypassed. Always stays in English or phonetic ASCII Latin even if you speak Bangla (<code>ami bhalo achi</code>).</td></tr>
-<tr><td><span class="bn" lang="bn">বাংলা (বাংলাদেশ)</span> · <span class="bn" lang="bn">বাংলা</span></td><td>Mode 0 (Bengali digits <span class="bn" lang="bn">০-৯</span>) or Mode 2 (ASCII <code>0-9</code>)</td><td>100% fluent Bengali Unicode (<span class="bn" lang="bn">আমি ভালো আছি।</span>), guarded by a Mode-0/2 Bengali-only vocab sampler that blocks out-of-script hallucinations while converting loanwords naturally.</td></tr>
+<tr><td><span class="bn" lang="bn">বাংলা (বাংলাদেশ)</span> · <span class="bn" lang="bn">বাংলা</span></td><td>Mode 0 (Bengali digits <span class="bn" lang="bn">০-৯</span>) or Mode 2 (ASCII <code>0-9</code>)</td><td>Instant, zero-hallucination Bengali Unicode (<span class="bn" lang="bn">আমি ভালো আছি।</span>) powered by the 144,346-word lexicon, 20,663+ loanwords, compound English G2P, and 160,000-bigram Context LM.</td></tr>
 <tr><td><span class="bn" lang="bn">বাংলা (বাংলাদেশ)</span> · <code>abc → <span class="bn" lang="bn">বাংলা</span></code></td><td>Mode 1 (True Mixed Bangla + English)</td><td>Converts spoken Bangla words and clauses into <span class="bn" lang="bn">বাংলা</span> while strictly preserving English words, brands, acronyms, and ASCII digits inside the exact same sentence.</td></tr>
-</table>
-</div>
-</div>
-</section>
-
-<section id="benchmarks" aria-labelledby="benchmarks-h">
-<div class="wrap">
-<h2 id="benchmarks-h">Verified on-device accuracy across 1,516 holdout items</h2>
-<p class="sub">Measured on the shipped <code>rambler-gemma3-270m.gguf</code> (imatrix <code>Q5_K_M</code> + <code>Q8_0</code> token embeddings, 247.98 MiB, 20/20 PyTorch BF16 parity, zero train/eval leakage).</p>
-<figure class="visual"><img src="neural-benchmark.svg" alt="Rambler Bangla v37.0.0 holdout accuracy and error reduction benchmarks across 1,516 items" width="1280" height="430"></figure>
-<div class="table" role="region" aria-label="Detailed holdout benchmark metrics" tabindex="0">
-<table>
-<tr><th scope="col">Holdout bucket</th><th scope="col" class="num">Items</th><th scope="col" class="num">Exact match</th><th scope="col" class="num">CER (source)</th><th scope="col" class="num">WER (source)</th><th scope="col">Key guarantee</th></tr>
-<tr><td>Real user dictations (<code>eval_user_real</code>)</td><td class="num">25</td><td class="num pass">96.00%</td><td class="num">0.08% (28.28%)</td><td class="num">0.45% (42.99%)</td><td>100% EN &amp; sentinel preservation</td></tr>
-<tr><td>Clean Bangla (<code>eval_bn_clean</code>)</td><td class="num">275</td><td class="num pass">99.27%</td><td class="num">0.02% (0.00%)</td><td class="num">0.08% (0.00%)</td><td>Minimal over-correction on clean text</td></tr>
-<tr><td>Noisy Bangla (<code>eval_bn_noisy</code>)</td><td class="num">275</td><td class="num">58.91%</td><td class="num pass">2.44% (36.22%)</td><td class="num">6.08% (47.08%)</td><td>93.3% character error reduction</td></tr>
-<tr><td>Mixed clean (<code>eval_mixed_clean</code>)</td><td class="num">78</td><td class="num pass">100.00%</td><td class="num">0.00% (0.00%)</td><td class="num">0.00% (0.00%)</td><td>100% English word preservation</td></tr>
-<tr><td>Mixed noisy (<code>eval_mixed_noisy</code>)</td><td class="num">78</td><td class="num">66.67%</td><td class="num">2.28% (29.16%)</td><td class="num pass">4.43% (41.61%)</td><td>89.4% WER drop, 99.21% EN preserved</td></tr>
-<tr><td>Pure English (<code>eval_pure_english</code>)</td><td class="num">200</td><td class="num pass">99.50%</td><td class="num">0.01% (0.00%)</td><td class="num">0.13% (0.00%)</td><td>99.87% EN preserved, zero loops</td></tr>
-<tr><td>False-positive traps (<code>eval_fp_traps</code>)</td><td class="num">85</td><td class="num pass">100.00%</td><td class="num">0.00% (0.00%)</td><td class="num">0.00% (0.00%)</td><td>100% idiom, name, and sentinel safety</td></tr>
-<tr><td>OpenSLR-53 Whisper (<code>eval_openslr_whisper</code>)</td><td class="num">500</td><td class="num">13.20%</td><td class="num">16.97% (16.34%)</td><td class="num pass">47.17% (54.84%)</td><td>-7.67 pts WER on noisy real ASR</td></tr>
 </table>
 </div>
 </div>
@@ -726,10 +704,10 @@ footer p{margin:0 0 10px;max-width:78ch}
 <section id="features" aria-labelledby="features-h">
 <div class="wrap">
 <h2 id="features-h">Everything built into 60 Morphe patches</h2>
-<p class="sub">Rambler Bangla v37.0.0 combines on-device neural dictation with power keyboard tools and strict privacy boundaries.</p>
-<figure class="visual"><img src="feature-showcase.svg" alt="Rambler Bangla v37.0.0 feature overview poster across 6 pillars" width="1280" height="560"></figure>
+<p class="sub">Rambler Bangla v37.0.1 combines a fast deterministic Bangla dictation engine with power keyboard tools and strict privacy boundaries.</p>
+<figure class="visual"><img src="feature-showcase.svg" alt="Rambler Bangla v37.0.1 feature overview poster across 6 pillars" width="1280" height="560"></figure>
 <ul class="features">
-<li><h3>Offline Neural Bangla Engine</h3><p>On-device <code>gemma-3-270m-it</code> running through universal baseline <code>-march=armv8-a</code> 16 KB-aligned <code>llama.cpp</code> JNI, with sentinel masking for URLs/emails/handles/emoji, adaptive big.LITTLE threads, timeout cancellation, and instant fallback to the 144,346-word lexicon and 160,000-bigram Context LM.</p><div class="level"><strong>20/20 PT↔GGUF parity</strong>Zero API keys · Wi-Fi auto-sync</div></li>
+<li><h3>3-Mode Bangla Orthography &amp; LM Engine</h3><p>100% offline deterministic pipeline with a 144,346-word Bangla lexicon, 32,768-word / 160,000-bigram Context LM, 20,663+ curated English loanwords, 25,069 Banglish entries, compound English G2P, and contextual verb/voicing/calendar repairs — under 2 ms with zero hallucinations or dropped words.</p><div class="level"><strong>Zero extra downloads</strong>&lt;2 ms · 1-to-1 word fidelity</div></li>
 <li><h3>Auto-Learn From Fixes</h3><p>Opt-in learner (off by default) notices repeated identical manual edits after dictation (two identical fixes, zero contradictions), promotes words into your biasing dictionary (500-word cap), and lets you pause, edit, or remove rules anytime.</p><div class="level"><strong>CI + Robolectric</strong>Opt-in · two-fix rule</div></li>
 <li><h3>SwiftKey Mode</h3><p>Opt-in migration tools under <b>Patches → Keyboard</b>: native suggestion-strip Shift case cycling (<code>word → Word → WORD</code> while double-tap Caps Lock stays native), smart punctuation space trim, text and clipboard shortcuts, and local typing stats.</p><div class="level"><strong>All off by default</strong>Zero forced presets</div></li>
 <li><h3>Personalized @, Email &amp; Digit Strip</h3><p>Learns <code>@handles</code>, domains, full emails (<code>42alex@example.com</code>), and digit-starting IDs locally on Gboard's native suggestion strip with drag-up-to-remove and zero password/PIN/OTP capture.</p><div class="level"><strong>On-device only</strong>Matches every theme</div></li>
@@ -747,10 +725,10 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ol class="pipeline">
 <li><h3>Fingerprint guard</h3><p>SHA-256 string hashes, method anchors, and register dataflow verify the exact target build before patching starts.</p></li>
 <li><h3>Smali / Dexlib2 patch</h3><p>Applies all 60 bytecode and resource hooks cleanly while preserving stock prompts as fail-safe inputs.</p></li>
-<li><h3>Neural &amp; policy runtime</h3><p>Compiled <code>.rve</code> extensions embed the sharded 16 KB arm64 JNI payload and offline orthography fallback with zero duplicate DEX classes.</p></li>
+<li><h3>Policy &amp; orthography runtime</h3><p>Compiled <code>.rve</code> extensions embed the 144k Bangla lexicon, 160k Context LM, and power tools with zero duplicate DEX classes.</p></li>
 <li><h3>Verify</h3><p>Gradle patch and Android Robolectric tests, Android Lint, 144 Python tests, static fixture checks, and JADX decompilation checks.</p></li>
 </ol>
-<p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output written. Full technical blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a> and <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/NEURAL_BANGLA_ENGINE.md">NEURAL_BANGLA_ENGINE.md</a>.</p>
+<p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output written. Full technical blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
 </div>
 </section>
 
@@ -762,7 +740,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 <div class="prose">
 <ul class="ticks">
-<li><b>Morphe patches &amp; Android extensions:</b> Kotlin Dexlib2 contract tests (<code>:patches:test</code>), capability wiring verification, Calculator, Gboard Patches (<code>advancedvoice.*</code>, <code>rambler.*</code>, <code>swiftkey.*</code>), and Rambler Enhancements unit and Robolectric tests (including 29 neural engine tests) plus Android Lint.</li>
+<li><b>Morphe patches &amp; Android extensions:</b> Kotlin Dexlib2 contract tests (<code>:patches:test</code>), capability wiring verification, Calculator, Gboard Patches (<code>advancedvoice.*</code>, <code>rambler.*</code>, <code>swiftkey.*</code>), and Rambler Enhancements unit and Robolectric tests plus Android Lint.</li>
 <li><b>144 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, lexicon/loanword/LM generators, release parity, workflow SHA pinning, privacy/hygiene guards, and README/Pages integrity checks.</li>
 <li><b>Static suite, 22 checks:</b> 51 JVM policy assertions, zero-Google synthetic fixture build, end-to-end patch, fail-closed negatives (exit 2 with no output), APK v2 signing, astral-label rename round-trip, and <code>scripts/verify_apk.sh</code>.</li>
 </ul>
@@ -779,7 +757,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 python3 -W default -m unittest discover -s tests/python -v
 bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_allowlist_selftest.sh
 
-<span class="c"># 2. Build extensions, run Gradle tests &amp; lint, and package patches-37.0.0.mpp</span>
+<span class="c"># 2. Build extensions, run Gradle tests &amp; lint, and package patches-37.0.1.mpp</span>
 ./gradlew --no-daemon \
   :extensions:extension:syncExtension \
   :extensions:calculator:testDebugUnitTest \
@@ -803,9 +781,9 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 </div>
 <div class="prose">
 <ul class="ticks">
-<li><b>Password and incognito isolation:</b> Neural correction, script conversion, Auto-Learn, <code>@mention</code> strip learning, typing stats, dictation stats, and local history never run in password, PIN, OTP, or <code>IME_FLAG_NO_PERSONALIZED_LEARNING</code> fields.</li>
-<li><b>KV cache scrubbed after every utterance:</b> Native JNI runs an RAII privacy guard clearing <code>llama.cpp</code> KV memory immediately after each dictation, with Direct Boot unlock checks and W^X read-only `.so` extraction.</li>
-<li><b>Strict HTTPS allowlist and SHA-256 pinning:</b> Both the in-app updater and the Wi-Fi neural model downloader talk exclusively to official <code>github.com/muhib-karim/Rambler-Bangla</code> release URLs (plus GitHub CDN redirect hosts checked per hop) and verify exact SHA-256 digests before activation.</li>
+<li><b>Password and incognito isolation:</b> Script conversion, Auto-Learn, <code>@mention</code> strip learning, typing stats, dictation stats, and local history never run in password, PIN, OTP, or <code>IME_FLAG_NO_PERSONALIZED_LEARNING</code> fields.</li>
+<li><b>100% on-device dictation processing:</b> All phonetic transliteration, spelling repair, and Context LM disambiguation run locally in memory with zero external network calls or API keys.</li>
+<li><b>Strict HTTPS allowlist and SHA-256 pinning:</b> The toggleable in-app updater talks exclusively to official <code>github.com/muhib-karim/Rambler-Bangla</code> release URLs (plus GitHub CDN redirect hosts checked per hop) and verifies exact <code>SHA256SUMS.txt</code> digests before installing.</li>
 </ul>
 </div>
 </div>
@@ -818,7 +796,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <p class="sub">Zero APKs, model weights, DEX dumps, or signing keys live in git.</p>
 </div>
 <div class="prose">
-<p>This repository contains source code, build scripts, and synthetic test fixtures only. Official <a href="https://github.com/muhib-karim/Rambler-Bangla/releases">GitHub Releases</a> publish <code>patches-*.mpp</code> bundles, maintainer-signed convenience APKs (<code>679cfdec...</code>), <code>SHA256SUMS.txt</code>, and the separate <code>neural-v1</code> GGUF weight asset.</p>
+<p>This repository contains source code, build scripts, and synthetic test fixtures only. Official <a href="https://github.com/muhib-karim/Rambler-Bangla/releases">GitHub Releases</a> publish <code>patches-*.mpp</code> bundles, maintainer-signed convenience APKs (<code>679cfdec...</code>), and <code>SHA256SUMS.txt</code>.</p>
 <div class="callout"><p><b>Legal note:</b> Rambler Bangla is an independent open-source project. Not affiliated with Google LLC, Microsoft SwiftKey, or Morphe. Gboard is a trademark of Google LLC used solely for compatibility. Licensed under GNU GPL v3.0 without warranty; see <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/LICENSING-AUDIT.md">LICENSING-AUDIT.md</a>.</p></div>
 </div>
 </div>
@@ -828,11 +806,11 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <div class="wrap">
 <h2 id="faq-h">Frequently asked questions</h2>
 <div class="faq-list">
-<details><summary>How does the offline neural model download and work?</summary><p>Once Rambler Bangla v37.0.0 is installed and connected to Wi-Fi, it automatically downloads <code>rambler-gemma3-270m.gguf</code> (247.98 MiB) from GitHub Release <code>neural-v1</code>, checks GGUF magic bytes and SHA-256, and runs 100% locally on your phone with zero API keys. If you are offline or before download finishes, the built-in heuristic orthography engine handles dictation automatically.</p></details>
+<details><summary>Does Rambler Bangla need any extra model download or API key?</summary><p>No. Everything runs 100% locally inside the installed keyboard with zero extra downloads and zero API keys. Upgrading from <code>v37.0.0</code> automatically deletes any leftover cached Gemma-3 model (~248 MB) on startup.</p></details>
 <details><summary>Can I update from an earlier Rambler Bangla version inside the app?</summary><p>Yes. If you installed an official maintainer-signed release APK, open <b>Settings → About → App updates</b> and tap <b>Check for updates now</b>. It verifies <code>SHA256SUMS.txt</code> and updates in-place while keeping your settings, rules, and learned words.</p></details>
 <details><summary>How do I install Rambler Bangla with Morphe Manager?</summary><p>Tap <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">Add Patch Source to Morphe</a> (or paste <code>https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json</code>), select official Gboard <code>18.5.4.993608717-release-arm64-v8a</code>, choose patches, and tap Patch.</p></details>
 <details><summary>How do the 3 keyboard dictation modes work?</summary><p>Use <b>English (US)</b> for untouched English or phonetic Latin, <b>বাংলা</b> for 100% Bengali Unicode (with Bengali <span class="bn" lang="bn">০-৯</span> or ASCII <code>0-9</code> numerals), and <b>abc → বাংলা</b> for true intra-sentence Mixed Bangla + English. No <code>Bangla (Latin)</code> keyboard is needed.</p></details>
-<details><summary>Does Rambler Bangla send my voice, clipboard, or typing to any server?</summary><p>No. Rambler Bangla contains zero analytics or telemetry. Neural correction, learned fixes, <code>@mentions</code>, shortcuts, stats, and dictation history stay strictly on your device, and password/incognito fields are excluded fail-closed.</p></details>
+<details><summary>Does Rambler Bangla send my voice, clipboard, or typing to any server?</summary><p>No. Rambler Bangla contains zero analytics or telemetry. Orthography repair, learned fixes, <code>@mentions</code>, shortcuts, stats, and dictation history stay strictly on your device, and password/incognito fields are excluded fail-closed.</p></details>
 </div>
 </div>
 </section>
@@ -840,11 +818,11 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <section id="roadmap" aria-labelledby="roadmap-h">
 <div class="wrap">
 <h2 id="roadmap-h">Release history and roadmap</h2>
-<p class="sub">Latest release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v37.0.0</a> (60-patch Morphe suite + offline Gemma 3 270M Neural Bangla Engine for Gboard 18.5.4).</p>
+<p class="sub">Latest release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v37.0.1</a> (60-patch Morphe suite + zero-hallucination 3-mode Bangla &amp; Mixed voice engine for Gboard 18.5.4).</p>
 <ul class="ticks">
-<li><b>v37.0.0 (2026-12-05):</b> Offline on-device <b>Rambler Neural Bangla Engine</b> (<code>unsloth/gemma-3-270m-it</code>, imatrix <code>Q5_K_M</code> + <code>Q8_0</code> embeddings, 247.98 MiB via universal <code>arm64-v8a</code> 16 KB-aligned <code>llama.cpp</code> JNI), zero-config Wi-Fi auto-download from <code>neural-v1</code> with SHA-256 verification and fail-closed fallback, Mode-0/2 Bengali-only vocab guard, and 20/20 PyTorch BF16 ↔ GGUF parity. Full history in <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</li>
+<li><b>v37.0.1 (2026-12-05):</b> Urgent hotfix removing the withdrawn Gemma 3 270M neural engine (with automatic ~248 MB cache cleanup on upgrade) and delivering real-device Bangla &amp; Mixed dictation fixes (<code>jay → যায়</code>, <code>চলে/খাইতে/ঘুমাইতে/বোঝা জে → যায়</code>, <code>gboard → জিবোর্ড</code>, <code>colab → কোল্যাব</code>, <code>দন্ত মাজ → দাঁত মাজ</code>, <code>রাডি → রেডি</code>, <code>টাইপিংএর → টাইপিংয়ের</code>, and Mixed <code>ar/hay/ki/saler</code> + Bengali word weighting). Full history in <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</li>
 <li><b>v36.0.0 (2026-12-04):</b> Systemic Mixed-mode (<code>abc → বাংলা</code>), compound English G2P, 20,663 loanwords &amp; 25,069 Banglish entries, spoken-rank OOV voicing repair, and calendar-context normalization across 144,346 valid words.</li>
-<li><b>Next:</b> Track Gboard <code>18.8.x</code> target compatibility once upstream Morphe bindings stabilize, explore optional on-demand offline voice ASR (<code>sherpa-onnx</code>), and expand physical-device latency and regression telemetry.</li>
+<li><b>Next:</b> Track Gboard <code>18.8.x</code> target compatibility once upstream Morphe bindings stabilize, expand real-device Bangla &amp; Mixed accuracy, and evaluate zero-hallucination contextual word reranking only when proven on physical-device dictation tests.</li>
 </ul>
 </div>
 </section>
@@ -854,11 +832,11 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <h2 id="links-h">Documentation and brand assets</h2>
 <ul class="links">
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla">Source on GitHub</a><span>Repository, releases, issues, and pull requests</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/NEURAL_BANGLA_ENGINE.md">Neural Bangla Engine</a><span>Training pipeline, parity fix, 5-quant sweep, and JNI verification</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/USER_GUIDE.md">User guide</a><span>Quick start, 3-keyboard dictation, troubleshooting, and legacy CLI</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>Morphe extensions, neural + orthography pipeline, and fail-closed design</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v37.0.0</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/LICENSING-AUDIT.md">Licensing audit</a><span>Third-party licenses (GPL-3.0, MIT, Gemma Terms, CC-BY-SA-4.0)</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>Morphe extensions, 3-mode orthography pipeline, and fail-closed design</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v37.0.1</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/LICENSING-AUDIT.md">Licensing audit</a><span>Third-party licenses (GPL-3.0, Morphe §7c, MIT, CC-BY-4.0, BSD)</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/SIDE-BY-SIDE.md">Side-by-side install</a><span>Separate package identity alongside stock Gboard</span></li>
 </ul>
 <div class="brand-section">
 <h3 id="brand">Icon and brand identity</h3>
@@ -871,7 +849,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 
 <footer>
 <div class="wrap">
-<p>Rambler Bangla v37.0.0 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.6.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v1.3.8), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> (MIT), <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> (MIT), <a href="https://ai.google.dev/gemma/terms">Gemma 3 270M</a> (Gemma Terms of Use), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a>, Morphe (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Leipzig Corpora Collection, OpenSLR-53, Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> &amp; <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
+<p>Rambler Bangla v37.0.1 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.6.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v1.3.8), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> (MIT), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a>, Morphe (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Leipzig Corpora Collection, Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> &amp; <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
 <p>Not affiliated with Google or Microsoft SwiftKey. Zero trackers, zero scripts, and zero cookies on this page.</p>
 </div>
 </footer>

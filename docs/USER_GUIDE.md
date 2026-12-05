@@ -1,6 +1,6 @@
 # User guide
 
-Welcome to **Rambler Bangla (`v37.0.0`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
+Welcome to **Rambler Bangla (`v37.0.1`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
 
 ## Contents
 
@@ -16,7 +16,7 @@ Welcome to **Rambler Bangla (`v37.0.0`)** — a Bengali-first voice typing & Gbo
 
 Choose either install path — both install **Rambler Bangla** side-by-side (`com.aidev2024.ramblerbangla`) without replacing stock Gboard:
 
-1. **Direct APK (Fastest):** Download `RamblerBangla-v37.0.0-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
+1. **Direct APK (Fastest):** Download `RamblerBangla-v37.0.1-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
 2. **Self-Patch via Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap [Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard) (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick an official Gboard `18.5.4.993608717-release-arm64-v8a` APK you obtain yourself, select patches, and tap **Patch**.
 
 ---
@@ -35,12 +35,8 @@ How dictation behaves by active keyboard:
 | Active keyboard | Mode | What happens when you speak |
 | --- | --- | --- |
 | **`English (US)`** | **English / Phonetic Latin** | Always stays in English / phonetic ASCII Latin — even if you speak Bangla (`ami bhalo achi`). |
-| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **Mode 0 (`০-৯`) / Mode 2 (`0-9`) Pure Bangla** | Outputs fluent Bengali Unicode (`আমি ভালো আছি।`) via the offline Gemma 3 270M Neural Bangla Engine (guarded by a Bengali-only vocab sampler and backed by the 144,346-word lexicon + offline Context LM fallback), converting spoken English loanwords naturally and formatting digits as Bengali (`০-৯`) or ASCII (`0-9`) per Settings. |
+| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **Mode 0 (`০-৯`) / Mode 2 (`0-9`) Pure Bangla** | Outputs instant, zero-hallucination Bengali Unicode (`আমি ভালো আছি।`) powered by the offline 144,346-word Bangla lexicon, 20,663+ curated English loanwords, compound English G2P, and 160,000-bigram Context LM — formatting digits as Bengali (`০-৯`) or ASCII (`0-9`) per Settings. |
 | **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **Mode 1 — True Mixed Bangla + English** | Converts spoken Bangla words & clauses into **বাংলা** while strictly preserving English words, brands, acronyms, and ASCII digits inside the same sentence. |
-
-### Zero-config Offline Neural Model (`neural-v1`)
-
-Once `v37.0.0` is installed and connected to Wi-Fi, Rambler Bangla automatically downloads, HTTP-Range-resumes, and SHA-256-verifies `rambler-gemma3-270m.gguf` (`247.98 MiB`) in the background from [`neural-v1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/neural-v1) with zero API keys. You can inspect download progress or toggle the neural engine anytime under **Settings → Voice typing → Rambler Enhancements**. While downloading (or if toggled off), dictation automatically falls back fail-closed to the built-in heuristic orthography engine.
 
 ---
 
@@ -59,8 +55,8 @@ Once `v37.0.0` is installed and connected to Wi-Fi, Rambler Bangla automatically
 
 ## Troubleshooting
 
-- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~92 MB full keyboard package. Wait until Android finishes before reopening settings.
-- **Neural model shows "Waiting for Wi-Fi" or "Fallback active":** Connect to an unmetered Wi-Fi network so `rambler-gemma3-270m.gguf` (`247.98 MiB`) finishes its resumable background download and SHA-256 verification. Dictation continues working cleanly via the built-in heuristic fallback in the meantime.
+- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~88 MB full keyboard package. Wait until Android finishes before reopening settings.
+- **Upgrading from `v37.0.0` with a cached offline model:** `v37.0.1` automatically removes any leftover `rambler-neural/` cache directory on startup, freeing the ~248 MB download with no manual action needed.
 - **Signature conflict when installing over a previous build:** Builds signed with different keys cannot update in place. Export a backup first (**Settings → Voice typing → Rambler Enhancements → Backup & restore (.json)** or **Settings → Patches → Backup & Restore**), uninstall the mismatched build, install the new build, and import your backup.
 - **Unexpected Bengali conversion or spelling:** Turn off **Bangla script correction** temporarily under **Settings → Voice typing → Rambler Enhancements → Rambler Bangla** to compare raw Gboard output against Rambler's post-processor, then report a bug via [Issues](https://github.com/muhib-karim/Rambler-Bangla/issues/new/choose) (without attaching APKs, keystores, or personal data).
 - **No `@mentions` or Auto-Learn in passwords/PINs:** Intentional fail-closed privacy protection (`EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING` / password input types).

@@ -10,7 +10,6 @@ import android.view.inputmethod.EditorInfo;
 
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings;
-import com.akshaykadam.pixelboard.extension.rambler.RamblerNeuralBanglaEngine;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -196,10 +195,6 @@ public final class RamblerTextPipeline {
             String pkg = editorInfo == null ? null : editorInfo.packageName;
             RamblerFlagRuntime.onActivePackageChanged(ctx, pkg);
             syncActiveGboardKeyboard(agenticExtension);
-            if (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
-                    && !isSensitiveOrIncognitoField(editorInfo)) {
-                RamblerNeuralBanglaEngine.onExtensionActivate(ctx);
-            }
             syncUserDictionaryWordsOnceAsync(ctx);
             // Settle any in-flight auto-learn span when the field changes (opt-in, fail-closed).
             RamblerLearnedFixesTracker.onFieldChanged(ctx, editorInfo);
@@ -225,6 +220,7 @@ public final class RamblerTextPipeline {
                     RamblerMuseStatsBridge.readWords(targetCtx);
                 } catch (Throwable ignored) {
                 }
+                cleanupLegacyNeuralCache(targetCtx);
             }, "rambler-user-dict-sync");
             t.setDaemon(true);
             t.setPriority(Thread.NORM_PRIORITY);
@@ -234,56 +230,58 @@ public final class RamblerTextPipeline {
     }
 
     /**
+     * One-shot upgrade cleanup for users updating from v37.0.0: deletes any leftover cached
+     * {@code rambler-neural/} directory (GGUF model / extracted native library) in both CE and
+     * DE app storage so users immediately reclaim disk space cleanly.
+     */
+    private static void cleanupLegacyNeuralCache(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        try {
+            java.io.File filesDir = ctx.getFilesDir();
+            if (filesDir != null) {
+                cleanupLegacyNeuralCacheDir(new java.io.File(filesDir, "rambler-neural"));
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                Context deCtx = ctx.createDeviceProtectedStorageContext();
+                java.io.File deFilesDir = deCtx == null ? null : deCtx.getFilesDir();
+                if (deFilesDir != null) {
+                    cleanupLegacyNeuralCacheDir(new java.io.File(deFilesDir, "rambler-neural"));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void cleanupLegacyNeuralCacheDir(java.io.File dir) {
+        if (dir == null || !dir.exists()) {
+            return;
+        }
+        try {
+            if (dir.isDirectory()) {
+                java.io.File[] children = dir.listFiles();
+                if (children != null) {
+                    for (java.io.File child : children) {
+                        cleanupLegacyNeuralCacheDir(child);
+                    }
+                }
+            }
+            //noinspection ResultOfMethodCallIgnored
+            dir.delete();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
      * Hook called on voice dictation start ({@code AgenticDictationExtension.f(Lyvx;)V}) so
-     * keyboard layout changes mid-field are always captured for both Rambler+ and Rambler Lite,
-     * and the on-device neural Bangla engine can lazily preload / auto-download in the background.
+     * keyboard layout changes mid-field are always captured for both Rambler+ and Rambler Lite.
      */
     public static void onVoiceStart(Object agenticExtension) {
         syncActiveGboardKeyboard(agenticExtension);
-        if (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
-                && !isSensitiveOrIncognitoField(activeEditorInfo)) {
-            try {
-                Context ctx = extractContext(agenticExtension);
-                if (ctx == null) {
-                    ctx = RamblerFlagRuntime.resolveContext();
-                }
-                RamblerNeuralBanglaEngine.onVoiceStart(ctx);
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    /**
-     * Hook called when Gboard's input view finishes ({@code onFinishInputView(Z)V}) to schedule
-     * a debounced idle unload of the on-device neural Bangla weights.
-     */
-    public static void onFinishInputView() {
-        if (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC) {
-            RamblerNeuralBanglaEngine.onInputViewFinished();
-        }
-    }
-
-    /** Overload accepting receiver {@code this} for direct {@code invoke-static/range {p0 .. p0}} hooks. */
-    public static void onFinishInputView(Object receiver) {
-        onFinishInputView();
-    }
-
-    /**
-     * Hook called when Gboard's input window hides ({@code onWindowHidden()V}) to schedule a
-     * debounced idle unload of the on-device neural Bangla weights.
-     */
-    public static void onWindowHidden() {
-        if (RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC) {
-            RamblerNeuralBanglaEngine.onInputViewFinished();
-        }
-    }
-
-    /**
-     * Hook called on IME destroy or memory trim ({@code onDestroy()V} / {@code onTrimMemory(I)V})
-     * to immediately release native neural Bangla resources.
-     */
-    public static void onLowMemoryOrDestroy() {
-        RamblerNeuralBanglaEngine.onLowMemoryOrDestroy();
     }
 
     /**
@@ -474,28 +472,13 @@ public final class RamblerTextPipeline {
             if (banglaOn && !isSensitiveOrIncognitoField(editorInfo)
                     && (ctx == null ? GboardRamblerScriptFixSettings.isEnabled()
                     : GboardRamblerScriptFixSettings.isEnabled(ctx))) {
-                boolean handledByNeural = false;
                 try {
-                    String neuralOut = RamblerNeuralBanglaEngine.tryProcessVoice(ctx, text);
-                    if (neuralOut != null) {
-                        if (!neuralOut.equals(text)) {
-                            GboardRamblerScriptFixSettings.incrementConverted();
-                        }
-                        text = neuralOut;
-                        handledByNeural = true;
+                    String converted = GboardRamblerScriptFix.processVoice(text);
+                    if (converted != null) {
+                        text = converted;
                     }
-                } catch (Throwable neuralErr) {
-                    logWarningSafely("Rambler neural Bangla failed; falling back to heuristic engine", neuralErr);
-                }
-                if (!handledByNeural) {
-                    try {
-                        String converted = GboardRamblerScriptFix.processVoice(text);
-                        if (converted != null) {
-                            text = converted;
-                        }
-                    } catch (Throwable banglaErr) {
-                        logWarningSafely("Rambler Bangla processVoice failed; preserving text", banglaErr);
-                    }
+                } catch (Throwable banglaErr) {
+                    logWarningSafely("Rambler Bangla processVoice failed; preserving text", banglaErr);
                 }
             }
 

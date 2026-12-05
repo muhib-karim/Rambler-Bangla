@@ -48,7 +48,8 @@ public final class GboardRamblerScriptFix {
             "ber", "বের", "dar", "দার", "dei", "দেই", "doi", "দই",
             "hai", "হায়", "kara", "কারা", "mana", "মানা", "mere", "মেরে",
             "pete", "পেতে", "sara", "সারা", "ses", "শেষ", "soho", "সহ",
-            "uni", "উনি", "val", "ভালো", "fire", "ফিরে", "sale", "সালে"
+            "uni", "উনি", "val", "ভালো", "fire", "ফিরে", "sale", "সালে",
+            "jay", "যায়", "hay", "হয়"
         };
         for (int i = 0; i + 1 < kv.length; i += 2) {
             m.put(kv[i], kv[i + 1]);
@@ -573,6 +574,9 @@ public final class GboardRamblerScriptFix {
         hashMap.put("karon", "কারণ");
         hashMap.put("banglate", "বাংলাতে");
         hashMap.put("banglay", "বাংলায়");
+        hashMap.put("saler", "সালের");
+        hashMap.put("shaler", "সালের");
+        hashMap.put("colabe", "কোল্যাবে");
         hashMap.put("moto", "মতো");
         hashMap.put("kobe", "কবে");
         hashMap.put("tor", "তোর");
@@ -827,7 +831,7 @@ public final class GboardRamblerScriptFix {
                     java.lang.String lo = tok.toLowerCase(java.util.Locale.US);
                     boolean afterHyphen = i > 0 && isHyphenOrDashToken(tokens.get(i - 1));
                     if (lo.equals("a")) {
-                        outTok = "\u0986";
+                        outTok = isFollowedByDigitToken(tokens, i) ? "\u098f" : "\u0986";
                     } else if (lo.equals("e")) {
                         outTok = "\u098f";
                     } else if (lo.equals("i")) {
@@ -1748,6 +1752,23 @@ public final class GboardRamblerScriptFix {
             return bnCand;
         }
         return loanCand;
+    }
+
+    private static boolean isFollowedByDigitToken(
+            java.util.ArrayList<java.lang.String> tokens,
+            int idx) {
+        for (int j = idx + 1; j < tokens.size(); j++) {
+            java.lang.String t = tokens.get(j);
+            if (isHorizontalWhitespace(t)) {
+                continue;
+            }
+            if (t.isEmpty()) {
+                return false;
+            }
+            char c = t.charAt(0);
+            return (c >= '0' && c <= '9') || (c >= '\u09e6' && c <= '\u09ef');
+        }
+        return false;
     }
 
     private static boolean isHyphenOrDashToken(java.lang.String s) {

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v37.0.0 — Offline Neural Bangla Engine &amp; 60-Patch Morphe Suite for Gboard 18.5.4</title>
-  <desc id="desc">Banner for Rambler Bangla v37.0.0 featuring offline Gemma 3 270M llama.cpp JNI dictation correction across Pure Bangla, Mixed Bangla+English, and English modes, plus 60 Morphe patches for Gboard 18.5.4.</desc>
+  <title id="title">Rambler Bangla v37.0.1 — 3-Mode Bangla &amp; Mixed Voice Engine &amp; 60-Patch Morphe Suite for Gboard 18.5.4</title>
+  <desc id="desc">Banner for Rambler Bangla v37.0.1 featuring a zero-hallucination 144k-lexicon and 160k-bigram Context LM engine across Pure Bangla, Mixed Bangla+English, and English modes, plus 60 Morphe patches for Gboard 18.5.4.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -56,8 +56,8 @@
       <rect width="46" height="46" rx="12" fill="url(#iconGrad)" stroke="#3B7BB5" stroke-width="1.2"/>
       <text x="23" y="31" text-anchor="middle" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF">র</text>
       <rect x="12" y="36" width="22" height="3.2" rx="1.6" fill="#F6B13E"/>
-      <text x="62" y="20" font-size="13" font-weight="700" fill="#F6B13E" letter-spacing="0.8">v37.0.0  ·  OFFLINE GEMMA 3 270M  ·  60 PATCHES</text>
-      <text x="62" y="40" font-size="13" font-weight="500" fill="#AFC5DF">100% On-Device llama.cpp JNI · Gboard 18.5.4 arm64-v8a · GPL-3.0</text>
+      <text x="62" y="20" font-size="13" font-weight="700" fill="#F6B13E" letter-spacing="0.8">v37.0.1  ·  3-MODE BANGLA ENGINE  ·  60 PATCHES</text>
+      <text x="62" y="40" font-size="13" font-weight="500" fill="#AFC5DF">100% On-Device · Zero Downloads · Gboard 18.5.4 · GPL-3.0</text>
     </g>
 
     <!-- Primary wordmark -->
@@ -66,15 +66,15 @@
 
     <!-- Concise subtitle -->
     <text x="64" y="232" font-size="20" font-weight="500" fill="#D8E6F5">Dictate in Bangla, English, or both in one sentence.</text>
-    <text x="64" y="260" font-size="16" font-weight="400" fill="#AFC5DF">Zero API keys. Zero cloud text uploads. Fail-closed heuristic fallback.</text>
+    <text x="64" y="260" font-size="16" font-weight="400" fill="#AFC5DF">Zero API keys. Zero extra model downloads. Zero hallucinations.</text>
 
     <!-- Bottom key facts hairline row (explicit dx="6" so SVG renderers never collapse leading tspan space) -->
     <line x1="64" y1="292" x2="636" y2="292" stroke="#1E3D61" stroke-width="1"/>
     <g font-size="13" font-weight="600">
-      <text x="64" y="318"><tspan fill="#8BE3A8" font-weight="700">99.27%</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Clean Bangla</tspan></text>
-      <text x="234" y="318"><tspan fill="#F6B13E" font-weight="700">100%</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Mixed &amp; Traps</tspan></text>
-      <text x="394" y="318"><tspan fill="#8BE3A8" font-weight="700">96%</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Real Dictations</tspan></text>
-      <text x="546" y="318"><tspan fill="#F2F6FC" font-weight="700">16 KB</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">arm64</tspan></text>
+      <text x="64" y="318"><tspan fill="#8BE3A8" font-weight="700">144k</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Bangla Lexicon</tspan></text>
+      <text x="234" y="318"><tspan fill="#F6B13E" font-weight="700">160k</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Context LM</tspan></text>
+      <text x="394" y="318"><tspan fill="#8BE3A8" font-weight="700">&lt;2 ms</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">On-Device</tspan></text>
+      <text x="530" y="318"><tspan fill="#F2F6FC" font-weight="700">60</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Patches</tspan></text>
     </g>
   </g>
 
@@ -95,23 +95,23 @@
     <rect x="0" y="28" width="464" height="14" fill="#0E233E"/>
     <line x1="0" y1="42" x2="464" y2="42" stroke="#1E3D61" stroke-width="1"/>
     <circle cx="22" cy="21" r="4.5" fill="#8BE3A8"/>
-    <text x="36" y="25" font-size="12.5" font-weight="700" fill="#F2F6FC" letter-spacing="0.4">Rambler Neural Engine · gemma-3-270m</text>
-    <text x="444" y="25" text-anchor="end" font-size="11.5" font-weight="600" fill="#8BE3A8">OFFLINE</text>
+    <text x="36" y="25" font-size="12.5" font-weight="700" fill="#F2F6FC" letter-spacing="0.4">Rambler 3-Mode Bangla Engine</text>
+    <text x="444" y="25" text-anchor="end" font-size="11.5" font-weight="600" fill="#8BE3A8">INSTANT</text>
 
     <!-- Mode 0 block -->
     <text x="22" y="70" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.5">MODE 0 · PURE BANGLA (বাংলা)</text>
-    <text x="22" y="92" font-family="ui-monospace, SF Mono, Menlo, Consolas, monospace" font-size="13" fill="#8AA6C4">ami ajj সকালে বাড়ি jabo.</text>
-    <text x="22" y="122" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="21" font-weight="700" fill="#F2F6FC">আমি আজ সকালে বাড়ি যাব।</text>
+    <text x="22" y="92" font-family="ui-monospace, SF Mono, Menlo, Consolas, monospace" font-size="13" fill="#8AA6C4">se sokale chole jay, 100% ready.</text>
+    <text x="22" y="122" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="21" font-weight="700" fill="#F2F6FC">সে সকালে চলে যায়, ১০০% রেডি।</text>
 
     <line x1="22" y1="142" x2="442" y2="142" stroke="#1A3555" stroke-width="1"/>
 
     <!-- Mode 1 block -->
     <text x="22" y="168" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.5">MODE 1 · TRUE MIXED (abc → বাংলা)</text>
-    <text x="22" y="190" font-family="ui-monospace, SF Mono, Menlo, Consolas, monospace" font-size="13" fill="#8AA6C4">kal aamaar office এ meeting ache.</text>
-    <text x="22" y="220" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="20" font-weight="700" fill="#F2F6FC">কাল আমার office এ meeting আছে।</text>
+    <text x="22" y="190" font-family="ui-monospace, SF Mono, Menlo, Consolas, monospace" font-size="13" fill="#8AA6C4">laptop-a Colab open kore 2026 saler test.</text>
+    <text x="22" y="220" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="19" font-weight="700" fill="#F2F6FC">laptop-এ Colab open করে 2026 সালের test।</text>
 
     <!-- Footer strip -->
     <rect x="16" y="240" width="432" height="28" rx="8" fill="#0A1B33" stroke="#1E3D61" stroke-width="1"/>
-    <text x="232" y="258" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">Wi-Fi Auto-Download (neural-v1) · SHA-256 Verified · 20/20 Parity</text>
+    <text x="232" y="258" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">144k Lexicon · 160k Context LM · 20k Loanwords · Zero Word Drops</text>
   </g>
 </svg>
