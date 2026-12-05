@@ -120,7 +120,7 @@ public final class RamblerEnhancementsTest {
         assertFalse(vibrator.isVibrating());
 
         // When system Touch feedback is OFF, this explicit opt-in cue still vibrates
-        // using USAGE_ALARM so Android doesn't silently mute it.
+        // using USAGE_ACCESSIBILITY so Android respects DND while avoiding silent touch muting.
         ShadowVibrator.reset();
         vibrator.setHasVibrator(true);
         Settings.System.putInt(app.getContentResolver(), Settings.System.HAPTIC_FEEDBACK_ENABLED, 0);
@@ -128,7 +128,7 @@ public final class RamblerEnhancementsTest {
         assertTrue(vibrator.isVibrating());
         VibrationAttributes fallbackAttributes =
                 (VibrationAttributes) vibrator.getVibrationAttributesFromLastVibration();
-        assertEquals(VibrationAttributes.USAGE_ALARM, fallbackAttributes.getUsage());
+        assertEquals(VibrationAttributes.USAGE_ACCESSIBILITY, fallbackAttributes.getUsage());
 
         // Missing VIBRATE permission must fail silently without vibrating.
         ShadowVibrator.reset();
@@ -2498,7 +2498,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("37.1.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("37.2.0", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();

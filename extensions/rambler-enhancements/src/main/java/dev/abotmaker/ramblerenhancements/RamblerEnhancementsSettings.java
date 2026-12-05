@@ -104,6 +104,16 @@ public final class RamblerEnhancementsSettings {
     /** Whether a short confirmation toast is shown when a fix is learned. On by default. */
     public static final String PREF_KEY_AUTO_LEARN_TOAST =
             "pref_rambler_auto_learn_toast";
+    public static final String PREF_KEY_AUTO_PUNCTUATION_ENABLED =
+            "pref_rambler_auto_punctuation_enabled";
+    public static final String PREF_KEY_AUTO_PUNCTUATION_MODE =
+            "pref_rambler_auto_punctuation_mode";
+    public static final String PREF_KEY_SPOKEN_EDIT_COMMANDS_ENABLED =
+            "pref_rambler_spoken_edit_commands_enabled";
+    public static final String PREF_KEY_SPOKEN_EDIT_BANGLA_ALIASES =
+            "pref_rambler_spoken_edit_bangla_aliases";
+    public static final String PREF_KEY_BANGLA_ITN_ENABLED =
+            "pref_rambler_bangla_itn_enabled";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -154,6 +164,14 @@ public final class RamblerEnhancementsSettings {
      */
     public static final boolean DEFAULT_AUTO_LEARN_FIXES = false;
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
+    public static final boolean DEFAULT_AUTO_PUNCTUATION_ENABLED = true;
+    public static final String AUTO_PUNCTUATION_MODE_SMART = "smart";
+    public static final String AUTO_PUNCTUATION_MODE_DARI_ONLY = "dari_only";
+    public static final String AUTO_PUNCTUATION_MODE_OFF = "off";
+    public static final String DEFAULT_AUTO_PUNCTUATION_MODE = AUTO_PUNCTUATION_MODE_SMART;
+    public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
+    public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
+    public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
 
     private static final ThreadLocal<Boolean> IN_GBOARD_PREFS_LOOKUP = new ThreadLocal<Boolean>();
     private static volatile GboardPrefsBridge cachedGboardBridge;
@@ -307,6 +325,43 @@ public final class RamblerEnhancementsSettings {
             logWarningSafely("Failed to open Rambler enhancements preferences", throwable);
             return null;
         }
+    }
+
+    /**
+     * Opens the credential-encrypted (CE) {@link SharedPreferences} store ONLY, NEVER falling
+     * back to device-protected (DE) storage. Returns {@code null} while the device is locked in
+     * Direct Boot so sensitive/PII data (dictation history, learned fixes, backup payloads) is
+     * never written to or read from unencrypted DE storage.
+     */
+    public static SharedPreferences preferencesCredentialOnlyOrNull(Context context) {
+        if (context == null) {
+            return null;
+        }
+        Context app = context.getApplicationContext();
+        Context base;
+        if (app != null && !app.isDeviceProtectedStorage()) {
+            base = app;
+        } else if (!context.isDeviceProtectedStorage()) {
+            base = context;
+        } else {
+            return null;
+        }
+        try {
+            android.os.UserManager um = base.getSystemService(android.os.UserManager.class);
+            if (um != null && !um.isUserUnlocked()) {
+                return null;
+            }
+            return base.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+        } catch (IllegalStateException directBootLocked) {
+            return null;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to open credential-only Rambler preferences", throwable);
+            return null;
+        }
+    }
+
+    public static boolean isCredentialStorageUnlocked(Context context) {
+        return preferencesCredentialOnlyOrNull(context) != null;
     }
 
     public static boolean isLiveToggleKey(String key) {
@@ -466,6 +521,49 @@ public final class RamblerEnhancementsSettings {
     public static boolean readAutoLearnToastEnabled(Context context) {
         return readDedicatedBoolean(
                 context, PREF_KEY_AUTO_LEARN_TOAST, DEFAULT_AUTO_LEARN_TOAST);
+    }
+
+    public static boolean readAutoPunctuationEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_AUTO_PUNCTUATION_ENABLED, DEFAULT_AUTO_PUNCTUATION_ENABLED);
+    }
+
+    public static String normalizeAutoPunctuationMode(String mode) {
+        if (AUTO_PUNCTUATION_MODE_DARI_ONLY.equals(mode)) {
+            return AUTO_PUNCTUATION_MODE_DARI_ONLY;
+        }
+        if (AUTO_PUNCTUATION_MODE_OFF.equals(mode)) {
+            return AUTO_PUNCTUATION_MODE_OFF;
+        }
+        return AUTO_PUNCTUATION_MODE_SMART;
+    }
+
+    public static String readAutoPunctuationMode(Context context) {
+        return normalizeAutoPunctuationMode(readDedicatedString(
+                context, PREF_KEY_AUTO_PUNCTUATION_MODE, DEFAULT_AUTO_PUNCTUATION_MODE));
+    }
+
+    public static boolean readSpokenEditCommandsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_SPOKEN_EDIT_COMMANDS_ENABLED,
+                DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED);
+    }
+
+    public static boolean readSpokenEditBanglaAliases(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_SPOKEN_EDIT_BANGLA_ALIASES,
+                DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES);
+    }
+
+    public static boolean readSpokenEditBanglaAliasesEnabled(Context context) {
+        return readSpokenEditBanglaAliases(context);
+    }
+
+    public static boolean readBanglaItnEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_BANGLA_ITN_ENABLED, DEFAULT_BANGLA_ITN_ENABLED);
     }
 
     public static boolean readSpacebarLongPressRamblerEnabled(Context context) {
@@ -641,6 +739,31 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeAutoLearnToastEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_AUTO_LEARN_TOAST, enabled);
+    }
+
+    public static boolean writeAutoPunctuationEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_AUTO_PUNCTUATION_ENABLED, enabled);
+    }
+
+    public static boolean writeAutoPunctuationMode(Context context, String mode) {
+        return writeDedicatedString(
+                context, PREF_KEY_AUTO_PUNCTUATION_MODE, normalizeAutoPunctuationMode(mode));
+    }
+
+    public static boolean writeSpokenEditCommandsEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_SPOKEN_EDIT_COMMANDS_ENABLED, enabled);
+    }
+
+    public static boolean writeSpokenEditBanglaAliases(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_SPOKEN_EDIT_BANGLA_ALIASES, enabled);
+    }
+
+    public static boolean writeSpokenEditBanglaAliasesEnabled(Context context, boolean enabled) {
+        return writeSpokenEditBanglaAliases(context, enabled);
+    }
+
+    public static boolean writeBanglaItnEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_BANGLA_ITN_ENABLED, enabled);
     }
 
     public static boolean writeToolbarButtonEnabled(Context context, boolean enabled) {
@@ -821,7 +944,7 @@ public final class RamblerEnhancementsSettings {
 
     public static Set<String> readSeededContacts(Context context) {
         try {
-            SharedPreferences prefs = preferencesOrNull(context);
+            SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
             if (prefs == null) {
                 return Collections.emptySet();
             }
@@ -837,7 +960,7 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeSeededContacts(Context context, Set<String> seeded) {
         try {
-            SharedPreferences prefs = preferencesOrNull(context);
+            SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
             if (prefs == null) {
                 return false;
             }
@@ -856,7 +979,7 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean clearSeededContacts(Context context) {
         try {
-            SharedPreferences prefs = preferencesOrNull(context);
+            SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
             return prefs != null && prefs.edit().remove(PREF_KEY_SEEDED_CONTACTS).commit();
         } catch (Throwable throwable) {
             logWarningSafely("Failed to clear seeded contact history", throwable);

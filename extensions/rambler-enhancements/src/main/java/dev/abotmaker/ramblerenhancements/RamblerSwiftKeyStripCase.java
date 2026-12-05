@@ -49,6 +49,7 @@ public final class RamblerSwiftKeyStripCase {
      *     word left the strip blank.
      */
     public static void setShiftCaseMode(Object service, int mode, boolean forceRestore) {
+        int previous = shiftCaseMode;
         int normalized = mode == CASE_TITLE || mode == CASE_UPPER ? mode : CASE_NONE;
         shiftCaseMode = normalized;
         notifyRuntimeCaseMode(normalized);
@@ -56,11 +57,16 @@ public final class RamblerSwiftKeyStripCase {
             android.inputmethodservice.InputMethodService ims =
                     (android.inputmethodservice.InputMethodService) service;
             if (normalized != CASE_NONE || forceRestore) {
-                // Only refresh while a casing is active. Forcing a recompute on the step back to
-                // lowercase asked Gboard for predictions mid-word, where it has none, and left the
-                // whole strip blank.
+                // Only refresh while a casing is active (or explicit disable forceRestore).
                 RamblerAtMentionStripRuntime.refreshForStripCaseChange(ims);
+            } else if (previous != CASE_NONE || RamblerSwiftKeyStripRecase.hasMutations()) {
+                // 3rd Shift tap (CASE_UPPER -> CASE_NONE) or Shift release: directly restore
+                // any in-place re-cased candidates without forcing a blank mid-word recompute.
+                RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(ims);
             }
+        } else if (normalized == CASE_NONE
+                && (previous != CASE_NONE || RamblerSwiftKeyStripRecase.hasMutations())) {
+            RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(null);
         }
     }
 
@@ -220,9 +226,24 @@ public final class RamblerSwiftKeyStripCase {
         if (!isWordChar(before.charAt(end - 1))) return null;
         int start = end - 1;
         while (start > 0 && isWordChar(before.charAt(start - 1))) start--;
+        // Never hijack @mentions, /commands, #hashtags, dotted emails/domains, or +tokens.
+        if (start > 0) {
+            char prev = before.charAt(start - 1);
+            if (prev == '@' || prev == '/' || prev == '#' || prev == '.' || prev == '+') {
+                return null;
+            }
+        }
         int rightEnd = 0;
         if (after != null) {
             while (rightEnd < after.length() && isWordChar(after.charAt(rightEnd))) rightEnd++;
+            if (rightEnd < after.length()) {
+                char next = after.charAt(rightEnd);
+                if (next == '@'
+                        || (next == '.' && rightEnd + 1 < after.length()
+                                && isWordChar(after.charAt(rightEnd + 1)))) {
+                    return null;
+                }
+            }
         }
         String text = before.subSequence(start, end).toString()
                 + (rightEnd > 0 ? after.subSequence(0, rightEnd).toString() : "");
@@ -230,7 +251,12 @@ public final class RamblerSwiftKeyStripCase {
     }
 
     private static boolean isWordChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '\'' || c == '\u2019';
+        if (Character.isLetterOrDigit(c) || c == '\'' || c == '\u2019' || c == '\u200D') {
+            return true;
+        }
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK;
     }
 
     private static boolean hasCasedLetter(String s) {

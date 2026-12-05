@@ -21,6 +21,66 @@ public final class GboardRamblerBanglaNormalizer {
 
     private static volatile Set<String> userDictWords = Collections.emptySet();
 
+    /**
+     * Pluggable interface for on-device Bengali Auto-Punctuation (Colab CRF model, Agent 14).
+     */
+    public interface AutoPunctuator {
+        String punctuate(String text, String mode);
+    }
+
+    private static volatile AutoPunctuator autoPunctuator;
+
+    /** Registers (or clears with {@code null}) the on-device Auto-Punctuation CRF implementation. */
+    public static void setAutoPunctuator(AutoPunctuator punctuator) {
+        autoPunctuator = punctuator;
+    }
+
+    public static AutoPunctuator getAutoPunctuator() {
+        return autoPunctuator;
+    }
+
+    /**
+     * Static hook for on-device Bengali Auto-Punctuation ({@link GboardRamblerPunctuation}).
+     * Honors {@code pref_rambler_auto_punctuation_enabled} and {@code pref_rambler_auto_punctuation_mode},
+     * returning {@code text} unchanged when disabled or in {@code "off"} mode.
+     */
+    public static String applyAutoPunctuation(String text) {
+        return applyAutoPunctuation(text, GboardRamblerScriptFixSettings.getAutoPunctuationMode());
+    }
+
+    public static String applyAutoPunctuation(String text, String mode) {
+        if (!GboardRamblerScriptFixSettings.isAutoPunctuationEnabled()) {
+            return text;
+        }
+        return runAutoPunctuationUnchecked(text, mode);
+    }
+
+    public static String applyAutoPunctuation(String text, String mode, boolean enabled) {
+        if (!enabled) {
+            return text;
+        }
+        return runAutoPunctuationUnchecked(text, mode);
+    }
+
+    static String runAutoPunctuationUnchecked(String text, String mode) {
+        if (text == null || text.isEmpty() || !hasBengaliChar(text)) {
+            return text;
+        }
+        String effectiveMode = GboardRamblerScriptFixSettings.normalizeAutoPunctuationMode(mode);
+        if (GboardRamblerScriptFixSettings.AUTO_PUNCT_MODE_OFF.equals(effectiveMode)) {
+            return text;
+        }
+        try {
+            AutoPunctuator punct = autoPunctuator;
+            String punctuated = (punct != null)
+                    ? punct.punctuate(text, effectiveMode)
+                    : GboardRamblerPunctuation.punctuate(text, effectiveMode);
+            return punctuated == null ? text : punctuated;
+        } catch (Throwable ignored) {
+            return text;
+        }
+    }
+
     /** Updates the in-memory set of user voice-dictionary words excluded from lexicon coercion. */
     public static void setUserDictionaryWords(java.util.Collection<String> words) {
         if (words == null || words.isEmpty()) {
@@ -103,6 +163,11 @@ public final class GboardRamblerBanglaNormalizer {
         {"অ্যাপ এ", "অ্যাপে"},
         {"এটা তে", "এটাতে"},
         {"ওটা তে", "ওটাতে"},
+        {"যোগা যোগ", "যোগাযোগ"},
+        {"আশে পাশে", "আশেপাশে"},
+        {"আসে পাশে", "আশেপাশে"},
+        {"সবাই মাইল", "সবাই মিলে"},
+        {"গান সোনা", "গান শোনা"},
         {"সেটা তে", "সেটাতে"},
         {"আল্লাহর নেম", "আল্লাহর নামে"},
         {"লেখ টা", "লেখাটা"},
@@ -556,6 +621,9 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("হায়ি", "হয়ে");
         m.put("ফোনেটিকাল", "ফোনেটিক্যাল");
         m.put("ফনেটিক্যাল", "ফোনেটিক্যাল");
+        m.put("শরৎে", "শরতে");
+        m.put("শরতে", "শরতে");
+        m.put("উপয়ুক্ত", "উপযুক্ত");
 
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
@@ -591,6 +659,10 @@ public final class GboardRamblerBanglaNormalizer {
     }
 
     public static String normalize(String input, boolean banglaOnly) {
+        return normalizeInternal(input, banglaOnly, false);
+    }
+
+    static String normalizeInternal(String input, boolean banglaOnly, boolean runAutoPunct) {
         if (input == null || input.isEmpty()) {
             return input;
         }
@@ -615,19 +687,24 @@ public final class GboardRamblerBanglaNormalizer {
                 }
                 String word = text.substring(i, end);
                 if (!userDictWords.contains(word)) {
+                    boolean morphFixed = false;
                     if (word.length() >= 4 && (word.endsWith("ংএর") || word.endsWith("\u0982\u09c7\u09b0"))) {
                         word = word.substring(0, word.length() - 3) + "ংয়ের";
+                        morphFixed = true;
                     } else if (word.length() >= 3 && (word.endsWith("ংএ") || word.endsWith("\u0982\u09c7"))) {
                         word = word.substring(0, word.length() - 2) + "ংয়ে";
+                        morphFixed = true;
                     } else if (word.length() >= 3 && word.endsWith("\u09ce\u09c7\u09b0")) {
                         word = word.substring(0, word.length() - 3) + "\u09a4\u09c7\u09b0";
+                        morphFixed = true;
                     } else if (word.length() >= 3 && word.endsWith("\u09ce\u09c7")) {
                         word = word.substring(0, word.length() - 2) + "\u09a4\u09c7";
+                        morphFixed = true;
                     }
                     String fixed = lookupSpellingFix(word);
                     if (fixed != null) {
                         word = fixed;
-                    } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(word)) {
+                    } else if (!morphFixed && !GboardRamblerLoanSpell.isKnownLoanOutput(word)) {
                         word = GboardRamblerBanglaLexicon.correctWord(word);
                     }
                 }
@@ -666,7 +743,7 @@ public final class GboardRamblerBanglaNormalizer {
                                                 || isGuaranteedJoin(word, suffix)))) {
                             sb.append(word).append(suffix);
                         } else {
-                            sb.append(word).append('-').append(suffix);
+                            sb.append(word).append(text.charAt(end)).append(suffix);
                         }
                         i = sufEnd;
                         continue;
@@ -719,7 +796,7 @@ public final class GboardRamblerBanglaNormalizer {
         if (out.contains("জনি না")) {
             out = fixClauseFinalJoniNa(out);
         }
-        out = GboardRamblerBanglaLM.disambiguateSentence(out, userDictWords);
+        out = disambiguateWithinSharedColdDeadline(out);
         out = fixBengaliCalendarContext(out);
         if (out.contains("লেখ")) {
             out = fixNounLekhToLekha(out);
@@ -737,13 +814,25 @@ public final class GboardRamblerBanglaNormalizer {
             out = fixContextualAsToAj(out);
         }
 
-        // Sentence-ending ASCII '.' directly after Bengali char -> Bengali dari '।'
-        // (runs in both Pure Bangla and Mixed mode whenever preceded by a Bengali word char)
+        if (runAutoPunct) {
+            out = applyAutoPunctuation(out);
+        }
+
+        // Sentence-ending ASCII '.' directly after Bengali char or non-list Bengali digit -> Bengali dari '।'
+        // (runs in both Pure Bangla and Mixed mode)
         if (out.indexOf('.') >= 0) {
             out = normalizeSentencePeriodsToDari(out);
         }
 
         return out;
+    }
+
+    /**
+     * Delegates to {@link GboardRamblerBanglaLM#disambiguateSentence}, which awaits preload
+     * within the single shared 150ms voice cold-start deadline without polling.
+     */
+    private static String disambiguateWithinSharedColdDeadline(String text) {
+        return GboardRamblerBanglaLM.disambiguateSentence(text, userDictWords);
     }
 
     private static final String[] SPELLING_FIX_SUFFIXES = {
@@ -794,13 +883,17 @@ public final class GboardRamblerBanglaNormalizer {
         return sb.toString();
     }
 
-    private static String normalizeSentencePeriodsToDari(String text) {
+    static String normalizeSentencePeriodsToDari(String text) {
+        if (text == null || text.indexOf('.') < 0) {
+            return text;
+        }
         StringBuilder sb = new StringBuilder(text.length());
         int len = text.length();
         for (int i = 0; i < len; i++) {
             char c = text.charAt(i);
             if (c == '.') {
                 boolean prevBengali = i > 0 && isBengaliWordChar(text.charAt(i - 1));
+                boolean prevBnDigit = !prevBengali && i > 0 && isBengaliDigit(text.charAt(i - 1));
                 boolean isEllipsis = (i > 0 && text.charAt(i - 1) == '.')
                         || (i + 1 < len && text.charAt(i + 1) == '.');
                 boolean nextBoundary = (i + 1 == len)
@@ -808,14 +901,57 @@ public final class GboardRamblerBanglaNormalizer {
                         || text.charAt(i + 1) == '"'
                         || text.charAt(i + 1) == '\u201d'
                         || text.charAt(i + 1) == ')';
-                if (prevBengali && !isEllipsis && nextBoundary) {
-                    sb.append('\u0964');
-                    continue;
+                if (!isEllipsis && nextBoundary) {
+                    if (prevBengali || (prevBnDigit && isSentenceEndingBengaliNumber(text, i))) {
+                        sb.append('\u0964');
+                        continue;
+                    }
                 }
             }
             sb.append(c);
         }
         return sb.toString();
+    }
+
+    private static boolean isBengaliDigit(char c) {
+        return c >= '\u09e6' && c <= '\u09ef';
+    }
+
+    /**
+     * Returns {@code true} when a Bengali digit immediately before '.' at {@code dotIdx} ends a
+     * sentence (e.g. {@code "বিল ৫০০."} or {@code "মান ৩.৫."}), and {@code false} for numbered list
+     * items ({@code "১. প্রথম"}, {@code "১০. শেষ"}) or inline numbered markers ({@code "কাজ। ২. পরের"}).
+     */
+    private static boolean isSentenceEndingBengaliNumber(String text, int dotIdx) {
+        int numStart = dotIdx - 1;
+        while (numStart > 0) {
+            char prev = text.charAt(numStart - 1);
+            if (isBengaliDigit(prev)) {
+                numStart--;
+            } else if (prev == '.' && numStart >= 2 && isBengaliDigit(text.charAt(numStart - 2))) {
+                numStart--;
+            } else {
+                break;
+            }
+        }
+        int j = numStart - 1;
+        while (j >= 0 && (text.charAt(j) == ' ' || text.charAt(j) == '\t')) {
+            j--;
+        }
+        // Start of text or start of line -> numbered list item ("১. প্রথম")
+        if (j < 0 || text.charAt(j) == '\n' || text.charAt(j) == '\r') {
+            return false;
+        }
+        char prevNonSpace = text.charAt(j);
+        boolean afterSentenceEnd = prevNonSpace == '.' || prevNonSpace == '\u0964'
+                || prevNonSpace == '?' || prevNonSpace == '!';
+        if (afterSentenceEnd
+                && dotIdx + 1 < text.length()
+                && Character.isWhitespace(text.charAt(dotIdx + 1))
+                && (dotIdx - numStart) <= 2) {
+            return false;
+        }
+        return true;
     }
 
     private static String fixStandaloneEkhanToEkhon(String text) {
