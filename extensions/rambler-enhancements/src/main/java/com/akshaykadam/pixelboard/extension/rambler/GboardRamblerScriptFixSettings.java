@@ -15,7 +15,9 @@ public final class GboardRamblerScriptFixSettings {
     public static final String PREF_KEY_CONVERTED_COUNT = "pref_rambler_script_fix_converted_count";
     public static final String PREF_KEY_ENABLED = "pref_rambler_script_fix_enabled";
     public static final String PREF_KEY_BANGLA_DIGITS = "pref_rambler_bangla_digits_enabled";
+    public static final String PREF_KEY_NEURAL_ENABLED = "pref_rambler_neural_bangla_enabled";
     private static volatile Boolean jvmBanglaDigitsOverride;
+    private static volatile Boolean jvmNeuralEnabledOverride;
 
     private GboardRamblerScriptFixSettings() {
     }
@@ -134,6 +136,59 @@ public final class GboardRamblerScriptFixSettings {
         }
         try {
             sharedPreferences.edit().putBoolean(PREF_KEY_BANGLA_DIGITS, enabled).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void setNeuralEnabledOverrideForTesting(Boolean enabled) {
+        jvmNeuralEnabledOverride = enabled;
+    }
+
+    public static boolean isNeuralEnabled() {
+        Boolean override = jvmNeuralEnabledOverride;
+        if (override != null) {
+            return override;
+        }
+        Context app = currentApplication();
+        if (app == null) {
+            return true;
+        }
+        return isNeuralEnabled(prefsOrNull(app));
+    }
+
+    public static boolean isNeuralEnabled(Context context) {
+        Boolean override = jvmNeuralEnabledOverride;
+        if (override != null) {
+            return override;
+        }
+        return isNeuralEnabled(prefsOrNull(context));
+    }
+
+    public static boolean isNeuralEnabled(SharedPreferences sharedPreferences) {
+        Boolean override = jvmNeuralEnabledOverride;
+        if (override != null) {
+            return override;
+        }
+        if (sharedPreferences == null) {
+            return true;
+        }
+        try {
+            return sharedPreferences.getBoolean(PREF_KEY_NEURAL_ENABLED, true);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    public static void setNeuralEnabled(Context context, boolean enabled) {
+        setNeuralEnabled(prefsOrNull(context), enabled);
+    }
+
+    public static void setNeuralEnabled(SharedPreferences sharedPreferences, boolean enabled) {
+        if (sharedPreferences == null) {
+            return;
+        }
+        try {
+            sharedPreferences.edit().putBoolean(PREF_KEY_NEURAL_ENABLED, enabled).apply();
         } catch (Throwable ignored) {
         }
     }

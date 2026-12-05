@@ -187,6 +187,8 @@ public final class RamblerAtMentionStripRuntime {
             flushPendingToken(service);
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
+        } finally {
+            RamblerTextPipeline.onFinishInputView();
         }
     }
 
@@ -250,6 +252,7 @@ public final class RamblerAtMentionStripRuntime {
             // Never disrupt Gboard.
         } finally {
             RamblerLearnedFixesTracker.onKeyboardHidden();
+            RamblerTextPipeline.onWindowHidden();
         }
     }
 
