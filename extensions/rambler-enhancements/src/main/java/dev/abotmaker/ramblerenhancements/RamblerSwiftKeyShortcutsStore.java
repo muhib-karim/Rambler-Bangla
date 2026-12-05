@@ -32,10 +32,16 @@ public final class RamblerSwiftKeyShortcutsStore {
     public static final class Shortcut {
         public final String trigger;
         public final String expansion;
+        public final boolean pinned;
 
         public Shortcut(String trigger, String expansion) {
+            this(trigger, expansion, false);
+        }
+
+        public Shortcut(String trigger, String expansion, boolean pinned) {
             this.trigger = trigger;
             this.expansion = expansion;
+            this.pinned = pinned;
         }
     }
 
@@ -111,6 +117,16 @@ public final class RamblerSwiftKeyShortcutsStore {
     }
 
     public static boolean putShortcut(Context context, String rawTrigger, String rawExpansion) {
+        return putShortcutInternal(context, rawTrigger, rawExpansion, null);
+    }
+
+    public static boolean putShortcut(
+            Context context, String rawTrigger, String rawExpansion, boolean pinned) {
+        return putShortcutInternal(context, rawTrigger, rawExpansion, Boolean.valueOf(pinned));
+    }
+
+    private static boolean putShortcutInternal(
+            Context context, String rawTrigger, String rawExpansion, Boolean explicitPinned) {
         if (!isCredentialStorageAvailable(context)) {
             return false;
         }
@@ -122,12 +138,35 @@ public final class RamblerSwiftKeyShortcutsStore {
         String key = trigger.toLowerCase(Locale.US);
         synchronized (LOCK) {
             ensureLoadedLocked(context);
-            if (!cachedShortcuts.containsKey(key) && cachedShortcuts.size() >= MAX_SHORTCUTS) {
+            Shortcut existing = cachedShortcuts.get(key);
+            if (existing == null && cachedShortcuts.size() >= MAX_SHORTCUTS) {
                 return false;
             }
-            cachedShortcuts.put(key, new Shortcut(trigger, expansion));
-            persistLocked(context);
+            boolean pinned = explicitPinned != null
+                    ? explicitPinned.booleanValue()
+                    : (existing != null && existing.pinned);
+            cachedShortcuts.put(key, new Shortcut(trigger, expansion, pinned));
+            persistLocked(context, false);
             return true;
+        }
+    }
+
+    public static boolean setPinned(Context context, String rawTrigger, boolean pinned) {
+        if (rawTrigger == null || !isCredentialStorageAvailable(context)) {
+            return false;
+        }
+        String key = rawTrigger.trim().toLowerCase(Locale.US);
+        if (key.isEmpty()) {
+            return false;
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked(context);
+            Shortcut existing = cachedShortcuts.get(key);
+            if (existing == null) {
+                return false;
+            }
+            cachedShortcuts.put(key, new Shortcut(existing.trigger, existing.expansion, pinned));
+            return persistLocked(context, true);
         }
     }
 
@@ -142,26 +181,53 @@ public final class RamblerSwiftKeyShortcutsStore {
         int added = 0;
         String[] lines = rawInput.split("[\\r\\n]+");
         for (String line : lines) {
-            String trimmed = line == null ? "" : line.trim();
-            if (trimmed.isEmpty()) {
+            if (line == null || line.trim().isEmpty()) {
                 continue;
             }
-            String trigger = null;
-            String expansion = null;
-            int arrow = trimmed.indexOf("->");
-            int eq = trimmed.indexOf('=');
-            if (arrow > 0 && (eq < 0 || arrow < eq)) {
-                trigger = trimmed.substring(0, arrow).trim();
-                expansion = trimmed.substring(arrow + 2).trim();
-            } else if (eq > 0) {
-                trigger = trimmed.substring(0, eq).trim();
-                expansion = trimmed.substring(eq + 1).trim();
-            }
-            if (trigger != null && expansion != null && putShortcut(context, trigger, expansion)) {
-                added++;
+            for (String entry : splitSemicolonEntries(line)) {
+                String trimmed = entry.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                String trigger = null;
+                String expansion = null;
+                int arrow = trimmed.indexOf("->");
+                int eq = trimmed.indexOf('=');
+                if (arrow > 0 && (eq < 0 || arrow < eq)) {
+                    trigger = trimmed.substring(0, arrow).trim();
+                    expansion = trimmed.substring(arrow + 2).trim();
+                } else if (eq > 0) {
+                    trigger = trimmed.substring(0, eq).trim();
+                    expansion = trimmed.substring(eq + 1).trim();
+                }
+                if (trigger != null && expansion != null && putShortcut(context, trigger, expansion)) {
+                    added++;
+                }
             }
         }
         return added;
+    }
+
+    private static List<String> splitSemicolonEntries(String line) {
+        String[] rawParts = line.split(";");
+        List<String> entries = new ArrayList<String>(rawParts.length);
+        for (String part : rawParts) {
+            String trimmed = part == null ? "" : part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (!entries.isEmpty() && !hasAssignmentSeparator(trimmed)) {
+                int last = entries.size() - 1;
+                entries.set(last, entries.get(last) + ";" + part);
+            } else {
+                entries.add(trimmed);
+            }
+        }
+        return entries;
+    }
+
+    private static boolean hasAssignmentSeparator(String s) {
+        return s.indexOf("->") > 0 || s.indexOf('=') > 0;
     }
 
     public static boolean removeShortcut(Context context, String rawTrigger) {
@@ -174,7 +240,7 @@ public final class RamblerSwiftKeyShortcutsStore {
             if (cachedShortcuts.remove(key) == null) {
                 return false;
             }
-            persistLocked(context);
+            persistLocked(context, false);
             return true;
         }
     }
@@ -186,21 +252,21 @@ public final class RamblerSwiftKeyShortcutsStore {
         synchronized (LOCK) {
             cachedShortcuts = new LinkedHashMap<String, Shortcut>();
             cacheLoaded = true;
-            cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            cachedPrefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context);
             cacheLoadedFromFallbackDe = false;
-            persistLocked(context);
+            persistLocked(context, false);
         }
     }
 
-    /** Replaces all stored shortcuts in a single batched write. */
-    public static void replaceShortcuts(Context context, List<Shortcut> shortcuts) {
+    /** Replaces all stored shortcuts in a single synchronous commit. */
+    public static boolean replaceShortcuts(Context context, List<Shortcut> shortcuts) {
         if (!isCredentialStorageAvailable(context)) {
-            return;
+            return false;
         }
         synchronized (LOCK) {
             cachedShortcuts = new LinkedHashMap<String, Shortcut>();
             cacheLoaded = true;
-            cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            cachedPrefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context);
             cacheLoadedFromFallbackDe = false;
             if (shortcuts != null) {
                 for (Shortcut s : shortcuts) {
@@ -217,10 +283,10 @@ public final class RamblerSwiftKeyShortcutsStore {
                             && cachedShortcuts.size() >= MAX_SHORTCUTS) {
                         break;
                     }
-                    cachedShortcuts.put(key, new Shortcut(trigger, expansion));
+                    cachedShortcuts.put(key, new Shortcut(trigger, expansion, s.pinned));
                 }
             }
-            persistLocked(context);
+            return persistLocked(context, true);
         }
     }
 
@@ -248,46 +314,119 @@ public final class RamblerSwiftKeyShortcutsStore {
             return null;
         }
         int end = textBeforeCursor.length();
-        int start = end;
-        int minStart = Math.max(0, end - MAX_TRIGGER_LENGTH);
-        while (start > minStart && !Character.isWhitespace(textBeforeCursor.charAt(start - 1))) {
-            start--;
-        }
-        if (start >= end) {
+        if (Character.isWhitespace(textBeforeCursor.charAt(end - 1))) {
             return null;
         }
-        String token = textBeforeCursor.subSequence(start, end).toString();
+
+        // Find the start of the whitespace-delimited token without falsely slicing >32-char tokens.
+        int wsStart = end;
+        int wsScanFloor = Math.max(0, end - (MAX_TRIGGER_LENGTH + 1));
+        while (wsStart > wsScanFloor && !Character.isWhitespace(textBeforeCursor.charAt(wsStart - 1))) {
+            wsStart--;
+        }
+        boolean wsTokenWithinLimit = (end - wsStart) <= MAX_TRIGGER_LENGTH
+                && (wsStart == 0 || Character.isWhitespace(textBeforeCursor.charAt(wsStart - 1)));
+
+        // 1. Try the full whitespace-delimited token first (preserves symbol triggers like "!email", "@@", ";em").
+        if (wsTokenWithinLimit && wsStart < end) {
+            String fullToken = textBeforeCursor.subSequence(wsStart, end).toString();
+            ActiveMatch match = matchTokenAgainstShortcuts(shortcuts, fullToken, maxResults);
+            if (match != null) {
+                return match;
+            }
+        }
+
+        // 2. Break on punctuation/bracket boundaries within the last MAX_TRIGGER_LENGTH chars
+        //    (e.g. "(!email", "(addr", "hello,addr", "আমার।addr"), never matching mid-token on >32-char runs.
+        int searchFloor = Math.max(wsStart, end - MAX_TRIGGER_LENGTH - 1);
+        int punctStart = -1;
+        int bangStart = -1;
+        for (int i = end - 1; i >= searchFloor; i--) {
+            char c = textBeforeCursor.charAt(i);
+            if (isPunctuationBoundary(c)) {
+                punctStart = i + 1;
+                break;
+            }
+            if (c == '!' && bangStart < 0 && i + 1 < end) {
+                bangStart = i + 1;
+            }
+        }
+        if (punctStart > 0 && punctStart < end && (end - punctStart) <= MAX_TRIGGER_LENGTH) {
+            String sub = textBeforeCursor.subSequence(punctStart, end).toString();
+            ActiveMatch match = matchTokenAgainstShortcuts(shortcuts, sub, maxResults);
+            if (match != null) {
+                return match;
+            }
+        }
+        if (bangStart > 0 && bangStart < end && bangStart != punctStart
+                && (end - bangStart) <= MAX_TRIGGER_LENGTH) {
+            String sub = textBeforeCursor.subSequence(bangStart, end).toString();
+            ActiveMatch match = matchTokenAgainstShortcuts(shortcuts, sub, maxResults);
+            if (match != null) {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    private static ActiveMatch matchTokenAgainstShortcuts(
+            List<Shortcut> shortcuts, String token, int maxResults) {
+        if (token == null || token.isEmpty() || token.length() > MAX_TRIGGER_LENGTH) {
+            return null;
+        }
         String lowerToken = token.toLowerCase(Locale.US);
-        List<Shortcut> exact = new ArrayList<Shortcut>(2);
-        List<Shortcut> prefix = new ArrayList<Shortcut>(4);
+        List<Shortcut> exactPinned = new ArrayList<Shortcut>(2);
+        List<Shortcut> exactUnpinned = new ArrayList<Shortcut>(2);
+        List<Shortcut> prefixPinned = new ArrayList<Shortcut>(4);
+        List<Shortcut> prefixUnpinned = new ArrayList<Shortcut>(4);
         for (Shortcut s : shortcuts) {
             if (s == null || s.trigger == null || s.expansion == null) {
                 continue;
             }
             String lowerTrig = s.trigger.toLowerCase(Locale.US);
             if (lowerTrig.equals(lowerToken)) {
-                exact.add(s);
+                if (s.pinned) {
+                    exactPinned.add(s);
+                } else {
+                    exactUnpinned.add(s);
+                }
             } else if (lowerToken.length() >= 2 && lowerTrig.startsWith(lowerToken)) {
-                prefix.add(s);
+                if (s.pinned) {
+                    prefixPinned.add(s);
+                } else {
+                    prefixUnpinned.add(s);
+                }
             }
         }
-        if (exact.isEmpty() && prefix.isEmpty()) {
+        int total = exactPinned.size() + exactUnpinned.size()
+                + prefixPinned.size() + prefixUnpinned.size();
+        if (total == 0) {
             return null;
         }
-        List<Shortcut> combined = new ArrayList<Shortcut>(Math.min(maxResults, exact.size() + prefix.size()));
-        for (Shortcut s : exact) {
-            if (combined.size() >= maxResults) {
-                break;
-            }
-            combined.add(s);
-        }
-        for (Shortcut s : prefix) {
-            if (combined.size() >= maxResults) {
-                break;
-            }
-            combined.add(s);
-        }
+        List<Shortcut> combined = new ArrayList<Shortcut>(Math.min(maxResults, total));
+        appendUpTo(combined, exactPinned, maxResults);
+        appendUpTo(combined, exactUnpinned, maxResults);
+        appendUpTo(combined, prefixPinned, maxResults);
+        appendUpTo(combined, prefixUnpinned, maxResults);
         return new ActiveMatch(token, token.length(), combined);
+    }
+
+    private static void appendUpTo(List<Shortcut> dest, List<Shortcut> src, int limit) {
+        for (Shortcut s : src) {
+            if (dest.size() >= limit) {
+                return;
+            }
+            dest.add(s);
+        }
+    }
+
+    private static boolean isPunctuationBoundary(char ch) {
+        return ch == '(' || ch == ')' || ch == '[' || ch == ']'
+                || ch == '{' || ch == '}' || ch == '<' || ch == '>'
+                || ch == '"' || ch == '\'' || ch == ',' || ch == ';'
+                || ch == ':' || ch == '.' || ch == '?'
+                || ch == '\u0964' || ch == '\u2013' || ch == '\u2014'
+                || ch == '\u2018' || ch == '\u2019' || ch == '\u201c' || ch == '\u201d';
     }
 
     public static String serialize(List<Shortcut> shortcuts) {
@@ -304,7 +443,11 @@ public final class RamblerSwiftKeyShortcutsStore {
                     .replace("\t", "\\t")
                     .replace("\n", "\\n")
                     .replace("\r", "");
-            sb.append(s.trigger).append('\t').append(escaped).append('\n');
+            sb.append(s.trigger).append('\t').append(escaped);
+            if (s.pinned) {
+                sb.append('\t').append('1');
+            }
+            sb.append('\n');
         }
         return sb.toString();
     }
@@ -314,19 +457,22 @@ public final class RamblerSwiftKeyShortcutsStore {
             return Collections.emptyList();
         }
         List<Shortcut> out = new ArrayList<Shortcut>();
-        for (String line : serialized.split("\n")) {
-            if (line == null || line.isEmpty()) {
+        for (String rawLine : serialized.split("\n")) {
+            if (rawLine == null || rawLine.isEmpty()) {
                 continue;
             }
-            int tab = line.indexOf('\t');
-            if (tab <= 0 || tab + 1 >= line.length()) {
+            String line = rawLine.endsWith("\r")
+                    ? rawLine.substring(0, rawLine.length() - 1)
+                    : rawLine;
+            String[] parts = line.split("\t", -1);
+            if (parts.length < 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
                 continue;
             }
-            String trigger = sanitizeTrigger(line.substring(0, tab));
-            String rawExp = line.substring(tab + 1);
-            String expansion = unescape(rawExp);
+            String trigger = sanitizeTrigger(parts[0]);
+            String expansion = unescape(parts[1]);
+            boolean pinned = parts.length >= 3 && "1".equals(parts[2].trim());
             if (trigger != null && expansion != null && !expansion.isEmpty()) {
-                out.add(new Shortcut(trigger, expansion));
+                out.add(new Shortcut(trigger, expansion, pinned));
             }
         }
         return out;
@@ -379,29 +525,20 @@ public final class RamblerSwiftKeyShortcutsStore {
         return e;
     }
 
-    private static boolean isCredentialStorageAvailable(Context context) {
+    static boolean isCredentialStorageAvailable(Context context) {
         if (context == null) {
             return true;
         }
-        Context app = context.getApplicationContext();
-        Context base = app != null ? app : context;
-        try {
-            base.getSharedPreferences(RamblerEnhancementsSettings.PREF_FILE, Context.MODE_PRIVATE);
-            return true;
-        } catch (IllegalStateException directBootLocked) {
-            return false;
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context) != null;
     }
 
     private static void ensureLoadedLocked(Context context) {
-        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
-        boolean ceAvailable = isCredentialStorageAvailable(context);
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context);
+        boolean ceAvailable = (context == null) || (prefs != null);
         if (cacheLoaded && cachedShortcuts != null
-                && (prefs == null
-                        || (!cacheLoadedFromFallbackDe && cachedPrefs == prefs)
-                        || (cacheLoadedFromFallbackDe && !ceAvailable))) {
+                && ((context == null && cachedPrefs == null)
+                        || (prefs != null && !cacheLoadedFromFallbackDe && cachedPrefs == prefs)
+                        || (context != null && prefs == null && cacheLoadedFromFallbackDe))) {
             return;
         }
         cachedShortcuts = new LinkedHashMap<String, Shortcut>();
@@ -420,17 +557,26 @@ public final class RamblerSwiftKeyShortcutsStore {
         }
     }
 
-    private static void persistLocked(Context context) {
-        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+    private static boolean persistLocked(Context context, boolean syncCommit) {
+        if (context == null) {
+            return true;
+        }
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context);
         if (prefs == null) {
-            return;
+            return false;
         }
         try {
-            prefs.edit()
-                    .putString(PREF_KEY_SHORTCUTS_DATA, serialize(new ArrayList<Shortcut>(cachedShortcuts.values())))
-                    .apply();
+            SharedPreferences.Editor ed = prefs.edit().putString(
+                    PREF_KEY_SHORTCUTS_DATA,
+                    serialize(new ArrayList<Shortcut>(cachedShortcuts.values())));
+            if (syncCommit) {
+                return ed.commit();
+            }
+            ed.apply();
+            return true;
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
+            return false;
         }
     }
 }

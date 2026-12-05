@@ -6,12 +6,40 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
+
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.TimeZone;
 
+import org.junit.After;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, manifest = Config.NONE)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 public final class RamblerPersonalizedStripTest {
+
+    @After
+    public void tearDown() {
+        RamblerAtMentionStore.resetCacheForTesting();
+        RamblerSwiftKeyShortcutsStore.resetCacheForTesting();
+        RamblerAtMentionStripRuntime.resetSessionForTesting();
+        RamblerSwiftKeyStripCase.resetForTesting();
+        RamblerSwiftKeyStripRecase.resetForTesting();
+        RamblerStripMacroResolver.resetClockForTesting();
+    }
 
     @Test
     public void typingSingleDigitImmediatelySuggestsLearnedFullEmailAndDigitId() {
@@ -402,5 +430,645 @@ public final class RamblerPersonalizedStripTest {
         assertEquals(entries.size(), deserialized.size());
         assertTrue(deserialized.get(0).isSlashCommand());
         assertEquals("/swarm", deserialized.get(0).token);
+    }
+
+    @Test
+    public void dottedMentionHandlesNeverPolluteEmailDomainWhileValidEmailDomainsWork() {
+        // Strict DNS label validation for email domains
+        assertTrue(RamblerAtMentionStore.isValidAtToken("@gmail.com", true));
+        assertTrue(RamblerAtMentionStore.isValidAtToken("@company.io", true));
+        assertTrue(RamblerAtMentionStore.isValidAtToken("@sub.company.co.uk", true));
+        assertTrue(RamblerAtMentionStore.isValidAtToken("@a-b.com", true));
+        assertTrue(RamblerAtMentionStore.isValidAtToken("@163.com", true));
+
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a..com", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a-.com", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@-a.com", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a.-com", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a.com-", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a_b.com", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a.c", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@a.12", true));
+        assertFalse(RamblerAtMentionStore.isValidAtToken("@username", true));
+
+        // Legacy 3-arg Entry inference keeps @john.doe out of EMAIL_DOMAIN while keeping real domains.
+        RamblerAtMentionStore.Entry dottedHandle =
+                new RamblerAtMentionStore.Entry("@john.doe", 10, 5000L);
+        RamblerAtMentionStore.Entry gmail =
+                new RamblerAtMentionStore.Entry("@gmail.com", 2, 1000L);
+        RamblerAtMentionStore.Entry companyIo =
+                new RamblerAtMentionStore.Entry("@company.io", 3, 2000L);
+        assertFalse(dottedHandle.isEmailDomain());
+        assertTrue(dottedHandle.isAtToken());
+        assertTrue(gmail.isEmailDomain());
+        assertTrue(companyIo.isEmailDomain());
+
+        RamblerAtMentionStore.ActivePrefix emailCtx =
+                RamblerAtMentionStore.extractActivePrefix("alice@");
+        assertNotNull(emailCtx);
+        assertEquals(RamblerAtMentionStore.PrefixKind.EMAIL_DOMAIN, emailCtx.kind);
+        List<String> domainSuggestions = RamblerAtMentionStore.suggest(
+                Arrays.asList(dottedHandle, gmail, companyIo), emailCtx, 6);
+        assertTrue(domainSuggestions.contains("@company.io"));
+        assertTrue(domainSuggestions.contains("@gmail.com"));
+        assertFalse(domainSuggestions.contains("@john.doe"));
+
+        // Standalone @mentions with TLD-like suffixes (e.g. @sara.dev) recorded via text learning
+        // stay AT_MENTION and never pollute EMAIL_DOMAIN; real email domains (including custom TLDs)
+        // stay EMAIL_DOMAIN even across TSV v2 serialization.
+        Context ctx = RuntimeEnvironment.getApplication();
+        RamblerAtMentionStore.clearAll(ctx);
+        RamblerAtMentionStore.recordTokensFromText(ctx, "hi @john.doe and @sara.dev ");
+        RamblerAtMentionStore.recordTokensFromText(ctx, "mail bob@company.io and carol@acme.corp ");
+        RamblerAtMentionStore.resetCacheForTesting();
+
+        List<String> afterReload = RamblerAtMentionStore.suggestForContext(ctx, emailCtx, 10);
+        assertTrue(afterReload.contains("@company.io"));
+        assertTrue(afterReload.contains("@acme.corp"));
+        assertFalse(afterReload.contains("@john.doe"));
+        assertFalse(afterReload.contains("@sara.dev"));
+
+        // Dotted @john.doe still works cleanly for standalone @mention suggestions.
+        RamblerAtMentionStore.ActivePrefix mentionPrefix =
+                RamblerAtMentionStore.extractActivePrefix("ping @jo");
+        assertNotNull(mentionPrefix);
+        assertEquals(Arrays.asList("@john.doe"),
+                RamblerAtMentionStore.suggestForContext(ctx, mentionPrefix, 5));
+    }
+
+    @Test
+    public void urlsPathsAndBasicAuthCredentialsNeverLeakIntoLearningOrPrefixExtraction() {
+        List<String> learned = RamblerAtMentionStore.extractCompletedTokens(
+                "https://user:pass@host.com/path http://alice@example.com/foo "
+                        + "ftp://admin:secret@server.org/dir user:pass@host.com "
+                        + "user:_pass@host.com user:@host.com "
+                        + "https://medium.com/@author foo/bar/alice@example.com "
+                        + "example.com/page#anchor https://a.b/c#anchor foo/bar/42alex "
+                        + "ping @alice email bob@company.io #bangla ");
+        assertTrue(learned.contains("@alice"));
+        assertTrue(learned.contains("bob@company.io"));
+        assertTrue(learned.contains("@company.io"));
+        assertTrue(learned.contains("#bangla"));
+
+        assertFalse(learned.contains("pass@host.com"));
+        assertFalse(learned.contains("@host.com"));
+        assertFalse(learned.contains("alice@example.com"));
+        assertFalse(learned.contains("@example.com"));
+        assertFalse(learned.contains("secret@server.org"));
+        assertFalse(learned.contains("@server.org"));
+        assertFalse(learned.contains("@author"));
+        assertFalse(learned.contains("#anchor"));
+        assertFalse(learned.contains("42alex"));
+
+        // Active prefix matches the exact same URL & basic-auth guards.
+        assertNull(RamblerAtMentionStore.extractActivePrefix("https://user:pass@g"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("user:pass@g"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("user:_pass@g"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("https://alice@g"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("https://medium.com/@au"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("https://example.com/page#anc"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("foo/bar#tag"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("foo/42"));
+
+        // Pending token matches the exact same URL & basic-auth guards.
+        assertNull(RamblerAtMentionStore.extractPendingToken("user:pass@host.com"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("https://user:pass@host.com"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("https://alice@example.com"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("https://a.b/c#anchor"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("foo/bar/42alex"));
+    }
+
+    @Test
+    public void slashValidationManualPhoneNormalizationAndHex2FaBlockingWork() {
+        // /commands require at least one ASCII letter and reject trailing '.' / '-'.
+        assertFalse(RamblerAtMentionStore.isValidSlashCommand("/123"));
+        assertFalse(RamblerAtMentionStore.isValidSlashCommand("/2026"));
+        assertFalse(RamblerAtMentionStore.isValidSlashCommand("/99.5"));
+        assertFalse(RamblerAtMentionStore.isValidSlashCommand("/plan."));
+        assertFalse(RamblerAtMentionStore.isValidSlashCommand("/plan-"));
+        assertTrue(RamblerAtMentionStore.isValidSlashCommand("/plan"));
+        assertTrue(RamblerAtMentionStore.isValidSlashCommand("/2fa"));
+        assertTrue(RamblerAtMentionStore.isValidSlashCommand("/v37.1"));
+
+        assertTrue(RamblerAtMentionStore.extractCompletedTokens("/123 /2026 ").isEmpty());
+        // extractAllTokens applies trimTrailingStrip so "/plan." never creates a duplicate.
+        assertEquals(Collections.singletonList("/plan"),
+                RamblerAtMentionStore.extractAllTokens("run /plan."));
+
+        // Manual numeric tokens reject trailing '.'/'-' and consecutive separators, and normalize "+880 1712-345678".
+        assertFalse(RamblerAtMentionStore.isValidManualNumericToken("01711223344."));
+        assertFalse(RamblerAtMentionStore.isValidManualNumericToken("01711223344-"));
+        assertFalse(RamblerAtMentionStore.isValidManualNumericToken("+-8801712345678"));
+        assertFalse(RamblerAtMentionStore.isValidManualNumericToken("01711--223344"));
+        assertFalse(RamblerAtMentionStore.isValidManualNumericToken("+8801712345678."));
+        assertTrue(RamblerAtMentionStore.isValidManualNumericToken("+8801712345678"));
+        assertEquals("+8801712345678",
+                RamblerAtMentionStore.normalizeManualNumericToken("+880 1712-345678"));
+        assertNull(RamblerAtMentionStore.normalizeManualNumericToken("+880 1712-345678."));
+        assertEquals(Collections.singletonList("+8801712345678"),
+                RamblerAtMentionStore.extractAllTokens("+880 1712-345678"));
+        List<String> mixedManual = RamblerAtMentionStore.extractAllTokens("@alice, +880 1712-345678");
+        assertTrue(mixedManual.contains("@alice"));
+        assertTrue(mixedManual.contains("+8801712345678"));
+
+        // Passive auto-learning rejects arbitrary digit-leading hex & 2FA codes.
+        assertTrue(RamblerAtMentionStore.extractAutoLearnableTokens(
+                "codes 9f8a2b 1a2b3c4d 0xdeadbeef 4829XY 7g4h9k 1234WXYZ 987654xyz ").isEmpty());
+        assertNull(RamblerAtMentionStore.extractPendingToken("code 9f8a2b"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("otp 4829XY"));
+        // Valid emails with digit-leading local parts still auto-learn, and manual save works.
+        assertTrue(RamblerAtMentionStore.extractAutoLearnableTokens("9f8a2b@example.com ")
+                .contains("9f8a2b@example.com"));
+        assertEquals(1, RamblerAtMentionStore.recordManualTokensFromText(null, "9f8a2b"));
+    }
+
+    @Test
+    public void credentialStorageFailsClosedAndReplaceMethodsCommitSynchronously() {
+        Context base = RuntimeEnvironment.getApplication();
+        Context failingCtx = new ContextWrapper(base) {
+            @Override
+            public Context getApplicationContext() {
+                return this;
+            }
+
+            @Override
+            public SharedPreferences getSharedPreferences(String name, int mode) {
+                throw new SecurityException("Simulated storage error");
+            }
+        };
+
+        assertFalse(RamblerAtMentionStore.isCredentialStorageAvailable(failingCtx));
+        assertFalse(RamblerAtMentionStore.replaceEntries(
+                failingCtx,
+                Collections.singletonList(new RamblerAtMentionStore.Entry("@alice", 1, 100L))));
+        assertFalse(RamblerAtMentionStore.setPinned(failingCtx, "@alice", true));
+        assertFalse(RamblerAtMentionStore.putSlashSnippet(failingCtx, "/sig", "Hello", false));
+
+        assertFalse(RamblerSwiftKeyShortcutsStore.isCredentialStorageAvailable(failingCtx));
+        assertFalse(RamblerSwiftKeyShortcutsStore.replaceShortcuts(
+                failingCtx,
+                Collections.singletonList(
+                        new RamblerSwiftKeyShortcutsStore.Shortcut("!hi", "Hello"))));
+
+        // Unlocked CE storage commits synchronously and survives cache reset.
+        assertTrue(RamblerAtMentionStore.replaceEntries(
+                base,
+                Collections.singletonList(
+                        new RamblerAtMentionStore.Entry("@sync", 3, 500L, true, null))));
+        RamblerAtMentionStore.resetCacheForTesting();
+        List<RamblerAtMentionStore.Entry> entries = RamblerAtMentionStore.readEntries(base);
+        assertEquals(1, entries.size());
+        assertEquals("@sync", entries.get(0).token);
+        assertTrue(entries.get(0).pinned);
+
+        assertTrue(RamblerSwiftKeyShortcutsStore.replaceShortcuts(
+                base,
+                Collections.singletonList(
+                        new RamblerSwiftKeyShortcutsStore.Shortcut("!pin", "Pinned", true))));
+        RamblerSwiftKeyShortcutsStore.resetCacheForTesting();
+        List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts =
+                RamblerSwiftKeyShortcutsStore.readShortcuts(base);
+        assertEquals(1, shortcuts.size());
+        assertEquals("!pin", shortcuts.get(0).trigger);
+        assertTrue(shortcuts.get(0).pinned);
+    }
+
+    @Test
+    public void hashtagsSupportAsciiAndBengaliRejectInvalidAndHexColorsAndRespectPrefToggle() {
+        List<String> learned = RamblerAtMentionStore.extractCompletedTokens(
+                "#bangla #বাংলা #ঢাকা2026 #Rambler_Bangla #facade #ai "
+                        + "#123 #2026 #১২৩ #_ C# F# foo#bar ##heading "
+                        + "https://example.com/page#anchor example.com/#anchor "
+                        + "#a1b2c3 #ff00aa88 #00FF00 #CAFE0123 ");
+        assertTrue(learned.contains("#bangla"));
+        assertTrue(learned.contains("#বাংলা"));
+        assertTrue(learned.contains("#ঢাকা2026"));
+        assertTrue(learned.contains("#Rambler_Bangla"));
+        assertTrue(learned.contains("#facade"));
+        assertTrue(learned.contains("#ai"));
+
+        assertFalse(learned.contains("#123"));
+        assertFalse(learned.contains("#2026"));
+        assertFalse(learned.contains("#১২৩"));
+        assertFalse(learned.contains("#_"));
+        assertFalse(learned.contains("#bar"));
+        assertFalse(learned.contains("#heading"));
+        assertFalse(learned.contains("#anchor"));
+        assertFalse(learned.contains("#a1b2c3"));
+        assertFalse(learned.contains("#ff00aa88"));
+        assertFalse(learned.contains("#00FF00"));
+        assertFalse(learned.contains("#CAFE0123"));
+
+        // Active prefix & pending extraction for ASCII and Bengali hashtags.
+        RamblerAtMentionStore.ActivePrefix bareHash =
+                RamblerAtMentionStore.extractActivePrefix("love #");
+        assertNotNull(bareHash);
+        assertEquals(RamblerAtMentionStore.PrefixKind.HASHTAG, bareHash.kind);
+        assertEquals("#", bareHash.prefix);
+
+        RamblerAtMentionStore.ActivePrefix bnPrefix =
+                RamblerAtMentionStore.extractActivePrefix("আমার #বাং");
+        assertNotNull(bnPrefix);
+        assertEquals(RamblerAtMentionStore.PrefixKind.HASHTAG, bnPrefix.kind);
+        assertEquals("#বাং", bnPrefix.prefix);
+        assertEquals(4, bnPrefix.deleteCount);
+
+        assertNull(RamblerAtMentionStore.extractActivePrefix("C#"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("##head"));
+        assertNull(RamblerAtMentionStore.extractActivePrefix("https://a.b/c#anc"));
+
+        assertEquals("#বাংলা", RamblerAtMentionStore.extractPendingToken("ভালোবাসি #বাংলা."));
+        assertNull(RamblerAtMentionStore.extractPendingToken("#a1b2c3"));
+        assertNull(RamblerAtMentionStore.extractPendingToken("#123"));
+
+        // Pref toggle live gating.
+        Context ctx = RuntimeEnvironment.getApplication();
+        RamblerAtMentionStore.clearAll(ctx);
+        assertTrue(RamblerAtMentionStore.isHashtagsEnabled(ctx));
+        assertEquals(2, RamblerAtMentionStore.recordTokensFromText(ctx, "#বাংলা #bangla "));
+        assertEquals(Collections.singletonList("#বাংলা"),
+                RamblerAtMentionStore.suggestForContext(ctx, bnPrefix, 5));
+
+        assertTrue(RamblerAtMentionStore.setHashtagsEnabled(ctx, false));
+        assertFalse(RamblerAtMentionStore.isHashtagsEnabled(ctx));
+        assertTrue(RamblerAtMentionStore.suggestForContext(ctx, bareHash, 5).isEmpty());
+        assertEquals(1, RamblerAtMentionStore.recordTokensFromText(ctx, "@alice #ignoredTag "));
+        assertTrue(RamblerAtMentionStore.setHashtagsEnabled(ctx, true));
+        assertFalse(RamblerAtMentionStore.suggestForContext(ctx, bareHash, 10)
+                .contains("#ignoredTag"));
+    }
+
+    @Test
+    public void pinningSlashSnippetsTsvV2AndMaxPinnedTrimProtectionWork() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        RamblerAtMentionStore.clearAll(ctx);
+
+        // Unpinned 3-arg entries serialize to exact 3 columns (v37.1.0 backward-compatible).
+        RamblerAtMentionStore.Entry plain = new RamblerAtMentionStore.Entry("@plain", 2, 1000L);
+        assertFalse(plain.pinned);
+        assertNull(plain.expansion);
+        assertEquals("@plain\t2\t1000\n",
+                RamblerAtMentionStore.serializeEntries(Collections.singletonList(plain)));
+
+        // Pinning boosts low-count entries above high-count unpinned entries.
+        RamblerAtMentionStore.recordToken(ctx, "@frequent", 5000L);
+        RamblerAtMentionStore.recordToken(ctx, "@frequent", 5001L);
+        RamblerAtMentionStore.recordToken(ctx, "@frequent", 5002L);
+        RamblerAtMentionStore.recordToken(ctx, "@vip", 1000L);
+        assertTrue(RamblerAtMentionStore.setPinned(ctx, "@vip", true));
+        assertFalse(RamblerAtMentionStore.setPinned(ctx, "@missing", true));
+
+        RamblerAtMentionStore.ActivePrefix bareAt = RamblerAtMentionStore.extractActivePrefix("@");
+        List<String> ranked = RamblerAtMentionStore.suggestForContext(ctx, bareAt, 5);
+        assertEquals(Arrays.asList("@vip", "@frequent"), ranked);
+
+        // /snippets persist expansion + pinned via TSV v2 (escaping \n, \t, \\) and match exact trigger.
+        assertTrue(RamblerAtMentionStore.putSlashSnippet(
+                ctx, "/bkash", "01712345678", true));
+        assertTrue(RamblerAtMentionStore.putSlashSnippet(
+                ctx, "/sig", "Line 1\nLine\t2\\end", false));
+        assertFalse(RamblerAtMentionStore.putSlashSnippet(ctx, "/123", "bad", false));
+        assertFalse(RamblerAtMentionStore.putSlashSnippet(ctx, "noslash", "bad", false));
+
+        RamblerAtMentionStore.resetCacheForTesting();
+        RamblerAtMentionStore.ActivePrefix exactBkash =
+                RamblerAtMentionStore.extractActivePrefix("/bkash");
+        assertEquals(Collections.singletonList("/bkash"),
+                RamblerAtMentionStore.suggestForContext(ctx, exactBkash, 5));
+
+        List<RamblerAtMentionStore.Entry> reloaded = RamblerAtMentionStore.readEntries(ctx);
+        String sigExpansion = null;
+        for (RamblerAtMentionStore.Entry e : reloaded) {
+            if ("/sig".equals(e.token)) {
+                sigExpansion = e.expansion;
+            }
+        }
+        assertEquals("Line 1\nLine\t2\\end", sigExpansion);
+
+        // trimLocked protects up to MAX_PINNED (50) pinned entries even with count=1.
+        List<RamblerAtMentionStore.Entry> bulk = new ArrayList<RamblerAtMentionStore.Entry>();
+        for (int i = 0; i < RamblerAtMentionStore.MAX_PINNED; i++) {
+            bulk.add(new RamblerAtMentionStore.Entry("@pin" + i, 1, 10L + i, true, null));
+        }
+        for (int i = 0; i < RamblerAtMentionStore.MAX_ENTRIES; i++) {
+            bulk.add(new RamblerAtMentionStore.Entry("@hot" + i, 500, 90000L + i));
+        }
+        assertTrue(RamblerAtMentionStore.replaceEntries(ctx, bulk));
+        assertEquals(RamblerAtMentionStore.MAX_ENTRIES, RamblerAtMentionStore.countLearned(ctx));
+        int survivingPinned = 0;
+        for (RamblerAtMentionStore.Entry e : RamblerAtMentionStore.readEntries(ctx)) {
+            if (e.pinned) {
+                survivingPinned++;
+            }
+        }
+        assertEquals(RamblerAtMentionStore.MAX_PINNED, survivingPinned);
+        // Pinning a 51st existing entry is refused at MAX_PINNED cap.
+        boolean hasHot249 = false;
+        for (RamblerAtMentionStore.Entry e : RamblerAtMentionStore.readEntries(ctx)) {
+            if ("@hot249".equals(e.token)) {
+                hasHot249 = true;
+                break;
+            }
+        }
+        assertTrue(hasHot249);
+        assertFalse(RamblerAtMentionStore.setPinned(ctx, "@hot249", true));
+    }
+
+    @Test
+    public void dynamicSlashMacrosResolveOnlyInRuntimeEvaluateLiveAndNeverPolluteStore() {
+        // 2026-12-05 16:19:00 UTC
+        long t1 = 1796487540000L;
+        long t2 = t1 + 6 * 60 * 1000L; // 16:25:00 UTC
+        RamblerStripMacroResolver.Clock clock1 =
+                RamblerStripMacroResolver.fixedClock(t1, TimeZone.getTimeZone("UTC"));
+        RamblerStripMacroResolver.Clock clock2 =
+                RamblerStripMacroResolver.fixedClock(t2, TimeZone.getTimeZone("UTC"));
+
+        assertEquals("2026-12-05", RamblerStripMacroResolver.evaluateMacro("/date", clock1));
+        assertEquals("16:19", RamblerStripMacroResolver.evaluateMacro("/time", clock1));
+        assertEquals("2026-12-05 16:19", RamblerStripMacroResolver.evaluateMacro("/now", clock1));
+        assertEquals("\u09e8\u09e6\u09e8\u09ec-\u09e7\u09e8-\u09e6\u09eb",
+                RamblerStripMacroResolver.evaluateMacro("/bdate", clock1));
+        assertEquals(
+                "Log 2026-12-05 16:19 (2026-12-05 16:19) {{keep}}",
+                RamblerStripMacroResolver.expandPlaceholders(
+                        "Log {{date}} {{time}} ({{now}}) {{keep}}", clock1));
+
+        // RamblerAtMentionStore.suggest MUST NEVER inject built-in macros on bare "/".
+        List<RamblerAtMentionStore.Entry> storeEntries = Arrays.asList(
+                new RamblerAtMentionStore.Entry("/bkash", 2, 2000L, true, "01712345678"),
+                new RamblerAtMentionStore.Entry("/stamp", 1, 1000L, false, "At {{time}}"));
+        RamblerAtMentionStore.ActivePrefix bareSlash = RamblerAtMentionStore.extractActivePrefix("/");
+        assertEquals(Arrays.asList("/bkash", "/stamp"),
+                RamblerAtMentionStore.suggest(storeEntries, bareSlash, 10));
+
+        // Runtime merges dynamic macros, marks them non-deletable, and renders compact /snippet chips.
+        RamblerAtMentionStripRuntime.ResolvedCandidates resolved =
+                RamblerAtMentionStripRuntime.resolveCandidatesPure(
+                        storeEntries,
+                        Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList(),
+                        "/",
+                        "",
+                        10,
+                        false,
+                        false,
+                        true,
+                        true,
+                        true,
+                        false,
+                        clock1);
+        assertNotNull(resolved);
+        assertEquals(6, resolved.specs.size());
+
+        // First spec: pinned /bkash snippet with compact preview chip and distinct token vs commitText.
+        RamblerAtMentionStripRuntime.CandidateSpec bkashSpec = resolved.specs.get(0);
+        assertTrue("Expected compact snippet chip, got: " + bkashSpec.text,
+                bkashSpec.text.startsWith("/bkash \u2192 017") && bkashSpec.text.endsWith("\u2026"));
+        assertEquals("/bkash", bkashSpec.tag.token);
+        assertEquals("01712345678", bkashSpec.tag.commitText);
+        assertTrue(bkashSpec.tag.pinned);
+        assertTrue(bkashSpec.deletable);
+
+        // Second spec: /stamp snippet expands {{time}} live at commit time.
+        RamblerAtMentionStripRuntime.CandidateSpec stampSpec = resolved.specs.get(1);
+        assertEquals("At 16:19", stampSpec.tag.commitText);
+        assertEquals("At 16:25 ",
+                RamblerAtMentionStripRuntime.computeCommitText(stampSpec.tag, "", true, clock2));
+
+        // Dynamic macro specs are non-deletable and re-evaluate live on commit.
+        RamblerAtMentionStripRuntime.CandidateSpec timeMacro = null;
+        for (RamblerAtMentionStripRuntime.CandidateSpec s : resolved.specs) {
+            if ("/time".equals(s.tag.token)) {
+                timeMacro = s;
+                break;
+            }
+        }
+        assertNotNull(timeMacro);
+        assertFalse(timeMacro.deletable);
+        assertTrue(timeMacro.tag.isDynamicMacro);
+        assertEquals("/time \u2192 16:19", timeMacro.text);
+        assertEquals("16:25 ",
+                RamblerAtMentionStripRuntime.computeCommitText(timeMacro.tag, "", true, clock2));
+
+        // Disabling macros hides built-in macros while keeping user /snippets.
+        RamblerAtMentionStripRuntime.ResolvedCandidates withoutMacros =
+                RamblerAtMentionStripRuntime.resolveCandidatesPure(
+                        storeEntries,
+                        Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList(),
+                        "/ti",
+                        "",
+                        5,
+                        false,
+                        false,
+                        true,
+                        true,
+                        false,
+                        false,
+                        clock1);
+        assertNull(withoutMacros);
+
+        // Pref toggle persists cleanly.
+        Context ctx = RuntimeEnvironment.getApplication();
+        assertTrue(RamblerAtMentionStore.isMacrosEnabled(ctx));
+        assertTrue(RamblerAtMentionStore.setMacrosEnabled(ctx, false));
+        assertFalse(RamblerAtMentionStore.isMacrosEnabled(ctx));
+        assertTrue(RamblerAtMentionStore.setMacrosEnabled(ctx, true));
+    }
+
+    @Test
+    public void stripRuntimeFailClosedPrivacyPhoneSplitAutoSpaceAndSelectAllGuardWork() {
+        // Initial & post-hide session state must default fail-closed.
+        RamblerAtMentionStripRuntime.resetSessionForTesting();
+        assertTrue(RamblerAtMentionStripRuntime.isNoLearnSessionForTesting());
+        assertTrue(RamblerAtMentionStripRuntime.isNoSuggestSessionForTesting());
+        RamblerAtMentionStripRuntime.onInputWindowHidden();
+        assertTrue(RamblerAtMentionStripRuntime.isNoLearnSessionForTesting());
+        assertTrue(RamblerAtMentionStripRuntime.isNoSuggestSessionForTesting());
+
+        // EditorInfo privacy matrix: null, password, incognito, NUMBER, PHONE, normal TEXT.
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(null));
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableSuggestions(null));
+
+        EditorInfo password = new EditorInfo();
+        password.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(password));
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableSuggestions(password));
+
+        EditorInfo incognito = new EditorInfo();
+        incognito.inputType = InputType.TYPE_CLASS_TEXT;
+        incognito.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(incognito));
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableSuggestions(incognito));
+
+        EditorInfo number = new EditorInfo();
+        number.inputType = InputType.TYPE_CLASS_NUMBER;
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(number));
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableSuggestions(number));
+
+        EditorInfo phone = new EditorInfo();
+        phone.inputType = InputType.TYPE_CLASS_PHONE;
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(phone));
+        assertFalse(RamblerAtMentionStripRuntime.shouldDisableSuggestions(phone));
+        assertTrue(RamblerAtMentionStripRuntime.isPhoneInputField(phone));
+
+        EditorInfo incognitoPhone = new EditorInfo();
+        incognitoPhone.inputType = InputType.TYPE_CLASS_PHONE;
+        incognitoPhone.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableLearning(incognitoPhone));
+        assertTrue(RamblerAtMentionStripRuntime.shouldDisableSuggestions(incognitoPhone));
+        assertFalse(RamblerAtMentionStripRuntime.isPhoneInputField(incognitoPhone));
+
+        EditorInfo normalText = new EditorInfo();
+        normalText.inputType = InputType.TYPE_CLASS_TEXT;
+        assertFalse(RamblerAtMentionStripRuntime.shouldDisableLearning(normalText));
+        assertFalse(RamblerAtMentionStripRuntime.shouldDisableSuggestions(normalText));
+
+        // TYPE_CLASS_PHONE suggests ONLY manual saved phone numbers (no trailing space), never emails/mentions/macros.
+        List<RamblerAtMentionStore.Entry> mixed = Arrays.asList(
+                new RamblerAtMentionStore.Entry("+8801712345678", 2, 3000L),
+                new RamblerAtMentionStore.Entry("11alex@example.com", 9, 5000L),
+                new RamblerAtMentionStore.Entry("@alice", 9, 5000L));
+        RamblerAtMentionStripRuntime.ResolvedCandidates phoneRes =
+                RamblerAtMentionStripRuntime.resolveCandidatesPure(
+                        mixed,
+                        Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList(),
+                        "+88",
+                        "",
+                        5,
+                        false,
+                        true,
+                        true,
+                        true,
+                        true,
+                        false,
+                        RamblerStripMacroResolver.SYSTEM_CLOCK);
+        assertNotNull(phoneRes);
+        assertEquals(1, phoneRes.specs.size());
+        assertEquals("+8801712345678", phoneRes.specs.get(0).text);
+        assertTrue(phoneRes.specs.get(0).tag.noTrailingSpace);
+        assertNull(RamblerAtMentionStripRuntime.resolveCandidatesPure(
+                mixed,
+                Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList(),
+                "11",
+                "",
+                5,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                RamblerStripMacroResolver.SYSTEM_CLOCK));
+        assertNull(RamblerAtMentionStripRuntime.resolveCandidatesPure(
+                mixed,
+                Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList(),
+                "/",
+                "",
+                5,
+                false,
+                true,
+                true,
+                true,
+                true,
+                false,
+                RamblerStripMacroResolver.SYSTEM_CLOCK));
+
+        // handleNativeSelect auto-space hygiene: no double space, no space before ',', honors autoSpaceEnabled.
+        RamblerAtMentionStripRuntime.NativeMentionTag mentionTag =
+                RamblerAtMentionStripRuntime.NativeMentionTag.entry("@alice", false, false, false);
+        assertEquals("@alice ",
+                RamblerAtMentionStripRuntime.computeCommitText(
+                        mentionTag, "", true, RamblerStripMacroResolver.SYSTEM_CLOCK));
+        assertEquals("@alice",
+                RamblerAtMentionStripRuntime.computeCommitText(
+                        mentionTag, " tomorrow", true, RamblerStripMacroResolver.SYSTEM_CLOCK));
+        assertEquals("@alice",
+                RamblerAtMentionStripRuntime.computeCommitText(
+                        mentionTag, ", thanks", true, RamblerStripMacroResolver.SYSTEM_CLOCK));
+        assertEquals("@alice",
+                RamblerAtMentionStripRuntime.computeCommitText(
+                        mentionTag, "", false, RamblerStripMacroResolver.SYSTEM_CLOCK));
+
+        // Select-All + Delete aborts pending token; cursor move to index 0 does not flush; Send/Enter does.
+        RamblerAtMentionStripRuntime.trackPendingTokenForTesting("@wronguser", 10);
+        assertTrue(RamblerAtMentionStripRuntime.shouldFlushPendingOnEmptyBefore("", false));
+        assertFalse(RamblerAtMentionStripRuntime.shouldFlushPendingOnEmptyBefore("@wronguser", false));
+        assertFalse(RamblerAtMentionStripRuntime.shouldFlushPendingOnEmptyBefore("", true));
+        RamblerAtMentionStripRuntime.onSelectionStateForPending(false); // Select All
+        assertNull(RamblerAtMentionStripRuntime.pendingTokenForTesting());
+        assertFalse(RamblerAtMentionStripRuntime.shouldFlushPendingOnEmptyBefore("", false));
+    }
+
+    @Test
+    public void swiftKeyShortcutsHonorPunctuationBoundariesLongTokensSemicolonsAndPinning() {
+        String trig32 = "a1234567890123456789012345678901"; // exact 32 chars
+        List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts = Arrays.asList(
+                new RamblerSwiftKeyShortcutsStore.Shortcut("!email", "11alex@example.com"),
+                new RamblerSwiftKeyShortcutsStore.Shortcut("addr", "Dhaka, Bangladesh"),
+                new RamblerSwiftKeyShortcutsStore.Shortcut("addr2", "Chittagong", true),
+                new RamblerSwiftKeyShortcutsStore.Shortcut("addr1", "Sylhet", false),
+                new RamblerSwiftKeyShortcutsStore.Shortcut(trig32, "EXACT32"));
+
+        // Punctuation/bracket/dari boundaries work without breaking symbol-prefixed triggers.
+        RamblerSwiftKeyShortcutsStore.ActiveMatch parenBang =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "(!email", 5);
+        assertNotNull(parenBang);
+        assertEquals(6, parenBang.deleteCount);
+        assertEquals("11alex@example.com", parenBang.matches.get(0).expansion);
+
+        RamblerSwiftKeyShortcutsStore.ActiveMatch commaAddr =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "hello,addr", 5);
+        assertNotNull(commaAddr);
+        assertEquals(4, commaAddr.deleteCount);
+        assertEquals("Dhaka, Bangladesh", commaAddr.matches.get(0).expansion);
+
+        RamblerSwiftKeyShortcutsStore.ActiveMatch dariAddr =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "\u0986\u09ae\u09be\u09b0\u0964addr", 5);
+        assertNotNull(dariAddr);
+        assertEquals(4, dariAddr.deleteCount);
+
+        RamblerSwiftKeyShortcutsStore.ActiveMatch bangAddr =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "wow!addr", 5);
+        assertNotNull(bangAddr);
+        assertEquals(4, bangAddr.deleteCount);
+
+        // >32-char unbroken tokens never falsely slice into a matching tail; exact 32-char does match.
+        assertNull(RamblerSwiftKeyShortcutsStore.matchBeforeCursor(
+                shortcuts, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxaddr", 5));
+        assertNull(RamblerSwiftKeyShortcutsStore.matchBeforeCursor(
+                shortcuts, "x" + trig32, 5));
+        RamblerSwiftKeyShortcutsStore.ActiveMatch exact32 =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "(" + trig32, 5);
+        assertNotNull(exact32);
+        assertEquals(32, exact32.deleteCount);
+        assertEquals("EXACT32", exact32.matches.get(0).expansion);
+
+        // Pinned prefix match ranks ahead of unpinned prefix match.
+        RamblerSwiftKeyShortcutsStore.ActiveMatch prefixPinned =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, "ad", 5);
+        assertNotNull(prefixPinned);
+        assertEquals("Chittagong", prefixPinned.matches.get(0).expansion);
+
+        // Semicolon-separated formatted input & semicolon inside expansion.
+        Context ctx = RuntimeEnvironment.getApplication();
+        RamblerSwiftKeyShortcutsStore.clearAll(ctx);
+        assertEquals(2, RamblerSwiftKeyShortcutsStore.addFromFormattedInput(
+                ctx, "!em = a@b.com; !ph -> 01712345678"));
+        assertEquals(1, RamblerSwiftKeyShortcutsStore.addFromFormattedInput(
+                ctx, "!sig = Hello; regards"));
+        assertEquals(3, RamblerSwiftKeyShortcutsStore.countShortcuts(ctx));
+        assertTrue(RamblerSwiftKeyShortcutsStore.setPinned(ctx, "!em", true));
+
+        // Serialization round-trips pinned flag while keeping unpinned lines 2-column compatible.
+        String serialized = RamblerSwiftKeyShortcutsStore.serialize(
+                RamblerSwiftKeyShortcutsStore.readShortcuts(ctx));
+        assertTrue(serialized.contains("!em\ta@b.com\t1\n"));
+        assertTrue(serialized.contains("!ph\t01712345678\n"));
+        assertTrue(serialized.contains("!sig\tHello; regards\n"));
+        List<RamblerSwiftKeyShortcutsStore.Shortcut> roundTripped =
+                RamblerSwiftKeyShortcutsStore.deserialize(serialized);
+        assertEquals(3, roundTripped.size());
+        assertTrue(roundTripped.get(0).pinned);
+        assertFalse(roundTripped.get(1).pinned);
     }
 }
