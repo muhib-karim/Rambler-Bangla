@@ -615,8 +615,14 @@ public final class GboardRamblerBanglaNormalizer {
                 }
                 String word = text.substring(i, end);
                 if (!userDictWords.contains(word)) {
-                    if (word.length() >= 4 && word.endsWith("ংএর")) {
+                    if (word.length() >= 4 && (word.endsWith("ংএর") || word.endsWith("\u0982\u09c7\u09b0"))) {
                         word = word.substring(0, word.length() - 3) + "ংয়ের";
+                    } else if (word.length() >= 3 && (word.endsWith("ংএ") || word.endsWith("\u0982\u09c7"))) {
+                        word = word.substring(0, word.length() - 2) + "ংয়ে";
+                    } else if (word.length() >= 3 && word.endsWith("\u09ce\u09c7\u09b0")) {
+                        word = word.substring(0, word.length() - 3) + "\u09a4\u09c7\u09b0";
+                    } else if (word.length() >= 3 && word.endsWith("\u09ce\u09c7")) {
+                        word = word.substring(0, word.length() - 2) + "\u09a4\u09c7";
                     }
                     String fixed = lookupSpellingFix(word);
                     if (fixed != null) {
@@ -756,8 +762,14 @@ public final class GboardRamblerBanglaNormalizer {
             if (len > suf.length() + 1 && word.endsWith(suf)) {
                 String stem = word.substring(0, len - suf.length());
                 String fixedStem = SPELLING_FIXES.get(stem);
-                if (fixedStem != null) {
-                    return fixedStem + suf;
+                if (fixedStem != null && !fixedStem.isEmpty()) {
+                    if (GboardRamblerBanglaLexicon.isSuffixCompatible(fixedStem, suf)) {
+                        return fixedStem + suf;
+                    }
+                    // Morphophonemic fallback when repaired stem changes final class (e.g. ভাল+ের -> ভালো+র = ভালোর)
+                    if ("\u09c7\u09b0".equals(suf) && GboardRamblerBanglaLexicon.isSuffixCompatible(fixedStem, "\u09b0")) {
+                        return fixedStem + "\u09b0";
+                    }
                 }
             }
         }
@@ -971,13 +983,19 @@ public final class GboardRamblerBanglaNormalizer {
     }
 
     private static boolean isBengaliWordChar(char c) {
-        return (c >= '\u0980' && c <= '\u09ff' && c != '\u0964' && c != '\u0965')
+        return (c >= '\u0980' && c <= '\u09ff'
+                && !(c >= '\u09e6' && c <= '\u09ef')
+                && c != '\u0964' && c != '\u0965' && c != '\u09f7')
                 || c == '\u200c'
                 || c == '\u200d';
     }
 
     private static boolean isAnyWordChar(char c) {
-        return isBengaliWordChar(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        return isBengaliWordChar(c)
+                || (c >= '\u09e6' && c <= '\u09ef')
+                || (c >= 'a' && c <= 'z')
+                || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9');
     }
 
     private static String extractPrevWord(String text, int pos) {

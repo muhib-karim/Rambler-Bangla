@@ -42,7 +42,8 @@ public final class RamblerAtMentionStore {
         AT_MENTION,
         EMAIL_DOMAIN,
         DIGIT_PREFIX,
-        EMAIL_LOCAL_PREFIX
+        EMAIL_LOCAL_PREFIX,
+        SLASH_COMMAND
     }
 
     public static final class Entry {
@@ -58,6 +59,10 @@ public final class RamblerAtMentionStore {
 
         public boolean isAtToken() {
             return token != null && token.startsWith("@");
+        }
+
+        public boolean isSlashCommand() {
+            return token != null && token.startsWith("/");
         }
 
         public boolean isEmailDomain() {
@@ -81,7 +86,12 @@ public final class RamblerAtMentionStore {
         }
 
         public boolean startsWithDigit() {
-            return token != null && !token.isEmpty() && isDigit(token.charAt(0));
+            if (token == null || token.isEmpty()) {
+                return false;
+            }
+            char first = token.charAt(0);
+            return isDigit(first)
+                    || (first == '+' && token.length() >= 2 && isDigit(token.charAt(1)));
         }
     }
 
@@ -225,6 +235,34 @@ public final class RamblerAtMentionStore {
             }
         }
 
+        // 1b. Check standalone /command context (start-of-text or preceded by whitespace).
+        //     Never triggers inside URLs (https://...), mid-word paths (foo/bar, /home/u), or dates (2026/12/05).
+        int slashIndex = -1;
+        boolean allBodyAfterSlash = true;
+        for (int i = end - 1; i >= minStart; i--) {
+            char ch = textBeforeCursor.charAt(i);
+            if (ch == '/') {
+                slashIndex = i;
+                break;
+            }
+            if (!isTokenBodyChar(ch)) {
+                allBodyAfterSlash = false;
+                break;
+            }
+        }
+        if (slashIndex >= 0 && allBodyAfterSlash) {
+            boolean validSlashBoundary = slashIndex == 0
+                    || Character.isWhitespace(textBeforeCursor.charAt(slashIndex - 1));
+            boolean validSlashStart = slashIndex + 1 == end
+                    || isAlphaNum(textBeforeCursor.charAt(slashIndex + 1));
+            if (validSlashBoundary && validSlashStart) {
+                String prefix = textBeforeCursor.subSequence(slashIndex, end).toString();
+                return new ActivePrefix(prefix, prefix.length(), false, PrefixKind.SLASH_COMMAND);
+            }
+            // Non-standalone slash (URL, date, or path segment): never fall through to digit/email prefix.
+            return null;
+        }
+
         // 2. Check active non-boundary token for digit-prefix ("1", "11", "11m") or
         //    email-local prefix ("user.n", "alex42", or any 2+ letter prefix in an email field).
         int start = end;
@@ -234,12 +272,16 @@ public final class RamblerAtMentionStore {
         if (start >= end) {
             return null;
         }
+        if (start > 0 && textBeforeCursor.charAt(start - 1) == '/') {
+            return null;
+        }
         if (start > 0 && !isTokenBoundaryChar(textBeforeCursor.charAt(start - 1))) {
             return null;
         }
         String token = textBeforeCursor.subSequence(start, end).toString();
         char first = token.charAt(0);
-        if (isDigit(first)) {
+        if (isDigit(first)
+                || (first == '+' && token.length() >= 2 && isDigit(token.charAt(1)))) {
             return new ActivePrefix(token, token.length(), false, PrefixKind.DIGIT_PREFIX);
         }
         if (isAsciiLetter(first)) {
@@ -286,6 +328,28 @@ public final class RamblerAtMentionStore {
                     String candidate = text.subSequence(start, tokenEnd).toString();
                     if (isValidAtToken(candidate, emailDomain)) {
                         out.add(candidate);
+                    }
+                }
+                i = Math.max(j, i + 1);
+                continue;
+            }
+            if (ch == '/' && (i == 0 || Character.isWhitespace(text.charAt(i - 1)))) {
+                int start = i;
+                int j = i + 1;
+                while (j < len && isTokenBodyChar(text.charAt(j)) && (j - start) < MAX_TOKEN_LENGTH) {
+                    j++;
+                }
+                if (j > start + 1 && j < len && isSlashTerminatorChar(text.charAt(j))) {
+                    int tokenEnd = trimTrailingStrip(text, start + 1, j);
+                    String candidate = text.subSequence(start, tokenEnd).toString();
+                    if (isValidSlashCommand(candidate)) {
+                        out.add(candidate);
+                    }
+                }
+                if (j < len && text.charAt(j) == '/') {
+                    // Multi-segment filesystem/URL path (e.g. /home/ubuntu): skip the whole run.
+                    while (j < len && !Character.isWhitespace(text.charAt(j))) {
+                        j++;
                     }
                 }
                 i = Math.max(j, i + 1);
@@ -340,11 +404,12 @@ public final class RamblerAtMentionStore {
             return Collections.emptyList();
         }
         List<String> out = new ArrayList<String>(extractCompletedTokens(text.toString() + " "));
-        // Also support explicit manual numeric entries (e.g. phone number / ID) added via Settings.
+        // Also support explicit manual numeric entries (e.g. phone number / ID) and comma-separated /commands via Settings.
         String[] parts = text.toString().trim().split("[\\s,;]+");
         for (String p : parts) {
             String trimmed = p.trim();
-            if (isValidManualNumericToken(trimmed) && !out.contains(trimmed)) {
+            if ((isValidManualNumericToken(trimmed) || isValidSlashCommand(trimmed))
+                    && !out.contains(trimmed)) {
                 out.add(trimmed);
             }
         }
@@ -352,11 +417,11 @@ public final class RamblerAtMentionStore {
     }
 
     /**
-     * Extracts auto-learnable handles, domains, emails, and alphanumeric IDs from committed text.
+     * Extracts auto-learnable handles, slash commands, domains, emails, and alphanumeric IDs from committed text.
      * Bare phone/account numbers are never auto-learned passively; those require manual addition.
      */
     public static List<String> extractAutoLearnableTokens(CharSequence text) {
-        if (text == null || text.length() < 3) {
+        if (text == null || text.length() < 2) {
             return Collections.emptyList();
         }
         return extractCompletedTokens(text.toString() + " ");
@@ -419,6 +484,17 @@ public final class RamblerAtMentionStore {
         if (start >= end) {
             return null;
         }
+        if (start > 0 && textBeforeCursor.charAt(start - 1) == '/') {
+            int slashPos = start - 1;
+            if ((slashPos == 0 || Character.isWhitespace(textBeforeCursor.charAt(slashPos - 1)))
+                    && (end - slashPos) <= MAX_TOKEN_LENGTH) {
+                String rawSlash = textBeforeCursor.subSequence(slashPos, end).toString();
+                int trimmedSlashEnd = trimTrailingStrip(rawSlash, 1, rawSlash.length());
+                String slashCandidate = rawSlash.substring(0, trimmedSlashEnd);
+                return isValidSlashCommand(slashCandidate) ? slashCandidate : null;
+            }
+            return null;
+        }
         if (start > 0 && !isTokenBoundaryChar(textBeforeCursor.charAt(start - 1))) {
             return null;
         }
@@ -463,6 +539,10 @@ public final class RamblerAtMentionStore {
             recordToken(context, trimmed);
             return 1;
         }
+        if (trimmed.startsWith("/") && isValidSlashCommand(trimmed)) {
+            recordToken(context, trimmed);
+            return 1;
+        }
         if (isValidAutoLearnedDigitId(trimmed)) {
             recordToken(context, trimmed);
             return 1;
@@ -488,6 +568,9 @@ public final class RamblerAtMentionStore {
             }
             return trimmed.length() >= 3 && isValidAtToken(trimmed, false);
         }
+        if (trimmed.startsWith("/")) {
+            return isValidSlashCommand(trimmed);
+        }
         return isValidFullEmail(trimmed) || isValidAutoLearnedDigitId(trimmed);
     }
 
@@ -504,7 +587,9 @@ public final class RamblerAtMentionStore {
             return Collections.emptyList();
         }
         String lowerPrefix = active.prefix.toLowerCase(Locale.US);
-        boolean isBareAt = active.kind == PrefixKind.AT_MENTION && lowerPrefix.length() == 1;
+        boolean isBareTrigger = (active.kind == PrefixKind.AT_MENTION
+                || active.kind == PrefixKind.SLASH_COMMAND)
+                && lowerPrefix.length() == 1;
 
         List<Entry> matchedLearned = new ArrayList<Entry>();
         Map<String, Boolean> seenLower = new LinkedHashMap<String, Boolean>();
@@ -570,13 +655,16 @@ public final class RamblerAtMentionStore {
                 if (!lowerToken.startsWith(lowerPrefix)) {
                     continue;
                 }
-                if (!isBareAt && lowerToken.equals(lowerPrefix)) {
+                if (!isBareTrigger && lowerToken.equals(lowerPrefix)) {
                     continue;
                 }
                 if (active.kind == PrefixKind.EMAIL_DOMAIN && !entry.isEmailDomain()) {
                     continue;
                 }
                 if (active.kind == PrefixKind.AT_MENTION && !entry.isAtToken()) {
+                    continue;
+                }
+                if (active.kind == PrefixKind.SLASH_COMMAND && !entry.isSlashCommand()) {
                     continue;
                 }
                 if (active.kind == PrefixKind.DIGIT_PREFIX && !entry.startsWithDigit()) {
@@ -730,21 +818,27 @@ public final class RamblerAtMentionStore {
     }
 
     public static void clearAll(Context context) {
+        if (!isCredentialStorageAvailable(context)) {
+            return;
+        }
         synchronized (LOCK) {
             cachedEntries = new LinkedHashMap<String, Entry>();
             cacheLoaded = true;
             cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
-            cacheLoadedFromFallbackDe = !isCredentialStorageAvailable(context);
+            cacheLoadedFromFallbackDe = false;
             persistLocked(context);
         }
     }
 
     public static void replaceEntries(Context context, List<Entry> entries) {
+        if (!isCredentialStorageAvailable(context)) {
+            return;
+        }
         synchronized (LOCK) {
             cachedEntries = new LinkedHashMap<String, Entry>();
             cacheLoaded = true;
             cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
-            cacheLoadedFromFallbackDe = !isCredentialStorageAvailable(context);
+            cacheLoadedFromFallbackDe = false;
             if (entries != null) {
                 for (Entry e : entries) {
                     if (e == null || e.token == null) {
@@ -920,9 +1014,39 @@ public final class RamblerAtMentionStore {
         if (requireDomain) {
             return false;
         }
+        if (token.charAt(0) == '/') {
+            return isValidSlashCommand(token);
+        }
         return isValidFullEmail(token)
                 || isValidAutoLearnedDigitId(token)
                 || isValidManualNumericToken(token);
+    }
+
+    static boolean isValidSlashCommand(String token) {
+        if (token == null || token.length() < 2 || token.length() > MAX_TOKEN_LENGTH) {
+            return false;
+        }
+        if (token.charAt(0) != '/') {
+            return false;
+        }
+        if (!isAlphaNum(token.charAt(1))) {
+            return false;
+        }
+        for (int i = 2; i < token.length(); i++) {
+            if (!isTokenBodyChar(token.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSlashTerminatorChar(char ch) {
+        return Character.isWhitespace(ch)
+                || ch == ')' || ch == ']' || ch == '}' || ch == '>'
+                || ch == ',' || ch == ';' || ch == '!' || ch == '?'
+                || ch == '"' || ch == '\''
+                || ch == '\u0964' || ch == '\u2013' || ch == '\u2014'
+                || ch == '\u2018' || ch == '\u2019' || ch == '\u201c' || ch == '\u201d';
     }
 
     private static boolean isValidAtToken(String token, boolean requireDomain) {

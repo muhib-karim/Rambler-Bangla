@@ -14,13 +14,17 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,16 +50,46 @@ public final class RamblerClipboardReorderRuntime {
     private static final ExecutorService DB_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Map<Object, DragSession> SESSIONS =
             Collections.synchronizedMap(new WeakHashMap<Object, DragSession>());
+    private static final Map<Object, Long> LOGICAL_TIMESTAMPS =
+            Collections.synchronizedMap(new WeakHashMap<Object, Long>());
     private static volatile AdapterReflection cachedReflection;
 
     private RamblerClipboardReorderRuntime() {
     }
 
     static final class DragSession {
-        Object activeHolder;
+        WeakReference<Object> activeHolder;
         boolean movedDuringDrag;
         boolean draggedVisually;
         int lastTargetPosition = -1;
+
+        Object getActiveHolder() {
+            return activeHolder == null ? null : activeHolder.get();
+        }
+
+        void setActiveHolder(Object holder) {
+            activeHolder = holder == null ? null : new WeakReference<Object>(holder);
+        }
+    }
+
+    static final class ClipTimestampUpdate {
+        final Object clip;
+        final long originalMillis;
+        final long targetMillis;
+        final boolean isImage;
+
+        ClipTimestampUpdate(Object clip, long originalMillis, long targetMillis, boolean isImage) {
+            this.clip = clip;
+            this.originalMillis = originalMillis;
+            this.targetMillis = targetMillis;
+            this.isImage = isImage;
+        }
+    }
+
+    interface TimestampRenamer {
+        boolean renameImageClip(Object clip, long newMillis);
+
+        void setTextClipTimestamp(Object clip, long newMillis);
     }
 
     /** Called from patched fqi.i()Z (isLongPressDragEnabled). */
@@ -97,7 +131,7 @@ public final class RamblerClipboardReorderRuntime {
         }
         try {
             DragSession session = sessionFor(adapter);
-            session.activeHolder = viewHolder;
+            session.setActiveHolder(viewHolder);
             session.movedDuringDrag = false;
             session.draggedVisually = false;
             session.lastTargetPosition = holderAdapterPosition(viewHolder);
@@ -127,7 +161,7 @@ public final class RamblerClipboardReorderRuntime {
             if (itemView != null) {
                 itemView.setAlpha(0.94f);
                 DragSession session = sessionFor(adapter);
-                if (session.activeHolder == viewHolder && !session.draggedVisually) {
+                if (session.getActiveHolder() == viewHolder && !session.draggedVisually) {
                     int slop = 16;
                     try {
                         Context ctx = itemView.getContext();
@@ -202,12 +236,12 @@ public final class RamblerClipboardReorderRuntime {
         }
         try {
             DragSession session = sessionFor(adapter);
-            boolean wasThisDrag = session.activeHolder == viewHolder && viewHolder != null;
+            boolean wasThisDrag = viewHolder != null && session.getActiveHolder() == viewHolder;
             boolean moved = session.movedDuringDrag;
             boolean draggedVisually = session.draggedVisually;
             int targetPos = session.lastTargetPosition;
             if (wasThisDrag) {
-                session.activeHolder = null;
+                session.setActiveHolder(null);
                 session.movedDuringDrag = false;
                 session.draggedVisually = false;
                 session.lastTargetPosition = -1;
@@ -258,6 +292,210 @@ public final class RamblerClipboardReorderRuntime {
             }
         }
         return desc;
+    }
+
+    /**
+     * Pure helper (unit-tested): computes pairwise-distinct temporary timestamps guaranteed not
+     * to collide with any timestamp in {@code forbiddenMillis}, used to stage image clip renames
+     * without clip A ever overwriting clip B's backing file.
+     */
+    static long[] computeNonCollidingTempTimestamps(int count, long[] forbiddenMillis) {
+        if (count <= 0) {
+            return new long[0];
+        }
+        Set<Long> forbidden = new HashSet<Long>(
+                forbiddenMillis == null ? 1 : (forbiddenMillis.length * 2 + 1));
+        long maxTs = 0L;
+        if (forbiddenMillis != null) {
+            for (long ts : forbiddenMillis) {
+                forbidden.add(Long.valueOf(ts));
+                if (ts > maxTs) {
+                    maxTs = ts;
+                }
+            }
+        }
+        long[] temps = new long[count];
+        long candidate = maxTs <= Long.MAX_VALUE - 3_600_000L - count
+                ? (maxTs + 3_600_000L)
+                : 1L;
+        for (int i = 0; i < count; i++) {
+            while (candidate <= 0L || forbidden.contains(Long.valueOf(candidate))) {
+                candidate = (candidate == Long.MAX_VALUE) ? 1L : (candidate + 1L);
+            }
+            temps[i] = candidate;
+            forbidden.add(Long.valueOf(candidate));
+            candidate = (candidate == Long.MAX_VALUE) ? 1L : (candidate + 1L);
+        }
+        return temps;
+    }
+
+    /**
+     * Pure helper (unit-tested): executes two-phase timestamp updates for image clips (staging to
+     * non-colliding temp timestamps first, then to final target timestamps) and single-phase
+     * updates for text clips, returning the clips that were updated and should be persisted.
+     */
+    static List<Object> executeTwoPhaseUpdates(
+            List<ClipTimestampUpdate> updates,
+            long[] allExistingMillis,
+            TimestampRenamer renamer) {
+        return executeTwoPhaseUpdates(updates, allExistingMillis, null, renamer);
+    }
+
+    static List<Object> executeTwoPhaseUpdates(
+            List<ClipTimestampUpdate> updates,
+            long[] allExistingMillis,
+            long[] unchangedImageMillis,
+            TimestampRenamer renamer) {
+        if (updates == null || updates.isEmpty() || renamer == null) {
+            return Collections.emptyList();
+        }
+        List<ClipTimestampUpdate> imageUpdates = new ArrayList<ClipTimestampUpdate>();
+        List<ClipTimestampUpdate> textUpdates = new ArrayList<ClipTimestampUpdate>();
+        for (ClipTimestampUpdate u : updates) {
+            if (u == null || u.clip == null) {
+                continue;
+            }
+            if (u.isImage) {
+                imageUpdates.add(u);
+            } else {
+                textUpdates.add(u);
+            }
+        }
+
+        List<Object> updatedClips = new ArrayList<Object>(updates.size());
+        if (!imageUpdates.isEmpty()) {
+            int existingLen = allExistingMillis == null ? 0 : allExistingMillis.length;
+            int unchangedImgLen = unchangedImageMillis == null ? 0 : unchangedImageMillis.length;
+            long[] forbidden = new long[existingLen + unchangedImgLen + updates.size() * 2];
+            int idx = 0;
+            if (allExistingMillis != null) {
+                System.arraycopy(allExistingMillis, 0, forbidden, 0, existingLen);
+                idx = existingLen;
+            }
+            if (unchangedImageMillis != null) {
+                System.arraycopy(unchangedImageMillis, 0, forbidden, idx, unchangedImgLen);
+                idx += unchangedImgLen;
+            }
+            Set<Long> updatedOriginalTimestamps = new HashSet<Long>(updates.size() * 2 + 1);
+            for (ClipTimestampUpdate u : updates) {
+                if (u != null) {
+                    forbidden[idx++] = u.originalMillis;
+                    forbidden[idx++] = u.targetMillis;
+                    updatedOriginalTimestamps.add(Long.valueOf(u.originalMillis));
+                }
+            }
+            long[] tempMillis = computeNonCollidingTempTimestamps(imageUpdates.size(), forbidden);
+            // Reference-counted occupancy map so duplicate originalMillis values are never
+            // prematurely freed when only the first duplicate image clip moves to its temp slot.
+            Map<Long, Integer> occupiedImageCounts = new HashMap<Long, Integer>(
+                    (imageUpdates.size() + unchangedImgLen + existingLen) * 2 + 1);
+            if (unchangedImageMillis != null) {
+                for (long ts : unchangedImageMillis) {
+                    incrementOccupancy(occupiedImageCounts, ts);
+                }
+            } else if (allExistingMillis != null) {
+                // When caller did not separate unchanged images from text, conservatively protect
+                // every existing timestamp that does not belong to a clip being updated here.
+                for (long ts : allExistingMillis) {
+                    if (!updatedOriginalTimestamps.contains(Long.valueOf(ts))) {
+                        incrementOccupancy(occupiedImageCounts, ts);
+                    }
+                }
+            }
+            for (ClipTimestampUpdate u : imageUpdates) {
+                incrementOccupancy(occupiedImageCounts, u.originalMillis);
+            }
+            boolean[] movedToTemp = new boolean[imageUpdates.size()];
+            // Phase 1: move every changed image clip to a unique non-colliding temporary timestamp.
+            for (int i = 0; i < imageUpdates.size(); i++) {
+                ClipTimestampUpdate u = imageUpdates.get(i);
+                if (renamer.renameImageClip(u.clip, tempMillis[i])) {
+                    movedToTemp[i] = true;
+                    decrementOccupancy(occupiedImageCounts, u.originalMillis);
+                    incrementOccupancy(occupiedImageCounts, tempMillis[i]);
+                }
+            }
+            // Compute minimum positive timestamp across existing/target slots for safe rollback
+            // fallback (never leaving a partially failed clip pinned +1h in the future).
+            long minExistingPos = Long.MAX_VALUE;
+            for (int i = 0; i < idx; i++) {
+                if (forbidden[i] > 0L && forbidden[i] < minExistingPos) {
+                    minExistingPos = forbidden[i];
+                }
+            }
+            // Phase 2: move staged image clips to their final target timestamps without overwriting.
+            for (int i = 0; i < imageUpdates.size(); i++) {
+                if (!movedToTemp[i]) {
+                    continue;
+                }
+                ClipTimestampUpdate u = imageUpdates.get(i);
+                boolean placedFinal = !isTimestampOccupied(occupiedImageCounts, u.targetMillis)
+                        && renamer.renameImageClip(u.clip, u.targetMillis);
+                if (placedFinal) {
+                    decrementOccupancy(occupiedImageCounts, tempMillis[i]);
+                    incrementOccupancy(occupiedImageCounts, u.targetMillis);
+                    updatedClips.add(u.clip);
+                    continue;
+                }
+                // Roll back to original timestamp if free so clip never stays pinned +1h in future.
+                if (!isTimestampOccupied(occupiedImageCounts, u.originalMillis)
+                        && renamer.renameImageClip(u.clip, u.originalMillis)) {
+                    decrementOccupancy(occupiedImageCounts, tempMillis[i]);
+                    incrementOccupancy(occupiedImageCounts, u.originalMillis);
+                    updatedClips.add(u.clip);
+                    continue;
+                }
+                // Last-resort safe fallback below section minimum (never future-pinned).
+                long fallbackBelow = findFreeFallbackBelow(minExistingPos, occupiedImageCounts);
+                if (fallbackBelow > 0L && renamer.renameImageClip(u.clip, fallbackBelow)) {
+                    decrementOccupancy(occupiedImageCounts, tempMillis[i]);
+                    incrementOccupancy(occupiedImageCounts, fallbackBelow);
+                }
+                updatedClips.add(u.clip);
+            }
+        }
+        for (ClipTimestampUpdate u : textUpdates) {
+            renamer.setTextClipTimestamp(u.clip, u.targetMillis);
+            updatedClips.add(u.clip);
+        }
+        return updatedClips;
+    }
+
+    private static void incrementOccupancy(Map<Long, Integer> map, long ts) {
+        Long key = Long.valueOf(ts);
+        Integer prev = map.get(key);
+        map.put(key, Integer.valueOf(prev == null ? 1 : (prev.intValue() + 1)));
+    }
+
+    private static void decrementOccupancy(Map<Long, Integer> map, long ts) {
+        Long key = Long.valueOf(ts);
+        Integer prev = map.get(key);
+        if (prev == null || prev.intValue() <= 1) {
+            map.remove(key);
+        } else {
+            map.put(key, Integer.valueOf(prev.intValue() - 1));
+        }
+    }
+
+    private static boolean isTimestampOccupied(Map<Long, Integer> map, long ts) {
+        Integer count = map.get(Long.valueOf(ts));
+        return count != null && count.intValue() > 0;
+    }
+
+    private static long findFreeFallbackBelow(long minPositiveTs, Map<Long, Integer> occupied) {
+        if (minPositiveTs == Long.MAX_VALUE || minPositiveTs <= 1L) {
+            return -1L;
+        }
+        long candidate = minPositiveTs - 1L;
+        int attempts = 0;
+        while (candidate >= 1L && attempts < 1024) {
+            if (!isTimestampOccupied(occupied, candidate)) {
+                return candidate;
+            }
+            candidate--;
+            attempts++;
+        }
+        return -1L;
     }
 
     /**
@@ -337,25 +575,60 @@ public final class RamblerClipboardReorderRuntime {
             if (count < 2) {
                 return;
             }
+            List<Long> allTimestampsList = new ArrayList<Long>(items.size());
+            for (int i = 0; i < items.size(); i++) {
+                Object item = items.get(i);
+                if (ref.isClipInstance(item)) {
+                    allTimestampsList.add(Long.valueOf(effectiveTimestampMillis(ref, item)));
+                }
+            }
+            final long[] allExistingMillis = new long[allTimestampsList.size()];
+            for (int i = 0; i < allTimestampsList.size(); i++) {
+                allExistingMillis[i] = allTimestampsList.get(i).longValue();
+            }
+
             List<Object> sectionClips = new ArrayList<Object>(count);
             long[] originalMillis = new long[count];
+            boolean[] isImages = new boolean[count];
             for (int i = 0; i < count; i++) {
                 Object clip = items.get(start + i);
                 sectionClips.add(clip);
-                originalMillis[i] = ref.clipTimestampMillis(clip);
+                originalMillis[i] = effectiveTimestampMillis(ref, clip);
+                isImages[i] = ref.isImageClip(clip);
             }
             long[] targetMillis = computeStrictlyDescendingTimestamps(originalMillis);
-            Object keyboard = ref.keyboard(adapter);
-            final List<Object> changedClips = new ArrayList<Object>(count);
+            final Object keyboard = ref.keyboard(adapter);
+            final List<ClipTimestampUpdate> updates = new ArrayList<ClipTimestampUpdate>(count);
             for (int i = 0; i < count; i++) {
                 if (originalMillis[i] != targetMillis[i]) {
-                    Object clip = sectionClips.get(i);
-                    ref.updateClipTimestamp(keyboard, clip, targetMillis[i]);
-                    changedClips.add(clip);
+                    updates.add(new ClipTimestampUpdate(
+                            sectionClips.get(i), originalMillis[i], targetMillis[i], isImages[i]));
                 }
             }
-            if (changedClips.isEmpty()) {
+            if (updates.isEmpty()) {
                 return;
+            }
+            Set<Object> updatedClipSet = new HashSet<Object>(updates.size() * 2 + 1);
+            for (ClipTimestampUpdate u : updates) {
+                updatedClipSet.add(u.clip);
+            }
+            List<Long> unchangedImageList = new ArrayList<Long>();
+            for (int i = 0; i < items.size(); i++) {
+                Object item = items.get(i);
+                if (ref.isClipInstance(item)
+                        && !updatedClipSet.contains(item)
+                        && ref.isImageClip(item)) {
+                    unchangedImageList.add(Long.valueOf(effectiveTimestampMillis(ref, item)));
+                }
+            }
+            final long[] unchangedImageMillis = new long[unchangedImageList.size()];
+            for (int i = 0; i < unchangedImageList.size(); i++) {
+                unchangedImageMillis[i] = unchangedImageList.get(i).longValue();
+            }
+            synchronized (LOGICAL_TIMESTAMPS) {
+                for (ClipTimestampUpdate u : updates) {
+                    LOGICAL_TIMESTAMPS.put(u.clip, Long.valueOf(u.targetMillis));
+                }
             }
             final Context appContext = context.getApplicationContext() != null
                     ? context.getApplicationContext()
@@ -363,14 +636,58 @@ public final class RamblerClipboardReorderRuntime {
             final AdapterReflection finalRef = ref;
             DB_EXECUTOR.execute(() -> {
                 try {
-                    finalRef.persistUpdatedClips(appContext, changedClips);
+                    List<Object> updatedClips = executeTwoPhaseUpdates(
+                            updates,
+                            allExistingMillis,
+                            unchangedImageMillis,
+                            new TimestampRenamer() {
+                                @Override
+                                public boolean renameImageClip(Object clip, long newMillis) {
+                                    try {
+                                        return finalRef.renameImageClipTimestamp(
+                                                keyboard, clip, newMillis);
+                                    } catch (Throwable err) {
+                                        logWarn("Image clip timestamp rename failed", err);
+                                        return false;
+                                    }
+                                }
+
+                                @Override
+                                public void setTextClipTimestamp(Object clip, long newMillis) {
+                                    try {
+                                        finalRef.setClipTimestampFieldOnly(clip, newMillis);
+                                    } catch (Throwable err) {
+                                        logWarn("Text clip timestamp update failed", err);
+                                    }
+                                }
+                            });
+                    if (!updatedClips.isEmpty()) {
+                        finalRef.persistUpdatedClips(appContext, updatedClips);
+                    }
                 } catch (Throwable err) {
                     logWarn("Failed to persist reordered clipboard items", err);
+                } finally {
+                    synchronized (LOGICAL_TIMESTAMPS) {
+                        for (ClipTimestampUpdate u : updates) {
+                            Long current = LOGICAL_TIMESTAMPS.get(u.clip);
+                            if (current != null && current.longValue() == u.targetMillis) {
+                                LOGICAL_TIMESTAMPS.remove(u.clip);
+                            }
+                        }
+                    }
                 }
             });
         } catch (Throwable err) {
             logWarn("persistSectionOrder failed", err);
         }
+    }
+
+    private static long effectiveTimestampMillis(AdapterReflection ref, Object clip) throws Throwable {
+        Long pending = LOGICAL_TIMESTAMPS.get(clip);
+        if (pending != null) {
+            return pending.longValue();
+        }
+        return ref.clipTimestampMillis(clip);
     }
 
     private static DragSession sessionFor(Object adapter) {
@@ -550,7 +867,23 @@ public final class RamblerClipboardReorderRuntime {
             return res instanceof Number ? ((Number) res).longValue() : 0L;
         }
 
-        void updateClipTimestamp(Object keyboard, Object clip, long newMillis) throws Throwable {
+        boolean isClipInstance(Object clip) {
+            return clip != null && clipClass.isInstance(clip);
+        }
+
+        boolean isImageClip(Object clip) {
+            if (!isClipInstance(clip)) {
+                return false;
+            }
+            try {
+                Object uriObj = clipUriMethod.invoke(clip);
+                return uriObj instanceof String && !TextUtils.isEmpty((String) uriObj);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        void setClipTimestampFieldOnly(Object clip, long newMillis) throws Throwable {
             Object existingInstant = clipTimestampField.get(clip);
             if (existingInstant == null) {
                 return;
@@ -558,19 +891,29 @@ public final class RamblerClipboardReorderRuntime {
             Class<?> instantClass = existingInstant.getClass();
             Method ofEpochMilli = instantClass.getMethod("ofEpochMilli", long.class);
             Object newInstant = ofEpochMilli.invoke(null, Long.valueOf(newMillis));
+            clipTimestampField.set(clip, newInstant);
+        }
 
-            // If this is an image clip, use ClipboardKeyboard.ab(fpk, Instant) so the backing
-            // image file is renamed cleanly alongside the new timestamp.
-            Object uriObj = clipUriMethod.invoke(clip);
-            String uriStr = uriObj instanceof String ? (String) uriObj : null;
-            if (!TextUtils.isEmpty(uriStr) && keyboard != null) {
+        boolean renameImageClipTimestamp(Object keyboard, Object clip, long newMillis) throws Throwable {
+            Object existingInstant = clipTimestampField.get(clip);
+            if (existingInstant == null) {
+                return false;
+            }
+            Class<?> instantClass = existingInstant.getClass();
+            Method ofEpochMilli = instantClass.getMethod("ofEpochMilli", long.class);
+            Object newInstant = ofEpochMilli.invoke(null, Long.valueOf(newMillis));
+
+            // Use ClipboardKeyboard.ab(fpk, Instant) on DB_EXECUTOR so the backing image file
+            // is renamed cleanly off the UI thread.
+            if (keyboard != null) {
                 Method renameMethod = resolveKeyboardRenameMethod(keyboard.getClass(), instantClass);
                 if (renameMethod != null) {
                     renameMethod.invoke(keyboard, clip, newInstant);
-                    return;
+                    return true;
                 }
             }
             clipTimestampField.set(clip, newInstant);
+            return true;
         }
 
         private Method resolveKeyboardRenameMethod(Class<?> keyboardClass, Class<?> instantClass) {

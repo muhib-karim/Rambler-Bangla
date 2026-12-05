@@ -513,20 +513,28 @@ internal fun installNativeTextCandidatesUpdatedHook(method: MutableMethod) {
     method.addInstructions(
         0,
         """
-        invoke-static {p0, p1}, $AT_MENTION_STRIP_RUNTIME_TYPE->onTextCandidatesUpdated(Ljava/lang/Object;Z)Z
+        invoke-static/range {p0 .. p1}, $AT_MENTION_STRIP_RUNTIME_TYPE->onTextCandidatesUpdated(Ljava/lang/Object;Z)Z
         move-result p1
         """.trimIndent(),
     )
 }
 
 internal fun installNativeRequestCandidatesHook(method: MutableMethod) {
-    val insns = method.implementation?.instructions
+    val impl = method.implementation
         ?: throw PatchException("requestCandidates has no implementation")
+    val insns = impl.instructions
     val alreadyHooked = insns.any {
         (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
             ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->trySupplyNativeCandidatesFromDelegate") == true
     }
     if (alreadyHooked) return
+    if (impl.registerCount !in 4..16) {
+        throw PatchException(
+            "FAIL-CLOSED: requestCandidates register count out of range (need 4..16): ${impl.registerCount}",
+        )
+    }
+    val firstInsn = insns.firstOrNull()
+        ?: throw PatchException("requestCandidates has no instructions")
     method.addInstructionsWithLabels(
         0,
         """
@@ -535,18 +543,26 @@ internal fun installNativeRequestCandidatesHook(method: MutableMethod) {
         if-eqz v0, :rambler_stock_request_candidates
         return-void
         """.trimIndent(),
-        ExternalLabel("rambler_stock_request_candidates", method.getInstruction(0)),
+        ExternalLabel("rambler_stock_request_candidates", firstInsn),
     )
 }
 
 internal fun installNativeHandleEventHook(method: MutableMethod) {
-    val insns = method.implementation?.instructions
+    val impl = method.implementation
         ?: throw PatchException("handleEvent has no implementation")
+    val insns = impl.instructions
     val alreadyHooked = insns.any {
         (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
             ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->tryHandleNativeCandidateEvent") == true
     }
     if (alreadyHooked) return
+    if (impl.registerCount < 3) {
+        throw PatchException(
+            "FAIL-CLOSED: handleEvent register count too small (need >= 3 for local v0 + p0/p1): ${impl.registerCount}",
+        )
+    }
+    val firstInsn = insns.firstOrNull()
+        ?: throw PatchException("handleEvent has no instructions")
     method.addInstructionsWithLabels(
         0,
         """
@@ -556,7 +572,7 @@ internal fun installNativeHandleEventHook(method: MutableMethod) {
         const/4 v0, 0x1
         return v0
         """.trimIndent(),
-        ExternalLabel("rambler_stock_handle_event", method.getInstruction(0)),
+        ExternalLabel("rambler_stock_handle_event", firstInsn),
     )
 }
 
@@ -805,8 +821,10 @@ private fun installConflictFreeFlagHook(targets: FlagTargets) {
 }
 
 internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
-    val insns = targets.contextConstructor.implementation?.instructions
+    val ctor = targets.contextConstructor
+    val impl = ctor.implementation
         ?: throw PatchException("AgenticDictationExtension.<init> has no instructions")
+    val insns = impl.instructions
     // Insert right after super.<init>()V rather than before return-void because R8 on Gboard
     // 18.8.0+ reuses p1 (Context) for a local object before returning from the constructor.
     val superInitIdx = insns.indices.firstOrNull { idx ->
@@ -819,10 +837,16 @@ internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
         ref?.name == "<init>" && ref.definingClass == targets.extensionClass.superclass
     } ?: 0
     val pIdx = targets.contextParamIndex
-    targets.contextConstructor.addInstructions(
-        superInitIdx + 1,
-        "invoke-static {p$pIdx}, $CONTACTS_RUNTIME_TYPE->onRamblerStart(Landroid/content/Context;)V",
-    )
+    val ctorParamWords = ctor.parameterTypes.sumOf {
+        if (it.toString() == "J" || it.toString() == "D") 2 else 1
+    }
+    val actualContextReg = impl.registerCount - 1 - ctorParamWords + pIdx
+    val invokeInsn = if (actualContextReg <= 15 && pIdx <= 15) {
+        "invoke-static {p$pIdx}, $CONTACTS_RUNTIME_TYPE->onRamblerStart(Landroid/content/Context;)V"
+    } else {
+        "invoke-static/range {p$pIdx .. p$pIdx}, $CONTACTS_RUNTIME_TYPE->onRamblerStart(Landroid/content/Context;)V"
+    }
+    ctor.addInstructions(superInitIdx + 1, invokeInsn)
 }
 
 internal fun installSpacebarTriggerHooks(

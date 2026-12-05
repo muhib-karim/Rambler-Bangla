@@ -24,7 +24,7 @@ public final class RamblerSwiftKeyShortcutsStore {
     public static final String PREF_KEY_SHORTCUTS_ENABLED = "pref_rambler_swiftkey_shortcuts_enabled";
     public static final String PREF_KEY_SHORTCUTS_DATA = "pref_rambler_swiftkey_shortcuts_v1";
     public static final boolean DEFAULT_SWIFTKEY_ENABLED = false;
-    public static final boolean DEFAULT_SHORTCUTS_ENABLED = true;
+    public static final boolean DEFAULT_SHORTCUTS_ENABLED = false;
     public static final int MAX_SHORTCUTS = 100;
     public static final int MAX_TRIGGER_LENGTH = 32;
     public static final int MAX_EXPANSION_LENGTH = 512;
@@ -54,6 +54,8 @@ public final class RamblerSwiftKeyShortcutsStore {
     private static final Object LOCK = new Object();
     private static Map<String, Shortcut> cachedShortcuts;
     private static boolean cacheLoaded;
+    private static SharedPreferences cachedPrefs;
+    private static boolean cacheLoadedFromFallbackDe;
 
     private RamblerSwiftKeyShortcutsStore() {
     }
@@ -109,6 +111,9 @@ public final class RamblerSwiftKeyShortcutsStore {
     }
 
     public static boolean putShortcut(Context context, String rawTrigger, String rawExpansion) {
+        if (!isCredentialStorageAvailable(context)) {
+            return false;
+        }
         String trigger = sanitizeTrigger(rawTrigger);
         String expansion = sanitizeExpansion(rawExpansion);
         if (trigger == null || expansion == null) {
@@ -160,7 +165,7 @@ public final class RamblerSwiftKeyShortcutsStore {
     }
 
     public static boolean removeShortcut(Context context, String rawTrigger) {
-        if (rawTrigger == null) {
+        if (rawTrigger == null || !isCredentialStorageAvailable(context)) {
             return false;
         }
         String key = rawTrigger.trim().toLowerCase(Locale.US);
@@ -175,9 +180,46 @@ public final class RamblerSwiftKeyShortcutsStore {
     }
 
     public static void clearAll(Context context) {
+        if (!isCredentialStorageAvailable(context)) {
+            return;
+        }
         synchronized (LOCK) {
             cachedShortcuts = new LinkedHashMap<String, Shortcut>();
             cacheLoaded = true;
+            cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            cacheLoadedFromFallbackDe = false;
+            persistLocked(context);
+        }
+    }
+
+    /** Replaces all stored shortcuts in a single batched write. */
+    public static void replaceShortcuts(Context context, List<Shortcut> shortcuts) {
+        if (!isCredentialStorageAvailable(context)) {
+            return;
+        }
+        synchronized (LOCK) {
+            cachedShortcuts = new LinkedHashMap<String, Shortcut>();
+            cacheLoaded = true;
+            cachedPrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            cacheLoadedFromFallbackDe = false;
+            if (shortcuts != null) {
+                for (Shortcut s : shortcuts) {
+                    if (s == null) {
+                        continue;
+                    }
+                    String trigger = sanitizeTrigger(s.trigger);
+                    String expansion = sanitizeExpansion(s.expansion);
+                    if (trigger == null || expansion == null) {
+                        continue;
+                    }
+                    String key = trigger.toLowerCase(Locale.US);
+                    if (!cachedShortcuts.containsKey(key)
+                            && cachedShortcuts.size() >= MAX_SHORTCUTS) {
+                        break;
+                    }
+                    cachedShortcuts.put(key, new Shortcut(trigger, expansion));
+                }
+            }
             persistLocked(context);
         }
     }
@@ -186,6 +228,8 @@ public final class RamblerSwiftKeyShortcutsStore {
         synchronized (LOCK) {
             cachedShortcuts = null;
             cacheLoaded = false;
+            cachedPrefs = null;
+            cacheLoadedFromFallbackDe = false;
         }
     }
 
@@ -335,13 +379,35 @@ public final class RamblerSwiftKeyShortcutsStore {
         return e;
     }
 
+    private static boolean isCredentialStorageAvailable(Context context) {
+        if (context == null) {
+            return true;
+        }
+        Context app = context.getApplicationContext();
+        Context base = app != null ? app : context;
+        try {
+            base.getSharedPreferences(RamblerEnhancementsSettings.PREF_FILE, Context.MODE_PRIVATE);
+            return true;
+        } catch (IllegalStateException directBootLocked) {
+            return false;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private static void ensureLoadedLocked(Context context) {
-        if (cacheLoaded && cachedShortcuts != null) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        boolean ceAvailable = isCredentialStorageAvailable(context);
+        if (cacheLoaded && cachedShortcuts != null
+                && (prefs == null
+                        || (!cacheLoadedFromFallbackDe && cachedPrefs == prefs)
+                        || (cacheLoadedFromFallbackDe && !ceAvailable))) {
             return;
         }
         cachedShortcuts = new LinkedHashMap<String, Shortcut>();
         cacheLoaded = true;
-        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        cachedPrefs = prefs;
+        cacheLoadedFromFallbackDe = !ceAvailable;
         if (prefs != null) {
             try {
                 String data = prefs.getString(PREF_KEY_SHORTCUTS_DATA, "");

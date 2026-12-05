@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v37.0.1 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v37.1.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, MIT,
 MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
@@ -9,13 +9,13 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
 
 - **Gboard Patches / GboardWu** by Jason Wu (`@jasonwu1994`) —
   https://github.com/jasonwu1994/Gboard-patches — **GNU GPL v3.0**
-  (snapshot `ac288df`, v4.6.0, 2026-12-01; modified 2026-12-02 by `muhib-karim` for Rambler battery, screen-rotation grace, and SBG availability caching).
+  (snapshot `ac288df`, v4.6.0, 2026-12-01; modified 2026-12-02 to 2026-12-05 by `muhib-karim` for Rambler battery, screen-rotation grace, SwiftKey strip Shift session sync, and SBG availability caching).
   All 46 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
   Calculator, Advanced Voice Typing, OCR, Backup & Restore, Toolbar Editing, Package Rename,
   and Signature Bypass patches, along with the target-binding compiler and extension framework.
 - **Gboard Rambler Enhancements** by `@abotmaker` —
   https://github.com/abotmaker/gboard-rambler-enhancements — **GNU GPL v3.0**
-  (snapshot `e1e7406`, v1.3.8, 2026-11-28; modified 2026-12-02 by `muhib-karim` including Auto-Learn From My Fixes and opt-in Dictation Haptics).
+  (snapshot `e1e7406`, v1.3.8, 2026-11-28; modified 2026-12-02 to 2026-12-05 by `muhib-karim` including Auto-Learn From My Fixes, opt-in Dictation Haptics, Direct-Boot/ReDoS hardening, and Settings hub back stack & update banner).
   All 7 Rambler power-user patches (Hex Waveform Animation, Custom Instructions & Per-App
   Rules, Personal Dictionary `MUSE_STATS`, Contact Names Sync, Cursor-Aware & Append-Only
   Editing, App Context, and Rambler Productivity Tools including Smart Search Bars, Spacebar
@@ -69,22 +69,28 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
   by `scripts/build_bangla_lexicon.py` to build `GboardRamblerBanglaLexiconData.java`.
 - **LibreOffice `bn_BD` Hunspell Dictionary** (`LibreOffice/dictionaries`, **GNU GPL v2.0+ / LGPL / MPL**) —
   https://github.com/LibreOffice/dictionaries/tree/master/bn_BD — 79,224 Bangladesh Bangla Academy
-  root entries combined into the 144,346-word offline valid Bengali lexicon (including 54,495 productive inflections from 89,851 stems, plus 29,724 spoken frequency entries).
+  root entries combined into the 150,230-word offline valid Bengali lexicon (including 60,379 productive
+  nominal & Bangladeshi colloquial verbal inflections from 89,851 stems, plus 29,724 spoken frequency entries).
 - **HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`)** (`hermitdave/FrequencyWords`, **MIT / CC-BY-SA**) —
   https://github.com/hermitdave/FrequencyWords — OpenSubtitles spoken Bengali & English frequency rankings
   used to rank phonetic-skeleton spell-correction candidates (`v31.9.0+`) and top-25k loanwords (`v32.2.0`).
 - **AI4Bharat Aksharantar (`ben`)** (`ai4bharat/Aksharantar`, **CC-BY-4.0**) —
   https://huggingface.co/datasets/ai4bharat/Aksharantar — human-verified Roman-to-Bengali transliteration
   pairs compiled by `scripts/build_bangla_loan_and_phonetic.py` into `GboardRamblerLoanTableData.java`
-  (20,663 CMU-validated English→Bengali loanwords) and
-  `GboardRamblerBanglishData.java` (25,069 Shift-free Banglish words validated against
+  (20,607 CMUdict-consonant-verified English→Bengali loanwords) and
+  `GboardRamblerBanglishData.java` (25,074 Shift-free Banglish entries validated against
   OpenBangla + `bn_BD`).
 - **OPUS OpenSubtitles (`bn` v2018 & v2024)** (`OPUS`, **CC0 / open-subtitles corpus**) —
   https://opus.nlpl.eu/OpenSubtitles.php — conversational Bengali dialogue frequencies compiled by
   `scripts/build_bangla_context_lm.py` into `GboardRamblerBanglaLMData.java`.
 - **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University, **CC-BY-4.0**) —
   https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali prose corpus blended into
-  `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams).
+  `GboardRamblerBanglaLMData.java`.
+- **OpenSLR-53 (Large Bengali ASR Training Data)** (Google / Kjartansson et al., **CC-BY-SA-4.0**) —
+  https://www.openslr.org/53/ — clean Bangladeshi spoken Bengali transcripts blended with OpenSubtitles
+  and Leipzig Wikipedia (`16.68M` tokens total) by `scripts/build_bangla_context_lm.py` into the
+  `RBLM v2` `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams,
+  `64,000` distance-2 skip-bigrams, `725 KB` gzip).
 
 ## Licensing & Non-Affiliation
 

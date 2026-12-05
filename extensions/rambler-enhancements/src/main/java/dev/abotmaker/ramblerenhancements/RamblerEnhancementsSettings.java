@@ -13,10 +13,15 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -922,31 +927,32 @@ public final class RamblerEnhancementsSettings {
         }
     }
 
-    private static Boolean readBooleanOrNull(SharedPreferences preferences, String key) {
-        if (preferences == null) {
+    static Boolean readBooleanOrNull(SharedPreferences preferences, String key) {
+        if (preferences == null || key == null) {
             return null;
         }
         try {
-            if (preferences.contains(key)) {
-                try {
-                    return Boolean.valueOf(preferences.getBoolean(key, false));
-                } catch (ClassCastException ignored) {
-                    // Fall through to getAll() string parsing.
-                }
+            if (!preferences.contains(key)) {
+                return null;
             }
-            Object raw = preferences.getAll().get(key);
-            if (raw instanceof Boolean boolValue) {
-                return boolValue;
-            }
-            if (raw instanceof String textValue) {
-                if ("true".equalsIgnoreCase(textValue.trim())) {
-                    return Boolean.TRUE;
+            try {
+                return Boolean.valueOf(preferences.getBoolean(key, false));
+            } catch (ClassCastException ignored) {
+                Object raw = preferences.getAll().get(key);
+                if (raw instanceof Boolean) {
+                    return (Boolean) raw;
                 }
-                if ("false".equalsIgnoreCase(textValue.trim())) {
-                    return Boolean.FALSE;
+                if (raw instanceof String) {
+                    String textValue = ((String) raw).trim();
+                    if ("true".equalsIgnoreCase(textValue)) {
+                        return Boolean.TRUE;
+                    }
+                    if ("false".equalsIgnoreCase(textValue)) {
+                        return Boolean.FALSE;
+                    }
                 }
+                return null;
             }
-            return null;
         } catch (Throwable unreadable) {
             return null;
         }
@@ -1024,10 +1030,17 @@ public final class RamblerEnhancementsSettings {
                 }
             }
 
+            Method[] allMethods = prefsClass.getMethods();
+            Arrays.sort(allMethods, new Comparator<Method>() {
+                @Override
+                public int compare(Method a, Method b) {
+                    return a.getName().compareTo(b.getName());
+                }
+            });
+
             Method writeBool = null;
-            Method registerKeyListener = null;
-            Class<?> listenerIface = null;
-            for (Method method : prefsClass.getMethods()) {
+            List<Method> listenerCandidates = new ArrayList<Method>();
+            for (Method method : allMethods) {
                 if (Modifier.isStatic(method.getModifiers())
                         || method.getReturnType() != void.class) {
                     continue;
@@ -1035,18 +1048,28 @@ public final class RamblerEnhancementsSettings {
                 Class<?>[] params = method.getParameterTypes();
                 if (params.length == 2
                         && params[0] == String.class
-                        && params[1] == boolean.class
-                        && writeBool == null) {
-                    writeBool = method;
+                        && params[1] == boolean.class) {
+                    String lower = method.getName().toLowerCase(Locale.US);
+                    if (writeBool == null
+                            || lower.contains("put")
+                            || lower.contains("write")
+                            || lower.contains("set")) {
+                        if (writeBool == null || !writeBool.getName().toLowerCase(Locale.US).contains("put")) {
+                            writeBool = method;
+                        }
+                    }
                 } else if (params.length == 2
                         && params[0].isInterface()
                         && params[1] == String.class
-                        && isGboardPrefListenerInterface(params[0], prefsClass)
-                        && registerKeyListener == null) {
-                    registerKeyListener = method;
-                    listenerIface = params[0];
+                        && isGboardPrefListenerInterface(params[0], prefsClass)) {
+                    listenerCandidates.add(method);
                 }
             }
+
+            Method registerKeyListener = selectRegisterListenerMethod(listenerCandidates);
+            Class<?> listenerIface = registerKeyListener == null
+                    ? null
+                    : registerKeyListener.getParameterTypes()[0];
 
             return new GboardPrefsBridge(
                     className,
@@ -1056,6 +1079,32 @@ public final class RamblerEnhancementsSettings {
                     writeBool,
                     registerKeyListener,
                     listenerIface);
+        }
+
+        private static Method selectRegisterListenerMethod(List<Method> candidates) {
+            if (candidates.isEmpty()) {
+                return null;
+            }
+            List<Method> eligible = new ArrayList<Method>(candidates.size());
+            Method explicitRegister = null;
+            for (Method m : candidates) {
+                String lower = m.getName().toLowerCase(Locale.US);
+                if (lower.contains("unregister") || lower.contains("remove")) {
+                    continue;
+                }
+                eligible.add(m);
+                if (explicitRegister == null
+                        && (lower.contains("register") || lower.startsWith("add"))) {
+                    explicitRegister = m;
+                }
+            }
+            if (explicitRegister != null) {
+                return explicitRegister;
+            }
+            // If obfuscated and multiple methods share void(Listener, String), do not guess
+            // register vs unregister — returning null falls back cleanly to the unambiguous
+            // backing SharedPreferences.registerOnSharedPreferenceChangeListener().
+            return eligible.size() == 1 ? eligible.get(0) : null;
         }
 
         private static boolean isGboardPrefListenerInterface(Class<?> candidate, Class<?> prefsClass) {
