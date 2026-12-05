@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v36.0.0 feature overview poster" width="100%" />
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v37.0.0 feature overview poster" width="100%" />
 </p>
 
 ---
@@ -40,8 +40,8 @@
 
 Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`com.aidev2024.ramblerbangla`) with its own `র` icon:
 
-- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v36.0.0-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate so **Settings → About → App updates** can download, SHA-256 verify, and install future updates in 1 tap.
-- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-36.0.0.mpp` from Releases.)*
+- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v37.0.0-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate so **Settings → About → App updates** can download, SHA-256 verify, and install future updates in 1 tap.
+- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-37.0.0.mpp` from Releases.)*
 
 ---
 
@@ -66,7 +66,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 
 | Feature | What It Gives You Every Day |
 | --- | --- |
-| **3-Mode Bangla / Mixed / English Voice** | Live active-keyboard Gemini Rambler+ prompts paired with an offline 32,768-word / 160,000-bigram Bengali Context LM, lexicon-guided Phonetic Beam Decoder across 144,346 words, rule-based English G2P (`<English>+<Bengali suffix>` hybrids & compounds), 20,663 loanwords + contractions (`don't`, `it's`, `can't`), 25,069 Banglish words, default-ON Bengali numerals (`০-৯`), and natural Bengali dari (`।`) punctuation. |
+| **3-Mode Bangla / Mixed / English Voice** | Offline on-device **Rambler Neural Bangla Engine** (`gemma-3-270m-it` via universal `arm64-v8a` `llama.cpp` JNI, zero-config Wi-Fi auto-download from `neural-v1` with SHA-256 verification and fail-closed fallback) paired with live active-keyboard Gemini Rambler+ prompts, offline 32,768-word / 160,000-bigram Bengali Context LM, lexicon-guided Phonetic Beam Decoder across 144,346 words, compound English G2P, 20,663 loanwords, 25,069 Banglish entries, default-ON Bengali numerals (`০-৯`), and natural Bengali dari (`।`) punctuation. |
 | **Auto-Learn From Fixes** | Opt-in learner (off by default) that notices consistent repeated manual edits after dictation (two identical corrections, zero contradictions), adds words to your voice dictionary (500-word safety limit), and applies your learned fixes automatically. |
 | **SwiftKey Mode (All Off by Default)** | Opt-in migration tools under **Patches → Keyboard**: suggestion-strip Shift case cycling (`word` → `Word` → `WORD`, double-tap Caps Lock untouched), smart space trim before punctuation, text & clipboard shortcuts, and on-device typing stats. |
 | **Instant `@Mention`, Email & Digit Strip** | Learns `@handles` (`@username`), `@domains`, full emails (`42alex@example.com`), and digit-starting IDs on-device — typing `4` surfaces matching entries right on Gboard's native strip (matching AMOLED, Material You, Frosted Glass & Custom Themes). |
@@ -205,7 +205,7 @@ Android verifies and optimizes the ~89 MB full keyboard package in the backgroun
 
 ## Roadmap
 
-- **Latest Release — [`v36.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v36.0.0) (2026-12-04):** Systemic Mixed-mode (`abc → বাংলা`), compound English G2P (`foolproof`, `foolproofing`, `darkmode`, `autolearn`), loanword cleanup (`20,663` loanwords & `25,069` Banglish entries), spoken-rank OOV voicing repair & calendar-context normalization (`144,346` valid words, `89,851` stems, `54,495` inflections, `29,724` spoken). Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest Release — [`v37.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.0.0) (2026-12-05):** Offline on-device **Rambler Neural Bangla Engine** (`gemma-3-270m-it` + universal `arm64-v8a` 16 KB-aligned `llama.cpp` JNI) for 3-mode Bangla, Mixed Bangla+English, and ASCII/Bengali-numeral voice correction, zero-config Wi-Fi auto-download from `neural-v1` with SHA-256 verification and fail-closed heuristic fallback, Mode-0/2 Bengali-only vocab guard, and sentinel masking for URLs/emails/handles/emoji. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 - **Next:** Track Gboard `18.8.x` once upstream targets stabilize (`Lwim → Lauco`), explore optional on-demand offline voice (`sherpa-onnx` + IndicConformer/Parakeet), and expand physical-device regression verification.
 
 ---
@@ -232,7 +232,7 @@ Rambler Bangla integrates, modifies (GNU GPL v3.0 §5a), and credits:
 - **[Gboard Patches / GboardWu](https://github.com/jasonwu1994/Gboard-patches)** by `@jasonwu1994` (GPL-3.0, v4.6.0 `ac288df`)
 - **[Gboard Rambler Enhancements](https://github.com/abotmaker/gboard-rambler-enhancements)** by `@abotmaker` (GPL-3.0, v1.3.8 `e1e7406`)
 - **[`nl-morphe-patches`](https://gitlab.com/johninnld/nl-morphe-patches)** by `@johninnld` (GPL-3.0, `f5607c15`)
-- **[Hex by Anomaly](https://github.com/anomalyco/hex)** (MIT), **[QuickJS-NG](https://github.com/quickjs-ng/quickjs)** (MIT), **[PixelBoard](https://github.com/Akshayykadam/PixelBoard)** (GPL-3.0), **[Morphe](https://morphe.software)** (GPL-3.0 + §7c in [`NOTICE`](NOTICE)), **smali/baksmali** (BSD)
-- **Linguistic corpora & dictionaries:** Avro Keyboard (MPL-2.0), CMU Pronouncing Dictionary (BSD, [`NOTICE-cmudict.txt`](NOTICE-cmudict.txt)), AI4Bharat Aksharantar (CC-BY-4.0), OpenBangla Dictionary (GPL-3.0), LibreOffice `bn_BD` (GPL-2.0+/LGPL/MPL), HermitDave FrequencyWords (MIT/CC-BY-SA), OPUS OpenSubtitles, Leipzig Corpora Collection (`ben_wikipedia_2021_300K`, CC-BY-4.0)
+- **[Hex by Anomaly](https://github.com/anomalyco/hex)** (MIT), **[QuickJS-NG](https://github.com/quickjs-ng/quickjs)** (MIT), **[llama.cpp](https://github.com/ggml-org/llama.cpp)** (MIT), **[Gemma 3 270M](https://ai.google.dev/gemma/terms)** (Gemma Terms of Use), **[PixelBoard](https://github.com/Akshayykadam/PixelBoard)** (GPL-3.0), **[Morphe](https://morphe.software)** (GPL-3.0 + §7c in [`NOTICE`](NOTICE)), **smali/baksmali** (BSD)
+- **Linguistic corpora & dictionaries:** Avro Keyboard (MPL-2.0), CMU Pronouncing Dictionary (BSD, [`NOTICE-cmudict.txt`](NOTICE-cmudict.txt)), AI4Bharat Aksharantar (CC-BY-4.0), OpenBangla Dictionary (GPL-3.0), LibreOffice `bn_BD` (GPL-2.0+/LGPL/MPL), HermitDave FrequencyWords (MIT/CC-BY-SA), OPUS OpenSubtitles, Leipzig Corpora Collection (`ben_wikipedia_2021_300K`, CC-BY-4.0), OpenSLR-53 Bengali ASR (CC-BY-SA-4.0)
 
 Full notices: [`ATTRIBUTION.md`](ATTRIBUTION.md), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), [`NOTICE`](NOTICE), and [`LICENSE`](LICENSE). Not affiliated with Google LLC, Microsoft SwiftKey, or Morphe.
