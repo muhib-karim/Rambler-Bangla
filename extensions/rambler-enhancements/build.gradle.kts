@@ -52,7 +52,7 @@ val generateNeuralNativePayload = tasks.register("generateNeuralNativePayload") 
 
     inputs.file(payloadFile).optional()
     inputs.property("payloadPresent", provider { payloadFile.asFile.isFile })
-    outputs.files(metaOutputFile, payloadOutputFile)
+    outputs.dir(generatedNeuralPayloadDir)
 
     doLast {
         val sourceFile = payloadFile.asFile
@@ -60,6 +60,9 @@ val generateNeuralNativePayload = tasks.register("generateNeuralNativePayload") 
         val payloadOutput = payloadOutputFile.get().asFile
         metaOutput.parentFile.mkdirs()
         payloadOutput.parentFile.mkdirs()
+        payloadOutput.parentFile.listFiles()?.filter {
+            it.name.startsWith("RamblerNeuralNativePayloadPart") && it.name.endsWith(".java")
+        }?.forEach { it.delete() }
 
         if (!sourceFile.isFile) {
             metaOutput.writeText(
@@ -185,8 +188,33 @@ val generateNeuralNativePayload = tasks.register("generateNeuralNativePayload") 
                 index += chunkSize
             }
         }
-        val renderedChunks = chunks.joinToString(",\n") { chunk ->
-            "                        \"$chunk\""
+        // Shard into <=64 chunks (~1.05 MB) per Java file so Android Lint never hits its 2.5 MB PSI cap.
+        val chunksPerShard = 64
+        val shardCount = (chunks.size + chunksPerShard - 1) / chunksPerShard
+        for (shardIdx in 0 until shardCount) {
+            val from = shardIdx * chunksPerShard
+            val to = minOf(from + chunksPerShard, chunks.size)
+            val shardRendered = chunks.subList(from, to).joinToString(",\n") { chunk ->
+                "                        \"$chunk\""
+            }
+            val shardFile = payloadOutput.parentFile.resolve("RamblerNeuralNativePayloadPart$shardIdx.java")
+            shardFile.writeText(
+                """
+                    package com.akshaykadam.pixelboard.extension.rambler;
+
+                    final class RamblerNeuralNativePayloadPart$shardIdx {
+                        static final String[] CHUNKS = new String[] {
+$shardRendered
+                        };
+
+                        private RamblerNeuralNativePayloadPart$shardIdx() {
+                        }
+                    }
+                """.trimIndent() + "\n"
+            )
+        }
+        val shardRefs = (0 until shardCount).joinToString(",\n") { shardIdx ->
+            "                            RamblerNeuralNativePayloadPart$shardIdx.CHUNKS"
         }
         metaOutput.writeText(
             """
@@ -237,9 +265,7 @@ val generateNeuralNativePayload = tasks.register("generateNeuralNativePayload") 
                     private static final String LIBRARY_NAME = "librambler_neural_jni.so";
                     private static final String SHA256 = "$sha256";
                     private static final int BYTE_LENGTH = ${bytes.size};
-                    private static final String[] BASE64_CHUNKS = new String[] {
-$renderedChunks
-                    };
+                    private static final int CHUNK_COUNT = ${chunks.size};
 
                     private RamblerNeuralNativePayload() {
                     }
@@ -269,16 +295,25 @@ $renderedChunks
                     }
 
                     public static int chunkCount() {
-                        return BASE64_CHUNKS.length;
+                        return CHUNK_COUNT;
                     }
 
                     public static String[] base64Chunks() {
-                        return BASE64_CHUNKS.clone();
+                        String[][] parts = new String[][] {
+$shardRefs
+                        };
+                        String[] all = new String[CHUNK_COUNT];
+                        int pos = 0;
+                        for (String[] part : parts) {
+                            System.arraycopy(part, 0, all, pos, part.length);
+                            pos += part.length;
+                        }
+                        return all;
                     }
 
                     public static String base64() {
                         StringBuilder builder = new StringBuilder(${base64.length});
-                        for (String chunk : BASE64_CHUNKS) {
+                        for (String chunk : base64Chunks()) {
                             builder.append(chunk);
                         }
                         return builder.toString();

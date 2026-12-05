@@ -130,8 +130,8 @@ class BucketBatchSampler:
         return math.ceil(len(self.lengths) / self.batch_size)
 
 
-def masked_lm_loss(model, shift_hidden, shift_labels, label_smoothing: float = 0.0, chunk_size: int = 4096):
-    """Chunked masked lm_head cross-entropy over valid target tokens only (caps peak VRAM <16 GiB at bs=64)."""
+def masked_lm_loss(model, shift_hidden, shift_labels, label_smoothing: float = 0.0, chunk_size: int = 1024):
+    """Checkpointed chunked masked lm_head cross-entropy over valid target tokens only (caps peak VRAM <12 GiB at bs=64)."""
     valid_mask = shift_labels != -100
     h_val = shift_hidden[valid_mask]
     y_val = shift_labels[valid_mask]
@@ -139,12 +139,22 @@ def masked_lm_loss(model, shift_hidden, shift_labels, label_smoothing: float = 0
     if n_valid == 0:
         return h_val.sum() * 0.0, 0
     cap = getattr(model.config, "final_logit_softcapping", None)
-    loss_sum = None
-    for i in range(0, n_valid, chunk_size):
-        logits = model.lm_head(h_val[i:i + chunk_size])
+
+    def _chunk_ce(h_c, y_c):
+        logits = model.lm_head(h_c)
         if cap is not None:
             logits = torch.tanh(logits / cap) * cap
-        part = F.cross_entropy(logits.float(), y_val[i:i + chunk_size], label_smoothing=label_smoothing, reduction="sum")
+        return F.cross_entropy(logits.float(), y_c, label_smoothing=label_smoothing, reduction="sum")
+
+    loss_sum = None
+    use_ckpt = torch.is_grad_enabled() and h_val.requires_grad
+    for i in range(0, n_valid, chunk_size):
+        h_c = h_val[i:i + chunk_size]
+        y_c = y_val[i:i + chunk_size]
+        if use_ckpt:
+            part = torch.utils.checkpoint.checkpoint(_chunk_ce, h_c, y_c, use_reentrant=False)
+        else:
+            part = _chunk_ce(h_c, y_c)
         loss_sum = part if loss_sum is None else (loss_sum + part)
     return loss_sum / float(n_valid), n_valid
 
@@ -157,11 +167,28 @@ def save_best_with_tokenizer(model, tok, best_dir: pathlib.Path):
     model.save_pretrained(best_dir, safe_serialization=True)
     tok.save_pretrained(best_dir)
     model.config.use_cache = False
-    base_dir = pathlib.Path(snapshot_download(MODEL_ID, allow_patterns=["tokenizer*", "*token*"]))
-    for fname in ("tokenizer.model", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "added_tokens.json"):
+    # Unconditionally restore base Gemma-3 config & tokenizer metadata files so
+    # transformers 5.x save_pretrained() never strips <start_of_turn>/<end_of_turn>
+    # special-token flags or moves rope_theta/rope_local_base_freq out of top-level
+    # config.json (which breaks llama.cpp convert_hf_to_gguf.py token parity).
+    base_dir = pathlib.Path(
+        snapshot_download(
+            MODEL_ID,
+            allow_patterns=["config.json", "generation_config.json", "tokenizer*", "*token*"],
+        )
+    )
+    for fname in (
+        "config.json",
+        "generation_config.json",
+        "tokenizer.model",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "special_tokens_map.json",
+        "added_tokens.json",
+    ):
         src = base_dir / fname
         dst = best_dir / fname
-        if src.is_file() and not dst.is_file():
+        if src.is_file():
             shutil.copy2(src, dst)
 
 

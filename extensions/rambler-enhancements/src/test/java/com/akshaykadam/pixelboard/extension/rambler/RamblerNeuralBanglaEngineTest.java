@@ -718,12 +718,20 @@ public final class RamblerNeuralBanglaEngineTest {
                 "https://example.com/rambler-gemma3-270m.gguf"));
         assertFalse(RamblerNeuralModelManager.isAllowedModelUrl(null));
 
-        // 2. Placeholder SHA-256 safely treated as unpublished without throwing
-        assertEquals("PENDING_RELEASE_SHA256", RamblerNeuralModelManager.MODEL_EXPECTED_SHA256);
+        // 2. Stamped SHA-256 marks release published; placeholder override safely fails closed
+        assertTrue(RamblerNeuralLibraryLoader.isValidSha256Hex(
+                RamblerNeuralModelManager.MODEL_EXPECTED_SHA256));
+        assertTrue(RamblerNeuralModelManager.isModelPublished());
+
+        RamblerNeuralModelManager.setReleaseConfigForTesting(
+                RamblerNeuralModelManager.MODEL_RELEASE_URL, "PENDING_RELEASE_SHA256");
         assertFalse(RamblerNeuralModelManager.isModelPublished());
         assertNull(RamblerNeuralModelManager.getVerifiedModelFile(null));
         assertEquals("Fallback active", RamblerNeuralModelManager.getStatusText(null));
         RamblerNeuralModelManager.ensureAutoDownloadAsync(null); // no-op, never throws
+        RamblerNeuralModelManager.setReleaseConfigForTesting(
+                RamblerNeuralModelManager.MODEL_RELEASE_URL,
+                RamblerNeuralModelManager.MODEL_EXPECTED_SHA256);
 
         // 3. Content-Range parser
         RamblerNeuralModelManager.ContentRange cr =

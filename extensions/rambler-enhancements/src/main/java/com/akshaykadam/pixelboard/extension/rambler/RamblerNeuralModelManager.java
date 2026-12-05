@@ -57,11 +57,13 @@ public final class RamblerNeuralModelManager {
             "https://github.com/muhib-karim/Rambler-Bangla/releases/download/"
                     + MODEL_RELEASE_TAG + "/" + MODEL_FILENAME;
     /**
-     * Expected SHA-256 hex digest for the published {@code rambler-gemma3-270m.gguf} release asset.
-     * While set to {@code "PENDING_RELEASE_SHA256"}, downloads are safely treated as not yet
+     * Expected SHA-256 hex digest for the published {@code rambler-gemma3-270m.gguf} release asset
+     * ({@code neural-v1}, imatrix {@code Q5_K_M} with {@code Q8_0} token embeddings, 247.98 MiB).
+     * If overridden to a placeholder or blank string, downloads are safely treated as not yet
      * published and the engine fails closed to the built-in heuristic pipeline.
      */
-    public static final String MODEL_EXPECTED_SHA256 = "PENDING_RELEASE_SHA256";
+    public static final String MODEL_EXPECTED_SHA256 =
+            "caddd4f843f0c7c9292d25b8dfd0fb976334383e4e8172c42e0603569f894e6f";
 
     private static final String ALLOWED_GITHUB_HOST = "github.com";
     private static final String ALLOWED_GITHUB_RELEASE_PREFIX =
