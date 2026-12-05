@@ -24,8 +24,6 @@ local.properties
 
 # Local agent / maintainer workspace notes (never track publicly)
 HANDOFF.md
-AGENTS.md
-CLAUDE.md
 SKILLS_USED.md
 docs/PROJECT_BRAIN.md
 ledger/
