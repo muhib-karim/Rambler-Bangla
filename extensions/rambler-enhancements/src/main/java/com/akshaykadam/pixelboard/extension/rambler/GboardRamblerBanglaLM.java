@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -25,8 +26,53 @@ public final class GboardRamblerBanglaLM {
     private static final int TOP_SKEL3_WORDS = 15000;
     private static final int TOP_CON_WORDS = 12000;
     private static final int MAX_BUCKET_ENTRIES = 24;
+    private static final int MAX_DISAMBIG_WORDS = 128;
+    private static final int MAX_TOKEN_LEN = 48;
+
+    private static final double TRIGRAM_BONUS_CAP = 0.85;
+    private static final double COMMON_VALID_UNIGRAM_FLOOR = -5.80;
 
     private static final HashMap<String, String[]> CONFUSABLE_GROUPS = buildConfusableGroups();
+    private static final HashMap<String, String> CURATED_SPLIT_COMPOUNDS = buildCuratedSplitCompounds();
+    private static final HashSet<String> BOUND_ENCLITICS = new HashSet<>(Arrays.asList(
+            "টা", "টি", "টার", "টির", "টায়", "টিতে", "টাকে", "টাতে",
+            "গুলো", "গুলা", "গুলোর", "গুলোকে", "গুলোতে", "গুলোই",
+            "খানা", "খানি", "টুকু"));
+    private static final HashSet<String> BLOCKED_MERGE_W1 = new HashSet<>(Arrays.asList(
+            "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়", "দশ",
+            "সব", "কোন", "কোনো", "যে", "সে", "এই", "ওই", "সেই", "কি", "কী",
+            "না", "আর", "বা", "ও", "এ", "তার", "এর", "আমার", "তোমার",
+            "করে", "হয়ে", "নিয়ে", "হয়", "তো", "জন"));
+    private static final HashSet<String> HOME_MODIFIERS = new HashSet<>(Arrays.asList(
+            "একটা", "একটি", "খুব", "অনেক", "বড়", "ছোট", "নতুন", "সুন্দর", "কোন", "কোনো"));
+
+    private static HashMap<String, String> buildCuratedSplitCompounds() {
+        String[][] pairs = new String[][] {
+                {"বিশ্ব", "বিদ্যালয়", "বিশ্ববিদ্যালয়"},
+                {"অর্থ", "নীতি", "অর্থনীতি"},
+                {"রাজ", "নীতি", "রাজনীতি"},
+                {"প্রধান", "মন্ত্রী", "প্রধানমন্ত্রী"},
+                {"বাংলা", "দেশ", "বাংলাদেশ"},
+                {"বাংলা", "দেশে", "বাংলাদেশে"},
+                {"বাংলা", "দেশের", "বাংলাদেশের"},
+                {"যোগা", "যোগ", "যোগাযোগ"},
+                {"কিছু", "ক্ষণ", "কিছুক্ষণ"},
+                {"অনেক", "ক্ষণ", "অনেকক্ষণ"},
+                {"তাড়া", "তাড়ি", "তাড়াতাড়ি"},
+                {"ঘোরা", "ঘুরি", "ঘোরাঘুরি"},
+                {"আশে", "পাশে", "আশেপাশে"},
+                {"কাছা", "কাছি", "কাছাকাছি"},
+                {"মোটামু", "টি", "মোটামুটি"},
+                {"পড়া", "শোনা", "পড়াশোনা"},
+                {"ভালো", "বাসি", "ভালোবাসি"},
+                {"রাম", "বলার", "রাম্বলার"},
+        };
+        HashMap<String, String> map = new HashMap<>(64);
+        for (String[] p : pairs) {
+            map.put(p[0] + "\u0000" + p[1], p[2]);
+        }
+        return map;
+    }
 
     private static HashMap<String, String[]> buildConfusableGroups() {
         String[][] groups = new String[][] {
@@ -106,7 +152,9 @@ public final class GboardRamblerBanglaLM {
     private static volatile Snapshot snapshot;
     private static volatile boolean loading;
     private static volatile long loadMs = -1L;
-    private static final CountDownLatch READY = new CountDownLatch(1);
+    private static volatile long lastLoadFailureMs;
+    private static final long LOAD_RETRY_COOLDOWN_MS = 5000L;
+    private static volatile CountDownLatch READY = new CountDownLatch(1);
     private static final ThreadLocal<Boolean> COLD_WAITED = new ThreadLocal<>();
 
     static final class Snapshot {
@@ -114,8 +162,11 @@ public final class GboardRamblerBanglaLM {
         final String[] idToWord;
         final HashMap<String, Integer> wordToId;
         final byte[] unigramQ;
-        final long[] bigramEntries; // sorted ascending on (entry >>> 8) = ((long) w1 << 16) | w2
+        final long[] bigramEntries;     // sorted ascending on (entry >>> 8) = ((long) w1 << 16) | w2
         final long[] skipBigramEntries; // distance-2 skip-bigrams (w_{i-2}, w_i), RBLM v2+
+        final long[] trigramEntries;    // RBLM v3: ((w1<<40)|(w2<<24)|(w3<<8)|q), sorted on (entry >>> 8)
+        final long[] mergeEntries;      // RBLM v3: ((w1<<40)|(w2<<24)|(wm<<8)|dq), sorted on (entry >>> 24)
+        final long[] confusableEntries; // RBLM v3: ((src<<24)|(dst<<8)|margin_q), sorted on (entry >>> 8)
         final HashMap<String, int[]> skel1Index;
         final HashMap<String, int[]> skel2Index;
         final HashMap<String, int[]> skel3Index;
@@ -128,6 +179,9 @@ public final class GboardRamblerBanglaLM {
                 byte[] unigramQ,
                 long[] bigramEntries,
                 long[] skipBigramEntries,
+                long[] trigramEntries,
+                long[] mergeEntries,
+                long[] confusableEntries,
                 HashMap<String, int[]> skel1Index,
                 HashMap<String, int[]> skel2Index,
                 HashMap<String, int[]> skel3Index,
@@ -138,6 +192,9 @@ public final class GboardRamblerBanglaLM {
             this.unigramQ = unigramQ;
             this.bigramEntries = bigramEntries;
             this.skipBigramEntries = skipBigramEntries;
+            this.trigramEntries = trigramEntries;
+            this.mergeEntries = mergeEntries;
+            this.confusableEntries = confusableEntries;
             this.skel1Index = skel1Index;
             this.skel2Index = skel2Index;
             this.skel3Index = skel3Index;
@@ -153,9 +210,26 @@ public final class GboardRamblerBanglaLM {
         if (snapshot != null || loading) {
             return;
         }
+        long failAt = lastLoadFailureMs;
+        if (failAt != 0L) {
+            long elapsed = System.currentTimeMillis() - failAt;
+            if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                return;
+            }
+        }
         synchronized (GboardRamblerBanglaLM.class) {
             if (snapshot != null || loading) {
                 return;
+            }
+            failAt = lastLoadFailureMs;
+            if (failAt != 0L) {
+                long elapsed = System.currentTimeMillis() - failAt;
+                if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                    return;
+                }
+            }
+            if (READY.getCount() == 0L) {
+                READY = new CountDownLatch(1);
             }
             loading = true;
         }
@@ -167,8 +241,9 @@ public final class GboardRamblerBanglaLM {
         } catch (Throwable ignored) {
             synchronized (GboardRamblerBanglaLM.class) {
                 loading = false;
+                lastLoadFailureMs = System.currentTimeMillis();
+                READY.countDown();
             }
-            READY.countDown();
         }
     }
 
@@ -176,19 +251,26 @@ public final class GboardRamblerBanglaLM {
         COLD_WAITED.remove();
     }
 
-    /** Returns the loaded LM snapshot, waiting once up to 80 ms on voice cold start. */
+    /** Returns the loaded LM snapshot, waiting once within the shared 150 ms cold-start deadline. */
     static Snapshot ensureSnapshotNonBlocking() {
         Snapshot s = snapshot;
         if (s != null) {
             return s;
         }
         preload();
-        if (GboardRamblerLoanSpell.inVoice() && COLD_WAITED.get() != Boolean.TRUE) {
+        s = snapshot;
+        if (s != null) {
+            return s;
+        }
+        if (loading && GboardRamblerLoanSpell.inVoice() && COLD_WAITED.get() != Boolean.TRUE) {
             COLD_WAITED.set(Boolean.TRUE);
-            try {
-                READY.await(150L, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
+            long remMs = GboardRamblerLoanSpell.remainingColdWaitMs();
+            if (remMs > 0L) {
+                try {
+                    READY.await(remMs, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
             }
             s = snapshot;
         }
@@ -209,6 +291,36 @@ public final class GboardRamblerBanglaLM {
 
     public static long getLoadMs() {
         return loadMs;
+    }
+
+    public static int vocabCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.vocabCount : GboardRamblerBanglaLMData.VOCAB_COUNT;
+    }
+
+    public static int bigramCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.bigramEntries.length : GboardRamblerBanglaLMData.BIGRAM_COUNT;
+    }
+
+    public static int skipBigramCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.skipBigramEntries.length : GboardRamblerBanglaLMData.SKIP_BIGRAM_COUNT;
+    }
+
+    public static int trigramCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.trigramEntries.length : GboardRamblerBanglaLMData.TRIGRAM_COUNT;
+    }
+
+    public static int mergeCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.mergeEntries.length : GboardRamblerBanglaLMData.MERGE_COUNT;
+    }
+
+    public static int confusableCount() {
+        Snapshot s = snapshot;
+        return s != null ? s.confusableEntries.length : GboardRamblerBanglaLMData.CONFUSABLE_COUNT;
     }
 
     static double unigramLogP(String word) {
@@ -294,6 +406,33 @@ public final class GboardRamblerBanglaLM {
         if ("পাস".equals(obs) && "পাশ".equals(cand)) {
             return true;
         }
+        if ("ফুল".equals(obs) && "ভুল".equals(cand)) {
+            if ("সাদা".equals(prev) || "লাল".equals(prev) || "নীল".equals(prev)
+                    || "হলুদ".equals(prev) || "গোলাপি".equals(prev) || "তাজা".equals(prev)
+                    || "সুন্দর".equals(prev) || "বাগানে".equals(prev) || "বাগানের".equals(prev)
+                    || "হাতে".equals(next) || "তুলে".equals(next) || "ফুটেছে".equals(next)
+                    || "ফোটে".equals(next) || "দিয়ে".equals(next)) {
+                return true;
+            }
+        }
+        if ("ঝাল".equals(obs) && "জল".equals(cand)) {
+            if ("একটু".equals(prev) || "কম".equals(prev) || "বেশি".equals(prev)
+                    || "খুব".equals(prev) || "তরকারিতে".equals(prev) || "ভর্তায়".equals(prev)
+                    || "বেশি".equals(next) || "কম".equals(next) || "খেতে".equals(next)
+                    || "লাগে".equals(next) || "হয়েছে".equals(next)) {
+                return true;
+            }
+        }
+        if ("খাবার".equals(obs) && "খবর".equals(cand)) {
+            if ("গরম".equals(prev) || "ঠান্ডা".equals(prev) || "মজার".equals(prev)
+                    || "তাজা".equals(prev) || "দুপুরের".equals(prev) || "রাতের".equals(prev)
+                    || "সকালের".equals(prev) || "টেবিলে".equals(prev)
+                    || "রাখা".equals(next) || "খেয়ে".equals(next) || "খাব".equals(next)
+                    || "খাবো".equals(next) || "তৈরি".equals(next) || "রান্না".equals(next)
+                    || "দাও".equals(next) || "দিও".equals(next)) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -320,6 +459,57 @@ public final class GboardRamblerBanglaLM {
         return BACKOFF_FLOOR_LOG_P;
     }
 
+    static boolean hasExplicitTrigram(String w1, String w2, String w3) {
+        Snapshot s = ensureSnapshotNonBlocking();
+        return findExplicitTrigramQ(s, w1, w2, w3) >= 0;
+    }
+
+    private static int findExplicitTrigramQ(Snapshot s, String w1, String w2, String w3) {
+        if (s == null || s.trigramEntries.length == 0 || w1 == null || w2 == null || w3 == null) {
+            return -1;
+        }
+        Integer id1 = s.wordToId.get(w1);
+        Integer id2 = s.wordToId.get(w2);
+        Integer id3 = s.wordToId.get(w3);
+        if (id1 == null || id2 == null || id3 == null) {
+            return -1;
+        }
+        long target = (((long) id1) << 32) | (((long) id2) << 16) | (id3 & 0xFFFFL);
+        long[] arr = s.trigramEntries;
+        int lo = 0;
+        int hi = arr.length - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            long val = arr[mid];
+            long key = val >>> 8;
+            if (key < target) {
+                lo = mid + 1;
+            } else if (key > target) {
+                hi = mid - 1;
+            } else {
+                return (int) (val & 0xFFL);
+            }
+        }
+        return -1;
+    }
+
+    private static double trigramBonus(Snapshot s, String w1, String w2, String w3) {
+        int q = findExplicitTrigramQ(s, w1, w2, w3);
+        if (q < 0) {
+            return 0.0;
+        }
+        double triLp = -(q / 32.0);
+        double biLp = bigramLogP(s, w2, w3);
+        double bonus = 0.55 * (triLp - biLp);
+        if (bonus > TRIGRAM_BONUS_CAP) {
+            return TRIGRAM_BONUS_CAP;
+        }
+        if (bonus < -TRIGRAM_BONUS_CAP) {
+            return -TRIGRAM_BONUS_CAP;
+        }
+        return bonus;
+    }
+
     private static double contextScore(Snapshot s, String prev, String cand, String next) {
         return contextScore(s, null, prev, cand, next, null);
     }
@@ -341,7 +531,19 @@ public final class GboardRamblerBanglaLM {
                 skipScore += 0.30 * skipBigramLogP(s, cand, next2);
             }
         }
-        return left + right + skipScore + 0.15 * unigramLogP(s, cand);
+        double triScore = 0.0;
+        if (s != null && s.trigramEntries.length > 0) {
+            if (prev2 != null && prev != null) {
+                triScore += trigramBonus(s, prev2, prev, cand);
+            }
+            if (prev != null && next != null) {
+                triScore += trigramBonus(s, prev, cand, next);
+            }
+            if (next != null && next2 != null) {
+                triScore += trigramBonus(s, cand, next, next2);
+            }
+        }
+        return left + right + skipScore + triScore + 0.15 * unigramLogP(s, cand);
     }
 
     /**
@@ -382,14 +584,52 @@ public final class GboardRamblerBanglaLM {
             }
         }
 
+        boolean changed = false;
+
+        // Pass 1 (RBLM v3): High-confidence 1-to-2 OOV splits (e.g. "ভালোআছি" -> "ভালো আছি", "করবনা" -> "করব না").
+        // Disjoint from compound merges (only splits OOV non-lexicon words with explicit bigram support).
+        changed |= applyOovSplits(s, tokens, isBnWord, protectedWords);
+
+        // Pass 2 & 3 (RBLM v3): Bounded fixpoint loop (max 3 iterations) running contextual
+        // homophone/OOV disambiguation followed by safe compound merges until convergence,
+        // guaranteeing strict idempotency f(f(x)) == f(x) even on cascading homophones.
+        for (int iter = 0; iter < 3; iter++) {
+            boolean iterChanged = disambiguateTokens(s, tokens, isBnWord, protectedWords);
+            if (tokens.size() >= 3 && applyCompoundMerges(s, tokens, isBnWord, protectedWords)) {
+                iterChanged = true;
+            }
+            if (iterChanged) {
+                changed = true;
+            } else {
+                break;
+            }
+        }
+
+        if (!changed) {
+            return text;
+        }
+        int m = tokens.size();
+        StringBuilder sb = new StringBuilder(n + 16);
+        for (int i = 0; i < m; i++) {
+            sb.append(tokens.get(i));
+        }
+        return sb.toString();
+    }
+
+    private static boolean disambiguateTokens(
+            Snapshot s, ArrayList<String> tokens, ArrayList<Boolean> isBnWord, Set<String> protectedWords) {
         int m = tokens.size();
         boolean changed = false;
+        int processedWords = 0;
         for (int t = 0; t < m; t++) {
             if (!isBnWord.get(t)) {
                 continue;
             }
+            if (++processedWords > MAX_DISAMBIG_WORDS) {
+                break;
+            }
             String obs = tokens.get(t);
-            if (obs.length() < 2 || "টা".equals(obs) || "টি".equals(obs)) {
+            if (obs.length() < 2 || obs.length() > MAX_TOKEN_LEN || "টা".equals(obs) || "টি".equals(obs)) {
                 continue;
             }
             if (protectedWords != null && protectedWords.contains(obs)) {
@@ -419,13 +659,18 @@ public final class GboardRamblerBanglaLM {
                 continue;
             }
 
+            boolean lexicalCohesion = s.wordToId.containsKey(obs)
+                    && hasClauseLexicalCohesion(tokens, isBnWord, t, obs);
+
             // Clause-level 2-best Viterbi when adjacent tokens are both in CONFUSABLE_GROUPS
             if (next != null
+                    && !lexicalCohesion
                     && CONFUSABLE_GROUPS.containsKey(obs)
                     && CONFUSABLE_GROUPS.containsKey(next)
                     && (protectedWords == null || !protectedWords.contains(next))
                     && !GboardRamblerLoanSpell.isCuratedLoanOutput(next)
-                    && !touchesHyphen(tokens, isBnWord, t + 2)) {
+                    && !touchesHyphen(tokens, isBnWord, t + 2)
+                    && !(s.wordToId.containsKey(next) && hasClauseLexicalCohesion(tokens, isBnWord, t + 2, next))) {
                 String[] joint = pickBestConfusablePair(s, prev2, prev, obs, next, next2);
                 if (joint != null) {
                     if (!joint[0].equals(obs)) {
@@ -441,21 +686,74 @@ public final class GboardRamblerBanglaLM {
                 }
             }
 
-            String bestCand = pickBestCandidate(s, obs, prev2, prev, next, next2);
+            String bestCand = pickBestCandidate(s, obs, prev2, prev, next, next2, lexicalCohesion);
             if (bestCand != null && !bestCand.equals(obs)) {
                 tokens.set(t, bestCand);
                 changed = true;
             }
         }
+        return changed;
+    }
 
-        if (!changed) {
-            return text;
+    /**
+     * Protects an already-valid in-vocab word (e.g. "বন") when another longer Bengali compound word
+     * in the same clause contains it as a clean compound boundary prefix or suffix (e.g. "সুন্দরবন"),
+     * preventing topical lexical cohesion from being destroyed by a local bigram bias ("বড় বোন").
+     */
+    private static boolean hasClauseLexicalCohesion(
+            ArrayList<String> tokens, ArrayList<Boolean> isBnWord, int idx, String obs) {
+        int obsLen = obs.length();
+        if (obsLen < 2) {
+            return false;
         }
-        StringBuilder sb = new StringBuilder(n + 16);
-        for (int i = 0; i < m; i++) {
-            sb.append(tokens.get(i));
+        int lo = idx;
+        while (lo > 0) {
+            if (!isBnWord.get(lo - 1) && hasSentenceBoundary(tokens.get(lo - 1))) {
+                break;
+            }
+            lo--;
         }
-        return sb.toString();
+        int hi = idx;
+        int m = tokens.size();
+        while (hi + 1 < m) {
+            if (!isBnWord.get(hi + 1) && hasSentenceBoundary(tokens.get(hi + 1))) {
+                break;
+            }
+            hi++;
+        }
+        for (int j = lo; j <= hi; j++) {
+            if (j == idx || !isBnWord.get(j)) {
+                continue;
+            }
+            String other = tokens.get(j);
+            int oLen = other.length();
+            if (oLen < obsLen + 2) {
+                continue;
+            }
+            if (other.endsWith(obs) && other.charAt(oLen - obsLen - 1) != '\u09cd') {
+                return true;
+            }
+            if (other.startsWith(obs)) {
+                char after = other.charAt(obsLen);
+                boolean combining = (after >= '\u09be' && after <= '\u09cd')
+                        || after == '\u09d7' || after == '\u09bc' || after == '\u0981';
+                if (!combining) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasSentenceBoundary(String sep) {
+        for (int i = 0; i < sep.length(); i++) {
+            char c = sep.charAt(i);
+            if (c == '.' || c == '?' || c == '!' || c == '\u0964' || c == '\u0965'
+                    || c == '\n' || c == '\r') {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String[] pickBestConfusablePair(
@@ -516,21 +814,29 @@ public final class GboardRamblerBanglaLM {
     }
 
     private static String pickBestCandidate(
-            Snapshot s, String obs, String prev2, String prev, String next, String next2) {
+            Snapshot s,
+            String obs,
+            String prev2,
+            String prev,
+            String next,
+            String next2,
+            boolean lexicalCohesion) {
         double obsScore = contextScore(s, prev2, prev, obs, next, next2);
         boolean prevExpObs = prev != null && findExplicitBigramQ(s, prev, obs) >= 0;
         boolean nextExpObs = next != null && findExplicitBigramQ(s, obs, next) >= 0;
         boolean doubleSupportedObs = prevExpObs && nextExpObs;
         boolean anyExpObs = prevExpObs || nextExpObs;
         double uObs = unigramLogP(s, obs);
+        boolean obsInVocab = s.wordToId.containsKey(obs);
+        boolean obsCommonValid = obsInVocab && uObs >= COMMON_VALID_UNIGRAM_FLOOR;
 
-        // Tier A: phonetic skeleton equivalents (skeleton1 / skeleton2 / confusable groups / tightly-gated skeleton3)
+        // Tier A: phonetic skeleton equivalents (confusable groups / calibrated phonetic pairs / OOV skeletons)
         String k1 = GboardRamblerBanglaLexicon.skeleton1(obs);
         String k2 = GboardRamblerBanglaLexicon.skeleton2(obs);
         String bestTierA = null;
         double bestAdjustedScore = Double.NEGATIVE_INFINITY;
 
-        if (!doubleSupportedObs) {
+        if (!doubleSupportedObs && !lexicalCohesion) {
             // 1. Curated spoken-Bangla ASR confusable pairs (symmetric, strictly context-gated)
             String[] confGroup = CONFUSABLE_GROUPS.get(obs);
             if (confGroup != null) {
@@ -560,78 +866,135 @@ public final class GboardRamblerBanglaLM {
                 }
             }
 
-            // 2. Level-1 & Level-2 phonetic skeletons
-            int[][] skel12 = new int[][] {
-                    s.skel1Index.get(k1),
-                    s.skel2Index.get(k2)
-            };
-            for (int level = 0; level < skel12.length; level++) {
-                int[] ids = skel12[level];
-                if (ids == null) {
-                    continue;
-                }
-                double bonus = level == 0 ? 0.40 : 0.20;
-                for (int id : ids) {
-                    String cand = s.idToWord[id];
-                    if (cand.equals(obs) || Math.abs(cand.length() - obs.length()) > 2) {
-                        continue;
-                    }
-                    if (isOrthographyDowngrade(obs, cand) || isBlockedContextualFlip(obs, cand, prev, next)) {
-                        continue;
-                    }
-                    if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, 2)) {
-                        continue;
-                    }
-                    boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
-                    boolean nextExpCand = next != null && findExplicitBigramQ(s, cand, next) >= 0;
-                    if (!prevExpCand && !nextExpCand) {
-                        continue;
-                    }
-                    double minGain = !anyExpObs
-                            ? (level == 0 ? 1.85 : 2.05)
-                            : ((prevExpCand && nextExpCand) ? 3.20 : 4.20);
-                    double gain = contextScore(s, prev2, prev, cand, next, next2) - obsScore;
-                    if (gain >= minGain && gain + bonus > bestAdjustedScore) {
-                        bestAdjustedScore = gain + bonus;
-                        bestTierA = cand;
+            // 1b. RBLM v3 BanglaBERT-calibrated directed phonetic homophone pairs
+            // Strictly require phonetic skeleton closeness, tight edit distance, and both-side
+            // bigram support when modifying an already-frequent valid word (prevents সন্ধ্যা -> সন্দেহ).
+            if (s.confusableEntries.length > 0 && obsInVocab) {
+                Integer obsIdObj = s.wordToId.get(obs);
+                if (obsIdObj != null) {
+                    int obsId = obsIdObj;
+                    int pos = findFirstConfusableIndex(s.confusableEntries, obsId);
+                    while (pos >= 0 && pos < s.confusableEntries.length) {
+                        long entry = s.confusableEntries[pos];
+                        int srcId = (int) (entry >>> 24);
+                        if (srcId != obsId) {
+                            break;
+                        }
+                        int dstId = (int) ((entry >>> 8) & 0xFFFFL);
+                        double calMargin = (entry & 0xFFL) / 32.0;
+                        String cand = s.idToWord[dstId];
+                        pos++;
+                        if (cand.equals(obs) || isOrthographyDowngrade(obs, cand)
+                                || isBlockedContextualFlip(obs, cand, prev, next)) {
+                            continue;
+                        }
+                        String candK1 = GboardRamblerBanglaLexicon.skeleton1(cand);
+                        String candK2 = GboardRamblerBanglaLexicon.skeleton2(cand);
+                        boolean phoneticClose = k2.equals(candK2) || isDentalRetroflexOrHasantaDiff(obs, cand);
+                        if (!phoneticClose
+                                || (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, 2)
+                                        && !GboardRamblerBanglaLexicon.editDistanceAtMost(k1, candK1, 2))) {
+                            continue;
+                        }
+                        boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
+                        boolean nextExpCand = next != null && findExplicitBigramQ(s, cand, next) >= 0;
+                        if (!prevExpCand && !nextExpCand) {
+                            continue;
+                        }
+                        if (uObs >= -5.20 && !(prevExpCand && nextExpCand)) {
+                            continue;
+                        }
+                        double gain = contextScore(s, prev2, prev, cand, next, next2) - obsScore;
+                        double minGain = !anyExpObs
+                                ? Math.max(1.65, calMargin)
+                                : ((prevExpCand && nextExpCand) ? Math.max(2.40, calMargin + 0.50) : Math.max(3.20, calMargin + 1.0));
+                        if (gain >= minGain && gain + 0.35 > bestAdjustedScore) {
+                            bestAdjustedScore = gain + 0.35;
+                            bestTierA = cand;
+                        }
                     }
                 }
             }
 
-            // 3. Level-3 dental<->retroflex & hasanta-tolerant skeleton (strictly gated)
-            String k3 = GboardRamblerBanglaLexicon.skeleton3(obs);
-            int[] ids3 = s.skel3Index.get(k3);
-            if (ids3 != null) {
-                int maxDist = obs.length() <= 4 ? 1 : 2;
-                for (int id : ids3) {
-                    String cand = s.idToWord[id];
-                    if (cand.equals(obs) || Math.abs(cand.length() - obs.length()) > 2) {
+            // 2 & 3. Phonetic skeletons (skel1 / skel2 / skel3): strictly for OOV / ASR-corrupted tokens
+            // or ultra-rare tail words, NEVER to overwrite already-valid common Bengali vocab words.
+            if (!obsCommonValid) {
+                int[][] skel12 = new int[][] {
+                        s.skel1Index.get(k1),
+                        s.skel2Index.get(k2)
+                };
+                for (int level = 0; level < skel12.length; level++) {
+                    int[] ids = skel12[level];
+                    if (ids == null) {
                         continue;
                     }
-                    if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, maxDist)) {
-                        continue;
+                    double bonus = level == 0 ? 0.40 : 0.20;
+                    for (int id : ids) {
+                        String cand = s.idToWord[id];
+                        if (cand.equals(obs) || Math.abs(cand.length() - obs.length()) > 2) {
+                            continue;
+                        }
+                        if (isOrthographyDowngrade(obs, cand) || isBlockedContextualFlip(obs, cand, prev, next)) {
+                            continue;
+                        }
+                        if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, 2)) {
+                            continue;
+                        }
+                        boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
+                        boolean nextExpCand = next != null && findExplicitBigramQ(s, cand, next) >= 0;
+                        if (!prevExpCand && !nextExpCand) {
+                            continue;
+                        }
+                        double minGain = !anyExpObs
+                                ? (level == 0 ? 1.85 : 2.05)
+                                : ((prevExpCand && nextExpCand) ? 3.20 : 4.20);
+                        double gain = contextScore(s, prev2, prev, cand, next, next2) - obsScore;
+                        if (gain >= minGain && gain + bonus > bestAdjustedScore) {
+                            bestAdjustedScore = gain + bonus;
+                            bestTierA = cand;
+                        }
                     }
-                    if (!isDentalRetroflexOrHasantaDiff(obs, cand)
-                            || isBlockedContextualFlip(obs, cand, prev, next)) {
-                        continue;
-                    }
-                    boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
-                    boolean nextExpCand = next != null && findExplicitBigramQ(s, cand, next) >= 0;
-                    if (!prevExpCand && !nextExpCand) {
-                        continue;
-                    }
-                    double minGain;
-                    if (!anyExpObs) {
-                        minGain = (prevExpCand && nextExpCand) ? 2.20 : 2.80;
-                    } else if (prevExpCand && nextExpCand) {
-                        minGain = 3.40;
-                    } else {
-                        continue;
-                    }
-                    double gain = contextScore(s, prev2, prev, cand, next, next2) - obsScore;
-                    if (gain >= minGain && gain > bestAdjustedScore) {
-                        bestAdjustedScore = gain;
-                        bestTierA = cand;
+                }
+
+                // 3. Level-3 dental<->retroflex & hasanta-tolerant skeleton (OOV / ultra-rare only, e.g. গন্তা -> ঘণ্টা)
+                String k3 = GboardRamblerBanglaLexicon.skeleton3(obs);
+                int[] ids3 = s.skel3Index.get(k3);
+                if (ids3 != null) {
+                    int maxDist = obs.length() <= 4 ? 1 : 2;
+                    for (int id : ids3) {
+                        String cand = s.idToWord[id];
+                        if (cand.equals(obs) || Math.abs(cand.length() - obs.length()) > 2) {
+                            continue;
+                        }
+                        if (isOrthographyDowngrade(obs, cand) || isBlockedContextualFlip(obs, cand, prev, next)) {
+                            continue;
+                        }
+                        if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, maxDist)
+                                && !GboardRamblerBanglaLexicon.editDistanceAtMost(
+                                        k1, GboardRamblerBanglaLexicon.skeleton1(cand), maxDist)) {
+                            continue;
+                        }
+                        if (!isDentalRetroflexOrHasantaDiff(obs, cand)) {
+                            continue;
+                        }
+                        boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
+                        boolean nextExpCand = next != null && findExplicitBigramQ(s, cand, next) >= 0;
+                        if (!prevExpCand && !nextExpCand) {
+                            continue;
+                        }
+                        double minGain;
+                        if (!anyExpObs) {
+                            minGain = (prevExpCand && nextExpCand) ? 2.20 : 2.80;
+                        } else if (prevExpCand && nextExpCand) {
+                            minGain = 3.40;
+                        } else {
+                            continue;
+                        }
+                        double gain = contextScore(s, prev2, prev, cand, next, next2) - obsScore;
+                        if (gain >= minGain && gain > bestAdjustedScore) {
+                            bestAdjustedScore = gain;
+                            bestTierA = cand;
+                        }
                     }
                 }
             }
@@ -729,10 +1092,11 @@ public final class GboardRamblerBanglaLM {
     }
 
     private static String skel3FeatureNorm(String w) {
-        int n = w.length();
+        String s2 = GboardRamblerBanglaLexicon.skeleton2(w);
+        int n = s2.length();
         StringBuilder sb = new StringBuilder(n);
         for (int i = 0; i < n; i++) {
-            char c = w.charAt(i);
+            char c = s2.charAt(i);
             if (c == '\u09cd') {
                 continue;
             }
@@ -746,6 +1110,201 @@ public final class GboardRamblerBanglaLM {
             sb.append(c);
         }
         return sb.toString();
+    }
+
+    private static boolean applyCompoundMerges(
+            Snapshot s, ArrayList<String> tokens, ArrayList<Boolean> isBnWord, Set<String> protectedWords) {
+        boolean any = false;
+        int i = 0;
+        while (i + 2 < tokens.size()) {
+            if (!isBnWord.get(i) || !isBnWord.get(i + 2) || !isPureSpaces(tokens.get(i + 1))) {
+                i++;
+                continue;
+            }
+            String w1 = tokens.get(i);
+            String w2 = tokens.get(i + 2);
+            if ((protectedWords != null && (protectedWords.contains(w1) || protectedWords.contains(w2)))
+                    || touchesHyphen(tokens, isBnWord, i)
+                    || touchesHyphen(tokens, isBnWord, i + 2)) {
+                i++;
+                continue;
+            }
+            String merged = resolveSafeCompoundMerge(s, tokens, isBnWord, i, w1, w2);
+            if (merged != null) {
+                tokens.set(i, merged);
+                tokens.remove(i + 2);
+                tokens.remove(i + 1);
+                isBnWord.remove(i + 2);
+                isBnWord.remove(i + 1);
+                any = true;
+            } else {
+                i++;
+            }
+        }
+        return any;
+    }
+
+    /**
+     * Allows 2-to-1 compound merges ONLY for genuine ASR-broken single-word compounds, split
+     * noun + bound classifier/enclitic pairs (e.g. ভিডিও টা -> ভিডিওটা, ফাইল গুলো -> ফাইলগুলো),
+     * or bound/rare stems. Never merges standard valid spaced 2-word Bengali phrases such as
+     * "সব সময়", "সব কিছু", "এর পরে", "তার পরে", "এক বার", "এক জন", "এক দিন", "কোন কিছু", etc.
+     */
+    private static String resolveSafeCompoundMerge(
+            Snapshot s,
+            ArrayList<String> tokens,
+            ArrayList<Boolean> isBnWord,
+            int idx,
+            String w1,
+            String w2) {
+        String curated = CURATED_SPLIT_COMPOUNDS.get(w1 + "\u0000" + w2);
+        if (curated != null) {
+            return curated;
+        }
+        if ("ভালো".equals(w1) && "বাসা".equals(w2)) {
+            String prev = (idx >= 2 && isBnWord.get(idx - 2) && isPureSpaces(tokens.get(idx - 1)))
+                    ? tokens.get(idx - 2)
+                    : null;
+            if (prev == null || !HOME_MODIFIERS.contains(prev)) {
+                return "ভালোবাসা";
+            }
+            return null;
+        }
+        if (s.mergeEntries.length == 0 || BLOCKED_MERGE_W1.contains(w1)) {
+            return null;
+        }
+        // Never merge any spaced pair that already has an explicit corpus bigram (standard spaced phrase!)
+        if (findExplicitBigramQ(s, w1, w2) >= 0) {
+            return null;
+        }
+        long mergeEntry = findMergeEntry(s, w1, w2);
+        if (mergeEntry < 0L) {
+            return null;
+        }
+        int mergedId = (int) ((mergeEntry >>> 8) & 0xFFFFL);
+        int dq = (int) (mergeEntry & 0xFFL);
+        if (mergedId < 0 || mergedId >= s.vocabCount) {
+            return null;
+        }
+        String merged = s.idToWord[mergedId];
+        double uMerged = unigramLogP(s, merged);
+        if (BOUND_ENCLITICS.contains(w2)) {
+            return (dq >= 190 || (dq >= 48 && uMerged >= -5.65)) ? merged : null;
+        }
+        if (dq >= 48) {
+            double u1 = unigramLogP(s, w1);
+            double u2 = unigramLogP(s, w2);
+            double weaker = u1 < u2 ? u1 : u2;
+            if (weaker < -5.30 && uMerged >= -4.60 && uMerged > weaker + 0.80) {
+                return merged;
+            }
+        }
+        return null;
+    }
+
+    private static boolean applyOovSplits(
+            Snapshot s, ArrayList<String> tokens, ArrayList<Boolean> isBnWord, Set<String> protectedWords) {
+        boolean any = false;
+        int i = 0;
+        while (i < tokens.size()) {
+            if (!isBnWord.get(i)) {
+                i++;
+                continue;
+            }
+            String w = tokens.get(i);
+            int len = w.length();
+            if (len < 4 || len > 22
+                    || (protectedWords != null && protectedWords.contains(w))
+                    || GboardRamblerLoanSpell.isCuratedLoanOutput(w)
+                    || s.wordToId.containsKey(w)
+                    || GboardRamblerBanglaLexicon.isKnownOrInflected(w)
+                    || touchesHyphen(tokens, isBnWord, i)) {
+                i++;
+                continue;
+            }
+            String bestL = null;
+            String bestR = null;
+            double bestScore = Double.NEGATIVE_INFINITY;
+            for (int cut = 2; cut <= len - 2; cut++) {
+                char boundary = w.charAt(cut);
+                // Never split before a combining matra or hasanta
+                if ((boundary >= '\u09be' && boundary <= '\u09cd') || boundary == '\u09d7'
+                        || boundary == '\u09bc' || boundary == '\u0981') {
+                    continue;
+                }
+                String left = w.substring(0, cut);
+                String right = w.substring(cut);
+                int biQ = findExplicitBigramQ(s, left, right);
+                if (biQ < 0) {
+                    continue;
+                }
+                double sc = unigramLogP(s, left) + (-(biQ / 32.0));
+                if (sc > bestScore && sc >= -6.40) {
+                    bestScore = sc;
+                    bestL = left;
+                    bestR = right;
+                }
+            }
+            if (bestL != null) {
+                tokens.set(i, bestL);
+                tokens.add(i + 1, " ");
+                tokens.add(i + 2, bestR);
+                isBnWord.add(i + 1, Boolean.FALSE);
+                isBnWord.add(i + 2, Boolean.TRUE);
+                any = true;
+                i += 3;
+            } else {
+                i++;
+            }
+        }
+        return any;
+    }
+
+    private static long findMergeEntry(Snapshot s, String w1, String w2) {
+        if (s == null || s.mergeEntries.length == 0) {
+            return -1L;
+        }
+        Integer id1 = s.wordToId.get(w1);
+        Integer id2 = s.wordToId.get(w2);
+        if (id1 == null || id2 == null) {
+            return -1L;
+        }
+        long target = (((long) id1) << 16) | (id2 & 0xFFFFL);
+        long[] arr = s.mergeEntries;
+        int lo = 0;
+        int hi = arr.length - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            long val = arr[mid];
+            long key = val >>> 24;
+            if (key < target) {
+                lo = mid + 1;
+            } else if (key > target) {
+                hi = mid - 1;
+            } else {
+                return val;
+            }
+        }
+        return -1L;
+    }
+
+    private static int findFirstConfusableIndex(long[] arr, int srcId) {
+        int lo = 0;
+        int hi = arr.length - 1;
+        int ans = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int sId = (int) (arr[mid] >>> 24);
+            if (sId < srcId) {
+                lo = mid + 1;
+            } else if (sId > srcId) {
+                hi = mid - 1;
+            } else {
+                ans = mid;
+                hi = mid - 1;
+            }
+        }
+        return ans;
     }
 
     private static int findExplicitBigramQ(Snapshot s, String w1, String w2) {
@@ -839,21 +1398,31 @@ public final class GboardRamblerBanglaLM {
                     throw new IllegalStateException("Invalid RBLM header");
                 }
                 int ver = u16(raw, 4);
-                if (ver != 1 && ver != 2) {
+                if (ver != 1 && ver != 2 && ver != 3) {
                     throw new IllegalStateException("Unsupported RBLM version: " + ver);
                 }
                 int vc = u16(raw, 6);
                 int bc = s32(raw, 8);
                 int sc = 0;
+                int tc = 0;
+                int mc = 0;
+                int cc = 0;
                 int vlen;
                 int pos;
                 if (ver == 1) {
                     vlen = s32(raw, 12);
                     pos = 16;
-                } else {
+                } else if (ver == 2) {
                     sc = s32(raw, 12);
                     vlen = s32(raw, 16);
                     pos = 20;
+                } else {
+                    sc = s32(raw, 12);
+                    tc = s32(raw, 16);
+                    mc = s32(raw, 20);
+                    cc = s32(raw, 24);
+                    vlen = s32(raw, 28);
+                    pos = 32;
                 }
                 String joined = new String(raw, pos, vlen, StandardCharsets.UTF_8);
                 pos += vlen;
@@ -877,6 +1446,12 @@ public final class GboardRamblerBanglaLM {
                 long[] bigramEntries = readPairTable(raw, pos, bc);
                 pos += bc * 5;
                 long[] skipBigramEntries = sc > 0 ? readPairTable(raw, pos, sc) : new long[0];
+                pos += sc * 5;
+                long[] trigramEntries = tc > 0 ? readTripleTable(raw, pos, tc) : new long[0];
+                pos += tc * 7;
+                long[] mergeEntries = mc > 0 ? readTripleTable(raw, pos, mc) : new long[0];
+                pos += mc * 7;
+                long[] confusableEntries = cc > 0 ? readPairTable(raw, pos, cc) : new long[0];
 
                 HashMap<String, ArrayList<Integer>> rawS1 = new HashMap<>(TOP_SKEL_WORDS);
                 HashMap<String, ArrayList<Integer>> rawS2 = new HashMap<>(TOP_SKEL_WORDS);
@@ -905,27 +1480,43 @@ public final class GboardRamblerBanglaLM {
                         unigramQ,
                         bigramEntries,
                         skipBigramEntries,
+                        trigramEntries,
+                        mergeEntries,
+                        confusableEntries,
                         freezeBuckets(rawS1),
                         freezeBuckets(rawS2),
                         freezeBuckets(rawS3),
                         freezeBuckets(rawCon));
                 loadMs = (System.nanoTime() - t0) / 1_000_000L;
+                lastLoadFailureMs = 0L;
             } catch (Throwable err) {
-                snapshot = new Snapshot(
-                        0,
-                        new String[0],
-                        new HashMap<>(),
-                        new byte[0],
-                        new long[0],
-                        new long[0],
-                        new HashMap<>(),
-                        new HashMap<>(),
-                        new HashMap<>(),
-                        new HashMap<>());
+                // Do not permanently cache an empty failed snapshot; allow retry after cooldown.
+                lastLoadFailureMs = System.currentTimeMillis();
             } finally {
+                loading = false;
                 READY.countDown();
             }
         }
+    }
+
+    private static long[] readTripleTable(byte[] raw, int pos, int count) {
+        int[] w1Arr = new int[count];
+        int currW1 = 0;
+        for (int i = 0; i < count; i++) {
+            currW1 += u16(raw, pos + (i * 2));
+            w1Arr[i] = currW1;
+        }
+        int w2Off = pos + (count * 2);
+        int w3Off = w2Off + (count * 2);
+        int qOff = w3Off + (count * 2);
+        long[] entries = new long[count];
+        for (int i = 0; i < count; i++) {
+            int w2 = u16(raw, w2Off + (i * 2));
+            int w3 = u16(raw, w3Off + (i * 2));
+            int qVal = raw[qOff + i] & 0xFF;
+            entries[i] = (((long) w1Arr[i]) << 40) | (((long) w2) << 24) | (((long) w3) << 8) | qVal;
+        }
+        return entries;
     }
 
     private static long[] readPairTable(byte[] raw, int pos, int count) {

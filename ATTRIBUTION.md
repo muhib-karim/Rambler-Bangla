@@ -1,21 +1,21 @@
 # Attribution and licensing
 
-Rambler Bangla v37.1.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v37.2.0 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
-in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, MIT,
-MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
+in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, Apache-2.0,
+MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 
 ## Core Upstream Patch Suites
 
 - **Gboard Patches / GboardWu** by Jason Wu (`@jasonwu1994`) —
   https://github.com/jasonwu1994/Gboard-patches — **GNU GPL v3.0**
-  (snapshot `ac288df`, v4.6.0, 2026-12-01; modified 2026-12-02 to 2026-12-05 by `muhib-karim` for Rambler battery, screen-rotation grace, SwiftKey strip Shift session sync, and SBG availability caching).
+  (snapshot `ac288df`, v4.6.0, 2026-12-01; modified 2026-11-27 to 2026-12-05 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v37.2.0`: Rambler battery, screen-rotation grace, SwiftKey strip Shift session sync, SBG availability caching, reorganized & deduplicated `Patches` settings, and Calculator 2.0 fail-closed password/incognito isolation, `%`/`^`, Bengali numerals, and AMOLED pill theming).
   All 46 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
   Calculator, Advanced Voice Typing, OCR, Backup & Restore, Toolbar Editing, Package Rename,
   and Signature Bypass patches, along with the target-binding compiler and extension framework.
 - **Gboard Rambler Enhancements** by `@abotmaker` —
   https://github.com/abotmaker/gboard-rambler-enhancements — **GNU GPL v3.0**
-  (snapshot `e1e7406`, v1.3.8, 2026-11-28; modified 2026-12-02 to 2026-12-05 by `muhib-karim` including Auto-Learn From My Fixes, opt-in Dictation Haptics, Direct-Boot/ReDoS hardening, and Settings hub back stack & update banner).
+  (snapshot `e1e7406`, v1.3.8, 2026-11-28; modified 2026-11-27 to 2026-12-05 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v37.2.0`: `RBLM v3` trigram + compound-merge Context LM, Pure-Java `RBCS v1` Code-Switch & `RBPN v1` Auto-Punctuation CRFs, Spoken Bangla ITN & Spoken Edit Commands, Live Dictation Playground, Personalized Strip 2.0 with `#hashtags`/`/snippets`/dynamic macros & tabbed Strip Manager, Fix & Learn 2.0 whole-word boundaries, Insights 2.0 7-day sparklines, Auto-Learn From My Fixes, opt-in Dictation Haptics, Direct-Boot CE-only & ReDoS hardening, 60fps waveform & atomic two-phase clipboard reorder, single-flight SHA-256 OTA, and Settings hub back stack & update banner).
   All 7 Rambler power-user patches (Hex Waveform Animation, Custom Instructions & Per-App
   Rules, Personal Dictionary `MUSE_STATS`, Contact Names Sync, Cursor-Aware & Append-Only
   Editing, App Context, and Rambler Productivity Tools including Smart Search Bars, Spacebar
@@ -80,17 +80,30 @@ MPL-2.0, CC-BY-4.0, CC-BY-SA, and BSD):
   (20,607 CMUdict-consonant-verified English→Bengali loanwords) and
   `GboardRamblerBanglishData.java` (25,074 Shift-free Banglish entries validated against
   OpenBangla + `bn_BD`).
-- **OPUS OpenSubtitles (`bn` v2018 & v2024)** (`OPUS`, **CC0 / open-subtitles corpus**) —
-  https://opus.nlpl.eu/OpenSubtitles.php — conversational Bengali dialogue frequencies compiled by
-  `scripts/build_bangla_context_lm.py` into `GboardRamblerBanglaLMData.java`.
-- **Leipzig Corpora Collection (`ben_wikipedia_2021_300K`)** (Leipzig University, **CC-BY-4.0**) —
-  https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali prose corpus blended into
-  `GboardRamblerBanglaLMData.java`.
+- **OPUS OpenSubtitles (`v2018` & `v2024` EN & BN corpora)** (`OPUS`, **open-subtitles corpus**) —
+  https://opus.nlpl.eu/OpenSubtitles.php — conversational Bengali (`bn`) dialogue frequencies compiled
+  offline with Leipzig Corpora Collection and OpenSLR-53 by `scripts/build_bangla_context_lm.py` into
+  `GboardRamblerBanglaLMData.java` (`RBLM v3`, `FORMAT_VERSION=3`: `32,768` lexicon-validated words,
+  `160,000` bigrams, `64,000` skip-bigrams, `104,003` high-gain trigrams, `1,663` compound merges, and
+  `42` BanglaBERT-calibrated zero-FP confusable edges; `~1.06 MB` gzip, `v37.2.0`) and
+  `GboardRamblerPunctuationData.java` (`RBPN v1`, `34.3 KB` gzip, `v37.2.0`); conversational English (`en`)
+  samples (`opensub_v2018_en_sample`) used offline during build-time training of
+  `GboardRamblerCodeSwitchData.java` (`RBCS v1` Pure-Java Viterbi CRF, `8.7 KB` gzip, `v37.2.0`).
+- **Leipzig Corpora Collection (`ben_wikipedia_2021_300K` & `ben_news_2020_300K`)** (Leipzig University, **CC-BY-4.0**) —
+  https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali encyclopedia and news prose
+  compiled offline into `GboardRamblerBanglaLMData.java` (`RBLM v3`) and
+  `GboardRamblerPunctuationData.java` (`RBPN v1`, `v37.2.0`).
 - **OpenSLR-53 (Large Bengali ASR Training Data)** (Google / Kjartansson et al., **CC-BY-SA-4.0**) —
-  https://www.openslr.org/53/ — clean Bangladeshi spoken Bengali transcripts blended with OpenSubtitles
-  and Leipzig Wikipedia (`16.68M` tokens total) by `scripts/build_bangla_context_lm.py` into the
-  `RBLM v2` `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams,
-  `64,000` distance-2 skip-bigrams, `725 KB` gzip).
+  https://www.openslr.org/53/ — clean Bangladeshi spoken Bengali transcripts blended offline with
+  OpenSubtitles and Leipzig corpora by `scripts/build_bangla_context_lm.py` into the
+  `RBLM v3` `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams,
+  `64,000` distance-2 skip-bigrams, `104,003` trigrams, `1,663` compound merges, and `42`
+  BanglaBERT-calibrated zero-FP confusable edges; `~1.06 MB` gzip).
+- **`csebuetnlp/banglabert_generator`** (CSE BUET NLP, **Apache License 2.0**) —
+  https://huggingface.co/csebuetnlp/banglabert_generator — used **strictly offline during build-time MLM
+  calibration** (`scripts/build_bangla_context_lm.py`) to validate the `42` zero-FP confusable edges in
+  `RBLM v3` (`v37.2.0`). **Zero pretrained neural weights, tokenizers, or native binary blobs are shipped
+  in the APK or committed to this repository.**
 
 ## Licensing & Non-Affiliation
 

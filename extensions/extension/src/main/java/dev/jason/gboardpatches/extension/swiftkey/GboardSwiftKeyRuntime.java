@@ -11,6 +11,7 @@ import android.view.inputmethod.InputConnection;
 
 import java.lang.reflect.Method;
 
+import dev.jason.gboardpatches.extension.manualincognito.GboardManualIncognitoRuntime;
 import dev.jason.gboardpatches.extension.shiftdelete.ShiftDeleteSession;
 
 /**
@@ -388,7 +389,7 @@ public final class GboardSwiftKeyRuntime {
     }
 
     public static boolean isSensitiveField(EditorInfo info) {
-        if (info == null) {
+        if (info == null || GboardManualIncognitoRuntime.applyIncognitoPredicate(false)) {
             return true;
         }
         int type = info.inputType;
