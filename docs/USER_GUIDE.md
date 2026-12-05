@@ -35,8 +35,12 @@ How dictation behaves by active keyboard:
 | Active keyboard | Mode | What happens when you speak |
 | --- | --- | --- |
 | **`English (US)`** | **English / Phonetic Latin** | Always stays in English / phonetic ASCII Latin — even if you speak Bangla (`ami bhalo achi`). |
-| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **100% Pure Bangla** | Outputs fluent Bengali Unicode (`আমি ভালো আছি।`), converting spoken English loanwords naturally (`company` → `কোম্পানি`), converting standalone digits to Bengali numerals (`100%` → `১০০%`, toggleable in Settings), and resolving context/spellings via the 144,346-word Bengali lexicon and offline Context LM. |
-| **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **True Mixed Bangla + English** | Converts spoken Bangla words & clauses into **বাংলা** while leaving English words & clauses in **English** inside the same sentence. |
+| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **Mode 0 (`০-৯`) / Mode 2 (`0-9`) Pure Bangla** | Outputs fluent Bengali Unicode (`আমি ভালো আছি।`) via the offline Gemma 3 270M Neural Bangla Engine (guarded by a Bengali-only vocab sampler and backed by the 144,346-word lexicon + offline Context LM fallback), converting spoken English loanwords naturally and formatting digits as Bengali (`০-৯`) or ASCII (`0-9`) per Settings. |
+| **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **Mode 1 — True Mixed Bangla + English** | Converts spoken Bangla words & clauses into **বাংলা** while strictly preserving English words, brands, acronyms, and ASCII digits inside the same sentence. |
+
+### Zero-config Offline Neural Model (`neural-v1`)
+
+Once `v37.0.0` is installed and connected to Wi-Fi, Rambler Bangla automatically downloads, HTTP-Range-resumes, and SHA-256-verifies `rambler-gemma3-270m.gguf` (`247.98 MiB`) in the background from [`neural-v1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/neural-v1) with zero API keys. You can inspect download progress or toggle the neural engine anytime under **Settings → Voice typing → Rambler Enhancements**. While downloading (or if toggled off), dictation automatically falls back fail-closed to the built-in heuristic orthography engine.
 
 ---
 
@@ -55,7 +59,8 @@ How dictation behaves by active keyboard:
 
 ## Troubleshooting
 
-- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~89 MB full keyboard package. Wait until Android finishes before reopening settings.
+- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~92 MB full keyboard package. Wait until Android finishes before reopening settings.
+- **Neural model shows "Waiting for Wi-Fi" or "Fallback active":** Connect to an unmetered Wi-Fi network so `rambler-gemma3-270m.gguf` (`247.98 MiB`) finishes its resumable background download and SHA-256 verification. Dictation continues working cleanly via the built-in heuristic fallback in the meantime.
 - **Signature conflict when installing over a previous build:** Builds signed with different keys cannot update in place. Export a backup first (**Settings → Voice typing → Rambler Enhancements → Backup & restore (.json)** or **Settings → Patches → Backup & Restore**), uninstall the mismatched build, install the new build, and import your backup.
 - **Unexpected Bengali conversion or spelling:** Turn off **Bangla script correction** temporarily under **Settings → Voice typing → Rambler Enhancements → Rambler Bangla** to compare raw Gboard output against Rambler's post-processor, then report a bug via [Issues](https://github.com/muhib-karim/Rambler-Bangla/issues/new/choose) (without attaching APKs, keystores, or personal data).
 - **No `@mentions` or Auto-Learn in passwords/PINs:** Intentional fail-closed privacy protection (`EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING` / password input types).

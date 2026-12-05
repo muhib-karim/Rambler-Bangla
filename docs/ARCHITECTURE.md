@@ -2,7 +2,7 @@
 
 Rambler Bangla runs two complementary tracks built around the same **fail-closed** contract:
 
-1. **Primary `v34.x` Morphe 2.1 Suite (`patches/`, `extensions/` — Gboard `18.5.4`)** — 60 composable Kotlin/Dexlib2 patches plus 3 `.rve` Java extensions (`gboard-patches.rve`, `calculator.rve`, `rambler-enhancements.rve`).
+1. **Primary `v37.x` Morphe 2.1 Suite (`patches/`, `extensions/` — Gboard `18.5.4`)** — 60 composable Kotlin/Dexlib2 patches plus 3 `.rve` Java extensions (`gboard-patches.rve`, `calculator.rve`, `rambler-enhancements.rve`, embedding the sharded universal `arm64-v8a` 16 KB `llama.cpp` JNI payload).
 2. **Legacy Standalone Smali Track (`standalone-patcher/`, `extension-src/` — Gboard `18.3.1`)** — hash-verified Python smali patcher and pure-Java policy runtime.
 
 ## Contents
@@ -24,7 +24,7 @@ Rambler Bangla runs two complementary tracks built around the same **fail-closed
 - **`extensions/extension/` (`gboard-patches.rve`):**
   - Hosts Gboard UI/feature runtimes, `Patches` settings UI (`GboardPatchesSettingsActivity`), shared preferences bridge (`GboardRamblerKeyboardPrefs`), `SwiftKey Mode` (`GboardSwiftKeyRuntime`, `GboardSwiftKeySettings`, `GboardSwiftKeyTypingStats`), Rambler battery/rotation stock policies, and full bundle export/import (`GboardMigrationBundle`, `GboardMigrationCoordinator`).
 - **`extensions/rambler-enhancements/` (`rambler-enhancements.rve`):**
-  - Hosts the Bengali dictation/orthography engine, Auto-Learn From Fixes (`RamblerLearnedFixes`, `RamblerLearnedFixesTracker`), `MUSE_STATS` & Contacts biasing bridges (`RamblerMuseStatsBridge`, `RamblerContactsRuntime`), native strip integration (`RamblerAtMentionStore`, `RamblerAtMentionStripRuntime`, `RamblerSwiftKeyStripCase`, `RamblerSwiftKeyShortcutsStore`), Hex waveforms (API 33+ and legacy API 29–32 host), Dictation Haptics (`RamblerDictationHaptics`), portable JSON Backup/Restore (`RamblerBackupManager`), depth-safe SHA-256 GitHub updater (`RamblerAutoUpdater`), and `RamblerEnhancementsActivity`.
+  - Hosts the **Offline Rambler Neural Bangla Engine** (`RamblerNeuralBanglaEngine`, `RamblerNeuralLibraryLoader`, `RamblerNeuralModelManager`, sharded `RamblerNeuralNativePayload`, and universal `-march=armv8-a` 16 KB `librambler_neural_jni.so`), heuristic Bengali orthography fallback, Auto-Learn From Fixes (`RamblerLearnedFixes`, `RamblerLearnedFixesTracker`), `MUSE_STATS` & Contacts biasing bridges (`RamblerMuseStatsBridge`, `RamblerContactsRuntime`), native strip integration (`RamblerAtMentionStore`, `RamblerAtMentionStripRuntime`, `RamblerSwiftKeyStripCase`, `RamblerSwiftKeyShortcutsStore`), Hex waveforms (API 33+ and legacy API 29–32 host), Dictation Haptics (`RamblerDictationHaptics`), portable JSON Backup/Restore (`RamblerBackupManager`), depth-safe SHA-256 GitHub updater (`RamblerAutoUpdater`), and `RamblerEnhancementsActivity`.
 - **`extensions/calculator/` (`calculator.rve`):**
   - Standalone inline calculator keyboard extension.
 
@@ -41,7 +41,12 @@ Mic tap / Keyboard change
 
 Voice commit (RamblerTextPipeline.processCommitText)
   ├─ 1. Sensitive/incognito guard (EditorInfo password / IME_FLAG_NO_PERSONALIZED_LEARNING)
-  ├─ 2. GboardRamblerScriptFix.processVoice()
+  ├─ 2a. Primary: RamblerNeuralBanglaEngine.tryProcessVoice() (100% offline Gemma 3 270M via llama.cpp JNI)
+  │     ├─ Mode 0 (Pure Bangla + ০-৯), Mode 1 (Mixed + 0-9), Mode 2 (Pure Bangla + 0-9); English/Unset bypassed
+  │     ├─ Ordered __P0__..__P2__ sentinel masking (URLs, emails, @handles, #hashtags, emoji)
+  │     ├─ Mode-0/2 Bengali-only vocab logit-bias guard + 1500 ms timeout + RAII KV-cache scrub
+  │     └─ Fail-closed rejection (missing/swapped sentinel, prompt echo, timeout, model pending) ──► 2b
+  ├─ 2b. Fallback: GboardRamblerScriptFix.processVoice()
   │     ├─ Protected spans (#hashtags, @handles, URLs, emails, times like 5pm, alphanumeric codes)
   │     ├─ GboardRamblerSentenceLang (Pure vs Mixed clause boundary classifier + 25,069 Banglish entries + Mixed enclitics)
   │     ├─ GboardRamblerLoanSpell + GboardRamblerEnglishG2P + GboardRamblerPhoneticDecoder
