@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="430" viewBox="0 0 1280 430" role="img" aria-labelledby="title desc">
+  <title id="title">Rambler Neural Bangla Engine v37.0.0 — 1,516-Item Holdout Benchmarks</title>
+  <desc id="desc">Benchmark summary for rambler-gemma3-270m.gguf (imatrix Q5_K_M with Q8_0 token embeddings, 247.98 MiB, 20/20 PyTorch parity, zero leakage): 100% false-positive trap preservation, 100% Mixed clean, 99.5% Pure English, 99.27% clean Bangla, 96% real user dictations, and 93.3% noisy Bangla CER reduction.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#040B16"/>
+      <stop offset="1" stop-color="#0B1E38"/>
+    </linearGradient>
+    <linearGradient id="barOk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2D6FA3"/>
+      <stop offset="1" stop-color="#8BE3A8"/>
+    </linearGradient>
+    <linearGradient id="barAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#D98B1E"/>
+      <stop offset="1" stop-color="#F6B13E"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="430" rx="18" fill="url(#bg)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="428.5" rx="17.25" fill="none" stroke="#1E3D61" stroke-width="1.5"/>
+
+  <g font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+    <!-- Header -->
+    <text x="44" y="48" font-size="22" font-weight="800" fill="#F2F6FC">On-Device Holdout Accuracy <tspan fill="#F6B13E">· v37.0.0</tspan></text>
+    <text x="44" y="72" font-size="13.5" fill="#AFC5DF">rambler-gemma3-270m.gguf · imatrix Q5_K_M + Q8_0 embeddings (247.98 MiB) · 1,516 zero-leakage holdout items · 20/20 PyTorch BF16 parity</text>
+    <line x1="44" y1="90" x2="1236" y2="90" stroke="#1E3D61" stroke-width="1"/>
+
+    <!-- Left panel: Accuracy & preservation gates -->
+    <g transform="translate(44 112)">
+      <text x="0" y="16" font-size="13" font-weight="700" fill="#8BE3A8" letter-spacing="0.6">EXACT MATCH &amp; PRESERVATION GATES</text>
+
+      <!-- Row 1: False-positive traps -->
+      <text x="0" y="54" font-size="14" font-weight="600" fill="#F2F6FC">False-Positive Traps (n=85)</text>
+      <text x="560" y="54" text-anchor="end" font-size="14" font-weight="700" fill="#8BE3A8">100.00%</text>
+      <rect x="0" y="64" width="560" height="10" rx="5" fill="#0F2542"/>
+      <rect x="0" y="64" width="560" height="10" rx="5" fill="url(#barOk)"/>
+
+      <!-- Row 2: Mixed clean -->
+      <text x="0" y="106" font-size="14" font-weight="600" fill="#F2F6FC">Mixed Bangla + English Clean (n=78)</text>
+      <text x="560" y="106" text-anchor="end" font-size="14" font-weight="700" fill="#8BE3A8">100.00%</text>
+      <rect x="0" y="116" width="560" height="10" rx="5" fill="#0F2542"/>
+      <rect x="0" y="116" width="560" height="10" rx="5" fill="url(#barOk)"/>
+
+      <!-- Row 3: Pure English -->
+      <text x="0" y="158" font-size="14" font-weight="600" fill="#F2F6FC">Pure English Pass-Through (n=200)</text>
+      <text x="560" y="158" text-anchor="end" font-size="14" font-weight="700" fill="#8BE3A8">99.50%</text>
+      <rect x="0" y="168" width="560" height="10" rx="5" fill="#0F2542"/>
+      <rect x="0" y="168" width="557" height="10" rx="5" fill="url(#barOk)"/>
+
+      <!-- Row 4: Clean Bangla -->
+      <text x="0" y="210" font-size="14" font-weight="600" fill="#F2F6FC">Clean Bangla Preservation (n=275)</text>
+      <text x="560" y="210" text-anchor="end" font-size="14" font-weight="700" fill="#8BE3A8">99.27%</text>
+      <rect x="0" y="220" width="560" height="10" rx="5" fill="#0F2542"/>
+      <rect x="0" y="220" width="556" height="10" rx="5" fill="url(#barOk)"/>
+
+      <!-- Row 5: Real User Dictations -->
+      <text x="0" y="262" font-size="14" font-weight="600" fill="#F2F6FC">Real User Dictations (n=25, EN &amp; Sentinels 100%)</text>
+      <text x="560" y="262" text-anchor="end" font-size="14" font-weight="700" fill="#F6B13E">96.00%</text>
+      <rect x="0" y="272" width="560" height="10" rx="5" fill="#0F2542"/>
+      <rect x="0" y="272" width="538" height="10" rx="5" fill="url(#barAmber)"/>
+    </g>
+
+    <!-- Center divider -->
+    <line x1="640" y1="112" x2="640" y2="400" stroke="#1E3D61" stroke-width="1"/>
+
+    <!-- Right panel: Before vs After error collapse -->
+    <g transform="translate(676 112)">
+      <text x="0" y="16" font-size="13" font-weight="700" fill="#F6B13E" letter-spacing="0.6">DICTATION ERROR COLLAPSE (SOURCE → NEURAL)</text>
+
+      <!-- Card 1 -->
+      <rect x="0" y="36" width="560" height="58" rx="10" fill="#0A1B33" stroke="#1E3D61"/>
+      <text x="18" y="60" font-size="14" font-weight="700" fill="#F2F6FC">Real User Dictation CER</text>
+      <text x="18" y="80" font-size="12.5" fill="#AFC5DF">Source ASR 28.28%  →  Neural Engine 0.08%</text>
+      <text x="542" y="70" text-anchor="end" font-size="20" font-weight="800" fill="#8BE3A8">-99.7%</text>
+
+      <!-- Card 2 -->
+      <rect x="0" y="106" width="560" height="58" rx="10" fill="#0A1B33" stroke="#1E3D61"/>
+      <text x="18" y="130" font-size="14" font-weight="700" fill="#F2F6FC">Noisy Bangla Dictation CER (n=275)</text>
+      <text x="18" y="150" font-size="12.5" fill="#AFC5DF">Source ASR 36.22%  →  Neural Engine 2.44%</text>
+      <text x="542" y="140" text-anchor="end" font-size="20" font-weight="800" fill="#8BE3A8">-93.3%</text>
+
+      <!-- Card 3 -->
+      <rect x="0" y="176" width="560" height="58" rx="10" fill="#0A1B33" stroke="#1E3D61"/>
+      <text x="18" y="200" font-size="14" font-weight="700" fill="#F2F6FC">Noisy Mixed Bangla+English WER (n=78)</text>
+      <text x="18" y="220" font-size="12.5" fill="#AFC5DF">Source ASR 41.61%  →  Neural Engine 4.43% (EN 99.21%)</text>
+      <text x="542" y="210" text-anchor="end" font-size="20" font-weight="800" fill="#8BE3A8">-89.4%</text>
+
+      <!-- Card 4 -->
+      <rect x="0" y="246" width="560" height="52" rx="10" fill="#0A1B33" stroke="#1E3D61"/>
+      <text x="18" y="269" font-size="14" font-weight="700" fill="#F2F6FC">OpenSLR-53 Whisper ASR WER (n=500)</text>
+      <text x="18" y="287" font-size="12.5" fill="#AFC5DF">Source Whisper 54.84%  →  Neural Engine 47.17%</text>
+      <text x="542" y="278" text-anchor="end" font-size="18" font-weight="800" fill="#F6B13E">-7.7 pts</text>
+    </g>
+  </g>
+</svg>
