@@ -519,6 +519,9 @@ final class GboardRamblerSentenceLang {
         if ("ar".equals(lo) && hasPreliminaryBangla && !"AR".equals(rawTok)) {
           cls[x] = T_BN_GRAM;
           changed = true;
+        } else if ("hate".equals(lo) && lp >= a && isBengaliPossessiveForHate(tok.get(lp).toLowerCase(Locale.US))) {
+          cls[x] = T_BN_GRAM;
+          changed = true;
         } else if (isNonEnglishShortBangla(rawTok, lo) && hasPreliminaryBangla && !hasEngNeighbor) {
           cls[x] = T_BN_GRAM;
           changed = true;
@@ -659,6 +662,11 @@ final class GboardRamblerSentenceLang {
         }
       }
     }
+    // Colab-trained Linear-Chain Viterbi Code-Switch CRF refinement on ambiguous collision words
+    // inside mixed clauses (never runs on pure English clauses where nb==0 && !hasPreliminaryBangla && nColl==0).
+    if (words >= 2 && (nb >= 1 || hasPreliminaryBangla || nColl >= 1)) {
+      refineAmbiguousTokensWithCodeSwitchCrf(tok, cls, encliticFlags, a, b, bangla, nb, english);
+    }
     if (tr != null) {
       tr.append('[').append(bangla ? "BN" : "EN").append(" wB=").append(wb).append(" wE=").append(we).append(' ').append(rule).append("] ");
       for (int x = a; x < b; x++) { String t = tok.get(x); if (t.trim().isEmpty()) { tr.append(' '); continue; } tr.append(t).append('/').append(TAG[cls[x - a]]); }
@@ -694,6 +702,16 @@ final class GboardRamblerSentenceLang {
         // Never block T_BN_GRAM/T_BN on english.contains() because 15 core BN_GRAM words (ami, eta, tara, ei, etc.)
         // also appear in the broad English web wordlist.
         if (nb >= 1 && (c == T_BN_GRAM || c == T_BN)) {
+          // Guard pure-English clauses (0 Bengali chars, strong English weight, single weak T_BN
+          // from Tier1/PhoneticDecoder fallback like "scorer"/"light"): never transliterate an OOV
+          // English word inside an otherwise 100%-English sentence.
+          String loTok = t.toLowerCase(Locale.US);
+          boolean coreBn = c == T_BN_GRAM || BN_CONTENT.contains(loTok) || DEMOTION_EXEMPT.contains(loTok);
+          if (existingBnWords == 0 && nb == 1 && we >= 4.0 && !coreBn) {
+            out.append(t);
+            prevBn = null;
+            continue;
+          }
           String nextBn = peekNextBn(tok, cls, a, b, x, english);
           String rendered = render(t, english, prevBn, nextBn);
           out.append(rendered);
@@ -716,6 +734,140 @@ final class GboardRamblerSentenceLang {
       out.append(rendered);
       prevBn = lastBengaliWord(rendered);
     }
+  }
+
+  /**
+   * Uses the Colab-trained Pure-Java Linear-Chain Viterbi Code-Switch CRF to disambiguate
+   * ambiguous EN/BN collision tokens inside mixed clauses (e.g. "Ami ekta black hat dekhi" -> keep
+   * "hat" English; "Ami black hole video dekhchi" -> keep "hole" English; "Ami sale korbo" -> keep
+   * "sale" English; "Ami goto week new feature deploy korbo" -> convert "goto" to গত).
+   */
+  private static void refineAmbiguousTokensWithCodeSwitchCrf(
+      ArrayList<String> tok,
+      int[] cls,
+      boolean[] encliticFlags,
+      int a,
+      int b,
+      boolean bangla,
+      int nb,
+      Collection<?> english) {
+    ArrayList<Integer> wordPos = new ArrayList<>();
+    for (int x = a; x < b; x++) {
+      String t = tok.get(x);
+      int c = cls[x - a];
+      if (c != T_PROT && !t.isEmpty() && latin(t.charAt(0))) {
+        wordPos.add(x);
+      }
+    }
+    int wCount = wordPos.size();
+    if (wCount < 2) {
+      return;
+    }
+    String[] lowerWords = new String[wCount];
+    boolean[] inEn = new boolean[wCount];
+    boolean[] inBn = new boolean[wCount];
+    boolean[] inColl = new boolean[wCount];
+    boolean hasAmbiguous = false;
+    for (int k = 0; k < wCount; k++) {
+      int x = wordPos.get(k);
+      String raw = tok.get(x);
+      String lo = raw.toLowerCase(Locale.US).replace('\u2019', '\'');
+      lowerWords[k] = lo;
+      int c = cls[x - a];
+      boolean pureBnParticle = (c == T_BN_GRAM || c == T_BN) && isNonEnglishCrfParticle(raw, lo);
+      if (pureBnParticle) {
+        inColl[k] = false;
+        inEn[k] = false;
+        inBn[k] = true;
+      } else {
+        boolean coll = c == T_COLL || COLLISION.contains(lo) || CONTEXT.contains(lo);
+        inColl[k] = coll;
+        inEn[k] = c == T_EN || c == T_EN_GRAM || c == T_EN_WEAK || english.contains(lo);
+        boolean ctxPromotedEn = c == T_BN_GRAM && "sale".equals(lo);
+        inBn[k] = (!ctxPromotedEn && (c == T_BN_GRAM || c == T_BN))
+            || GboardRamblerLoanSpell.banglish(lo) != null
+            || BN_GRAM.contains(lo)
+            || BN_CONTENT.contains(lo);
+        if (coll && !encliticFlags[x - a]) {
+          hasAmbiguous = true;
+        }
+      }
+    }
+    if (!hasAmbiguous) {
+      return;
+    }
+    boolean[] viterbiBn = GboardRamblerCodeSwitchModel.decodeClauseIsBangla(lowerWords, inEn, inBn, inColl);
+    if (viterbiBn == null) {
+      return;
+    }
+    for (int k = 0; k < wCount; k++) {
+      int x = wordPos.get(k);
+      if (encliticFlags[x - a]) {
+        continue;
+      }
+      int c = cls[x - a];
+      String raw = tok.get(x);
+      String lo = lowerWords[k];
+      // Unambiguous pure-Banglish particles/clitics/conjunctions (e.g. ta, ti, ar, er, ki, na, gulo,
+      // theke, korte, korbo, hobe, ami) must NEVER be overridden to English even when flanked by English words.
+      if (isUnambiguousBanglishForCrf(raw, lo)) {
+        continue;
+      }
+      boolean isCollisionWord = c == T_COLL
+          || (c == T_BN_GRAM && CONTEXT.contains(lo) && english.contains(lo) && !("to".equals(lo) && k == 0));
+      if (bangla && isCollisionWord && !viterbiBn[k]) {
+        // Guard "amar/tomar/tar/amader/apnar/nijer hate" (= "in my/your/his hand" -> হাতে)
+        if ("hate".equals(lo) && k > 0) {
+          String prevLo = lowerWords[k - 1];
+          if ("amar".equals(prevLo) || "tomar".equals(prevLo) || "tar".equals(prevLo)
+              || "or".equals(prevLo) || "amader".equals(prevLo) || "tomader".equals(prevLo)
+              || "tader".equals(prevLo) || "apnar".equals(prevLo) || "nijer".equals(prevLo)) {
+            continue;
+          }
+        }
+        // Flip collision word to English when Viterbi CRF + English neighbor agree (e.g. "black hat", "black hole", "flash sale", "status bar", "Ami sale korbo")
+        boolean leftEn = k > 0 && (cls[wordPos.get(k - 1) - a] == T_EN || cls[wordPos.get(k - 1) - a] == T_EN_GRAM);
+        boolean rightEn = k + 1 < wCount && (cls[wordPos.get(k + 1) - a] == T_EN || cls[wordPos.get(k + 1) - a] == T_EN_GRAM);
+        if (leftEn || rightEn || "sale".equals(lo)) {
+          cls[x - a] = T_EN;
+        }
+      } else if (!bangla && nb >= 1 && c == T_COLL && viterbiBn[k]) {
+        // Promote collision word in English-heavy mixed clause when Viterbi CRF says BN (e.g. "Ami goto week new feature deploy korbo")
+        cls[x - a] = T_BN;
+      }
+    }
+  }
+
+  private static boolean isBengaliPossessiveForHate(String prevLo) {
+    return "amar".equals(prevLo) || "tomar".equals(prevLo) || "tar".equals(prevLo)
+        || "or".equals(prevLo) || "amader".equals(prevLo) || "tomader".equals(prevLo)
+        || "tader".equals(prevLo) || "apnar".equals(prevLo) || "nijer".equals(prevLo);
+  }
+
+  private static boolean isNonEnglishCrfParticle(String rawTok, String lo) {
+    if (rawTok.length() >= 2 && rawTok.equals(rawTok.toUpperCase(Locale.US)) && !lo.equals(rawTok)) {
+      return false;
+    }
+    return isNonEnglishShortBangla(rawTok, lo) || "er".equals(lo) || "e".equals(lo) || "o".equals(lo);
+  }
+
+  private static boolean isUnambiguousBanglishForCrf(String rawTok, String lo) {
+    if (rawTok.length() >= 2 && rawTok.equals(rawTok.toUpperCase(Locale.US)) && !lo.equals(rawTok)) {
+      return false;
+    }
+    return isNonEnglishCrfParticle(rawTok, lo)
+        || "ti".equals(lo) || "te".equals(lo) || "ke".equals(lo)
+        || "gulo".equals(lo) || "gula".equals(lo) || "der".equals(lo)
+        || "theke".equals(lo) || "diye".equals(lo) || "niye".equals(lo)
+        || "korte".equals(lo) || "korbo".equals(lo) || "hobe".equals(lo)
+        || "ache".equals(lo) || "nai".equals(lo) || "nei".equals(lo)
+        || "kintu".equals(lo) || "tahole".equals(lo) || "ekhon".equals(lo) || "akhon".equals(lo)
+        || "ami".equals(lo) || "tumi".equals(lo) || "amra".equals(lo)
+        || "amar".equals(lo) || "tomar".equals(lo)
+        || "eta".equals(lo) || "ota".equals(lo) || "sheta".equals(lo)
+        || "ei".equals(lo) || "oi".equals(lo) || "tai".equals(lo) || "tao".equals(lo)
+        || "tara".equals(lo) || "keno".equals(lo) || "ja".equals(lo) || "je".equals(lo)
+        || "oder".equals(lo);
   }
 
   private static boolean isOrPossessedNoun(String lo) {

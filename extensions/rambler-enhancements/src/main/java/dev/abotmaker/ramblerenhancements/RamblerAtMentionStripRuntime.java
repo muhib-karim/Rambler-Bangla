@@ -1,11 +1,11 @@
 /*
- * Rambler Bangla - Native Gboard suggestion-strip @mention & email runtime.
+ * Rambler Bangla - Native Gboard suggestion-strip Strip 2.0 runtime.
  *
- * Integrates personalized @handle (e.g. @username, @team) and email domain suggestions
+ * Integrates personalized @handles, #hashtags, /commands, /snippets, dynamic /macros,
+ * email domains, manual phone numbers, SwiftKey shortcuts, and SwiftKey Shift strip re-casing
  * directly into Gboard's own native suggestion strip (InputBundle / CandidateViewBuilder /
- * LatinFixedCountCandidatesHolderView) — zero floating overlays, zero mismatched backgrounds,
- * full AMOLED / Material You / Frosted Glass / Custom Theme native styling, and native
- * drag-up-to-remove ("Remove suggestion") support.
+ * LatinFixedCountCandidatesHolderView) — zero floating overlays, full native theme styling,
+ * native drag-up-to-remove support, and strict fail-closed privacy in sensitive/incognito fields.
  */
 package dev.abotmaker.ramblerenhancements;
 
@@ -25,15 +25,18 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Feeds personalized {@code @} handle &amp; email domain candidates straight into Gboard's
- * native suggestion strip while keeping password and incognito fields strictly fail-closed.
+ * Feeds personalized Strip 2.0 candidates straight into Gboard's native suggestion strip while
+ * keeping password, incognito, numeric/PIN, and uninitialized sessions strictly fail-closed.
  */
 public final class RamblerAtMentionStripRuntime {
     private static final int TEXT_LOOKBACK = 256;
@@ -44,6 +47,7 @@ public final class RamblerAtMentionStripRuntime {
 
     static final class NativeMentionTag {
         final String token;
+        final String commitText;
         final boolean emailDomainContext;
         final boolean isShortcut;
         final String shortcutTrigger;
@@ -51,6 +55,9 @@ public final class RamblerAtMentionStripRuntime {
         final boolean stripCase;
         final int stripCaseLeftLen;
         final int stripCaseRightLen;
+        final boolean pinned;
+        final boolean isDynamicMacro;
+        final String rawExpansionTemplate;
 
         NativeMentionTag(String token, boolean emailDomainContext) {
             this(token, emailDomainContext, false, null, emailDomainContext);
@@ -62,20 +69,25 @@ public final class RamblerAtMentionStripRuntime {
                 boolean isShortcut,
                 String shortcutTrigger,
                 boolean noTrailingSpace) {
-            this(token, emailDomainContext, isShortcut, shortcutTrigger, noTrailingSpace,
-                    false, 0, 0);
+            this(token, token, emailDomainContext, isShortcut, shortcutTrigger, noTrailingSpace,
+                    false, 0, 0, false, false, null);
         }
 
-        private NativeMentionTag(
+        NativeMentionTag(
                 String token,
+                String commitText,
                 boolean emailDomainContext,
                 boolean isShortcut,
                 String shortcutTrigger,
                 boolean noTrailingSpace,
                 boolean stripCase,
                 int stripCaseLeftLen,
-                int stripCaseRightLen) {
+                int stripCaseRightLen,
+                boolean pinned,
+                boolean isDynamicMacro,
+                String rawExpansionTemplate) {
             this.token = token;
+            this.commitText = commitText != null ? commitText : token;
             this.emailDomainContext = emailDomainContext;
             this.isShortcut = isShortcut;
             this.shortcutTrigger = shortcutTrigger;
@@ -83,11 +95,54 @@ public final class RamblerAtMentionStripRuntime {
             this.stripCase = stripCase;
             this.stripCaseLeftLen = stripCaseLeftLen;
             this.stripCaseRightLen = stripCaseRightLen;
+            this.pinned = pinned;
+            this.isDynamicMacro = isDynamicMacro;
+            this.rawExpansionTemplate = rawExpansionTemplate;
         }
 
         /** SwiftKey-style suggestion that rewrites the whole word touching the cursor. */
         static NativeMentionTag stripCase(String text, int leftLen, int rightLen) {
-            return new NativeMentionTag(text, false, false, null, true, true, leftLen, rightLen);
+            return new NativeMentionTag(
+                    text, text, false, false, null, true, true, leftLen, rightLen,
+                    false, false, null);
+        }
+
+        /** Standard learned store entry (@mention, @domain, #hashtag, /command, email, phone). */
+        static NativeMentionTag entry(
+                String token,
+                boolean emailDomainContext,
+                boolean noTrailingSpace,
+                boolean pinned) {
+            return new NativeMentionTag(
+                    token, token, emailDomainContext, false, null, noTrailingSpace,
+                    false, 0, 0, pinned, false, null);
+        }
+
+        /** Custom /snippet whose display chip previews the expansion and commits expanded text. */
+        static NativeMentionTag slashSnippet(
+                String trigger,
+                String expandedValue,
+                String rawTemplate,
+                boolean pinned,
+                boolean noTrailingSpace) {
+            return new NativeMentionTag(
+                    trigger, expandedValue, false, false, null, noTrailingSpace,
+                    false, 0, 0, pinned, false, rawTemplate);
+        }
+
+        /** Built-in dynamic slash macro (/date, /time, /now, /bdate), re-evaluated live on tap. */
+        static NativeMentionTag dynamicMacro(String trigger, String evaluatedValue) {
+            return new NativeMentionTag(
+                    trigger, evaluatedValue, false, false, null, false,
+                    false, 0, 0, false, true, null);
+        }
+
+        /** SwiftKey custom text-expansion shortcut. */
+        static NativeMentionTag shortcut(
+                String expansion, String trigger, boolean noTrailingSpace, boolean pinned) {
+            return new NativeMentionTag(
+                    expansion, expansion, false, true, trigger, noTrailingSpace,
+                    false, 0, 0, pinned, false, null);
         }
     }
 
@@ -118,8 +173,11 @@ public final class RamblerAtMentionStripRuntime {
     private static final Object LOCK = new Object();
     private static WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static WeakReference<Object> activeInputBundle = new WeakReference<>(null);
-    private static boolean sensitiveSession;
-    private static boolean emailFieldSession;
+    // Fail-closed defaults until onInputViewStarted receives a valid, non-sensitive EditorInfo.
+    private static boolean noLearnSession = true;
+    private static boolean noSuggestSession = true;
+    private static boolean phoneFieldSession = false;
+    private static boolean emailFieldSession = false;
     private static boolean nativeSuggestionsActive;
     private static String lastNativeRenderKey;
     private static final Set<String> sessionLearnedKeys = new LinkedHashSet<String>();
@@ -142,6 +200,9 @@ public final class RamblerAtMentionStripRuntime {
     // Display-text field of Gboard's own Candidate class, probed once (see resolveCandidateTextField).
     private static volatile Field cachedCandidateTextField;
     private static volatile boolean candidateTextFieldProbed;
+    // Optional test-only field overrides for verifying direct restore without Gboard classes.
+    private static volatile Field testRestoreTextField;
+    private static volatile Field testRestoreDataField;
 
     private RamblerAtMentionStripRuntime() {
     }
@@ -156,12 +217,15 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
             flushPendingToken(service);
-            boolean sensitive = RamblerTextPipeline.isSensitiveOrIncognitoField(info)
-                    || isNumericOnlyField(info);
-            boolean emailField = !sensitive && isEmailInputField(info);
+            boolean noLearn = shouldDisableLearning(info);
+            boolean noSuggest = shouldDisableSuggestions(info);
+            boolean phoneField = isPhoneInputField(info);
+            boolean emailField = !noSuggest && !phoneField && isEmailInputField(info);
             synchronized (LOCK) {
                 activeService = new WeakReference<>(service);
-                sensitiveSession = sensitive;
+                noLearnSession = noLearn;
+                noSuggestSession = noSuggest;
+                phoneFieldSession = phoneField;
                 emailFieldSession = emailField;
                 nativeSuggestionsActive = false;
                 lastNativeRenderKey = null;
@@ -169,6 +233,7 @@ public final class RamblerAtMentionStripRuntime {
                 clearPendingLocked();
                 latestSelectionStart = -1;
             }
+            restoreStripCaseCandidates(cachedHandles);
             clearStripCaseState();
             RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
@@ -190,6 +255,16 @@ public final class RamblerAtMentionStripRuntime {
                 }
             }
             flushPendingToken(service);
+            synchronized (LOCK) {
+                noLearnSession = true;
+                noSuggestSession = true;
+                phoneFieldSession = false;
+                emailFieldSession = false;
+                nativeSuggestionsActive = false;
+                lastNativeRenderKey = null;
+                clearPendingLocked();
+            }
+            restoreStripCaseCandidates(cachedHandles);
             clearStripCaseState();
             RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
@@ -207,25 +282,37 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
             boolean collapsed = selectionStart >= 0 && selectionStart == selectionEnd;
+            boolean shouldClearStrip = false;
+            boolean shouldStop = false;
             synchronized (LOCK) {
                 activeService = new WeakReference<>(service);
-                if (sensitiveSession || !collapsed) {
-                    boolean wasShowing = nativeSuggestionsActive;
+                if (!collapsed) {
+                    // Guard against Select-All + Delete flushing an aborted pending token.
+                    clearPendingLocked();
+                }
+                if (noSuggestSession || !collapsed) {
+                    shouldClearStrip = nativeSuggestionsActive;
                     nativeSuggestionsActive = false;
                     lastNativeRenderKey = null;
-                    if (wasShowing) {
-                        postToMain(() -> triggerNativeStripUpdate(service, false));
-                    }
-                    return;
+                    shouldStop = true;
                 }
+            }
+            if (shouldStop) {
+                if (shouldClearStrip) {
+                    postToMain(() -> triggerNativeStripUpdate(service, false));
+                }
+                return;
             }
             if (!isStripFeatureActive(service)) {
                 synchronized (LOCK) {
                     if (nativeSuggestionsActive) {
                         nativeSuggestionsActive = false;
                         lastNativeRenderKey = null;
-                        postToMain(() -> triggerNativeStripUpdate(service, false));
+                        shouldClearStrip = true;
                     }
+                }
+                if (shouldClearStrip) {
+                    postToMain(() -> triggerNativeStripUpdate(service, false));
                 }
                 return;
             }
@@ -246,7 +333,9 @@ public final class RamblerAtMentionStripRuntime {
             synchronized (LOCK) {
                 activeService.clear();
                 activeInputBundle.clear();
-                sensitiveSession = false;
+                noLearnSession = true;
+                noSuggestSession = true;
+                phoneFieldSession = false;
                 emailFieldSession = false;
                 nativeSuggestionsActive = false;
                 lastNativeRenderKey = null;
@@ -254,11 +343,13 @@ public final class RamblerAtMentionStripRuntime {
                 clearPendingLocked();
                 latestSelectionStart = -1;
             }
+            restoreStripCaseCandidates(cachedHandles);
             clearStripCaseState();
             RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
         } finally {
+            RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
         }
     }
@@ -266,7 +357,7 @@ public final class RamblerAtMentionStripRuntime {
     /**
      * Hook at entry of {@code InputBundle.textCandidatesUpdated(boolean)} ({@code pbh.K(Z)V}).
      * Remembers the active {@code InputBundle} and prevents async decoder updates from wiping
-     * active personalized {@code @} suggestions.
+     * active personalized suggestions.
      */
     public static boolean onTextCandidatesUpdated(Object inputBundle, boolean hasCandidates) {
         try {
@@ -274,15 +365,13 @@ public final class RamblerAtMentionStripRuntime {
                 return hasCandidates;
             }
             InputMethodService service;
-            boolean sensitive;
-            boolean emailField;
+            boolean noSuggest;
             synchronized (LOCK) {
                 activeInputBundle = new WeakReference<>(inputBundle);
                 service = activeService.get();
-                sensitive = sensitiveSession;
-                emailField = emailFieldSession;
+                noSuggest = noSuggestSession;
             }
-            if (hasCandidates || sensitive || service == null
+            if (hasCandidates || noSuggest || service == null
                     || !isStripFeatureActive(service)) {
                 return hasCandidates;
             }
@@ -298,8 +387,8 @@ public final class RamblerAtMentionStripRuntime {
     /**
      * Hook at entry of {@code IKeyboardDelegate.requestCandidates(int, boolean)}
      * ({@code pbo.aa(IZ)V}). Feeds native Gboard {@code Candidate} ({@code owu}) objects
-     * directly into Gboard's own suggestion strip when an active {@code @prefix}, digit prefix,
-     * email prefix, or SwiftKey text-expansion shortcut matches.
+     * directly into Gboard's own suggestion strip when an active Strip 2.0 prefix or SwiftKey
+     * shortcut/strip-case matches.
      */
     public static boolean trySupplyNativeCandidatesFromDelegate(
             Object keyboardDelegate, int maxCount) {
@@ -312,15 +401,17 @@ public final class RamblerAtMentionStripRuntime {
                 return false;
             }
             InputMethodService service;
-            boolean sensitive;
+            boolean noSuggest;
+            boolean phoneField;
             boolean emailField;
             synchronized (LOCK) {
                 activeInputBundle = new WeakReference<>(inputBundle);
                 service = activeService.get();
-                sensitive = sensitiveSession;
+                noSuggest = noSuggestSession;
+                phoneField = phoneFieldSession;
                 emailField = emailFieldSession;
             }
-            if (sensitive || service == null || !isStripFeatureActive(service)) {
+            if (noSuggest || service == null || !isStripFeatureActive(service)) {
                 return false;
             }
             InputConnection ic = service.getCurrentInputConnection();
@@ -342,30 +433,28 @@ public final class RamblerAtMentionStripRuntime {
 
             // 0. SwiftKey-style Shift: re-case the candidates Gboard is ALREADY showing, so the whole
             //    strip cycles lower -> Title -> UPPER like SwiftKey instead of only one appended word.
-            //    When that is not possible (Gboard shape not found, cursor not touching a word, or an
-            //    empty candidate list) the single re-cased word below is still appended as before.
-            int caseMode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
-            String caseContext = caseMode == RamblerSwiftKeyStripCase.CASE_NONE
-                    ? null
-                    : stripCaseContextKey(before, after);
-            if (caseMode == RamblerSwiftKeyStripCase.CASE_NONE) {
-                restoreStripCaseCandidates(handles);
-                clearStripCaseState();
-            } else if (stripCaseContextIsStale(caseContext)) {
-                // The user kept typing while Caps Lock held the case on: the strip still shows the
-                // predictions of the PREVIOUS word, so restore them and fall through to the single
-                // re-cased word instead of freezing suggestions for an older prefix.
-                restoreStripCaseCandidates(handles);
-            } else if (recaseNativeStripCandidates(
-                    handles, controller, caseMode, before, after, caseContext)) {
-                synchronized (LOCK) {
-                    nativeSuggestionsActive = true;
-                    lastNativeRenderKey = "case-native|" + caseMode;
+            if (!phoneField) {
+                int caseMode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
+                String caseContext = caseMode == RamblerSwiftKeyStripCase.CASE_NONE
+                        ? null
+                        : stripCaseContextKey(before, after);
+                if (caseMode == RamblerSwiftKeyStripCase.CASE_NONE) {
+                    restoreStripCaseCandidates(handles);
+                    clearStripCaseState();
+                } else if (stripCaseContextIsStale(caseContext)) {
+                    restoreStripCaseCandidates(handles);
+                } else if (recaseNativeStripCandidates(
+                        handles, controller, caseMode, before, after, caseContext)) {
+                    synchronized (LOCK) {
+                        nativeSuggestionsActive = true;
+                        lastNativeRenderKey = "case-native|" + caseMode;
+                    }
+                    return true;
                 }
-                return true;
             }
 
-            ResolvedCandidates resolved = resolveCandidates(service, before, after, limit, emailField);
+            ResolvedCandidates resolved = resolveCandidates(
+                    service, before, after, limit, emailField, phoneField);
             if (resolved == null || resolved.specs.isEmpty()) {
                 synchronized (LOCK) {
                     nativeSuggestionsActive = false;
@@ -392,9 +481,6 @@ public final class RamblerAtMentionStripRuntime {
                 nativeSuggestionsActive = !caseAppend;
                 lastNativeRenderKey = caseAppend ? null : resolved.renderKey;
             }
-            // Shift re-casing (option A): append our casings AFTER Gboard's own suggestions and then
-            // hand control straight back, so Gboard renders its normal strip plus ours. Suppressing
-            // here is what replaced the strip with a single cycling word.
             return !caseAppend;
         } catch (Throwable ignored) {
             return false;
@@ -446,6 +532,34 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
+    /**
+     * Pure helper (unit-tested): computes the final committed text for a tapped strip candidate,
+     * re-evaluating built-in dynamic macros and {@code /snippet} placeholders live and respecting
+     * {@code autoSpaceEnabled} + {@link #needsTrailingSpace(CharSequence)}.
+     */
+    static String computeCommitText(
+            NativeMentionTag tag,
+            CharSequence afterCursor,
+            boolean autoSpaceEnabled,
+            RamblerStripMacroResolver.Clock clock) {
+        if (tag == null) {
+            return "";
+        }
+        String base;
+        if (tag.isDynamicMacro) {
+            String live = RamblerStripMacroResolver.evaluateMacro(tag.token, clock);
+            base = live != null ? live : (tag.commitText != null ? tag.commitText : "");
+        } else if (tag.rawExpansionTemplate != null) {
+            base = RamblerStripMacroResolver.expandPlaceholders(tag.rawExpansionTemplate, clock);
+        } else {
+            base = tag.commitText != null ? tag.commitText : (tag.token != null ? tag.token : "");
+        }
+        boolean appendSpace = !tag.noTrailingSpace
+                && autoSpaceEnabled
+                && needsTrailingSpace(afterCursor);
+        return appendSpace ? (base + " ") : base;
+    }
+
     private static void handleNativeSelect(InputMethodService service, NativeMentionTag tag) {
         try {
             InputConnection ic = service.getCurrentInputConnection();
@@ -459,16 +573,17 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
             boolean emailField;
-            boolean sensitive;
+            boolean noLearn;
             synchronized (LOCK) {
                 emailField = emailFieldSession;
-                sensitive = sensitiveSession;
+                noLearn = noLearnSession;
             }
             boolean committed = false;
             CharSequence beforeCursor = null;
             int deleteCount = -1;
             if (ic != null) {
                 beforeCursor = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+                CharSequence afterCursor = ic.getTextAfterCursor(2, 0);
                 if (tag.isShortcut) {
                     RamblerSwiftKeyShortcutsStore.ActiveMatch m =
                             RamblerSwiftKeyShortcutsStore.matchBeforeCursor(service, beforeCursor, 1);
@@ -483,7 +598,11 @@ public final class RamblerAtMentionStripRuntime {
                     }
                 }
                 if (deleteCount > 0) {
-                    String commit = tag.noTrailingSpace ? tag.token : (tag.token + " ");
+                    String commit = computeCommitText(
+                            tag,
+                            afterCursor,
+                            isAutoSpaceEnabled(service),
+                            RamblerStripMacroResolver.activeClock());
                     ic.beginBatchEdit();
                     try {
                         if (ic.deleteSurroundingText(deleteCount, 0)) {
@@ -496,18 +615,34 @@ public final class RamblerAtMentionStripRuntime {
             }
             if (committed) {
                 recordSwiftKeySuggestionAccepted(service);
-            }
-            if (!tag.isShortcut && !sensitive) {
-                RamblerAtMentionStore.recordToken(service, tag.token);
-                if (committed && tag.emailDomainContext
-                        && beforeCursor != null && deleteCount > 0
-                        && beforeCursor.length() >= deleteCount) {
-                    String completedBefore = beforeCursor
-                            .subSequence(0, beforeCursor.length() - deleteCount).toString()
-                            + tag.token;
-                    String fullEmail = RamblerAtMentionStore.extractPendingToken(completedBefore);
-                    if (fullEmail != null && RamblerAtMentionStore.isValidFullEmail(fullEmail)) {
-                        RamblerAtMentionStore.recordToken(service, fullEmail);
+                // Only record usage after an actual commit succeeds, never in no-learn sessions,
+                // never for SwiftKey shortcuts, and never for dynamic macro outputs.
+                if (!tag.isShortcut && !tag.isDynamicMacro && !noLearn) {
+                    boolean skipHashtag = tag.token != null
+                            && tag.token.startsWith("#")
+                            && !RamblerAtMentionStore.isHashtagsEnabled(service);
+                    if (!skipHashtag) {
+                        if (tag.emailDomainContext) {
+                            RamblerAtMentionStore.recordToken(
+                                    service, tag.token, RamblerAtMentionStore.EntryKind.EMAIL_DOMAIN);
+                            if (beforeCursor != null && deleteCount > 0
+                                    && beforeCursor.length() >= deleteCount) {
+                                String completedBefore = beforeCursor
+                                        .subSequence(0, beforeCursor.length() - deleteCount).toString()
+                                        + tag.token;
+                                String fullEmail =
+                                        RamblerAtMentionStore.extractPendingToken(completedBefore);
+                                if (fullEmail != null
+                                        && RamblerAtMentionStore.isValidFullEmail(fullEmail)) {
+                                    RamblerAtMentionStore.recordToken(
+                                            service,
+                                            fullEmail,
+                                            RamblerAtMentionStore.EntryKind.FULL_EMAIL);
+                                }
+                            }
+                        } else {
+                            RamblerAtMentionStore.recordToken(service, tag.token);
+                        }
                     }
                 }
             }
@@ -536,9 +671,6 @@ public final class RamblerAtMentionStripRuntime {
                 ic.deleteSurroundingText(tag.stripCaseLeftLen, 0);
             }
             ic.commitText(tag.token, 1);
-            // Gboard adds a trailing space when *it* commits a suggestion; we commit the re-cased
-            // word ourselves, so add it here — unless the next character already separates the
-            // words or is punctuation that must stay attached (e.g. the comma in "hello,").
             if (isAutoSpaceEnabled(service)
                     && needsTrailingSpace(ic.getTextAfterCursor(2, 0))) {
                 ic.commitText(" ", 1);
@@ -619,14 +751,6 @@ public final class RamblerAtMentionStripRuntime {
                 + (after == null ? "" : after.toString());
     }
 
-    /**
-     * True when the strip still holds candidates we re-cased for an older cursor position, i.e. the
-     * user typed while the case stayed on (Caps Lock, or Title before Gboard cleared it).
-     *
-     * <p>Once detected, the whole Shift cycle keeps using the fresh single-word fallback: Gboard's
-     * candidate list was never asked to refresh while we were suppressing it, so it cannot be trusted
-     * again until Shift is tapped afresh.</p>
-     */
     private static boolean stripCaseContextIsStale(String contextKey) {
         synchronized (LOCK) {
             if (stripCaseStale) {
@@ -650,20 +774,6 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
-    /**
-     * Re-cases the candidates Gboard is <em>already showing</em> in its strip, in place.
-     *
-     * <p>SwiftKey re-cases its own predictions; appending one re-cased word of ours (the v32.6.4
-     * behaviour) could never look like that, because Gboard never even produces its predictions
-     * while our hook suppresses the request. Gboard keeps those {@code Candidate} objects in its
-     * candidate controller, so we locate that list, re-case every candidate that is safe to re-case
-     * and tag it for our own tap handler.</p>
-     *
-     * <p>Fails closed: a missing list, a missing text field or a cursor that does not touch a word
-     * returns {@code false} and the caller falls back to the old append path.</p>
-     *
-     * @return true when at least one native candidate is now re-cased
-     */
     private static boolean recaseNativeStripCandidates(
             NativeBridgeHandles handles,
             Object controller,
@@ -674,8 +784,6 @@ public final class RamblerAtMentionStripRuntime {
         try {
             int[] lengths = RamblerSwiftKeyStripCase.touchingWordLengths(before, after);
             if (lengths == null) {
-                // SwiftKey cycles only while the cursor touches a word: without a word to rewrite
-                // a tapped prediction would have nothing to replace.
                 return false;
             }
             List<Object> candidates =
@@ -707,27 +815,19 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
-    /**
-     * Re-cases the strip the moment Shift is tapped, while Gboard's candidate controller still holds
-     * the predictions for the word under the cursor. The strip update that follows re-enters the
-     * supply hook, where the same (idempotent) re-casing runs again, so either entry point is enough
-     * on a build where only one of them sees a populated list.
-     */
     private static void recaseNativeStripOnShiftTap(InputMethodService service) {
         try {
             int mode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
             if (mode == RamblerSwiftKeyStripCase.CASE_NONE || service == null) {
                 return;
             }
-            boolean sensitive;
+            boolean blocked;
             synchronized (LOCK) {
-                sensitive = sensitiveSession;
+                blocked = noSuggestSession || phoneFieldSession;
             }
-            if (sensitive) {
+            if (blocked) {
                 return;
             }
-            // A fresh Shift tap means "re-case what the strip is showing right now", so the staleness
-            // verdict of a previous cycle no longer applies.
             clearStripCaseState();
             Object bundle = resolveActiveBundle(service);
             if (bundle == null) {
@@ -754,27 +854,64 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
+    /**
+     * Directly restores any in-place re-cased candidates when the 3rd Shift tap cycles back from
+     * {@code CASE_UPPER -> CASE_NONE} without triggering a destructive mid-word strip recompute.
+     */
+    static void restoreStripCaseCandidatesDirect(InputMethodService service) {
+        if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS
+                && !RamblerSwiftKeyStripRecase.hasMutations()) {
+            return;
+        }
+        Runnable restoreAction = () -> {
+            NativeBridgeHandles handles = cachedHandles;
+            if (handles == null && service != null) {
+                Object bundle = resolveActiveBundle(service);
+                if (bundle != null) {
+                    handles = resolveHandles(bundle.getClass().getClassLoader());
+                }
+            }
+            restoreStripCaseCandidates(handles);
+            clearStripCaseState();
+            synchronized (LOCK) {
+                if (lastNativeRenderKey != null
+                        && lastNativeRenderKey.startsWith("case-native|")) {
+                    nativeSuggestionsActive = false;
+                    lastNativeRenderKey = null;
+                }
+            }
+        };
+        if (service != null) {
+            postToMain(restoreAction);
+        } else {
+            restoreAction.run();
+        }
+    }
+
     /** Puts every candidate we re-cased back to the text and payload Gboard produced. */
     private static void restoreStripCaseCandidates(NativeBridgeHandles handles) {
         try {
-            if (handles == null || !RamblerSwiftKeyStripRecase.hasMutations()) {
+            if (!RamblerSwiftKeyStripRecase.hasMutations()) {
+                return;
+            }
+            Field textField = handles != null ? cachedCandidateTextField : testRestoreTextField;
+            Field dataField = handles != null ? handles.candidateDataField : testRestoreDataField;
+            if (textField == null && dataField == null) {
                 return;
             }
             // Never probe the text field from here: this runs on the way back to stock behaviour and
             // must stay allocation-free (a null field simply means nothing was ever re-cased).
-            RamblerSwiftKeyStripRecase.restoreAll(
-                    cachedCandidateTextField, handles.candidateDataField);
+            RamblerSwiftKeyStripRecase.restoreAll(textField, dataField);
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
         }
     }
 
-    /**
-     * Resolves the display-text field of Gboard's {@code Candidate} class once, by building one
-     * throw-away candidate whose text is a unique sentinel and finding the field that now holds it.
-     * Resolved once because the class shape is fixed per Gboard build; a miss is permanent and just
-     * means the append fallback stays in use.
-     */
+    static void setTestRestoreFieldsForTesting(Field textField, Field dataField) {
+        testRestoreTextField = textField;
+        testRestoreDataField = dataField;
+    }
+
     private static Field resolveCandidateTextField(NativeBridgeHandles handles) {
         if (candidateTextFieldProbed) {
             return cachedCandidateTextField;
@@ -796,14 +933,13 @@ public final class RamblerAtMentionStripRuntime {
         } catch (Throwable ignored) {
             resolved = null;
         }
-        // Publish field reference before flipping the volatile probed flag.
         cachedCandidateTextField = resolved;
         candidateTextFieldProbed = true;
         return resolved;
     }
 
     private static void handleNativeDelete(InputMethodService service, NativeMentionTag tag) {
-        if (tag.isShortcut || tag.stripCase) {
+        if (tag.isShortcut || tag.stripCase || tag.isDynamicMacro) {
             return;
         }
         if (RamblerAtMentionStore.forgetToken(service, tag.token)) {
@@ -825,9 +961,7 @@ public final class RamblerAtMentionStripRuntime {
 
     /**
      * Pure helper (unit-tested): computes a stable session dedupe key for a completed token found
-     * inside the {@value #TEXT_LOOKBACK}-char lookback window. Using the absolute document offset
-     * ({@code cursorOffset - beforeLen + relativePos}) prevents re-recording the same token on
-     * every keystroke once the cursor moves past 256 characters.
+     * inside the {@value #TEXT_LOOKBACK}-char lookback window.
      */
     static String computeLearnedDedupKey(
             String token, int relativePos, int beforeLen, int cursorOffset) {
@@ -847,11 +981,15 @@ public final class RamblerAtMentionStripRuntime {
 
     private static void refreshNativeStrip(InputMethodService service) {
         try {
+            boolean noLearn;
+            boolean phoneField;
             boolean emailField;
             synchronized (LOCK) {
-                if (sensitiveSession || activeService.get() != service) {
+                if (noSuggestSession || activeService.get() != service) {
                     return;
                 }
+                noLearn = noLearnSession;
+                phoneField = phoneFieldSession;
                 emailField = emailFieldSession;
             }
             if (!isStripFeatureActive(service)) {
@@ -865,23 +1003,27 @@ public final class RamblerAtMentionStripRuntime {
             int cursorOffset = latestSelectionStart;
             String beforeStr = beforeCursor == null ? "" : beforeCursor.toString();
 
-            // Field cleared (e.g. Send/Enter right after "@username" or "42alex@example.com"): flush pending token.
+            // Field cleared (e.g. Send/Enter right after "@username" or "42alex@example.com"):
+            // flush pending token ONLY when learning is allowed, text after cursor is also empty
+            // (not merely moving the cursor to index 0), and no prior selection aborted it.
             if (beforeStr.isEmpty()) {
+                CharSequence afterCheck = ic.getTextAfterCursor(1, 0);
+                boolean fieldTrulyEmpty = (afterCheck == null || afterCheck.length() == 0);
                 boolean shouldFlush;
                 boolean wasShowing;
                 synchronized (LOCK) {
-                    shouldFlush = pendingToken != null && pendingBeforeLen > 1;
+                    shouldFlush = !noLearn && fieldTrulyEmpty
+                            && pendingToken != null && pendingBeforeLen > 1;
                     wasShowing = nativeSuggestionsActive;
                     nativeSuggestionsActive = false;
                     lastNativeRenderKey = null;
                     sessionLearnedKeys.clear();
+                    if (!shouldFlush) {
+                        clearPendingLocked();
+                    }
                 }
                 if (shouldFlush) {
                     flushPendingToken(service);
-                } else {
-                    synchronized (LOCK) {
-                        clearPendingLocked();
-                    }
                 }
                 if (wasShowing) {
                     triggerNativeStripUpdate(service, false);
@@ -889,24 +1031,31 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
 
-            // 1. Learn all newly completed @handles, @domains, full emails, and digit-starting IDs.
-            if (RamblerAtMentionStore.isEnabled(service)) {
+            // 1. Learn newly completed @handles, #hashtags, /commands, @domains, emails, and IDs
+            //    (strictly skipped in no-learn sessions such as password, incognito, number, phone).
+            if (!noLearn && RamblerAtMentionStore.isEnabled(service)) {
+                boolean hashtagsOn = RamblerAtMentionStore.isHashtagsEnabled(service);
                 List<String> completed = RamblerAtMentionStore.extractCompletedTokens(beforeStr);
                 if (!completed.isEmpty()) {
                     int searchFrom = 0;
                     int prevPos = 0;
                     String prevToken = null;
                     for (String token : completed) {
-                        int from = (prevToken != null && token.startsWith("@")
-                                && prevToken.endsWith(token))
-                                ? prevPos
-                                : searchFrom;
+                        boolean fromEmail = prevToken != null
+                                && token.startsWith("@")
+                                && RamblerAtMentionStore.isValidFullEmail(prevToken)
+                                && prevToken.toLowerCase(Locale.US)
+                                        .endsWith(token.toLowerCase(Locale.US));
+                        int from = fromEmail ? prevPos : searchFrom;
                         int pos = beforeStr.indexOf(token, from);
                         if (pos >= 0) {
                             prevPos = pos;
                             searchFrom = Math.max(searchFrom, pos + token.length());
                         }
                         prevToken = token;
+                        if (token.startsWith("#") && !hashtagsOn) {
+                            continue;
+                        }
                         String learnedKey = computeLearnedDedupKey(
                                 token, pos, beforeStr.length(), cursorOffset);
                         boolean isNew;
@@ -921,11 +1070,23 @@ public final class RamblerAtMentionStripRuntime {
                             }
                         }
                         if (isNew) {
-                            RamblerAtMentionStore.recordToken(service, token);
+                            if (token.startsWith("@")) {
+                                RamblerAtMentionStore.recordToken(
+                                        service,
+                                        token,
+                                        fromEmail
+                                                ? RamblerAtMentionStore.EntryKind.EMAIL_DOMAIN
+                                                : RamblerAtMentionStore.EntryKind.AT_MENTION);
+                            } else {
+                                RamblerAtMentionStore.recordToken(service, token);
+                            }
                         }
                     }
                 }
                 String pending = RamblerAtMentionStore.extractPendingToken(beforeStr);
+                if (pending != null && pending.startsWith("#") && !hashtagsOn) {
+                    pending = null;
+                }
                 synchronized (LOCK) {
                     if (pending != null) {
                         pendingToken = pending;
@@ -936,10 +1097,10 @@ public final class RamblerAtMentionStripRuntime {
                 }
             }
 
-            // 2. Resolve SwiftKey strip-casing, text-expansion shortcuts, @/email/digit candidates.
+            // 2. Resolve SwiftKey strip-casing, shortcuts, and Strip 2.0 candidates.
             ResolvedCandidates resolved = resolveCandidates(
                     service, beforeStr, ic.getTextAfterCursor(TEXT_LOOKBACK, 0), MAX_CANDIDATES,
-                    emailField);
+                    emailField, phoneField);
             if (resolved == null || resolved.specs.isEmpty()) {
                 boolean wasShowing;
                 synchronized (LOCK) {
@@ -955,7 +1116,8 @@ public final class RamblerAtMentionStripRuntime {
 
             boolean alreadyRendered;
             synchronized (LOCK) {
-                alreadyRendered = nativeSuggestionsActive && resolved.renderKey.equals(lastNativeRenderKey);
+                alreadyRendered = nativeSuggestionsActive
+                        && resolved.renderKey.equals(lastNativeRenderKey);
             }
             if (!alreadyRendered) {
                 triggerNativeStripUpdate(service, true);
@@ -974,23 +1136,122 @@ public final class RamblerAtMentionStripRuntime {
             return false;
         }
         boolean emailField;
+        boolean phoneField;
         synchronized (LOCK) {
+            if (noSuggestSession) {
+                return false;
+            }
             emailField = emailFieldSession;
+            phoneField = phoneFieldSession;
         }
         CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
         ResolvedCandidates resolved = resolveCandidates(
-                service, before, ic.getTextAfterCursor(TEXT_LOOKBACK, 0), 1, emailField);
+                service, before, ic.getTextAfterCursor(TEXT_LOOKBACK, 0), 1,
+                emailField, phoneField);
         return resolved != null && !resolved.specs.isEmpty();
     }
 
     static boolean isStripFeatureActive(Context context) {
         return RamblerAtMentionStore.isEnabled(context)
                 || RamblerSwiftKeyShortcutsStore.isActive(context)
-                // SwiftKey-style Shift re-casing rides the same strip pipeline. Without this the
-                // whole path bails whenever @-mentions and shortcuts are off (both default), so a
-                // re-cased word never reached the suggestion strip at all.
                 || RamblerSwiftKeyStripCase.currentShiftCaseMode()
                         != RamblerSwiftKeyStripCase.CASE_NONE;
+    }
+
+    static boolean shouldDisableLearning(EditorInfo info) {
+        if (info == null || RamblerTextPipeline.isManualIncognitoActive()) {
+            return true;
+        }
+        return RamblerTextPipeline.isSensitiveOrIncognitoField(info)
+                || isNumericOnlyField(info);
+    }
+
+    static boolean shouldDisableSuggestions(EditorInfo info) {
+        if (info == null || RamblerTextPipeline.isManualIncognitoActive()) {
+            return true;
+        }
+        if (RamblerTextPipeline.isSensitiveOrIncognitoField(info)) {
+            return true;
+        }
+        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
+        return cls == InputType.TYPE_CLASS_NUMBER;
+    }
+
+    static boolean isPhoneInputField(EditorInfo info) {
+        if (info == null || RamblerTextPipeline.isSensitiveOrIncognitoField(info)) {
+            return false;
+        }
+        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
+        return cls == InputType.TYPE_CLASS_PHONE;
+    }
+
+    static boolean isNoLearnSessionForTesting() {
+        synchronized (LOCK) {
+            return noLearnSession;
+        }
+    }
+
+    static boolean isNoSuggestSessionForTesting() {
+        synchronized (LOCK) {
+            return noSuggestSession;
+        }
+    }
+
+    static String pendingTokenForTesting() {
+        synchronized (LOCK) {
+            return pendingToken;
+        }
+    }
+
+    static void trackPendingTokenForTesting(String token, int beforeLen) {
+        synchronized (LOCK) {
+            pendingToken = token;
+            pendingBeforeLen = beforeLen;
+        }
+    }
+
+    /**
+     * Pure helper (unit-tested): mirrors the pending-token abort transition on non-collapsed
+     * selection (Select-All + Delete).
+     */
+    static void onSelectionStateForPending(boolean collapsed) {
+        if (!collapsed) {
+            synchronized (LOCK) {
+                clearPendingLocked();
+            }
+        }
+    }
+
+    /**
+     * Pure helper (unit-tested): determines whether an empty {@code beforeCursor} should flush
+     * the buffered {@code pendingToken} (true for Send/Enter; false for Select-All+Delete,
+     * cursor-to-start with text after cursor, or no-learn sessions).
+     */
+    static boolean shouldFlushPendingOnEmptyBefore(CharSequence afterCursor, boolean noLearn) {
+        boolean fieldTrulyEmpty = (afterCursor == null || afterCursor.length() == 0);
+        synchronized (LOCK) {
+            return !noLearn && fieldTrulyEmpty && pendingToken != null && pendingBeforeLen > 1;
+        }
+    }
+
+    static void resetSessionForTesting() {
+        synchronized (LOCK) {
+            activeService.clear();
+            activeInputBundle.clear();
+            noLearnSession = true;
+            noSuggestSession = true;
+            phoneFieldSession = false;
+            emailFieldSession = false;
+            nativeSuggestionsActive = false;
+            lastNativeRenderKey = null;
+            sessionLearnedKeys.clear();
+            clearPendingLocked();
+            latestSelectionStart = -1;
+            stripCaseContext = null;
+            stripCaseStale = false;
+        }
+        testRestoreTextField = null;
+        testRestoreDataField = null;
     }
 
     private static boolean isNumericOnlyField(EditorInfo info) {
@@ -1026,19 +1287,16 @@ public final class RamblerAtMentionStripRuntime {
             return;
         }
         postToMain(() -> {
-            boolean sensitive;
+            boolean blocked;
             synchronized (LOCK) {
-                sensitive = sensitiveSession;
-                if (!sensitive) {
+                blocked = noSuggestSession || phoneFieldSession;
+                if (!blocked) {
                     lastNativeRenderKey = null;
                 }
             }
-            if (sensitive) {
+            if (blocked) {
                 return;
             }
-            // Re-case the strip right here, while Gboard's controller still holds the predictions for
-            // the word under the cursor; the strip update below re-enters the supply hook and applies
-            // the same idempotent re-casing again.
             recaseNativeStripOnShiftTap(service);
             triggerNativeStripUpdate(service, true);
         });
@@ -1046,7 +1304,8 @@ public final class RamblerAtMentionStripRuntime {
 
     /**
      * Pure helper (unit-tested): applies personalized-strip prefix replacement for a tapped
-     * suggestion (such as {@code @mention} or {@code /command}) to {@code beforeCursor}.
+     * suggestion (such as {@code @mention}, {@code #hashtag}, or {@code /command}) to
+     * {@code beforeCursor}.
      */
     static String applyPrefixReplacement(
             CharSequence beforeCursor,
@@ -1080,7 +1339,7 @@ public final class RamblerAtMentionStripRuntime {
         if (sensitive) {
             return null;
         }
-        return resolveCandidates(context, beforeCursor, afterCursor, limit, emailField);
+        return resolveCandidates(context, beforeCursor, afterCursor, limit, emailField, false);
     }
 
     private static ResolvedCandidates resolveCandidates(
@@ -1088,72 +1347,228 @@ public final class RamblerAtMentionStripRuntime {
             CharSequence beforeCursor,
             CharSequence afterCursor,
             int limit,
-            boolean emailField) {
+            boolean emailField,
+            boolean phoneField) {
         if (context == null || beforeCursor == null || beforeCursor.length() == 0 || limit <= 0) {
             return null;
         }
-        // 0. SwiftKey-style strip re-casing wins while Shift is active.
-        List<String> caseCandidates =
-                RamblerSwiftKeyStripCase.buildCaseCandidates(beforeCursor, afterCursor, limit);
-        if (caseCandidates != null && !caseCandidates.isEmpty()) {
-            List<CandidateSpec> caseSpecs = new ArrayList<CandidateSpec>(caseCandidates.size());
-            StringBuilder caseKey = new StringBuilder("case|")
-                    .append(RamblerSwiftKeyStripCase.currentShiftCaseMode());
-            int[] lengths = RamblerSwiftKeyStripCase.touchingWordLengths(beforeCursor, afterCursor);
-            int leftLen = lengths == null ? 0 : lengths[0];
-            int rightLen = lengths == null ? 0 : lengths[1];
-            for (String text : caseCandidates) {
-                caseSpecs.add(new CandidateSpec(
-                        text,
-                        NativeMentionTag.stripCase(text, leftLen, rightLen),
-                        false));
-                caseKey.append('|').append(text);
-            }
-            return new ResolvedCandidates(caseKey.toString(), 0, caseSpecs);
-        }
-        // 1. SwiftKey Mode custom text-expansion shortcuts take top priority on trigger match.
-        RamblerSwiftKeyShortcutsStore.ActiveMatch shortcutMatch =
-                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(context, beforeCursor, limit);
-        if (shortcutMatch != null && !shortcutMatch.matches.isEmpty()) {
-            List<CandidateSpec> specs = new ArrayList<CandidateSpec>(shortcutMatch.matches.size());
-            StringBuilder key = new StringBuilder("sk|").append(shortcutMatch.triggerPrefix);
-            for (RamblerSwiftKeyShortcutsStore.Shortcut sc : shortcutMatch.matches) {
-                boolean noSpace = RamblerAtMentionStore.isValidFullEmail(sc.expansion)
-                        || sc.expansion.contains("\n");
-                specs.add(new CandidateSpec(
-                        sc.expansion,
-                        new NativeMentionTag(sc.expansion, false, true, sc.trigger, noSpace),
-                        false));
-                key.append('|').append(sc.trigger);
-            }
-            return new ResolvedCandidates(key.toString(), shortcutMatch.deleteCount, specs);
-        }
+        List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts =
+                (!phoneField && RamblerSwiftKeyShortcutsStore.isActive(context))
+                        ? RamblerSwiftKeyShortcutsStore.readShortcuts(context)
+                        : Collections.<RamblerSwiftKeyShortcutsStore.Shortcut>emptyList();
+        boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(context);
+        List<RamblerAtMentionStore.Entry> learnedEntries = atMentionsEnabled
+                ? RamblerAtMentionStore.readEntries(context)
+                : Collections.<RamblerAtMentionStore.Entry>emptyList();
+        boolean hashtagsEnabled = atMentionsEnabled
+                && RamblerAtMentionStore.isHashtagsEnabled(context);
+        boolean macrosEnabled = atMentionsEnabled
+                && RamblerAtMentionStore.isMacrosEnabled(context);
+        return resolveCandidatesPure(
+                learnedEntries,
+                shortcuts,
+                beforeCursor,
+                afterCursor,
+                limit,
+                emailField,
+                phoneField,
+                atMentionsEnabled,
+                hashtagsEnabled,
+                macrosEnabled,
+                false,
+                RamblerStripMacroResolver.activeClock());
+    }
 
-        // 2. Personalized @mention, /command, @domain, full-email, and 1-digit prefix suggestions.
-        if (!RamblerAtMentionStore.isEnabled(context)) {
+    /**
+     * Pure, unit-testable candidate resolution pipeline for Strip 2.0 (Shift strip-case, SwiftKey
+     * shortcuts, personalized entries, {@code #hashtags}, {@code /snippets}, dynamic
+     * {@code /macros}, and phone-field-only manual phone numbers).
+     */
+    static ResolvedCandidates resolveCandidatesPure(
+            List<RamblerAtMentionStore.Entry> learnedEntries,
+            List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts,
+            CharSequence beforeCursor,
+            CharSequence afterCursor,
+            int limit,
+            boolean emailField,
+            boolean phoneField,
+            boolean atMentionsEnabled,
+            boolean hashtagsEnabled,
+            boolean macrosEnabled,
+            boolean noSuggest,
+            RamblerStripMacroResolver.Clock clock) {
+        if (noSuggest || beforeCursor == null || beforeCursor.length() == 0 || limit <= 0) {
             return null;
         }
+        RamblerStripMacroResolver.Clock effectiveClock =
+                clock != null ? clock : RamblerStripMacroResolver.activeClock();
+
+        // 0. SwiftKey-style strip re-casing wins while Shift is active (never in phone fields).
+        if (!phoneField) {
+            List<String> caseCandidates =
+                    RamblerSwiftKeyStripCase.buildCaseCandidates(beforeCursor, afterCursor, limit);
+            if (caseCandidates != null && !caseCandidates.isEmpty()) {
+                List<CandidateSpec> caseSpecs = new ArrayList<CandidateSpec>(caseCandidates.size());
+                StringBuilder caseKey = new StringBuilder("case|")
+                        .append(RamblerSwiftKeyStripCase.currentShiftCaseMode());
+                int[] lengths = RamblerSwiftKeyStripCase.touchingWordLengths(beforeCursor, afterCursor);
+                int leftLen = lengths == null ? 0 : lengths[0];
+                int rightLen = lengths == null ? 0 : lengths[1];
+                for (String text : caseCandidates) {
+                    caseSpecs.add(new CandidateSpec(
+                            text,
+                            NativeMentionTag.stripCase(text, leftLen, rightLen),
+                            false));
+                    caseKey.append('|').append(text);
+                }
+                return new ResolvedCandidates(caseKey.toString(), 0, caseSpecs);
+            }
+
+            // 1. SwiftKey Mode custom text-expansion shortcuts take top priority on trigger match.
+            if (shortcuts != null && !shortcuts.isEmpty()) {
+                RamblerSwiftKeyShortcutsStore.ActiveMatch shortcutMatch =
+                        RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, beforeCursor, limit);
+                if (shortcutMatch != null && !shortcutMatch.matches.isEmpty()) {
+                    List<CandidateSpec> specs =
+                            new ArrayList<CandidateSpec>(shortcutMatch.matches.size());
+                    StringBuilder key = new StringBuilder("sk|").append(shortcutMatch.triggerPrefix);
+                    for (RamblerSwiftKeyShortcutsStore.Shortcut sc : shortcutMatch.matches) {
+                        boolean noSpace = RamblerAtMentionStore.isValidFullEmail(sc.expansion)
+                                || sc.expansion.contains("\n");
+                        specs.add(new CandidateSpec(
+                                sc.expansion,
+                                NativeMentionTag.shortcut(
+                                        sc.expansion, sc.trigger, noSpace, sc.pinned),
+                                false));
+                        key.append('|').append(sc.trigger);
+                    }
+                    return new ResolvedCandidates(key.toString(), shortcutMatch.deleteCount, specs);
+                }
+            }
+        }
+
+        // 2. Personalized Strip 2.0 suggestions.
+        if (!atMentionsEnabled) {
+            return null;
+        }
+        if (phoneField) {
+            RamblerAtMentionStore.ActivePrefix active =
+                    RamblerAtMentionStore.extractActivePrefix(beforeCursor, false);
+            if (active == null || active.kind != RamblerAtMentionStore.PrefixKind.DIGIT_PREFIX) {
+                return null;
+            }
+            List<RamblerAtMentionStore.Entry> manualPhones =
+                    new ArrayList<RamblerAtMentionStore.Entry>();
+            Map<String, RamblerAtMentionStore.Entry> byLower =
+                    new HashMap<String, RamblerAtMentionStore.Entry>();
+            if (learnedEntries != null) {
+                for (RamblerAtMentionStore.Entry entry : learnedEntries) {
+                    if (entry != null && entry.token != null
+                            && RamblerAtMentionStore.isValidManualNumericToken(entry.token)) {
+                        manualPhones.add(entry);
+                        byLower.put(entry.token.toLowerCase(Locale.US), entry);
+                    }
+                }
+            }
+            List<String> suggestions = RamblerAtMentionStore.suggest(manualPhones, active, limit);
+            if (suggestions.isEmpty()) {
+                return null;
+            }
+            List<CandidateSpec> specs = new ArrayList<CandidateSpec>(suggestions.size());
+            StringBuilder key = new StringBuilder("PHONE|").append(active.prefix);
+            for (String token : suggestions) {
+                RamblerAtMentionStore.Entry entry = byLower.get(token.toLowerCase(Locale.US));
+                specs.add(new CandidateSpec(
+                        token,
+                        NativeMentionTag.entry(token, false, true, entry != null && entry.pinned),
+                        true));
+                key.append('|').append(token);
+            }
+            return new ResolvedCandidates(key.toString(), active.deleteCount, specs);
+        }
+
         RamblerAtMentionStore.ActivePrefix active =
                 RamblerAtMentionStore.extractActivePrefix(beforeCursor, emailField);
         if (active == null) {
             return null;
         }
-        List<String> suggestions =
-                RamblerAtMentionStore.suggestForContext(context, active, limit);
-        if (suggestions.isEmpty()) {
+        if (active.kind == RamblerAtMentionStore.PrefixKind.HASHTAG && !hashtagsEnabled) {
             return null;
         }
-        List<CandidateSpec> specs = new ArrayList<CandidateSpec>(suggestions.size());
-        for (String token : suggestions) {
-            boolean noSpace = active.emailDomainContext
-                    || RamblerAtMentionStore.isValidFullEmail(token);
-            specs.add(new CandidateSpec(
-                    token,
-                    new NativeMentionTag(token, active.emailDomainContext, false, null, noSpace),
-                    true));
+
+        Map<String, RamblerAtMentionStore.Entry> entryByLower =
+                new HashMap<String, RamblerAtMentionStore.Entry>();
+        if (learnedEntries != null) {
+            for (RamblerAtMentionStore.Entry entry : learnedEntries) {
+                if (entry != null && entry.token != null) {
+                    entryByLower.put(entry.token.toLowerCase(Locale.US), entry);
+                }
+            }
         }
-        String key = active.kind.name() + "|" + active.prefix + "|" + suggestions;
-        return new ResolvedCandidates(key, active.deleteCount, specs);
+
+        List<String> suggestions = RamblerAtMentionStore.suggest(learnedEntries, active, limit);
+        List<CandidateSpec> specs = new ArrayList<CandidateSpec>(Math.min(limit, 12));
+        Set<String> seenLower = new LinkedHashSet<String>();
+        for (String token : suggestions) {
+            if (specs.size() >= limit) {
+                break;
+            }
+            String lower = token.toLowerCase(Locale.US);
+            if (!seenLower.add(lower)) {
+                continue;
+            }
+            RamblerAtMentionStore.Entry entry = entryByLower.get(lower);
+            boolean isPinned = entry != null && entry.pinned;
+            if (entry != null && entry.isSlashSnippet()) {
+                String liveExpanded = RamblerStripMacroResolver.expandPlaceholders(
+                        entry.expansion, effectiveClock);
+                String chipLabel = RamblerStripMacroResolver.formatSnippetChip(token, liveExpanded);
+                boolean noSpace = RamblerAtMentionStore.isValidFullEmail(liveExpanded)
+                        || liveExpanded.contains("\n");
+                specs.add(new CandidateSpec(
+                        chipLabel,
+                        NativeMentionTag.slashSnippet(
+                                token, liveExpanded, entry.expansion, isPinned, noSpace),
+                        true));
+            } else {
+                boolean noSpace = active.emailDomainContext
+                        || RamblerAtMentionStore.isValidFullEmail(token);
+                specs.add(new CandidateSpec(
+                        token,
+                        NativeMentionTag.entry(token, active.emailDomainContext, noSpace, isPinned),
+                        true));
+            }
+        }
+
+        // Merge dynamic slash macros ONLY here (never in RamblerAtMentionStore.suggest).
+        if (active.kind == RamblerAtMentionStore.PrefixKind.SLASH_COMMAND
+                && macrosEnabled
+                && specs.size() < limit) {
+            List<RamblerStripMacroResolver.MacroCandidate> macros =
+                    RamblerStripMacroResolver.matchMacros(active.prefix, limit, effectiveClock);
+            for (RamblerStripMacroResolver.MacroCandidate mc : macros) {
+                if (specs.size() >= limit) {
+                    break;
+                }
+                if (seenLower.add(mc.trigger.toLowerCase(Locale.US))) {
+                    specs.add(new CandidateSpec(
+                            mc.displayLabel,
+                            NativeMentionTag.dynamicMacro(mc.trigger, mc.value),
+                            false));
+                }
+            }
+        }
+
+        if (specs.isEmpty()) {
+            return null;
+        }
+        StringBuilder key = new StringBuilder(active.kind.name())
+                .append('|')
+                .append(active.prefix);
+        for (CandidateSpec spec : specs) {
+            key.append('|').append(spec.text);
+        }
+        return new ResolvedCandidates(key.toString(), active.deleteCount, specs);
     }
 
     private static void triggerNativeStripUpdate(InputMethodService service, boolean hasCandidates) {
@@ -1317,7 +1732,7 @@ public final class RamblerAtMentionStripRuntime {
     private static void flushPendingToken(Context context) {
         String toLearn;
         synchronized (LOCK) {
-            if (sensitiveSession) {
+            if (noLearnSession || RamblerTextPipeline.isManualIncognitoActive()) {
                 clearPendingLocked();
                 return;
             }
@@ -1325,6 +1740,9 @@ public final class RamblerAtMentionStripRuntime {
             clearPendingLocked();
         }
         if (context != null && toLearn != null && RamblerAtMentionStore.isEnabled(context)) {
+            if (toLearn.startsWith("#") && !RamblerAtMentionStore.isHashtagsEnabled(context)) {
+                return;
+            }
             RamblerAtMentionStore.recordPendingToken(context, toLearn);
         }
     }
