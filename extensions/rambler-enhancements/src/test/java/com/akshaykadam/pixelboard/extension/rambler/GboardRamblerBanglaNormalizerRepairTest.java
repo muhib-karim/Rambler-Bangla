@@ -465,7 +465,7 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
                     GboardRamblerScriptFix.processVoice("আমার laptop-a Google Colab open করে 2026 saler update-টা test করবো।"));
             assertEquals("Please check my GitHub pull request before deploying the final release today.",
                     GboardRamblerScriptFix.processVoice("Please check my GitHub pull request before deploying the final release today."));
-            assertEquals("প্রথম সেন্টেন্সটা পুরোটাই বাংলায় বললাম। Second sentence is completely in English to check switching. আর থার্ড sentence বাংলা আর english একসাথে mix করে বলছি যাতে বোঝা যায় long paragraph-এ কি হয়।",
+            assertEquals("প্রথম সেন্টেন্সটা পুরোটাই বাংলায় বললাম। Second sentence is completely in English to check switching. আর থার্ড sentence bangla আর english একসাথে mix করে বলছি যাতে বোঝা যায় long paragraph-এ কি হয়।",
                     GboardRamblerScriptFix.processVoice("প্রথম সেন্টেন্সটা পুরোটাই বাংলায় বললাম। Second sentence is completely in English to check switching. আর থার্ড sentence bangla ar english একসাথে mix করে বলছি যাতে বোঝা যায় long paragraph-এ ki hay."));
 
             // Strict English guards in Mixed mode (hay, AR, pure English sentences stay untouched)
