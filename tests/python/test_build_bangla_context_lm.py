@@ -36,13 +36,20 @@ class BanglaContextLmDataTests(unittest.TestCase):
     def test_header_vocab_and_bigrams_decode_cleanly(self):
         magic, version, vocab_cnt, bi_cnt = struct.unpack_from(">4sHHI", self.raw, 0)
         self.assertEqual(magic, b"RBLM")
-        self.assertEqual(version, 1)
+        self.assertIn(version, (1, 2))
         self.assertGreaterEqual(vocab_cnt, 10000)
         self.assertLessEqual(vocab_cnt, 32768)
         self.assertGreaterEqual(bi_cnt, 50000)
 
-        vocab_len = struct.unpack_from(">I", self.raw, 12)[0]
-        off = 16
+        if version == 1:
+            skip_cnt = 0
+            vocab_len = struct.unpack_from(">I", self.raw, 12)[0]
+            off = 16
+        else:
+            skip_cnt = struct.unpack_from(">I", self.raw, 12)[0]
+            vocab_len = struct.unpack_from(">I", self.raw, 16)[0]
+            off = 20
+            self.assertGreaterEqual(skip_cnt, 10000)
         vocab = self.raw[off : off + vocab_len].decode("utf-8").split("\n")
         off += vocab_len
         self.assertEqual(len(vocab), vocab_cnt)
@@ -54,14 +61,19 @@ class BanglaContextLmDataTests(unittest.TestCase):
             )
 
         off += vocab_cnt  # unigram quantized bytes
-        w1_off = off
-        w2_off = w1_off + bi_cnt * 2
-        q_off = w2_off + bi_cnt * 2
-        self.assertEqual(len(self.raw), q_off + bi_cnt)
+        self._verify_pair_table(off, bi_cnt, vocab_cnt)
+        off += bi_cnt * 5
+        if skip_cnt > 0:
+            self._verify_pair_table(off, skip_cnt, vocab_cnt)
+            off += skip_cnt * 5
+        self.assertEqual(len(self.raw), off)
 
+    def _verify_pair_table(self, off: int, count: int, vocab_cnt: int):
+        w1_off = off
+        w2_off = w1_off + count * 2
         prev_w1 = 0
         prev_pair = (-1, -1)
-        for i in range(bi_cnt):
+        for i in range(count):
             dw1 = struct.unpack_from(">H", self.raw, w1_off + i * 2)[0]
             w1 = prev_w1 + dw1
             prev_w1 = w1

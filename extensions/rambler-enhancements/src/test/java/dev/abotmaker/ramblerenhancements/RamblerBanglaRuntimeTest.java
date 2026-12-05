@@ -382,8 +382,8 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("37.0.1", RamblerAutoUpdater.CURRENT_VERSION);
-        Assert.assertTrue(RamblerAutoUpdater.isNewerVersion("v37.0.1", "37.0.0"));
+        Assert.assertEquals("37.1.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertTrue(RamblerAutoUpdater.isNewerVersion("v37.1.0", "37.0.1"));
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
                 RamblerEnhancementsActivity.normalizeSection("updates"));
@@ -825,6 +825,30 @@ public class RamblerBanglaRuntimeTest {
             GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
             GboardRamblerLiteScriptRuntime.resetActiveKeyboardModeForTesting();
         }
+    }
+
+    @Test
+    public void v3710ReplaceRulesRedosGuardAndDirectBootSafety() {
+        // Static nested/ambiguous quantifier detector catches classic & nested ReDoS patterns
+        Assert.assertTrue(RamblerTextPipeline.hasUnsafeRegexQuantifier("(a+)+"));
+        Assert.assertTrue(RamblerTextPipeline.hasUnsafeRegexQuantifier("((a)+)+"));
+        Assert.assertTrue(RamblerTextPipeline.hasUnsafeRegexQuantifier("(a{1,5})+"));
+        Assert.assertTrue(RamblerTextPipeline.hasUnsafeRegexQuantifier("(a|a)+"));
+        Assert.assertFalse(RamblerTextPipeline.hasUnsafeRegexQuantifier("\\bfoo\\b"));
+        Assert.assertFalse(RamblerTextPipeline.hasUnsafeRegexQuantifier("(\\d{2})-(\\d{2})"));
+
+        // Catastrophic regex rules are safely skipped without stalling, while safe rules execute
+        java.util.List<RamblerTextPipeline.ReplaceRule> rules = java.util.Arrays.asList(
+                new RamblerTextPipeline.ReplaceRule("bad1", "(a+)+$", "X", true, true, null, true),
+                new RamblerTextPipeline.ReplaceRule("bad2", "((a)+)+$", "X", true, true, null, true),
+                new RamblerTextPipeline.ReplaceRule("bad3", "(a|a)+$", "X", true, true, null, true),
+                new RamblerTextPipeline.ReplaceRule("ok1", "\\bhello\\b", "hi", true, false, null, true));
+        long t0 = System.nanoTime();
+        String res = RamblerTextPipeline.applyReplaceRules(
+                "hello aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", "com.example.app", rules);
+        long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+        Assert.assertEquals("hi aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", res);
+        Assert.assertTrue("ReDoS guard must return promptly (<500ms), took " + elapsedMs + "ms", elapsedMs < 500L);
     }
 
     private static boolean containsBengali(String s) {

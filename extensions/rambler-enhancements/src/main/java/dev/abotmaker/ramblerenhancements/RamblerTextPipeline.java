@@ -204,9 +204,26 @@ public final class RamblerTextPipeline {
     }
 
     private static final AtomicBoolean USER_DICT_SYNC_STARTED = new AtomicBoolean(false);
+    private static final AtomicBoolean PENDING_DICT_FLUSH_RUNNING = new AtomicBoolean(false);
+
+    private static boolean isUserUnlockedSafely(Context ctx) {
+        if (ctx == null || android.os.Build.VERSION.SDK_INT < 24) {
+            return true;
+        }
+        try {
+            android.os.UserManager um =
+                    (android.os.UserManager) ctx.getSystemService(Context.USER_SERVICE);
+            return um == null || um.isUserUnlocked();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
 
     private static void syncUserDictionaryWordsOnceAsync(Context ctx) {
-        if (ctx == null || !USER_DICT_SYNC_STARTED.compareAndSet(false, true)) {
+        if (ctx == null || !isUserUnlockedSafely(ctx)) {
+            return;
+        }
+        if (!USER_DICT_SYNC_STARTED.compareAndSet(false, true)) {
             return;
         }
         try {
@@ -226,6 +243,33 @@ public final class RamblerTextPipeline {
             t.setPriority(Thread.NORM_PRIORITY);
             t.start();
         } catch (Throwable ignored) {
+            USER_DICT_SYNC_STARTED.set(false);
+        }
+    }
+
+    private static void flushPendingDictionaryWordsAsync(Context ctx) {
+        if (ctx == null || !isUserUnlockedSafely(ctx)) {
+            return;
+        }
+        if (!PENDING_DICT_FLUSH_RUNNING.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Context appCtx = ctx.getApplicationContext();
+            final Context targetCtx = appCtx != null ? appCtx : ctx;
+            Thread t = new Thread(() -> {
+                try {
+                    RamblerBackupManager.flushPendingDictionaryWords(targetCtx);
+                } catch (Throwable ignored) {
+                } finally {
+                    PENDING_DICT_FLUSH_RUNNING.set(false);
+                }
+            }, "rambler-dict-flush");
+            t.setDaemon(true);
+            t.setPriority(Thread.NORM_PRIORITY);
+            t.start();
+        } catch (Throwable ignored) {
+            PENDING_DICT_FLUSH_RUNNING.set(false);
         }
     }
 
@@ -518,7 +562,7 @@ public final class RamblerTextPipeline {
                 }
             }
 
-            RamblerBackupManager.flushPendingDictionaryWords(ctx);
+            flushPendingDictionaryWordsAsync(ctx);
 
             if (result.imeActionToTrigger != 0 && pcn != null) {
                 dispatchImeAction(pcn, result.imeActionToTrigger);
@@ -842,6 +886,104 @@ public final class RamblerTextPipeline {
         return current;
     }
 
+    private static final int MAX_REGEX_PATTERN_LEN = 256;
+    private static final int MAX_REGEX_INPUT_LEN = 8192;
+    private static final int MAX_REGEX_CHAR_ACCESSES = 200_000;
+
+    private static final class RegexStepLimitException extends RuntimeException {
+    }
+
+    /** Step-limited CharSequence wrapper that aborts catastrophic regex backtracking in <2 ms. */
+    private static final class BoundedCharSequence implements CharSequence {
+        private final CharSequence delegate;
+        private final int[] remaining;
+
+        BoundedCharSequence(CharSequence delegate, int[] remaining) {
+            this.delegate = delegate;
+            this.remaining = remaining;
+        }
+
+        @Override
+        public int length() {
+            return delegate.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (--remaining[0] < 0) {
+                throw new RegexStepLimitException();
+            }
+            return delegate.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new BoundedCharSequence(delegate.subSequence(start, end), remaining);
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
+        }
+    }
+
+    /** Detects nested or ambiguous quantified groups such as (a+)+, ((a)+)+, (a{1,5})+, (a|a)+. */
+    static boolean hasUnsafeRegexQuantifier(String pattern) {
+        if (pattern == null || pattern.isEmpty()) {
+            return false;
+        }
+        int n = pattern.length();
+        boolean[] groupHasRisk = new boolean[64];
+        int depth = 0;
+        boolean inCharClass = false;
+        for (int i = 0; i < n; i++) {
+            char c = pattern.charAt(i);
+            if (c == '\\') {
+                i++;
+                continue;
+            }
+            if (inCharClass) {
+                if (c == ']') {
+                    inCharClass = false;
+                }
+                continue;
+            }
+            if (c == '[') {
+                inCharClass = true;
+                continue;
+            }
+            if (c == '(') {
+                if (depth + 1 >= groupHasRisk.length) {
+                    return true;
+                }
+                depth++;
+                groupHasRisk[depth] = false;
+                continue;
+            }
+            if (c == ')') {
+                boolean innerRisk = depth > 0 && groupHasRisk[depth];
+                if (depth > 0) {
+                    depth--;
+                }
+                boolean followedByQuant = i + 1 < n
+                        && (pattern.charAt(i + 1) == '+'
+                                || pattern.charAt(i + 1) == '*'
+                                || pattern.charAt(i + 1) == '{');
+                if (innerRisk && followedByQuant) {
+                    return true;
+                }
+                if (depth > 0 && (innerRisk || followedByQuant)) {
+                    groupHasRisk[depth] = true;
+                }
+                continue;
+            }
+            if (depth > 0 && (c == '+' || c == '*' || c == '{' || c == '|')) {
+                groupHasRisk[depth] = true;
+            }
+        }
+        return false;
+    }
+
     public static String applyReplaceRules(
             String text, String packageName, List<ReplaceRule> rules) {
         if (text == null || text.isEmpty() || rules == null || rules.isEmpty()) {
@@ -858,15 +1000,22 @@ public final class RamblerTextPipeline {
             try {
                 int flags = rule.caseSensitive ? 0 : (Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
                 if (rule.regex) {
+                    if (rule.find.length() > MAX_REGEX_PATTERN_LEN
+                            || current.length() > MAX_REGEX_INPUT_LEN
+                            || hasUnsafeRegexQuantifier(rule.find)) {
+                        continue;
+                    }
                     Pattern p = Pattern.compile(rule.find, flags);
-                    current = p.matcher(current).replaceAll(rule.replace);
+                    BoundedCharSequence bounded = new BoundedCharSequence(
+                            current, new int[] {MAX_REGEX_CHAR_ACCESSES});
+                    current = p.matcher(bounded).replaceAll(rule.replace);
                 } else {
                     Pattern p = Pattern.compile(Pattern.quote(rule.find), flags);
                     current = p.matcher(current)
                             .replaceAll(Matcher.quoteReplacement(rule.replace));
                 }
             } catch (Throwable ignored) {
-                // Invalid regex or backreference must never crash Gboard.
+                // Invalid regex, ReDoS step-limit abort, or bad backreference must never crash Gboard.
             }
         }
         return current;

@@ -25,7 +25,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -37,6 +38,7 @@ import java.util.Set;
 public final class RamblerAtMentionStripRuntime {
     private static final int TEXT_LOOKBACK = 256;
     private static final int MAX_CANDIDATES = 10;
+    private static final int MAX_SESSION_LEARNED_KEYS = 1024;
     static final int KEYCODE_SELECT_TEXT_CANDIDATE = -10002;
     static final int KEYCODE_DELETE_CANDIDATE = -10031;
 
@@ -89,7 +91,7 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
-    private static final class ResolvedCandidates {
+    static final class ResolvedCandidates {
         final String renderKey;
         final int deleteCount;
         final List<CandidateSpec> specs;
@@ -101,7 +103,7 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
-    private static final class CandidateSpec {
+    static final class CandidateSpec {
         final String text;
         final NativeMentionTag tag;
         final boolean deletable;
@@ -120,9 +122,10 @@ public final class RamblerAtMentionStripRuntime {
     private static boolean emailFieldSession;
     private static boolean nativeSuggestionsActive;
     private static String lastNativeRenderKey;
-    private static final Set<String> sessionLearnedKeys = new HashSet<String>();
+    private static final Set<String> sessionLearnedKeys = new LinkedHashSet<String>();
     private static String pendingToken;
     private static int pendingBeforeLen = -1;
+    private static volatile int latestSelectionStart = -1;
     // Cursor text snapshot the strip was last re-cased for (see stripCaseContextIsStale).
     private static String stripCaseContext;
     // Set once Gboard's candidate list is known to be out of date for the cursor; the rest of that
@@ -164,8 +167,10 @@ public final class RamblerAtMentionStripRuntime {
                 lastNativeRenderKey = null;
                 sessionLearnedKeys.clear();
                 clearPendingLocked();
+                latestSelectionStart = -1;
             }
             clearStripCaseState();
+            RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
         }
@@ -185,6 +190,8 @@ public final class RamblerAtMentionStripRuntime {
                 }
             }
             flushPendingToken(service);
+            clearStripCaseState();
+            RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
         }
@@ -222,6 +229,7 @@ public final class RamblerAtMentionStripRuntime {
                 }
                 return;
             }
+            latestSelectionStart = selectionStart;
             postToMain(() -> refreshNativeStrip(service));
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
@@ -244,8 +252,10 @@ public final class RamblerAtMentionStripRuntime {
                 lastNativeRenderKey = null;
                 sessionLearnedKeys.clear();
                 clearPendingLocked();
+                latestSelectionStart = -1;
             }
             clearStripCaseState();
+            RamblerSwiftKeyStripCase.resetSessionState();
         } catch (Throwable ignored) {
             // Never disrupt Gboard.
         } finally {
@@ -449,8 +459,10 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
             boolean emailField;
+            boolean sensitive;
             synchronized (LOCK) {
                 emailField = emailFieldSession;
+                sensitive = sensitiveSession;
             }
             boolean committed = false;
             CharSequence beforeCursor = null;
@@ -485,7 +497,7 @@ public final class RamblerAtMentionStripRuntime {
             if (committed) {
                 recordSwiftKeySuggestionAccepted(service);
             }
-            if (!tag.isShortcut) {
+            if (!tag.isShortcut && !sensitive) {
                 RamblerAtMentionStore.recordToken(service, tag.token);
                 if (committed && tag.emailDomainContext
                         && beforeCursor != null && deleteCount > 0
@@ -707,6 +719,13 @@ public final class RamblerAtMentionStripRuntime {
             if (mode == RamblerSwiftKeyStripCase.CASE_NONE || service == null) {
                 return;
             }
+            boolean sensitive;
+            synchronized (LOCK) {
+                sensitive = sensitiveSession;
+            }
+            if (sensitive) {
+                return;
+            }
             // A fresh Shift tap means "re-case what the strip is showing right now", so the staleness
             // verdict of a previous cycle no longer applies.
             clearStripCaseState();
@@ -760,7 +779,7 @@ public final class RamblerAtMentionStripRuntime {
         if (candidateTextFieldProbed) {
             return cachedCandidateTextField;
         }
-        candidateTextFieldProbed = true;
+        Field resolved = null;
         try {
             String sentinel = "ramblerStripCase" + System.nanoTime();
             Object builder = handles.builderCtor.newInstance();
@@ -772,12 +791,15 @@ public final class RamblerAtMentionStripRuntime {
             handles.builderDataField.set(builder, NativeMentionTag.stripCase(sentinel, 0, 0));
             handles.builderRenderStyleField.setInt(builder, 1);
             Object probe = handles.builderBuildMethod.invoke(builder);
-            cachedCandidateTextField = RamblerSwiftKeyStripRecase.findTextField(
+            resolved = RamblerSwiftKeyStripRecase.findTextField(
                     handles.candidateClass, probe, sentinel);
         } catch (Throwable ignored) {
-            cachedCandidateTextField = null;
+            resolved = null;
         }
-        return cachedCandidateTextField;
+        // Publish field reference before flipping the volatile probed flag.
+        cachedCandidateTextField = resolved;
+        candidateTextFieldProbed = true;
+        return resolved;
     }
 
     private static void handleNativeDelete(InputMethodService service, NativeMentionTag tag) {
@@ -801,6 +823,28 @@ public final class RamblerAtMentionStripRuntime {
         triggerNativeStripUpdate(service, stillHas);
     }
 
+    /**
+     * Pure helper (unit-tested): computes a stable session dedupe key for a completed token found
+     * inside the {@value #TEXT_LOOKBACK}-char lookback window. Using the absolute document offset
+     * ({@code cursorOffset - beforeLen + relativePos}) prevents re-recording the same token on
+     * every keystroke once the cursor moves past 256 characters.
+     */
+    static String computeLearnedDedupKey(
+            String token, int relativePos, int beforeLen, int cursorOffset) {
+        String lower = token.toLowerCase(Locale.US);
+        if (relativePos < 0) {
+            return lower + "#fallback";
+        }
+        if (cursorOffset >= beforeLen) {
+            int absPos = (cursorOffset - beforeLen) + relativePos;
+            return lower + "#" + absPos;
+        }
+        if (beforeLen < TEXT_LOOKBACK) {
+            return lower + "#" + relativePos;
+        }
+        return lower + "#window";
+    }
+
     private static void refreshNativeStrip(InputMethodService service) {
         try {
             boolean emailField;
@@ -818,6 +862,7 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
             CharSequence beforeCursor = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+            int cursorOffset = latestSelectionStart;
             String beforeStr = beforeCursor == null ? "" : beforeCursor.toString();
 
             // Field cleared (e.g. Send/Enter right after "@username" or "42alex@example.com"): flush pending token.
@@ -862,10 +907,18 @@ public final class RamblerAtMentionStripRuntime {
                             searchFrom = Math.max(searchFrom, pos + token.length());
                         }
                         prevToken = token;
-                        String learnedKey = token.toLowerCase(Locale.US) + "#" + pos;
+                        String learnedKey = computeLearnedDedupKey(
+                                token, pos, beforeStr.length(), cursorOffset);
                         boolean isNew;
                         synchronized (LOCK) {
                             isNew = sessionLearnedKeys.add(learnedKey);
+                            if (isNew && sessionLearnedKeys.size() > MAX_SESSION_LEARNED_KEYS) {
+                                Iterator<String> it = sessionLearnedKeys.iterator();
+                                if (it.hasNext()) {
+                                    it.next();
+                                    it.remove();
+                                }
+                            }
                         }
                         if (isNew) {
                             RamblerAtMentionStore.recordToken(service, token);
@@ -973,8 +1026,15 @@ public final class RamblerAtMentionStripRuntime {
             return;
         }
         postToMain(() -> {
+            boolean sensitive;
             synchronized (LOCK) {
-                lastNativeRenderKey = null;
+                sensitive = sensitiveSession;
+                if (!sensitive) {
+                    lastNativeRenderKey = null;
+                }
+            }
+            if (sensitive) {
+                return;
             }
             // Re-case the strip right here, while Gboard's controller still holds the predictions for
             // the word under the cursor; the strip update below re-enters the supply hook and applies
@@ -982,6 +1042,45 @@ public final class RamblerAtMentionStripRuntime {
             recaseNativeStripOnShiftTap(service);
             triggerNativeStripUpdate(service, true);
         });
+    }
+
+    /**
+     * Pure helper (unit-tested): applies personalized-strip prefix replacement for a tapped
+     * suggestion (such as {@code @mention} or {@code /command}) to {@code beforeCursor}.
+     */
+    static String applyPrefixReplacement(
+            CharSequence beforeCursor,
+            String replacementToken,
+            boolean emailField,
+            boolean noTrailingSpace) {
+        if (beforeCursor == null || replacementToken == null) {
+            return beforeCursor == null ? "" : beforeCursor.toString();
+        }
+        RamblerAtMentionStore.ActivePrefix current =
+                RamblerAtMentionStore.extractActivePrefix(beforeCursor, emailField);
+        if (current == null || current.deleteCount <= 0 || current.deleteCount > beforeCursor.length()) {
+            return beforeCursor.toString();
+        }
+        String keep = beforeCursor.subSequence(0, beforeCursor.length() - current.deleteCount).toString();
+        String commit = noTrailingSpace ? replacementToken : (replacementToken + " ");
+        return keep + commit;
+    }
+
+    /**
+     * Unit-testable entry point enforcing sensitive-field fail-closed gating before candidate
+     * resolution.
+     */
+    static ResolvedCandidates resolveCandidatesForInput(
+            Context context,
+            CharSequence beforeCursor,
+            CharSequence afterCursor,
+            int limit,
+            boolean emailField,
+            boolean sensitive) {
+        if (sensitive) {
+            return null;
+        }
+        return resolveCandidates(context, beforeCursor, afterCursor, limit, emailField);
     }
 
     private static ResolvedCandidates resolveCandidates(
@@ -1030,7 +1129,7 @@ public final class RamblerAtMentionStripRuntime {
             return new ResolvedCandidates(key.toString(), shortcutMatch.deleteCount, specs);
         }
 
-        // 2. Personalized @mention, @domain, full-email, and 1-digit prefix suggestions.
+        // 2. Personalized @mention, /command, @domain, full-email, and 1-digit prefix suggestions.
         if (!RamblerAtMentionStore.isEnabled(context)) {
             return null;
         }

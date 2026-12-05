@@ -808,6 +808,7 @@ internal object RamblerDynamicResolver {
         val drawableClass = context.mutableClassDefBy(foundDrawableDef.type)
         val drawMethod = drawableClass.methods.singleOrNull { method ->
             method.name == "draw" &&
+                (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
                 method.parameterTypes.map { it.toString() } == listOf(CANVAS_TYPE) &&
                 method.returnType == "V"
         } ?: throw PatchException("Could not locate draw(Canvas)V on ${drawableClass.type}")
@@ -837,7 +838,9 @@ internal object RamblerDynamicResolver {
         context.classDefForEach { cls ->
             for (method in cls.methods) {
                 val params = method.parameterTypes.map { it.toString() }
+                val isStatic = (method.accessFlags and AccessFlags.STATIC.value) != 0
                 if (speechLevelOwner == null &&
+                    isStatic &&
                     method.returnType == "V" &&
                     params == listOf("I", drawableClass.type, VIEW_TYPE)
                 ) {
@@ -845,6 +848,7 @@ internal object RamblerDynamicResolver {
                     speechLevelName = method.name
                 }
                 if (attachOwner == null &&
+                    !isStatic &&
                     method.returnType == "V" &&
                     params == listOf(VIEW_TYPE, drawableClass.type)
                 ) {
@@ -901,10 +905,12 @@ internal object RamblerDynamicResolver {
 
         val speechLevelMethod = context.mutableClassDefBy(resolvedSpeechOwner).methods.single {
             it.name == speechLevelName &&
+                (it.accessFlags and AccessFlags.STATIC.value) != 0 &&
                 it.parameterTypes.map { p -> p.toString() } == listOf("I", drawableClass.type, VIEW_TYPE)
         }
         val attachMethod = context.mutableClassDefBy(resolvedAttachOwner).methods.single {
             it.name == attachName &&
+                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
                 it.parameterTypes.map { p -> p.toString() } == listOf(VIEW_TYPE, drawableClass.type)
         }
 

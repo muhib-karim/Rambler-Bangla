@@ -357,22 +357,18 @@ public final class RamblerWaveformRuntime {
                         state.collapsing = handles.shaderCollapsingField.getBoolean(shader);
                     }
                     // Gboard animates its own fade through globalAlpha. A Gboard build whose
-                    // shader fields do not line up can report ~0 here for a whole session; the
-                    // patcher then suppresses Gboard's bar for a frame we drew nothing in, which
-                    // leaves the light bar completely blank. Treat a near-zero read as "no
-                    // external fade" so the Hex animation stays visible; a genuine fade still
-                    // wins because it decays from 1 and only the last invisible frames are hit.
+                    // shader fields do not line up can report ~0 here while still recording or
+                    // processing; treat a near-zero read as "no external fade" ONLY when
+                    // !state.collapsing so genuine exit fades reach 0 smoothly without flashing
+                    // back to full brightness on the final frame.
                     if (handles.shaderGlobalAlphaField != null) {
                         float alpha = handles.shaderGlobalAlphaField.getFloat(shader);
-                        state.externalOpacity = alpha > 0.002f
-                                ? HexDotScopeSimulation.clamp(alpha, 0.0f, 1.0f)
-                                : 1.0f;
-                    }
-                    if (handles.shaderCollapsingField == null
-                            || !handles.shaderCollapsingField.getBoolean(shader)) {
-                        // Still recording or processing: never carry a stale fade.
-                        if (state.externalOpacity <= 0.002f) {
+                        if (alpha > 0.002f) {
+                            state.externalOpacity = HexDotScopeSimulation.clamp(alpha, 0.0f, 1.0f);
+                        } else if (!state.collapsing) {
                             state.externalOpacity = 1.0f;
+                        } else {
+                            state.externalOpacity = HexDotScopeSimulation.clamp(alpha, 0.0f, 1.0f);
                         }
                     }
                 }

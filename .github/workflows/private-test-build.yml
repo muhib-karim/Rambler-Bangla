@@ -143,11 +143,14 @@ jobs:
                 *.apk|*.mpp) gh release download "$DRAFT_TAG" -R "$REPO" --pattern "$asset" ;;
               esac
             done
-          if ! ls -- *.apk >/dev/null 2>&1; then
+          shopt -s nullglob
+          apks=(*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
             echo "::error::no .apk asset found on $DRAFT_TAG"
             exit 1
           fi
-          sha256sum -- *.apk *.mpp > SHA256SUMS.txt
+          files=(*.apk *.mpp)
+          sha256sum -- "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$DRAFT_TAG" SHA256SUMS.txt -R "$REPO" --clobber
           {

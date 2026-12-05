@@ -117,4 +117,43 @@ public final class RamblerSwiftKeyStripCaseTest {
         assertEquals("HELLO",
                 RamblerSwiftKeyStripCase.applyCase("hello", RamblerSwiftKeyStripCase.CASE_UPPER));
     }
+
+    @Test
+    public void modeResetAndSessionBoundaryNotifyRuntimeSyncObserver() {
+        final int[] lastMode = {-1};
+        final boolean[] lastSessionReset = {false};
+        final int[] callCount = {0};
+        RamblerSwiftKeyStripCase.setSyncObserverForTesting(
+                new RamblerSwiftKeyStripCase.SyncObserver() {
+                    @Override
+                    public void onModeSynced(int mode, boolean sessionReset) {
+                        lastMode[0] = mode;
+                        lastSessionReset[0] = sessionReset;
+                        callCount[0]++;
+                    }
+                });
+
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_TITLE, lastMode[0]);
+        assertFalse(lastSessionReset[0]);
+
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_UPPER);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_UPPER, lastMode[0]);
+
+        // Tapping a re-cased suggestion resets strip mode to CASE_NONE and must sync runtime.
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_NONE);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE, lastMode[0]);
+        assertFalse(lastSessionReset[0]);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+
+        // Keyboard hide / view change resets session state cleanly.
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_UPPER);
+        RamblerSwiftKeyStripCase.resetSessionState();
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.currentShiftCaseMode());
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE, lastMode[0]);
+        assertTrue(lastSessionReset[0]);
+        assertEquals(5, callCount[0]);
+    }
 }

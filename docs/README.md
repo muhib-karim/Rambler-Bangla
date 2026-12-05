@@ -1,13 +1,13 @@
 # Documentation
 
-Index of documentation for **Rambler Bangla (`v37.0.1`, 60-patch Morphe 2.1 suite for Gboard 18.5.4)**. For quick installation and feature highlights, start with the [repository README](../README.md).
+Index of documentation for **Rambler Bangla (`v37.1.0`, 60-patch Morphe 2.1 suite for Gboard 18.5.4)**. For quick installation and feature highlights, start with the [repository README](../README.md).
 
 ## Guides
 
 | Document | What it covers |
 | --- | --- |
 | [USER_GUIDE.md](USER_GUIDE.md) | Daily user setup, 3-keyboard Bangla dictation, SwiftKey Mode, Auto-Learn, backup/restore, troubleshooting, and legacy 18.3.1 CLI reference |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Morphe 2.1 patch & extension architecture (`patches/`, `extensions/`), 3-mode orthography & Context LM pipeline, fail-closed verification, and legacy 18.3.1 standalone design |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Morphe 2.1 patch & extension architecture (`patches/`, `extensions/`), 3-mode orthography & `RBLM v2` skip-bigram Context LM pipeline, Android reliability & fail-closed verification, and legacy 18.3.1 standalone design |
 | [SIDE-BY-SIDE.md](SIDE-BY-SIDE.md) | Side-by-side package identity (`com.aidev2024.ramblerbangla`) via Morphe `Package Rename` and legacy `rename/` tooling |
 | [RELEASING.md](RELEASING.md) | Versioning, CI gates, `.mpp` bundle generation, persistent signing, `SHA256SUMS.txt`, and post-release manifest sync |
 | [LICENSING-AUDIT.md](LICENSING-AUDIT.md) | Open-source license compliance table (GPL-3.0, Morphe §7c, MIT, MPL-2.0, CC-BY-4.0, BSD) and repository boundary rules |
