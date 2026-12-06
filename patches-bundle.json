@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-06T12:15:00",
+  "created_at": "2026-12-06T13:00:18",
   "description": "Rambler Bangla v37.2.3 — Comprehensive end-to-end audit fix release hardening Clipboard long-press actions, OTA & SAF rotation safety, backup/migration validation, privacy/incognito enforcement across Strip/SwiftKey/Calculator/Learned-Fixes, RBLM v3 & RBCS/RBPN Bangla/Mixed dictation accuracy, Morphe patch-order independence, and CI/16KB-alignment verification.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v37.2.3/patches-37.2.3.mpp",
   "signature_download_url": "",
