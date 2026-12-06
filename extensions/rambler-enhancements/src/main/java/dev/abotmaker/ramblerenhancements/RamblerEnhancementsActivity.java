@@ -75,6 +75,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final String STATE_ACTIVE_SECTION = "state_active_section";
     private static final String STATE_BACK_STACK = "state_back_stack";
     private static final String STATE_PENDING_EXPORT_KIND = "state_pending_export_kind";
+    private static final String STATE_FINISH_ON_STRIP_DISMISS = "state_finish_on_strip_dismiss";
     private static final String EXPORT_KIND_WORDS = "words";
     private static final String EXPORT_KIND_BACKUP = "backup";
 
@@ -175,6 +176,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private volatile boolean checkingForUpdates;
     private boolean autoUpdateCheckedThisSession;
     private boolean pendingAutoOpenStripManager;
+    private boolean finishOnStripManagerDismiss;
     private boolean isActivityResumed;
     private AlertDialog activeUpdateProgressDialog;
     private static volatile java.io.File lastVerifiedApkFile;
@@ -264,12 +266,17 @@ public final class RamblerEnhancementsActivity extends Activity {
                     savedInstanceState.getStringArrayList(STATE_BACK_STACK));
             activeSection = navigator.current();
             pendingExportKind = savedInstanceState.getString(STATE_PENDING_EXPORT_KIND);
-            pendingAutoOpenStripManager = false;
+            finishOnStripManagerDismiss =
+                    savedInstanceState.getBoolean(STATE_FINISH_ON_STRIP_DISMISS, false);
+            pendingAutoOpenStripManager = finishOnStripManagerDismiss
+                    && SECTION_PERSONALIZED_STRIP.equals(activeSection);
         } else {
             navigator.setRoot(launchIntent == null ? null : launchIntent.getStringExtra(EXTRA_SECTION));
             activeSection = navigator.current();
             pendingAutoOpenStripManager =
                     launchIntent != null && launchIntent.getBooleanExtra(EXTRA_OPEN_MANAGER, false);
+            finishOnStripManagerDismiss = pendingAutoOpenStripManager
+                    && SECTION_PERSONALIZED_STRIP.equals(activeSection);
             if (launchIntent != null && pendingAutoOpenStripManager) {
                 launchIntent.removeExtra(EXTRA_OPEN_MANAGER);
             }
@@ -311,6 +318,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (pendingExportKind != null) {
             outState.putString(STATE_PENDING_EXPORT_KIND, pendingExportKind);
         }
+        outState.putBoolean(STATE_FINISH_ON_STRIP_DISMISS, finishOnStripManagerDismiss);
     }
 
     /** Static BroadcastReceiver so app-scoped registration never retains an Activity reference. */
@@ -394,8 +402,11 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (openManager) {
             pendingAutoOpenStripManager = true;
+            finishOnStripManagerDismiss = SECTION_PERSONALIZED_STRIP.equals(activeSection);
             intent.removeExtra(EXTRA_OPEN_MANAGER);
             maybeAutoOpenStripManager();
+        } else {
+            finishOnStripManagerDismiss = false;
         }
     }
 
@@ -406,12 +417,21 @@ public final class RamblerEnhancementsActivity extends Activity {
         pendingAutoOpenStripManager = false;
         if (!SECTION_PERSONALIZED_STRIP.equals(activeSection)
                 || !RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
+            finishOnStripManagerDismiss = false;
             return;
         }
         mainHandler.post(() -> {
             if (!isFinishing() && !isDestroyed()
                     && SECTION_PERSONALIZED_STRIP.equals(activeSection)) {
-                RamblerStripManagerDialog.show(this, this::refreshUi);
+                RamblerStripManagerDialog.show(this, this::refreshUi, () -> {
+                    if (finishOnStripManagerDismiss
+                            && !isFinishing()
+                            && !isDestroyed()
+                            && !isChangingConfigurations()) {
+                        finishOnStripManagerDismiss = false;
+                        finish();
+                    }
+                });
             }
         });
     }
@@ -1181,6 +1201,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                 parts.add("Retry "
                         + (RamblerEnhancementsSettings.readAutoParallelRetryEnabled(this) ? "ON" : "OFF"));
             }
+            int autoStopSec = RamblerEnhancementsSettings.readRamblerAutoStopSeconds(this);
+            if (autoStopSec > 0) {
+                parts.add("Auto-stop " + autoStopSec + "s");
+            }
             String summary = parts.isEmpty()
                     ? "Quick access & Rambler UI flags"
                     : joinMiddleDot(parts);
@@ -1226,7 +1250,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     + " · Send " + (sendOn ? "ON" : "OFF")
                     + " · " + snippetCount + (snippetCount == 1 ? " snippet" : " snippets")
                     + " · " + replaceCount + " replace";
-            addRow("Voice actions, snippets & replace", summary, badge, true,
+            addRow("Voice actions, spoken snippets & replace", summary, badge, true,
                     () -> openSection(SECTION_PRODUCTIVITY));
         }
 
@@ -1279,33 +1303,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     () -> openSection(SECTION_HISTORY));
         }
 
-        // Group 4: Maintenance
-        addSectionHeader("Maintenance");
-        addRow(
-                "Backup & restore (.json)",
-                "Export or import Rambler voice, Bangla, strip, shortcuts, rules, hidden flags, and dictionary words. (Full GboardPatches backup lives in Patches → System.)",
-                "JSON",
-                true,
-                () -> openSection(SECTION_BACKUP));
-
-        String updatesBadge = hasNewerUpdate
-                ? ("Update " + pendingUpdate.tagName)
-                : ("v" + RamblerAutoUpdater.CURRENT_VERSION);
-        String updatesSummary = hasNewerUpdate
-                ? ("New release " + pendingUpdate.tagName
-                        + " available. Tap to download, verify SHA-256, or configure auto-checks.")
-                : ("Installed v" + RamblerAutoUpdater.CURRENT_VERSION
-                        + " · Auto-check "
-                        + (RamblerEnhancementsSettings.readAutoCheckUpdates(this) ? "ON" : "OFF")
-                        + " · SHA-256 verified GitHub Releases.");
-        addRow(
-                "App updates",
-                updatesSummary,
-                updatesBadge,
-                true,
-                () -> openSection(SECTION_UPDATES));
-
-        // In-app footer (upstream credits live in GitHub repository docs)
+        // In-app footer (Backup lives in Patches → System → Backup & Restore; App updates lives in Settings → About)
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         TextView creditView = new TextView(this);
         creditView.setText("Rambler Bangla v" + RamblerAutoUpdater.CURRENT_VERSION
@@ -1445,7 +1443,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     refreshUi();
                 });
 
-        addSectionHeader("Status & testing");
+        addSectionHeader("Status");
         int converted = GboardRamblerScriptFixSettings.getConvertedCount(this);
         String activeLayers = "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
                 + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT
@@ -1456,13 +1454,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                 : "Phonetic engine: not patched\n")
                 + "Converted voice commits: " + converted;
         addRow("Active Bangla layers", activeLayers, enabled ? "Active" : "Paused", false, null);
-
-        addRow(
-                "Live Dictation Playground",
-                "Test Pure Bangla, Mixed abc→বাংলা, ITN, punctuation & custom rules live with stage-by-stage diffs.",
-                "Open",
-                true,
-                () -> openSection(SECTION_PLAYGROUND));
     }
 
     private void buildWaveformSection() {
@@ -1812,8 +1803,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                         }
                         refreshUi();
                     });
+        }
 
-            addSectionHeader("Session & reliability");
+        addSectionHeader("Session & reliability");
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             addToggleRow(
                     "Auto parallel retry (flaky networks)",
                     "Buffer PCM audio locally and silently retry dictation in parallel when Wi-Fi or 5G drops instead of failing.",
@@ -1842,6 +1835,24 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 refreshUi();
                             }));
         }
+        int autoStopSec = RamblerEnhancementsSettings.readRamblerAutoStopSeconds(this);
+        addRow(
+                "Rambler auto-stop (silence timeout)",
+                autoStopSec <= 0
+                        ? "Keep listening until Gboard's session limit (or tap mic to stop)."
+                        : ("Stop Rambler automatically after " + autoStopSec + "s of silence while keeping dictated text."),
+                autoStopSec <= 0 ? "Off" : (autoStopSec + "s"),
+                true,
+                () -> RamblerProductivityDialogs.showRamblerAutoStopDialog(
+                        this,
+                        autoStopSec,
+                        chosen -> {
+                            RamblerEnhancementsSettings.writeRamblerAutoStopSeconds(this, chosen);
+                            showToast(chosen <= 0
+                                    ? "Rambler auto-stop: Off"
+                                    : ("Rambler auto-stop: " + chosen + "s"));
+                            refreshUi();
+                        }));
 
         addSectionHeader("Quick access");
         addToggleRow(
@@ -2026,7 +2037,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     openAutoSearchAppPicker);
         }
 
-        addSectionHeader("Voice snippets");
+        addSectionHeader("Spoken voice snippets");
         List<RamblerTextPipeline.SnippetRule> snippets = RamblerTextPipeline.readSnippets(this);
         for (RamblerTextPipeline.SnippetRule snippet : snippets) {
             String preview = snippet.expansion.length() > 80
@@ -2052,8 +2063,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                             }));
         }
         addRow(
-                "+ Add voice snippet",
-                "Expand a spoken phrase deterministically into an exact email, URL, handle, or template.",
+                "+ Add spoken voice snippet",
+                "Expand a spoken dictation phrase deterministically into an exact email, URL, handle, or template.",
                 snippets.size() + " saved",
                 true,
                 () -> RamblerProductivityDialogs.showSnippetEditorDialog(
