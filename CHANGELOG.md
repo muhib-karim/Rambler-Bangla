@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.3.1] - 2026-12-06
+
+**Fixes Rambler+ Dictation Flickering Inside Gboard's Built-In Horizontal & Vertical Voice Toolbar and Simplifies the Voice Toolbar Experience.**
+
+### Native Voice Toolbar Rambler+ Fix
+- **Root-Cause Bytecode Fix for `VOICE -> RAMBLER` Flicker (`RamblerDynamicResolver.kt`, `RamblerSharedPatches.kt`, `RamblerEnhancementsPatchTest.kt`):**
+  - When tapping **Rambler+** inside Gboard's built-in horizontal (`0x7f0b0718`) or vertical (`0x7f0b071a`) Native Voice Toolbar, `VoiceKeyboardFacilitator`'s companion-widget `KeyboardViewListener` callback (`Lkrt.gi` on `18.5.4`) checked `startedMode == VOICE && currentMode != VOICE` and immediately called `VoiceInputManager.stopListeningVoice(USER_TERMINATED)` — causing a 1-frame flicker before dictation could start.
+  - Dynamically fingerprints `VoiceKeyboardFacilitator`, `AccessoryInputModeNotification`, its `VOICE`/`RAMBLER` enum fields, and the widget-mode guard (zero hardcoded obfuscated names) to allow the `VOICE -> RAMBLER` transition and update the facilitator's active mode to `RAMBLER`, while keeping stock cancellation untouched for non-Rambler mode exits (`PK`, `STYLUS`, etc.).
+
+### Simplified Voice Toolbar UX
+- **Built-In Horizontal & Vertical Voice Toolbar Focus (`RamblerVoiceOrbPatch.kt`, `RamblerToolbarAccessPoint.java`, `RamblerEnhancementsActivity.java`, `RamblerEnhancementsSettings.java`):**
+  - Renamed the 61st Morphe patch from `Rambler Voice Orb` to **`Rambler Voice Toolbar`** and retired the experimental custom floating Voice Orb entry from Gboard's quick menu and Settings (automatically pruning any stale `rambler_voice_orb` token for users upgrading from `v37.3.0`).
+  - Keeps Gboard's built-in horizontal & vertical **Voice Toolbar** unlocked in the quick menu by default (with live **Auto-collapse keyboard on first mic tap** and **Open directly into Voice Toolbar** toggles under **Rambler Enhancements → Voice Toolbar**) and preserves the clean **Classic All-in-One Grid** default with the permanent `"Hold and drag to customize"` banner (`0x7f0b020a`) removed.
+
 ## [37.3.0] - 2026-12-06
 
 **New Signature Morphe Patch (`Rambler Voice Orb` — 61st patch), Native Gboard Collapsed Voice Toolbar Unlocked in Quick Menu, Clean Classic All-in-One Access Points Grid Default (Zero Banner), and Live Phone Dictation Polish.**

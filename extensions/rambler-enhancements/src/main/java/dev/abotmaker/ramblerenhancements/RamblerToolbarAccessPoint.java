@@ -61,8 +61,9 @@ public final class RamblerToolbarAccessPoint {
     }
 
     static boolean shouldIncludeVoiceOrb(Context context) {
-        return RamblerDynamicConfig.FEATURE_VOICE_ORB
-                && RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context);
+        // Custom Voice Orb quick-menu entry is retired in v37.3.1 in favor of Gboard's built-in
+        // horizontal & vertical Native Voice Toolbar (with fixed VOICE -> RAMBLER transitions).
+        return false;
     }
 
     public static Object includeOrderCatalog(Context context, Object original) {

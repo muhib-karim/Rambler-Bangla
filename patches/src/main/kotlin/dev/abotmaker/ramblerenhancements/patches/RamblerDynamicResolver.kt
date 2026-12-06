@@ -11,6 +11,7 @@ import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -193,6 +194,20 @@ internal data class VoiceOrbTargets(
     val nativeToolbarClass: String,
     val nativeToolbarOpen: String,
     val nativeToolbarClose: String,
+)
+
+internal data class NativeVoiceToolbarRamblerFixTargets(
+    val listenerMethod: MutableMethod,
+    val insertIndex: Int,
+    val skipTargetIndex: Int,
+    val currentModeRegister: Int,
+    val startedRegister: Int,
+    val facilitatorRegister: Int,
+    val voiceEnumRegister: Int,
+    val modeEnumType: String,
+    val ramblerEnumField: String,
+    val facilitatorType: String,
+    val facilitatorModeField: String,
 )
 
 internal object RamblerDynamicResolver {
@@ -2205,6 +2220,288 @@ internal object RamblerDynamicResolver {
             nativeToolbarClass = nativeToolbarClass,
             nativeToolbarOpen = nativeToolbarOpen,
             nativeToolbarClose = nativeToolbarClose,
+        )
+    }
+
+    /**
+     * Dynamically fingerprints Gboard's {@code VoiceKeyboardFacilitator} companion-widget
+     * {@code KeyboardViewListener} callback ({@code Lkrt.gi(Lqch;Lqcl;Landroid/view/View;)V} on
+     * Gboard 18.5.4) that erroneously calls {@code VoiceInputManager.stopListeningVoice(USER_TERMINATED)}
+     * when tapping Rambler+ inside the built-in horizontal or vertical Native Voice Toolbar
+     * ({@code VOICE -> RAMBLER} transition).
+     *
+     * Returns {@code null} only when {@code VoiceKeyboardFacilitator} or
+     * {@code AccessoryInputModeNotification} is absent (e.g. minimal synthetic unit-test DEXes).
+     * Throws [PatchException] if both classes are present in a real Gboard APK yet the exact
+     * guard pattern cannot be matched.
+     */
+    fun resolveNativeVoiceToolbarRamblerFixTargets(
+        context: BytecodePatchContext,
+    ): NativeVoiceToolbarRamblerFixTargets? {
+        var facilitatorDef: ClassDef? = null
+        var accessoryModeDef: ClassDef? = null
+
+        context.classDefForEach { cls ->
+            for (method in cls.methods) {
+                if (facilitatorDef == null && (
+                        method.containsString(
+                            "com/google/android/apps/inputmethod/libs/voiceime/VoiceKeyboardFacilitator",
+                        ) ||
+                            method.containsString("VoiceKeyboardFacilitator.java") ||
+                            method.containsString("keyboard is not ready, pending to show voice UI [UD]")
+                        )
+                ) {
+                    facilitatorDef = cls
+                }
+                if (accessoryModeDef == null &&
+                    method.name == "getDumpableTag" &&
+                    (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                    method.parameterTypes.isEmpty() &&
+                    method.returnType == STRING_TYPE &&
+                    method.containsString("AccessoryInputModeNotification")
+                ) {
+                    accessoryModeDef = cls
+                }
+            }
+        }
+
+        val facilitator = facilitatorDef ?: return null
+        val accessoryMode = accessoryModeDef ?: return null
+
+        val startModeMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.returnType == "V" &&
+                m.parameterTypes.size == 2 &&
+                m.parameterTypes[0].toString().startsWith("L") &&
+                m.parameterTypes[1].toString() == "Z" &&
+                m.containsString("AccessoryInputModeNotification.notifyStartMode->NotificationCenter.notify")
+        } ?: throw PatchException(
+            "Could not locate AccessoryInputModeNotification.notifyStartMode on ${accessoryMode.type}",
+        )
+
+        val modeEnumType = startModeMethod.parameterTypes[0].toString()
+        val modeEnumDef = context.classDefByOrNull(modeEnumType)
+            ?: throw PatchException("Could not resolve mode enum $modeEnumType")
+        val voiceEnumField = findEnumFieldByName(modeEnumDef, "VOICE")
+            ?: throw PatchException("Could not locate VOICE enum field on $modeEnumType")
+        val ramblerEnumField = findEnumFieldByName(modeEnumDef, "RAMBLER")
+            ?: throw PatchException("Could not locate RAMBLER enum field on $modeEnumType")
+
+        val facilitatorModeField = facilitator.instanceFields.singleOrNull { it.type == modeEnumType }
+            ?: throw PatchException(
+                "Could not locate unique $modeEnumType mode field on VoiceKeyboardFacilitator (${facilitator.type})",
+            )
+
+        data class MatchedGuard(
+            val listenerClassType: String,
+            val methodName: String,
+            val parameterTypes: List<String>,
+            val insertIndex: Int,
+            val skipTargetIndex: Int,
+            val currentModeRegister: Int,
+            val startedRegister: Int,
+            val facilitatorRegister: Int,
+            val voiceEnumRegister: Int,
+        )
+
+        val matches = mutableListOf<MatchedGuard>()
+        context.classDefForEach { cls ->
+            if (cls.instanceFields.none { it.type == facilitator.type }) return@classDefForEach
+            for (method in cls.methods) {
+                if ((method.accessFlags and (AccessFlags.STATIC.value or AccessFlags.ABSTRACT.value)) != 0) {
+                    continue
+                }
+                if (method.returnType != "V" || method.parameterTypes.size != 3) continue
+                if (method.parameterTypes[2].toString() != VIEW_TYPE) continue
+                val insns = method.implementation?.instructions?.toList() ?: continue
+                if (insns.size < 10) continue
+
+                val codeAddrs = IntArray(insns.size)
+                var addr = 0
+                for (k in insns.indices) {
+                    codeAddrs[k] = addr
+                    addr += insns[k].codeUnits
+                }
+                fun resolveTargetIdx(branchIdx: Int): Int? {
+                    val off = (insns[branchIdx] as? OffsetInstruction)?.codeOffset ?: return null
+                    val targetAddr = codeAddrs[branchIdx] + off
+                    val idx = codeAddrs.indexOfFirst { it == targetAddr }
+                    return if (idx >= 0) idx else null
+                }
+
+                for (i in 0 until insns.size - 6) {
+                    val call = insns[i]
+                    if (call.opcode != Opcode.INVOKE_STATIC && call.opcode != Opcode.INVOKE_STATIC_RANGE) {
+                        continue
+                    }
+                    val callRef = (call as? ReferenceInstruction)?.reference as? MethodReference ?: continue
+                    if (callRef.definingClass != accessoryMode.type ||
+                        callRef.parameterTypes.isNotEmpty() ||
+                        callRef.returnType != modeEnumType
+                    ) {
+                        continue
+                    }
+                    val moveRes = insns.getOrNull(i + 1) ?: continue
+                    if (moveRes.opcode != Opcode.MOVE_RESULT_OBJECT) continue
+                    val curReg = (moveRes as? OneRegisterInstruction)?.registerA ?: continue
+
+                    var startedReg: Int? = null
+                    var facReg: Int? = null
+                    var voiceReg: Int? = null
+                    var ifNeIdx: Int? = null
+                    var ifEqIdx: Int? = null
+                    var ifEqzIdx: Int? = null
+                    var skipTargetIdx: Int? = null
+
+                    val windowEnd = minOf(insns.size, i + 10)
+                    for (j in (i + 2) until windowEnd) {
+                        val insn = insns[j]
+                        when (insn.opcode) {
+                            Opcode.IGET_OBJECT -> {
+                                val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                                if (fRef != null &&
+                                    fRef.definingClass == facilitator.type &&
+                                    fRef.name == facilitatorModeField.name &&
+                                    fRef.type == modeEnumType &&
+                                    insn is TwoRegisterInstruction
+                                ) {
+                                    startedReg = insn.registerA
+                                    facReg = insn.registerB
+                                }
+                            }
+                            Opcode.SGET_OBJECT -> {
+                                val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                                if (fRef != null &&
+                                    fRef.definingClass == modeEnumType &&
+                                    fRef.name == voiceEnumField &&
+                                    fRef.type == modeEnumType &&
+                                    insn is OneRegisterInstruction
+                                ) {
+                                    voiceReg = insn.registerA
+                                }
+                            }
+                            Opcode.IF_NE -> {
+                                val sReg = startedReg
+                                val vReg = voiceReg
+                                if (sReg != null && vReg != null && insn is TwoRegisterInstruction &&
+                                    ((insn.registerA == sReg && insn.registerB == vReg) ||
+                                        (insn.registerA == vReg && insn.registerB == sReg))
+                                ) {
+                                    val t = resolveTargetIdx(j)
+                                    if (t != null && (skipTargetIdx == null || skipTargetIdx == t)) {
+                                        skipTargetIdx = t
+                                        ifNeIdx = j
+                                    }
+                                }
+                            }
+                            Opcode.IF_EQ -> {
+                                val vReg = voiceReg
+                                if (vReg != null && insn is TwoRegisterInstruction &&
+                                    ((insn.registerA == curReg && insn.registerB == vReg) ||
+                                        (insn.registerA == vReg && insn.registerB == curReg))
+                                ) {
+                                    val t = resolveTargetIdx(j)
+                                    if (t != null && (skipTargetIdx == null || skipTargetIdx == t)) {
+                                        skipTargetIdx = t
+                                        ifEqIdx = j
+                                    }
+                                }
+                            }
+                            Opcode.IF_EQZ -> {
+                                if (insn is OneRegisterInstruction && insn.registerA == curReg) {
+                                    val t = resolveTargetIdx(j)
+                                    if (t != null && (skipTargetIdx == null || skipTargetIdx == t)) {
+                                        skipTargetIdx = t
+                                        ifEqzIdx = j
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+
+                    val sReg = startedReg
+                    val fReg = facReg
+                    val vReg = voiceReg
+                    val nIdx = ifNeIdx
+                    val eIdx = ifEqIdx
+                    val zIdx = ifEqzIdx
+                    val targetIdx = skipTargetIdx
+                    if (sReg == null || fReg == null || vReg == null ||
+                        nIdx == null || eIdx == null || zIdx == null || targetIdx == null
+                    ) {
+                        continue
+                    }
+
+                    val insertIdx = maxOf(nIdx, eIdx, zIdx) + 1
+                    if (insertIdx >= targetIdx) continue
+
+                    // Confirm the body before skipTargetIdx clears facilitatorModeField (Lkru.d = null)
+                    // and returns immediately after terminating voice listening.
+                    var clearsModeField = false
+                    var hasReturnVoid = false
+                    for (k in insertIdx until targetIdx) {
+                        val bodyInsn = insns[k]
+                        if (bodyInsn.opcode == Opcode.IPUT_OBJECT && bodyInsn is TwoRegisterInstruction) {
+                            val fRef = (bodyInsn as? ReferenceInstruction)?.reference as? FieldReference
+                            if (bodyInsn.registerB == fReg &&
+                                fRef?.definingClass == facilitator.type &&
+                                fRef.name == facilitatorModeField.name &&
+                                fRef.type == modeEnumType
+                            ) {
+                                clearsModeField = true
+                            }
+                        } else if (bodyInsn.opcode == Opcode.RETURN_VOID) {
+                            hasReturnVoid = true
+                        }
+                    }
+                    if (!clearsModeField || !hasReturnVoid) continue
+
+                    matches.add(
+                        MatchedGuard(
+                            listenerClassType = cls.type,
+                            methodName = method.name,
+                            parameterTypes = method.parameterTypes.map { it.toString() },
+                            insertIndex = insertIdx,
+                            skipTargetIndex = targetIdx,
+                            currentModeRegister = curReg,
+                            startedRegister = sReg,
+                            facilitatorRegister = fReg,
+                            voiceEnumRegister = vReg,
+                        ),
+                    )
+                    break
+                }
+            }
+        }
+
+        val match = matches.singleOrNull()
+            ?: throw PatchException(
+                "Expected exactly 1 VoiceKeyboardFacilitator widget-mode guard on ${facilitator.type}, " +
+                    "found ${matches.size}",
+            )
+
+        val mutableListenerClass = context.mutableClassDefBy(match.listenerClassType)
+        val mutableMethod = mutableListenerClass.methods.singleOrNull { m ->
+            m.name == match.methodName &&
+                m.returnType == "V" &&
+                m.parameterTypes.map { it.toString() } == match.parameterTypes
+        } ?: throw PatchException(
+            "Could not resolve mutable ${match.listenerClassType}->${match.methodName}",
+        )
+
+        return NativeVoiceToolbarRamblerFixTargets(
+            listenerMethod = mutableMethod,
+            insertIndex = match.insertIndex,
+            skipTargetIndex = match.skipTargetIndex,
+            currentModeRegister = match.currentModeRegister,
+            startedRegister = match.startedRegister,
+            facilitatorRegister = match.facilitatorRegister,
+            voiceEnumRegister = match.voiceEnumRegister,
+            modeEnumType = modeEnumType,
+            ramblerEnumField = ramblerEnumField,
+            facilitatorType = facilitator.type,
+            facilitatorModeField = facilitatorModeField.name,
         )
     }
 

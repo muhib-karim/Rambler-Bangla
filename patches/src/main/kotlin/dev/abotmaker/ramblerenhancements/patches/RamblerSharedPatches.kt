@@ -116,6 +116,7 @@ internal class RamblerPatchRunState {
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
     var nativeAtMentionTargets: NativeAtMentionTargets? = null
     var voiceOrbTargets: VoiceOrbTargets? = null
+    var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
     var agenticCtorHooked: Boolean = false
 }
 
@@ -159,6 +160,14 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 state.flagTargets = it
             }
             installConflictFreeFlagHook(flags)
+
+            val toolbarRamblerFix = state.nativeVoiceToolbarRamblerFixTargets
+                ?: RamblerDynamicResolver.resolveNativeVoiceToolbarRamblerFixTargets(this)?.also {
+                    state.nativeVoiceToolbarRamblerFixTargets = it
+                }
+            if (toolbarRamblerFix != null) {
+                installNativeVoiceToolbarRamblerFixHook(toolbarRamblerFix)
+            }
         }
 
         val needsAgenticCtorHook =
@@ -933,6 +942,72 @@ internal fun installAccessPointsPanelCompactHook(onMeasureMethod: MutableMethod)
     onMeasureMethod.addInstructions(
         0,
         "invoke-static/range {p0 .. p0}, $VOICE_ORB_RUNTIME_TYPE->compactLegacyAccessPointsPanel(Landroid/view/ViewGroup;)V",
+    )
+}
+
+/**
+ * Fixes Gboard's {@code VoiceKeyboardFacilitator} widget listener ({@code Lkrt.gi}) so tapping
+ * Rambler+ inside the built-in horizontal or vertical Native Voice Toolbar ({@code VOICE -> RAMBLER}
+ * transition) updates the facilitator's active mode to {@code RAMBLER} and continues dictation
+ * instead of calling {@code VoiceInputManager.stopListeningVoice(USER_TERMINATED)} (which caused a
+ * 1-frame flicker). All non-Rambler mode exits ({@code PK}, {@code STYLUS}, etc.) retain stock
+ * behavior.
+ */
+internal fun installNativeVoiceToolbarRamblerFixHook(targets: NativeVoiceToolbarRamblerFixTargets) {
+    val method = targets.listenerMethod
+    val impl = method.implementation
+        ?: throw PatchException("VoiceKeyboardFacilitator listener method has no implementation")
+    val insns = impl.instructions
+    if (targets.insertIndex < 0 || targets.insertIndex >= targets.skipTargetIndex ||
+        targets.skipTargetIndex >= insns.size
+    ) {
+        throw PatchException(
+            "Invalid Native Voice Toolbar Rambler fix indices: insert=${targets.insertIndex}, " +
+                "skip=${targets.skipTargetIndex}, size=${insns.size}",
+        )
+    }
+    val startedReg = targets.startedRegister
+    val curReg = targets.currentModeRegister
+    val facReg = targets.facilitatorRegister
+    val voiceReg = targets.voiceEnumRegister
+    if (startedReg !in 0..15 || curReg !in 0..15 || facReg !in 0..15 || voiceReg !in 0..15) {
+        throw PatchException(
+            "Native Voice Toolbar Rambler fix registers must be 4-bit (<16): " +
+                "started=v$startedReg, cur=v$curReg, fac=v$facReg, voice=v$voiceReg",
+        )
+    }
+    if (startedReg == curReg || startedReg == facReg || startedReg == voiceReg) {
+        throw PatchException(
+            "Native Voice Toolbar Rambler fix scratch register v$startedReg collides with live registers " +
+                "(cur=v$curReg, fac=v$facReg, voice=v$voiceReg)",
+        )
+    }
+
+    // Idempotent: skip if already patched with RAMBLER transition guard before skipTargetIndex.
+    val alreadyPatched = insns.take(targets.skipTargetIndex).any { insn ->
+        if (insn.opcode != Opcode.SGET_OBJECT) return@any false
+        val fRef = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? FieldReference
+        fRef?.definingClass == targets.modeEnumType &&
+            fRef.name == targets.ramblerEnumField &&
+            fRef.type == targets.modeEnumType
+    }
+    if (alreadyPatched) {
+        return
+    }
+
+    val stopBodyFirstInsn = method.getInstruction(targets.insertIndex)
+    val skipTargetInsn = method.getInstruction(targets.skipTargetIndex)
+    method.addInstructionsWithLabels(
+        targets.insertIndex,
+        """
+        sget-object v$startedReg, ${targets.modeEnumType}->${targets.ramblerEnumField}:${targets.modeEnumType}
+        if-ne v$curReg, v$startedReg, :not_rambler_transition
+        iput-object v$curReg, v$facReg, ${targets.facilitatorType}->${targets.facilitatorModeField}:${targets.modeEnumType}
+        goto/16 :rambler_continue
+        """.trimIndent(),
+        ExternalLabel("not_rambler_transition", stopBodyFirstInsn),
+        ExternalLabel("rambler_continue", skipTargetInsn),
     )
 }
 
@@ -1807,7 +1882,7 @@ internal val ramblerAtMentionSuggestionsResourcePatch = ramblerFeatureSelectionR
 )
 internal val ramblerVoiceOrbResourcePatch = ramblerFeatureSelectionResourcePatch(
     RamblerFeature.VOICE_ORB,
-    "Expose Rambler Voice Orb and classic grid compact layout controls inside Rambler Enhancements settings.",
+    "Expose Native Voice Toolbar and classic grid compact layout controls inside Rambler Enhancements settings.",
 )
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
