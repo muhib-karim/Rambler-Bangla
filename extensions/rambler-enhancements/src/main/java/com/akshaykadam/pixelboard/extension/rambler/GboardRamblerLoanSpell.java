@@ -593,6 +593,20 @@ public final class GboardRamblerLoanSpell {
       "json", "জেসন",
       "mastercard", "মাস্টারকার্ড");
 
+  /**
+   * English-context loanword overrides for collision words (present in {@code COLLISION_BANGLA})
+   * whose raw loanTable spelling collides with the Bengali homograph (e.g. {@code "or"} ->
+   * {@code "ওর"} in loanTable, whereas English "or" in Pure Bangla should be {@code "অর"}).
+   * Kept separate from {@link #CURATED_BANGLA_LOANS} so Mixed Mode and Bengali contexts
+   * ({@code "or bari"} -> {@code "ওর বাড়ি"}) stay strictly unaffected.
+   */
+  static final HashMap<String, String> COLLISION_ENGLISH_LOAN = map(
+      "or", "অর");
+
+  static String collisionEnglishLoan(String lo) {
+    return lo == null ? null : COLLISION_ENGLISH_LOAN.get(lo);
+  }
+
   private static final HashSet<String> NATIVE_BN_HOMOGRAPHS = new HashSet<>(java.util.Arrays.asList(
       "আর", "নাও", "রং", "কার", "বাস", "কল", "ইট", "মে", "হুম", "কি",
       "গত", "মত", "কাজ", "জানেন", "ব্যবহার", "আমার", "তোমার",

@@ -19,6 +19,7 @@ object PatchCatalog {
         ramblerCursorEditingPatch,
         ramblerAppContextPatch,
         ramblerProductivityToolsPatch,
+        ramblerVoiceOrbPatch,
     )
 
     fun publishedInventory(version: String): String {

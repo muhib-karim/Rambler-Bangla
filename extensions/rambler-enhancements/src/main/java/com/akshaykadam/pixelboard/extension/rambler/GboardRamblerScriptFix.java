@@ -2143,8 +2143,15 @@ public final class GboardRamblerScriptFix {
                 return hit;
             }
             hit = COLLISION_BANGLA.get(lo);
-            if (hit != null && !hasPureEnglishNeighborsOnBothSides(tokens, kind, j)) {
-                return hit;
+            if (hit != null) {
+                if (!hasPureEnglishNeighborsOnBothSides(tokens, kind, j)) {
+                    return hit;
+                }
+                java.lang.String collLoan =
+                        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.collisionEnglishLoan(lo);
+                if (collLoan != null) {
+                    return collLoan;
+                }
             }
             hit = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.banglish(lo);
             if (hit != null) {
@@ -2192,7 +2199,10 @@ public final class GboardRamblerScriptFix {
             java.lang.String bnCand,
             java.lang.String prevBn,
             java.lang.String nextBn) {
-        java.lang.String loanCand = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.loanTableDirect(lo);
+        java.lang.String loanCand = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.collisionEnglishLoan(lo);
+        if (loanCand == null) {
+            loanCand = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.loanTableDirect(lo);
+        }
         if (loanCand == null) {
             loanCand = convertTokenLoan(tok, lo);
         }
