@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.4.0] - 2026-12-06
+
+**New 62nd Morphe Patch (`Row Swipe Undo & Redo`): Horizontal Left/Right Swipe Undo, Redo & Optional Flexboard-Style Delete Word on Keyboard Rows 2 & 3 (Closes #93).**
+
+### New Patch: `Row Swipe Undo & Redo` (62nd Morphe Patch)
+- **2nd & 3rd Row Horizontal Swipe Gestures (`RowSwipeUndoPatch.kt`, `RamblerRowSwipeGesture.java`, `RamblerRowSwipeRuntime.java`):**
+  - Swipe left on the 2nd letter row (`C01..C13`, e.g. `A–L` / Bangla middle row) or 3rd letter row (`B00..B12`, e.g. `Z–M` / Bangla lower row) to **Undo** (or **Delete previous word**, Flexboard style) and swipe right to **Redo** (or **Restore deleted word**).
+  - Works seamlessly across English QWERTY, Bangla (Phonetic, Alphabetical, Probhat, InScript), and Symbol layouts while leaving **Swipeable Custom Top Row**, **Shift** (`key_pos_shift`), **Backspace swipe-to-delete** (`key_pos_del`), **Spacebar cursor-glide** (`key_pos_space`), **Long-Press Quick Actions**, accented letter popups, fast two-thumb typing, and diagonal Glide Typing completely untouched.
+- **Native Gboard `UndoExtension` Engine + Android Editor Fallback (`RamblerDynamicResolver.kt`, `RamblerSharedPatches.kt`):**
+  - Dynamically fingerprints Gboard's own built-in `UndoExtension` / `UndoStack` / `UndoRange` (zero hardcoded obfuscated names) and captures the live instance on creation so Undo & Redo work across every Android app (WhatsApp, Telegram, Chrome, Notes, Compose, WebViews), automatically falling back to `InputConnection.performContextMenuAction(android.R.id.undo / redo)` whenever Gboard's stack is empty or suspended.
+  - **Flexboard-Style Delete Word / Restore Mode:** Optional swipe-left mode deletes the active selection or previous word with full Bengali Unicode safety (preserving matras, hasanta conjuncts, candrabindu, ZWJ/ZWNJ, and English contractions) and caches deleted words in a bounded per-editor stack (strictly skipping password fields and clearing on editor changes) so swipe-right restores them instantly.
+- **Live Settings UI & Backup (`GboardRowSwipeUndoSettingsFeature.java`, `GboardKeyboardToolsSettingsGroupFeature.java`, `RamblerBackupManager.java`):**
+  - Located right under **Swipeable Custom Top Row** at **Settings → Patches → Keyboard → Keyboard Tools → Row 2 & 3 Swipe Undo & Redo** (opt-in OFF by default to preserve horizontal Glide Typing unless enabled; takes effect immediately with zero restart, with **Action mode** and **Active rows** pickers plus Settings Search Index and Backup & Restore parity).
+
 ## [37.3.1] - 2026-12-06
 
 **Fixes Rambler+ Dictation Flickering Inside Gboard's Built-In Horizontal & Vertical Voice Toolbar and Simplifies the Voice Toolbar Experience.**

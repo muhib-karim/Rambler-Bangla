@@ -1,6 +1,6 @@
 # User guide
 
-Welcome to **Rambler Bangla (`v37.3.1`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
+Welcome to **Rambler Bangla (`v37.4.0`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
 
 ## Contents
 
@@ -19,7 +19,7 @@ Welcome to **Rambler Bangla (`v37.3.1`)** — a Bengali-first voice typing & Gbo
 
 Choose either install path — both install **Rambler Bangla** side-by-side (`com.aidev2024.ramblerbangla`) without replacing stock Gboard:
 
-1. **Direct APK (Fastest):** Download `RamblerBangla-v37.3.1-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
+1. **Direct APK (Fastest):** Download `RamblerBangla-v37.4.0-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
 2. **Self-Patch via Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap [Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard) (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick an official Gboard `18.5.4.993608717-release-arm64-v8a` APK you obtain yourself, select patches, and tap **Patch**.
 
 ---
@@ -45,11 +45,11 @@ How dictation behaves by active keyboard:
 
 ## Reorganized settings map
 
-`v37.3.1` unlocks Gboard's built-in horizontal & vertical **Voice Toolbar** right in the quick menu with working **Rambler+** dictation (`VoiceKeyboardFacilitator` flicker fix) and defaults to the clean **Classic All-in-One Grid** (zero `"Hold and drag to customize"` banner) alongside the zero-overlap menu layout across **Patches**, **Rambler Enhancements**, **Voice typing**, and **About**:
+`v37.4.0` adds **Row 2 & 3 Swipe Undo & Redo** right under **Swipeable Custom Top Row** in **Typing Tools & Gestures** (supporting both **Undo / Redo (Gboard native)** and **Delete word / Restore (Flexboard)** modes, active-row selection for **2nd & 3rd**, **2nd only**, or **3rd only**, opt-in OFF by default, zero restart needed), building on Gboard's built-in horizontal & vertical **Voice Toolbar** (with working **Rambler+** dictation) and the clean **Classic All-in-One Grid** default alongside the zero-overlap menu layout across **Patches**, **Rambler Enhancements**, **Voice typing**, and **About**:
 
 | Settings path | What's inside |
 | --- | --- |
-| **Settings → Patches → Keyboard** | **SwiftKey Mode** (all switches OFF by default, including **Typed Text Shortcuts**), **Appearance & Theme** (**AMOLED Dark Keyboard (#000000)** default OFF, Frosted Glass, Custom Theme, Rounded Panel, Spacebar Logo, Emoji Size), **Layout & Toolbar**, **Typing Tools & Gestures** (**Calculator 2.0**, Swipeable Top Row, Cursor Trackpad, OCR, Shift-Delete, Swipe-Down Dismiss), and **Personalized Strip (`@`, `/`, `#`, Emails)** (master toggle, `#hashtags`, dynamic `/date`/`/time`/`/now`/`/bdate` macros, Quick Add, Clear, and **Manage saved entries, pins & `/snippets`** which opens the tabbed Strip Manager and returns directly to `Patches` on close). |
+| **Settings → Patches → Keyboard** | **SwiftKey Mode** (all switches OFF by default, including **Typed Text Shortcuts**), **Appearance & Theme** (**AMOLED Dark Keyboard (#000000)** default OFF, Frosted Glass, Custom Theme, Rounded Panel, Spacebar Logo, Emoji Size), **Layout & Toolbar**, **Typing Tools & Gestures** (**Calculator 2.0**, Swipeable Top Row, **Row 2 & 3 Swipe Undo & Redo**, Cursor Trackpad, OCR, Shift-Delete, Swipe-Down Dismiss), and **Personalized Strip (`@`, `/`, `#`, Emails)** (master toggle, `#hashtags`, dynamic `/date`/`/time`/`/now`/`/bdate` macros, Quick Add, Clear, and **Manage saved entries, pins & `/snippets`** which opens the tabbed Strip Manager and returns directly to `Patches` on close). |
 | **Settings → Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap direct launcher into the **Rambler Enhancements** Hub — no duplicate submenu), **AI & Voice Input** (AI Writing Tools, Advanced Voice Typing, Bluetooth Mic), and **Language Models**. |
 | **Settings → Patches → Clipboard & Sharing** | **Drag-to-reorder clips** (atomic two-phase permanent 4-direction reorder inside Pinned/Recent), **Quick-paste chip**, Clipboard retention/columns/Select All, Web Clipboard, and **LAN FTP Server**. |
 | **Settings → Patches → System & Preferences** | **Settings Style**, **Hide launcher icon**, **Patch UI language**, **Backup & Restore** (canonical 1-tap full archive covering Patches, Rambler Bangla/Voice/Strip/SwiftKey/AMOLED, and Gboard personal data — also imports legacy standalone `.json` backups), and **Developer options**. |

@@ -165,6 +165,12 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
             behavior.put("directToVoiceToolbar",
                     RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            behavior.put("rowSwipeUndoEnabled",
+                    RamblerEnhancementsSettings.readRowSwipeUndoEnabled(context));
+            behavior.put("rowSwipeUndoMode",
+                    RamblerEnhancementsSettings.readRowSwipeUndoMode(context));
+            behavior.put("rowSwipeUndoRows",
+                    RamblerEnhancementsSettings.readRowSwipeUndoRows(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions & spoken edit commands
@@ -577,6 +583,27 @@ public final class RamblerBackupManager {
                                     "directToVoiceToolbar",
                                     RamblerEnhancementsSettings.DEFAULT_DIRECT_TO_VOICE_TOOLBAR));
                     restoredVoiceToolbarFlags = true;
+                }
+                if (behavior.has("rowSwipeUndoEnabled")) {
+                    RamblerEnhancementsSettings.writeRowSwipeUndoEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "rowSwipeUndoEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ENABLED));
+                }
+                if (behavior.has("rowSwipeUndoMode")) {
+                    RamblerEnhancementsSettings.writeRowSwipeUndoMode(
+                            context,
+                            behavior.optString(
+                                    "rowSwipeUndoMode",
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_MODE));
+                }
+                if (behavior.has("rowSwipeUndoRows")) {
+                    RamblerEnhancementsSettings.writeRowSwipeUndoRows(
+                            context,
+                            behavior.optString(
+                                    "rowSwipeUndoRows",
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ROWS));
                 }
                 restoredSections++;
             }

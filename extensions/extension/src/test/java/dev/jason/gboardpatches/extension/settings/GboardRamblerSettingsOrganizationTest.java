@@ -26,9 +26,12 @@ import java.util.Set;
 import dev.jason.gboardpatches.extension.keyboard.GboardAmoledDarkKeyboardSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardAtMentionSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardAppearanceSettingsGroupFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardToolsSettingsGroupFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardLauncherIconSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardRamblerEnhancementsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs;
+import dev.jason.gboardpatches.extension.keyboard.GboardRowSwipeUndoSettingsFeature;
+import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSettingsFeature;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, manifest = Config.NONE)
@@ -68,6 +71,19 @@ public final class GboardRamblerSettingsOrganizationTest {
         Assert.assertTrue(
                 "AMOLED must be the first child of Appearance & Theme",
                 appearanceChildren.get(0) instanceof GboardAmoledDarkKeyboardSettingsFeature);
+
+        GboardKeyboardToolsSettingsGroupFeature tools =
+                findFirst(roots, GboardKeyboardToolsSettingsGroupFeature.class);
+        Assert.assertNotNull(tools);
+        List<GboardPatchesSettingsContract.Feature> toolsChildren =
+                tools.getNavigationChildren();
+        Assert.assertTrue(toolsChildren.size() >= 2);
+        Assert.assertTrue(
+                "Top Row Swipe must be first under Keyboard Tools",
+                toolsChildren.get(0) instanceof GboardTopRowSwipeSettingsFeature);
+        Assert.assertTrue(
+                "Row 2 & 3 Swipe Undo & Redo must sit right under Top Row Swipe",
+                toolsChildren.get(1) instanceof GboardRowSwipeUndoSettingsFeature);
 
         GboardLauncherIconSettingsFeature launcher =
                 findFirst(roots, GboardLauncherIconSettingsFeature.class);
@@ -237,6 +253,48 @@ public final class GboardRamblerSettingsOrganizationTest {
         Assert.assertFalse(
                 "PREF_KEY_HIDE_LAUNCHER_ICON must not be written when PM fails",
                 prefs.contains(GboardRamblerKeyboardPrefs.PREF_KEY_HIDE_LAUNCHER_ICON));
+    }
+
+    @Test
+    public void rowSwipeUndoSettingsScreenPersistsMasterToggleModeAndActiveRows() {
+        Assert.assertFalse(GboardRamblerKeyboardPrefs.readRowSwipeUndoEnabled(app));
+        Assert.assertEquals(
+                GboardRamblerKeyboardPrefs.ROW_SWIPE_MODE_UNDO_REDO,
+                GboardRamblerKeyboardPrefs.readRowSwipeUndoMode(app));
+        Assert.assertEquals(
+                GboardRamblerKeyboardPrefs.ROW_SWIPE_ROWS_BOTH,
+                GboardRamblerKeyboardPrefs.readRowSwipeUndoRows(app));
+
+        GboardRowSwipeUndoSettingsFeature feature = new GboardRowSwipeUndoSettingsFeature(app);
+        Assert.assertTrue(feature.isAvailable(app));
+        Assert.assertTrue(feature.showRootEntryToggle());
+
+        GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
+        GboardPatchesSettingsContract.Screen initial = feature.buildScreen(host);
+        List<GboardPatchesSettingsContract.Row> rows = initial.getSections().get(0).getItems();
+        Assert.assertEquals(3, rows.size());
+        Assert.assertFalse(rows.get(1).isEnabled());
+        Assert.assertFalse(rows.get(2).isEnabled());
+
+        ((GboardPatchesSettingsContract.ToggleRow) rows.get(0)).getToggleAction().accept(true);
+        Assert.assertTrue(GboardRamblerKeyboardPrefs.readRowSwipeUndoEnabled(app));
+
+        GboardPatchesSettingsContract.Screen enabledScreen = feature.buildScreen(host);
+        List<GboardPatchesSettingsContract.Row> enabledRows =
+                enabledScreen.getSections().get(0).getItems();
+        Assert.assertTrue(enabledRows.get(1).isEnabled());
+        Assert.assertTrue(enabledRows.get(2).isEnabled());
+
+        Assert.assertTrue(GboardRamblerKeyboardPrefs.writeRowSwipeUndoMode(
+                app, GboardRamblerKeyboardPrefs.ROW_SWIPE_MODE_DELETE_WORD));
+        Assert.assertTrue(GboardRamblerKeyboardPrefs.writeRowSwipeUndoRows(
+                app, GboardRamblerKeyboardPrefs.ROW_SWIPE_ROWS_SECOND_ONLY));
+        Assert.assertEquals(
+                GboardRamblerKeyboardPrefs.ROW_SWIPE_MODE_DELETE_WORD,
+                GboardRamblerKeyboardPrefs.readRowSwipeUndoMode(app));
+        Assert.assertEquals(
+                GboardRamblerKeyboardPrefs.ROW_SWIPE_ROWS_SECOND_ONLY,
+                GboardRamblerKeyboardPrefs.readRowSwipeUndoRows(app));
     }
 
     private static void collectUniqueFeatureClasses(
