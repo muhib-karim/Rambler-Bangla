@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.2.2] - 2026-12-06
+
+**Removes the duplicate `Rambler Enhancements` row from the parent `Voice typing` screen.**
+
+- **Single `Voice typing → Rambler+` entry (`RamblerSharedPatches.kt`, `RamblerEnhancementsPatchTest.kt`):** Stopped injecting a duplicate `Rambler Enhancements` row onto Gboard's parent `Voice typing` screens (`setting_voice_unified.xml` / `setting_voice.xml`) when `setting_jetson_voice.xml` (**Rambler+**) is present — keeping **Rambler Enhancements** strictly inside **Voice typing → Rambler+** (plus 1-tap under **Patches → Voice & Smart Input** and the toolbar `Rambler` icon), with fallback only if a future build lacks `setting_jetson_voice.xml`.
+
 ## [37.2.1] - 2026-12-06
 
 **Zero-Overlap Settings Cleanup — eliminates every remaining overlapping menu across `Patches`, `Rambler Enhancements`, `Voice typing`, and `About` so every setting has one clear home.**

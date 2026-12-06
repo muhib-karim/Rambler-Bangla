@@ -1435,26 +1435,31 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         }
 
         var injectedCount = 0
+        val voiceXmls = listOf(
+            "res/xml/setting_voice_unified.xml",
+            "res/xml/setting_voice.xml",
+        )
 
-        // 3. Inject exhaustive native controls into Gboard's Rambler voice typing screen
-        if (get(JETSON_VOICE_SETTINGS_XML).isFile) {
+        // 3. Inject a single clean Rambler Enhancements link inside Gboard's Rambler+ screen
+        //    (setting_jetson_voice.xml). Do NOT duplicate it onto the parent Voice typing screen
+        //    (setting_voice_unified.xml / setting_voice.xml) when setting_jetson_voice.xml exists.
+        val hasJetsonVoiceXml = get(JETSON_VOICE_SETTINGS_XML).isFile
+        if (hasJetsonVoiceXml) {
             document(JETSON_VOICE_SETTINGS_XML).use { doc ->
                 injectExhaustiveJetsonVoicePreferences(doc, selected)
             }
             injectedCount++
         }
 
-        // 4. Keep unified Rambler Enhancements entry in Voice typing screens
-        val voiceXmls = listOf(
-            "res/xml/setting_voice_unified.xml",
-            "res/xml/setting_voice.xml",
-        )
-        for (xmlPath in voiceXmls) {
-            if (!get(xmlPath).isFile) continue
-            document(xmlPath).use { doc ->
-                injectSettingsEntryPreference(doc)
+        // 4. Fallback only for Gboard builds that lack setting_jetson_voice.xml
+        if (shouldInjectParentVoiceTypingFallback(hasJetsonVoiceXml)) {
+            for (xmlPath in voiceXmls) {
+                if (!get(xmlPath).isFile) continue
+                document(xmlPath).use { doc ->
+                    injectSettingsEntryPreference(doc)
+                }
+                injectedCount++
             }
-            injectedCount++
         }
         if (injectedCount == 0) {
             throw PatchException(
@@ -1715,6 +1720,9 @@ internal fun ensureLauncherQueries(manifestDoc: Document) {
         queries.appendChild(intentEl)
     }
 }
+
+internal fun shouldInjectParentVoiceTypingFallback(hasJetsonVoiceXml: Boolean): Boolean =
+    !hasJetsonVoiceXml
 
 internal fun injectSettingsEntryPreference(screenDoc: Document) {
     val root = screenDoc.documentElement

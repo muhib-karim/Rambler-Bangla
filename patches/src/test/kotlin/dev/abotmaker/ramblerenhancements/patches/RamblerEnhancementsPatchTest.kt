@@ -162,6 +162,9 @@ class RamblerEnhancementsPatchTest {
             </PreferenceScreen>
             """.trimIndent(),
         )
+        // Never duplicate Rambler Enhancements on parent Voice typing screen when Rambler+ screen exists.
+        assertEquals(false, shouldInjectParentVoiceTypingFallback(hasJetsonVoiceXml = true))
+        assertEquals(true, shouldInjectParentVoiceTypingFallback(hasJetsonVoiceXml = false))
         injectSettingsEntryPreference(voiceScreen)
         injectSettingsEntryPreference(voiceScreen)
         assertEquals(1, voiceScreen.getElementsByTagName("Preference").length)

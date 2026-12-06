@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v37.2.1: 3-Mode Bangla &amp; Mixed Voice Engine &amp; 60-patch Morphe suite for Gboard 18.5.4" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v37.2.2: 3-Mode Bangla &amp; Mixed Voice Engine &amp; 60-patch Morphe suite for Gboard 18.5.4" width="100%"></p>
 
 <h3 align="center">Dictate in Bangla. Get Bangla. Zero-hallucination 3-mode Bangla &amp; Mixed voice engine + 60 Morphe patches for Gboard 18.5.4.</h3>
 
@@ -33,7 +33,7 @@
 
 ---
 
-## Live Dictation Examples (`v37.2.1`)
+## Live Dictation Examples (`v37.2.2`)
 
 Verified on-device deterministic outputs (under 5 ms, zero extra model downloads, zero word drops):
 
@@ -52,10 +52,10 @@ Verified on-device deterministic outputs (under 5 ms, zero extra model downloads
 
 Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`com.aidev2024.ramblerbangla`) with its own `র` icon:
 
-- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v37.2.1-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate (`679cfdec...`) so **Settings → About → App updates** can download, `SHA256SUMS.txt`-verify, and install future updates in 1 tap.
-- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-37.2.1.mpp` from Releases.)*
+- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v37.2.2-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate (`679cfdec...`) so **Settings → About → App updates** can download, `SHA256SUMS.txt`-verify, and install future updates in 1 tap.
+- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-37.2.2.mpp` from Releases.)*
 
-> **Upgrading from `v37.0.0`:** `v37.0.1+` (including `v37.2.1`) automatically deletes any leftover `rambler-neural/` cache directory on startup, freeing ~248 MB immediately with zero manual steps.
+> **Upgrading from `v37.0.0`:** `v37.0.1+` (including `v37.2.2`) automatically deletes any leftover `rambler-neural/` cache directory on startup, freeing ~248 MB immediately with zero manual steps.
 
 ---
 
@@ -79,7 +79,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v37.2.1 feature overview poster" width="100%" />
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v37.2.2 feature overview poster" width="100%" />
 </p>
 
 | Feature | What It Gives You Every Day |
@@ -112,7 +112,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 | **Settings → Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap direct open into the Rambler Enhancements Hub — no duplicate submenu), **AI & Voice Input** (AI Writing Tools, Advanced Voice Typing, Bluetooth Mic), and **Language Models** |
 | **Settings → Patches → Clipboard & Sharing** | **Drag-to-reorder clips** (atomic two-phase image swap), **Quick-paste clipboard chip**, Web Clipboard + image sync, and **LAN FTP Server** |
 | **Settings → Patches → System & Preferences** | **Settings Style**, **Hide launcher icon**, **Patch UI Language**, **Backup & Restore** (canonical 1-tap full bundle for Patches + Rambler + Gboard data, also imports standalone `.json` files), and **Developer Options** |
-| **Settings → Voice typing → Rambler Enhancements** | **Rambler Bangla (engine & modes)** (script modes, Bengali numerals `০-৯`, **Spoken Bangla ITN**, **Auto-Punctuation** Smart/Dari-only), **Live Dictation Playground**, **Hex Waveforms**, **Instructions & app rules**, **Dictation & reliability** (`250 ms` rotation grace, Auto Parallel Retry, **Max dictation duration**, and **Rambler auto-stop** silence timeout), **Dictation Haptics**, **Voice actions, spoken snippets & ReDoS-guarded replace**, **Voice dictionary + Auto-Learn + Fix & Learn 2.0 + Contact names**, and **Dictation Insights 2.0** (7-day sparklines & history) |
+| **Settings → Voice typing → Rambler+ → Rambler Enhancements** | **Rambler Bangla (engine & modes)** (script modes, Bengali numerals `০-৯`, **Spoken Bangla ITN**, **Auto-Punctuation** Smart/Dari-only), **Live Dictation Playground**, **Hex Waveforms**, **Instructions & app rules**, **Dictation & reliability** (`250 ms` rotation grace, Auto Parallel Retry, **Max dictation duration**, and **Rambler auto-stop** silence timeout), **Dictation Haptics**, **Voice actions, spoken snippets & ReDoS-guarded replace**, **Voice dictionary + Auto-Learn + Fix & Learn 2.0 + Contact names**, and **Dictation Insights 2.0** (7-day sparklines & history) |
 | **Settings → About → App auto-updates** | **Auto-check for updates** toggle and **Check for updates now** (single-flight `SHA256SUMS.txt`-verified 1-tap install with Cancel support; an alert card also appears atop Rambler Enhancements whenever a newer release is available) |
 
 ---
@@ -224,7 +224,8 @@ Android verifies and optimizes the ~89 MB full keyboard package in the backgroun
 
 ## Roadmap
 
-- **Latest Release — [`v37.2.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.2.1) (2026-12-06):** Zero-Overlap Settings Cleanup — replaced the 6-row duplicate submenu in **Patches → Voice & Smart Input → Rambler Bangla & Voice** with a 1-tap direct launcher, collapsed `Voice typing → Rambler voice typing` to 1 clean row, unified **Backup & Restore** strictly in **Patches → System & Preferences**, unified **App Updates** strictly in **Settings → About** (+ dynamic Hub alert banner when an update exists), moved **Rambler auto-stop** right beside **Max dictation duration** in **Dictation & reliability**, auto-closed the Personalized Strip Manager trampoline, and clarified typed vs strip vs spoken snippet labels. Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest Release — [`v37.2.2`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.2.2) (2026-12-06):** Removed the duplicate **Rambler Enhancements** row from the parent **Voice typing** screen (keeping it strictly inside **Voice typing → Rambler+** plus 1-tap under **Patches → Voice & Smart Input**). Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Previous — [`v37.2.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.2.1) (2026-12-06):** Zero-Overlap Settings Cleanup — 1-tap direct launcher in **Patches → Voice & Smart Input**, unified **Backup & Restore** in **Patches → System**, single **App Updates** home in **About** (+ dynamic Hub banner), **Rambler auto-stop** paired beside **Max dictation duration**, and auto-closing Strip Manager trampoline.
 - **Previous — [`v37.2.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.2.0) (2026-12-05):** Clean Settings Reorganization & Colab-trained pure-Java on-device ML release (`RBLM v3` `104,003` trigrams + `1,663` compound merges + `42` BanglaBERT confusables, `RBCS v1` Code-Switch CRF, `RBPN v1` Auto-Punctuation CRF, Spoken Bangla ITN & Edit Commands, Live Dictation Playground, Personalized Strip 2.0, Fix & Learn 2.0, Insights 2.0, Calculator 2.0, Direct Boot CE safety).
 - **Previous — [`v37.1.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.1.0) (2026-12-05):** Production-grade Bangla & Mixed dictation accuracy release (`150,230`-word BD lexicon, `RBLM v2`, `/command` strip suggestions, atomic clipboard reorder, ReDoS guard, single-flight SHA-256 OTA).
 - **Next:** Track Gboard `18.8.x` once upstream targets stabilize (`Lwim → Lauco`) and continue expanding real-device Bangladeshi Bangla & Mixed dictation accuracy with zero-hallucination deterministic verification.

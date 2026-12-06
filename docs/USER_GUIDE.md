@@ -1,6 +1,6 @@
 # User guide
 
-Welcome to **Rambler Bangla (`v37.2.1`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
+Welcome to **Rambler Bangla (`v37.2.2`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
 
 ## Contents
 
@@ -19,7 +19,7 @@ Welcome to **Rambler Bangla (`v37.2.1`)** — a Bengali-first voice typing & Gbo
 
 Choose either install path — both install **Rambler Bangla** side-by-side (`com.aidev2024.ramblerbangla`) without replacing stock Gboard:
 
-1. **Direct APK (Fastest):** Download `RamblerBangla-v37.2.1-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
+1. **Direct APK (Fastest):** Download `RamblerBangla-v37.2.2-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
 2. **Self-Patch via Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap [Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard) (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick an official Gboard `18.5.4.993608717-release-arm64-v8a` APK you obtain yourself, select patches, and tap **Patch**.
 
 ---
@@ -45,7 +45,7 @@ How dictation behaves by active keyboard:
 
 ## Reorganized settings map
 
-`v37.2.1` eliminates every remaining overlapping menu across **Patches**, **Rambler Enhancements**, **Voice typing**, and **About** so every setting lives in one obvious home:
+`v37.2.2` eliminates every remaining overlapping menu across **Patches**, **Rambler Enhancements**, **Voice typing**, and **About** so every setting lives in one obvious home:
 
 | Settings path | What's inside |
 | --- | --- |
@@ -53,7 +53,7 @@ How dictation behaves by active keyboard:
 | **Settings → Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap direct launcher into the **Rambler Enhancements** Hub — no duplicate submenu), **AI & Voice Input** (AI Writing Tools, Advanced Voice Typing, Bluetooth Mic), and **Language Models**. |
 | **Settings → Patches → Clipboard & Sharing** | **Drag-to-reorder clips** (atomic two-phase permanent 4-direction reorder inside Pinned/Recent), **Quick-paste chip**, Clipboard retention/columns/Select All, Web Clipboard, and **LAN FTP Server**. |
 | **Settings → Patches → System & Preferences** | **Settings Style**, **Hide launcher icon**, **Patch UI language**, **Backup & Restore** (canonical 1-tap full archive covering Patches, Rambler Bangla/Voice/Strip/SwiftKey/AMOLED, and Gboard personal data — also imports legacy standalone `.json` backups), and **Developer options**. |
-| **Settings → Voice typing → Rambler Enhancements** | **Rambler Bangla (engine & modes)** (3-keyboard script correction, Bengali numerals `০-৯`, **Spoken Bangla ITN**, **Auto-punctuation** Smart/Dari-only), **Live Dictation Playground**, **Hex Waveforms** (Android 10–16, `reduceMotion`-aware), **Instructions & app rules**, **Dictation & reliability** (`250 ms` rotation grace, Auto Parallel Retry, **Max dictation duration**, and **Rambler auto-stop** silence timeout), **Dictation Haptics**, **Voice actions, spoken snippets & ReDoS-guarded replace**, **Voice dictionary + Auto-Learn + Fix & Learn 2.0 + Contact names**, and **Dictation Insights 2.0** (7-day rolling sparklines, Bangla/Mixed/English split, typing WPM baseline & local history). |
+| **Settings → Voice typing → Rambler+ → Rambler Enhancements** | **Rambler Bangla (engine & modes)** (3-keyboard script correction, Bengali numerals `০-৯`, **Spoken Bangla ITN**, **Auto-punctuation** Smart/Dari-only), **Live Dictation Playground**, **Hex Waveforms** (Android 10–16, `reduceMotion`-aware), **Instructions & app rules**, **Dictation & reliability** (`250 ms` rotation grace, Auto Parallel Retry, **Max dictation duration**, and **Rambler auto-stop** silence timeout), **Dictation Haptics**, **Voice actions, spoken snippets & ReDoS-guarded replace**, **Voice dictionary + Auto-Learn + Fix & Learn 2.0 + Contact names**, and **Dictation Insights 2.0** (7-day rolling sparklines, Bangla/Mixed/English split, typing WPM baseline & local history). |
 | **Settings → About → App auto-updates** | Toggle **Auto-check for updates** or tap **Check for updates now** for single-flight, `SHA256SUMS.txt`-verified in-app updates directly from GitHub Releases (with live Cancel button, rotation-safe installer handoff, and an automatic alert banner atop Rambler Enhancements whenever a newer release exists). |
 
 ---
