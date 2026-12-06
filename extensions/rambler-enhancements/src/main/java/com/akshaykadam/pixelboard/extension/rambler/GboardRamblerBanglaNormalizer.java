@@ -797,6 +797,9 @@ public final class GboardRamblerBanglaNormalizer {
             out = fixClauseFinalJoniNa(out);
         }
         out = disambiguateWithinSharedColdDeadline(out);
+        if (out.contains("পরতে")) {
+            out = fixContextualStudyPorteToPordte(out);
+        }
         out = fixBengaliCalendarContext(out);
         if (out.contains("লেখ")) {
             out = fixNounLekhToLekha(out);
@@ -1690,6 +1693,86 @@ public final class GboardRamblerBanglaNormalizer {
                         sb = new StringBuilder(n + 8);
                     }
                     sb.append(text, last, idx).append("আজ");
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
+    }
+
+    private static final Set<String> CLOTHING_NOUNS_FOR_PORTE = buildSet(
+            "জামা", "জুতা", "জুতো", "শাড়ি", "কাপড়", "শার্ট", "প্যান্ট", "চশমা",
+            "পাঞ্জাবি", "গেঞ্জি", "টুপি", "ঘড়ি", "মালা", "স্যান্ডেল", "বোরকা",
+            "হিজাব", "মাস্ক", "পোশাক", "জ্যাকেট", "কোট", "সোয়েটার", "ব্লাউজ",
+            "লুঙ্গি", "ওড়না", "মোজা", "বেল্ট", "জামাকাপড়");
+
+    private static final Set<String> STUDY_PORTE_PREV = buildSet(
+            "বই", "বইটা", "বইগুলো", "কোরআন", "কুরআন", "নামাজ", "নামায", "দোয়া",
+            "হাদিস", "সূরা", "সুরা", "পড়া", "গল্প", "কবিতা", "খবর", "পত্রিকা",
+            "সংবাদপত্র", "উপন্যাস", "ক্লাস", "ক্লাসে", "স্কুলে", "কলেজে",
+            "মাদ্রাসায়", "মাদরাসায়", "বিশ্ববিদ্যালয়ে", "ইউনিভার্সিটিতে",
+            "কোচিংয়ে", "টিউশনিতে", "প্রাইভেট", "প্রাইভেটে", "লাইব্রেরিতে", "টেবিলে");
+
+    private static final Set<String> STUDY_PORTE_NEXT = buildSet(
+            "যায়", "যাই", "যাব", "যাবো", "যাচ্ছে", "যাচ্ছি", "গেছে", "গেছি", "গিয়েছে",
+            "বসে", "বসব", "বসবো", "বসবে", "বসেছে", "বসেছি",
+            "শিখছে", "শিখেছে", "ভালোবাসে", "ভালোবাসি");
+
+    private static boolean isClothingNounForPorte(String word) {
+        if (word == null || word.isEmpty()) {
+            return false;
+        }
+        if (CLOTHING_NOUNS_FOR_PORTE.contains(word)) {
+            return true;
+        }
+        String[] enclitics = {"গুলো", "গুলা", "টা", "টি"};
+        for (String suf : enclitics) {
+            if (word.length() > suf.length() + 1 && word.endsWith(suf)) {
+                if (CLOTHING_NOUNS_FOR_PORTE.contains(word.substring(0, word.length() - suf.length()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Strictly context-guarded repair of {@code পরতে} &rarr; {@code পড়তে} in unmistakable
+     * study/reading/prayer/motion contexts (e.g. {@code খেলতে যায়, পরতে যায়}, {@code স্কুলে পরতে যায়},
+     * {@code কোরআন পরতে}, {@code বই পরতে}, {@code নামাজ পরতে}), while NEVER touching clothing/wearing
+     * contexts (e.g. {@code জামা পরতে}, {@code কাপড় পরতে}, {@code কাল সকালে পরতে হবে}).
+     */
+    private static String fixContextualStudyPorteToPordte(String text) {
+        StringBuilder sb = null;
+        int n = text.length();
+        int last = 0;
+        int i = 0;
+        final String target = "পরতে";
+        while (i < n) {
+            int idx = text.indexOf(target, i);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + target.length();
+            boolean leftOk = idx == 0 || !isAnyWordChar(text.charAt(idx - 1));
+            boolean rightOk = end == n || !isAnyWordChar(text.charAt(end));
+            if (leftOk && rightOk) {
+                String prev = extractPrevWord(text, idx);
+                String next = extractNextWord(text, end);
+                boolean blockedClothing = isClothingNounForPorte(prev)
+                        || (prev.isEmpty() && isClothingNounForPorte(extractPrevWordCrossingComma(text, idx)));
+                if (!blockedClothing && (STUDY_PORTE_PREV.contains(prev) || STUDY_PORTE_NEXT.contains(next))) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 8);
+                    }
+                    sb.append(text, last, idx).append("পড়তে");
                     last = end;
                     i = end;
                     continue;

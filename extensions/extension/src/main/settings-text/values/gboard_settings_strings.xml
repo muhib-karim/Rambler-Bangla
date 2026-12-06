@@ -486,7 +486,7 @@
     <string name="gboard_patches_bluetooth_microphone_error_summary">The Bluetooth microphone settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_bluetooth_microphone_section_behavior">Behavior</string>
     <string name="gboard_patches_advanced_voice_summary">Controls whether Advanced Voice Typing is forced on.</string>
-    <string name="gboard_patches_advanced_voice_header_summary">Voice typing -&gt; Advanced features、 Add punctuation</string>
+    <string name="gboard_patches_advanced_voice_header_summary">Voice typing -&gt; Advanced features, Add punctuation</string>
     <string name="gboard_patches_advanced_voice_error_title">Advanced Voice Typing unavailable</string>
     <string name="gboard_patches_advanced_voice_error_summary">The Advanced Voice Typing settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_advanced_voice_enabled_title">Enable Advanced Voice Typing</string>
@@ -712,13 +712,16 @@
     <string name="gboard_migration_import_title_row">Import everything (one tap)</string>
     <string name="gboard_migration_import_summary">Restores full backups (.zip) or standalone Patches / Rambler (.json) files</string>
     <string name="gboard_migration_export_done">Everything exported. Move the file to your new phone and tap Import everything.</string>
+    <string name="gboard_migration_export_partial">Backup exported with warnings. Some Gboard data could not be included.</string>
     <string name="gboard_migration_export_failed">Unable to export the full backup.</string>
+    <string name="gboard_migration_export_rambler_failed">Unable to export Rambler Enhancements settings. Unlock your device and try again.</string>
     <string name="gboard_migration_import_title">Import everything?</string>
     <string name="gboard_migration_import_body">This file contains: %1$s. Importing replaces your current settings and Gboard data.</string>
     <string name="gboard_migration_import_contents_title">File contents</string>
     <string name="gboard_migration_import_action">Restore everything</string>
     <string name="gboard_migration_import_action_summary">Replaces current settings and data with the backup</string>
     <string name="gboard_migration_import_done">Everything restored. Restart Gboard to apply every change.</string>
+    <string name="gboard_migration_import_partial">Partially restored. Some parts could not be restored; restart Gboard to apply what succeeded.</string>
     <string name="gboard_migration_import_failed">Nothing could be restored from this file.</string>
     <string name="gboard_migration_import_invalid">That file is not a Rambler/Gboard backup.</string>
     <string name="gboard_migration_working">Working…</string>
