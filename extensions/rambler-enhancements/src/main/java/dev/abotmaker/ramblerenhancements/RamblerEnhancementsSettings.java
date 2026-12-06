@@ -197,7 +197,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
     public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
     public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
-    public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = true;
+    public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = false;
     public static final boolean DEFAULT_VOICE_ORB_AUTO_START = true;
     public static final boolean DEFAULT_VOICE_ORB_ACTION_KEYS = true;
     public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;

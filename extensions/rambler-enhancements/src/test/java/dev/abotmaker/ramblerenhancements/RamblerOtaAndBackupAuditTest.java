@@ -74,8 +74,8 @@ public final class RamblerOtaAndBackupAuditTest {
                 RuntimeEnvironment.getApplication(), false);
         AtomicBoolean cancelFlag = new AtomicBoolean(false);
         RamblerEnhancementsActivity.seedActiveUpdateForTesting(
-                "v37.3.0",
-                "Downloading v37.3.0... 42% (37.0 / 88.0 MB)",
+                "v37.3.1",
+                "Downloading v37.3.1... 42% (37.0 / 88.0 MB)",
                 false,
                 cancelFlag);
 
@@ -101,7 +101,7 @@ public final class RamblerOtaAndBackupAuditTest {
         // Advance static state into PackageInstaller staging while no Activity is live,
         // then resume the rotated Activity -> dialog must reattach with Cancel disabled.
         RamblerEnhancementsActivity.seedActiveUpdateForTesting(
-                "v37.3.0",
+                "v37.3.1",
                 "SHA-256 verified!\nPreparing Android installer... 65%",
                 true,
                 cancelFlag);

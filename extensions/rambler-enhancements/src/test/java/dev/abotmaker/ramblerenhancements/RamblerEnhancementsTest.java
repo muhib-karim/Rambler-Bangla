@@ -2517,7 +2517,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("37.3.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("37.3.1", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();
@@ -2601,14 +2601,14 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
         try {
             // 1. Defaults (both normal unlocked context and null context)
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
+            assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(context));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(context));
             assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
             assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
 
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(null));
+            assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(null));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(null));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(null));
             assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
@@ -2643,7 +2643,7 @@ public final class RamblerEnhancementsTest {
             assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
                     RamblerEnhancementsActivity.normalizeSection(
                             RamblerEnhancementsActivity.SECTION_VOICE_ORB));
-            assertEquals("Voice Orb & Toolbar",
+            assertEquals("Voice Toolbar",
                     RamblerEnhancementsActivity.titleForSection(
                             RamblerEnhancementsActivity.SECTION_VOICE_ORB));
             RamblerEnhancementsActivity.SectionNavigator nav =
