@@ -153,6 +153,18 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoLearnToastEnabled(context));
             behavior.put("autoCheckUpdates",
                     RamblerEnhancementsSettings.readAutoCheckUpdates(context));
+            behavior.put("voiceOrbToolbarEnabled",
+                    RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
+            behavior.put("voiceOrbAutoStart",
+                    RamblerEnhancementsSettings.readVoiceOrbAutoStart(context));
+            behavior.put("voiceOrbActionKeys",
+                    RamblerEnhancementsSettings.readVoiceOrbActionKeys(context));
+            behavior.put("nativeVoiceToolbarEnabled",
+                    RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            behavior.put("autoCollapseOnMic",
+                    RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
+            behavior.put("directToVoiceToolbar",
+                    RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions & spoken edit commands
@@ -356,6 +368,8 @@ public final class RamblerBackupManager {
             }
 
             int restoredSections = 0;
+            boolean restoredVoiceOrbToolbar = false;
+            boolean restoredVoiceToolbarFlags = false;
             List<String> failedSections = new ArrayList<String>();
             JSONObject hiddenFlagsObj = root.optJSONObject("hiddenFlags");
 
@@ -517,6 +531,52 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "autoCheckUpdates",
                                     RamblerEnhancementsSettings.DEFAULT_AUTO_CHECK_UPDATES));
+                }
+                if (behavior.has("voiceOrbToolbarEnabled")) {
+                    RamblerEnhancementsSettings.writeVoiceOrbToolbarEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "voiceOrbToolbarEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_VOICE_ORB_TOOLBAR));
+                    restoredVoiceOrbToolbar = true;
+                }
+                if (behavior.has("voiceOrbAutoStart")) {
+                    RamblerEnhancementsSettings.writeVoiceOrbAutoStart(
+                            context,
+                            behavior.optBoolean(
+                                    "voiceOrbAutoStart",
+                                    RamblerEnhancementsSettings.DEFAULT_VOICE_ORB_AUTO_START));
+                }
+                if (behavior.has("voiceOrbActionKeys")) {
+                    RamblerEnhancementsSettings.writeVoiceOrbActionKeys(
+                            context,
+                            behavior.optBoolean(
+                                    "voiceOrbActionKeys",
+                                    RamblerEnhancementsSettings.DEFAULT_VOICE_ORB_ACTION_KEYS));
+                }
+                if (behavior.has("nativeVoiceToolbarEnabled")) {
+                    RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "nativeVoiceToolbarEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_NATIVE_VOICE_TOOLBAR));
+                    restoredVoiceToolbarFlags = true;
+                }
+                if (behavior.has("autoCollapseOnMic")) {
+                    RamblerEnhancementsSettings.writeAutoCollapseOnMic(
+                            context,
+                            behavior.optBoolean(
+                                    "autoCollapseOnMic",
+                                    RamblerEnhancementsSettings.DEFAULT_AUTO_COLLAPSE_ON_MIC));
+                    restoredVoiceToolbarFlags = true;
+                }
+                if (behavior.has("directToVoiceToolbar")) {
+                    RamblerEnhancementsSettings.writeDirectToVoiceToolbar(
+                            context,
+                            behavior.optBoolean(
+                                    "directToVoiceToolbar",
+                                    RamblerEnhancementsSettings.DEFAULT_DIRECT_TO_VOICE_TOOLBAR));
+                    restoredVoiceToolbarFlags = true;
                 }
                 restoredSections++;
             }
@@ -928,6 +988,12 @@ public final class RamblerBackupManager {
                 restoredSections++;
             }
 
+            if (restoredVoiceToolbarFlags) {
+                RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(context);
+            }
+            if (restoredVoiceOrbToolbar) {
+                RamblerToolbarAccessPoint.refreshRegisteredControllers(context);
+            }
             RamblerFlagRuntime.refreshLiveFlags();
 
             if (!failedSections.isEmpty()) {

@@ -211,6 +211,7 @@ public final class RamblerAtMentionStripRuntime {
         try {
             Context fieldCtx = receiver instanceof Context ctx ? ctx : null;
             RamblerLearnedFixesTracker.onFieldChanged(fieldCtx, info);
+            RamblerVoiceOrbRuntime.onInputViewStarted(receiver, info);
             RamblerTextPipeline.preloadBanglaEnginesAsync();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
                 return;
@@ -246,6 +247,7 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewFinished(Object receiver) {
         try {
             RamblerLearnedFixesTracker.finishTracking();
+            RamblerVoiceOrbRuntime.onInputViewFinished();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
                 return;
             }
@@ -354,6 +356,7 @@ public final class RamblerAtMentionStripRuntime {
         } finally {
             RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
+            RamblerVoiceOrbRuntime.onInputViewFinished();
         }
     }
 

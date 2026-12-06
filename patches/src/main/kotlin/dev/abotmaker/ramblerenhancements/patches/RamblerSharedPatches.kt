@@ -78,6 +78,8 @@ internal const val SPACEBAR_TRIGGER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerSpacebarTrigger;"
 internal const val AT_MENTION_STRIP_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerAtMentionStripRuntime;"
+internal const val VOICE_ORB_RUNTIME_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerVoiceOrbRuntime;"
 
 internal enum class RamblerFeature {
     WAVEFORM,
@@ -94,6 +96,7 @@ internal enum class RamblerFeature {
     AT_MENTION_SUGGESTIONS,
     AMOLED_DARK_KEYBOARD,
     CLIPBOARD_REORDER,
+    VOICE_ORB,
 }
 
 internal class RamblerPatchRunState {
@@ -112,6 +115,7 @@ internal class RamblerPatchRunState {
     var accessPointTargets: AccessPointTargets? = null
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
     var nativeAtMentionTargets: NativeAtMentionTargets? = null
+    var voiceOrbTargets: VoiceOrbTargets? = null
     var agenticCtorHooked: Boolean = false
 }
 
@@ -150,20 +154,7 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         val state = RamblerPatchStateStore.take(this) ?: return@finalize
         if (state.selectedFeatures.isEmpty()) return@finalize
 
-        val needsFlags = state.selectedFeatures.any {
-            it == RamblerFeature.CUSTOM_INSTRUCTIONS ||
-                it == RamblerFeature.PERSONAL_DICTIONARY ||
-                it == RamblerFeature.CURSOR_EDITING ||
-                it == RamblerFeature.APP_CONTEXT ||
-                it == RamblerFeature.PRODUCTIVITY_TOOLS ||
-                it == RamblerFeature.BANGLA_LITE_SCRIPT ||
-                it == RamblerFeature.BANGLA_PHONETIC ||
-                it == RamblerFeature.RAMBLER_EXTRAS ||
-                it == RamblerFeature.HIDDEN_FLAGS ||
-                it == RamblerFeature.AT_MENTION_SUGGESTIONS
-        }
-
-        if (needsFlags) {
+        if (needsFlagHook(state.selectedFeatures)) {
             val flags = state.flagTargets ?: RamblerDynamicResolver.resolveFlagTargets(this).also {
                 state.flagTargets = it
             }
@@ -175,7 +166,8 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 RamblerFeature.CONTACT_NAMES in state.selectedFeatures ||
                 RamblerFeature.CURSOR_EDITING in state.selectedFeatures ||
                 RamblerFeature.APP_CONTEXT in state.selectedFeatures ||
-                RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures
+                RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
+                RamblerFeature.VOICE_ORB in state.selectedFeatures
         if (needsAgenticCtorHook && !state.agenticCtorHooked) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
@@ -198,7 +190,8 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             RamblerFeature.PERSONAL_DICTIONARY in state.selectedFeatures ||
             RamblerFeature.CURSOR_EDITING in state.selectedFeatures ||
             RamblerFeature.APP_CONTEXT in state.selectedFeatures ||
-            RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures
+            RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
+            RamblerFeature.VOICE_ORB in state.selectedFeatures
         if (needsPrefs) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
@@ -210,12 +203,12 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
-        if (RamblerFeature.WAVEFORM in state.selectedFeatures) {
+        if (needsWaveformAudioFeedHooks(state.selectedFeatures)) {
             val waveform = state.waveformTargets
                 ?: RamblerDynamicResolver.resolveWaveformTargets(this).also {
                     state.waveformTargets = it
                 }
-            installLegacyWaveformCloseHook(waveform)
+            installWaveformAudioFeedHooks(waveform)
         }
 
         if (needsSessionBundleHook(state.selectedFeatures)) {
@@ -266,30 +259,46 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         state.prefLaunchTargets = prefLaunch
         installExplicitPreferenceLaunchHook(prefLaunch)
 
-        if (needsProductivityAccessPointAndSpacebarHooks(state.selectedFeatures)) {
+        if (needsAccessPointHooks(state.selectedFeatures)) {
             val apTargets = RamblerDynamicResolver.resolveAccessPointTargets(this)
             if (apTargets != null) {
                 state.accessPointTargets = apTargets
                 installToolbarAccessPointHooks(apTargets)
             }
 
-            val agenticForSpacebar = state.agenticTargets
+            val agenticForTrigger = state.agenticTargets
                 ?: runCatching { RamblerDynamicResolver.resolveAgenticExtension(this) }.getOrNull()
                     ?.also { state.agenticTargets = it }
-            if (agenticForSpacebar != null) {
-                val spacebarTargets = RamblerDynamicResolver.resolveSpacebarTriggerTargets(
-                    this,
-                    agenticForSpacebar.extensionClass,
-                )
-                if (spacebarTargets != null) {
-                    state.spacebarTriggerTargets = spacebarTargets
-                    installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets)
+            if (agenticForTrigger != null) {
+                val spacebarTargets = state.spacebarTriggerTargets
+                    ?: RamblerDynamicResolver.resolveSpacebarTriggerTargets(
+                        this,
+                        agenticForTrigger.extensionClass,
+                    )?.also { state.spacebarTriggerTargets = it }
+                installAgenticExtensionCaptureHook(agenticForTrigger)
+                if (needsProductivityAccessPointAndSpacebarHooks(state.selectedFeatures) &&
+                    spacebarTargets != null
+                ) {
+                    installSpacebarTriggerHooks(agenticForTrigger, spacebarTargets)
                 }
+            }
+        }
+
+        if (RamblerFeature.VOICE_ORB in state.selectedFeatures) {
+            val voiceOrb = state.voiceOrbTargets
+                ?: RamblerDynamicResolver.resolveVoiceOrbTargets(this).also {
+                    state.voiceOrbTargets = it
+                }
+            installVoiceOrbComputeInsetsHook(voiceOrb.computeInsetsMethod)
+            voiceOrb.accessPointsPanelMeasureMethod?.let { measureMethod ->
+                installAccessPointsPanelCompactHook(measureMethod)
             }
         }
 
         if (RamblerFeature.AT_MENTION_SUGGESTIONS in state.selectedFeatures) {
             state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
+        } else if (needsInputViewLifecycleHooks(state.selectedFeatures)) {
+            installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
         }
 
         rewriteDynamicConfigClinit(state)
@@ -618,13 +627,47 @@ internal fun findLeadingInvokeInsertIndex(
     return insertAt
 }
 
-internal fun installAtMentionLifecycleHooksOnClass(
-    imeClass: MutableClass,
-    inputViewFieldRef: String,
+internal fun installVoiceOrbInputViewLifecycleHooks(
+    context: BytecodePatchContext,
+    voiceOrbTargets: VoiceOrbTargets?,
 ) {
-    val helperName = "ramblerBanglaAtMentionSelection"
-    val helperRef = "${imeClass.type}->$helperName(II)V"
+    val computeOwnerType = voiceOrbTargets?.computeInsetsMethod?.definingClass
+    val candidateIme = computeOwnerType?.let { type ->
+        val cls = context.mutableClassDefBy(type)
+        val hasStart = cls.methods.any {
+            it.name == "onStartInputView" &&
+                it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
+                it.returnType == "V"
+        }
+        if (hasStart) cls else null
+    }
+    val imeClass = candidateIme ?: run {
+        val inputViewType = "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
+        var resolvedType: String? = null
+        context.classDefForEach { cls ->
+            if (cls.instanceFields.none { it.type == inputViewType }) return@classDefForEach
+            val hasStart = cls.methods.any {
+                it.name == "onStartInputView" &&
+                    it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
+                    it.returnType == "V"
+            }
+            if (hasStart) {
+                if (resolvedType != null) {
+                    throw PatchException(
+                        "FAIL-CLOSED: Multiple InputMethodService classes own InputView field: $resolvedType and ${cls.type}",
+                    )
+                }
+                resolvedType = cls.type
+            }
+        }
+        val foundType = resolvedType
+            ?: throw PatchException("FAIL-CLOSED: Could not find InputMethodService class with onStartInputView")
+        context.mutableClassDefBy(foundType)
+    }
+    installInputViewLifecycleHooksOnClass(imeClass)
+}
 
+internal fun installInputViewLifecycleHooksOnClass(imeClass: MutableClass) {
     // 1. Hook onStartInputView right after any leading invoke-static hooks (e.g. Manual Incognito)
     val onStart = imeClass.methods.single {
         it.name == "onStartInputView" &&
@@ -644,6 +687,56 @@ internal fun installAtMentionLifecycleHooksOnClass(
             "invoke-static/range {p0 .. p1}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewStarted(Ljava/lang/Object;Landroid/view/inputmethod/EditorInfo;)V",
         )
     }
+
+    // 2. Hook onWindowHidden()V if present so Voice Orb / strip cleans up when IME window hides
+    val onHidden = imeClass.methods.firstOrNull {
+        it.name == "onWindowHidden" && it.parameterTypes.isEmpty() && it.returnType == "V"
+    }
+    val hiddenInsns = onHidden?.implementation?.instructions
+    if (hiddenInsns != null) {
+        val alreadyHasHidden = hiddenInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputWindowHidden") == true
+        }
+        if (!alreadyHasHidden) {
+            onHidden.addInstructions(
+                0,
+                "invoke-static {}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputWindowHidden()V",
+            )
+        }
+    }
+
+    // 3. Hook onFinishInputView(Z)V if present so pending tokens flush / Voice Orb cleans up when view finishes
+    val onFinishView = imeClass.methods.firstOrNull {
+        it.name == "onFinishInputView" &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("Z") &&
+            it.returnType == "V"
+    }
+    val finishViewInsns = onFinishView?.implementation?.instructions
+    if (finishViewInsns != null) {
+        val alreadyHasFinish = finishViewInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputViewFinished") == true
+        }
+        if (!alreadyHasFinish) {
+            val insertAt = findLeadingInvokeInsertIndex(finishViewInsns, skipStatic = true, skipDirect = false)
+            onFinishView.addInstructions(
+                insertAt,
+                "invoke-static/range {p0 .. p0}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewFinished(Ljava/lang/Object;)V",
+            )
+        }
+    }
+}
+
+internal fun installAtMentionLifecycleHooksOnClass(
+    imeClass: MutableClass,
+    inputViewFieldRef: String,
+) {
+    val helperName = "ramblerBanglaAtMentionSelection"
+    val helperRef = "${imeClass.type}->$helperName(II)V"
+
+    // 1. Hook onStartInputView + onWindowHidden + onFinishInputView (idempotent, shared with Voice Orb)
+    installInputViewLifecycleHooksOnClass(imeClass)
 
     // 2. Add private helper and hook onUpdateSelection after any leading invoke-direct helper (e.g. Calculator)
     imeClass.addHelperMethodIfMissing(
@@ -680,44 +773,6 @@ internal fun installAtMentionLifecycleHooksOnClass(
             "invoke-direct {p0, p3, p4}, $helperRef",
         )
     }
-
-    // 3. Hook onWindowHidden at entry
-    val onHidden = imeClass.methods.single {
-        it.name == "onWindowHidden" && it.parameterTypes.isEmpty() && it.returnType == "V"
-    }
-    val hiddenInsns = onHidden.implementation?.instructions
-        ?: throw PatchException("onWindowHidden has no implementation")
-    val alreadyHasHidden = hiddenInsns.any {
-        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-            ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputWindowHidden") == true
-    }
-    if (!alreadyHasHidden) {
-        onHidden.addInstructions(
-            0,
-            "invoke-static {}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputWindowHidden()V",
-        )
-    }
-
-    // 4. Hook onFinishInputView(Z)V if present so pending tokens flush when view finishes
-    val onFinishView = imeClass.methods.firstOrNull {
-        it.name == "onFinishInputView" &&
-            it.parameterTypes.map { p -> p.toString() } == listOf("Z") &&
-            it.returnType == "V"
-    }
-    val finishViewInsns = onFinishView?.implementation?.instructions
-    if (finishViewInsns != null) {
-        val alreadyHasFinish = finishViewInsns.any {
-            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-                ?.reference?.toString()?.contains("RamblerAtMentionStripRuntime;->onInputViewFinished") == true
-        }
-        if (!alreadyHasFinish) {
-            val insertAt = findLeadingInvokeInsertIndex(finishViewInsns, skipStatic = true, skipDirect = false)
-            onFinishView.addInstructions(
-                insertAt,
-                "invoke-static/range {p0 .. p0}, $AT_MENTION_STRIP_RUNTIME_TYPE->onInputViewFinished(Ljava/lang/Object;)V",
-            )
-        }
-    }
 }
 
 internal fun installExtensionActivateHook(targets: ActivateHookTargets) {
@@ -740,6 +795,21 @@ internal fun installCommitPipelineHook(targets: CommitPipelineTargets) {
     )
 }
 
+internal fun needsFlagHook(selected: Set<RamblerFeature>): Boolean =
+    selected.any {
+        it == RamblerFeature.CUSTOM_INSTRUCTIONS ||
+            it == RamblerFeature.PERSONAL_DICTIONARY ||
+            it == RamblerFeature.CURSOR_EDITING ||
+            it == RamblerFeature.APP_CONTEXT ||
+            it == RamblerFeature.PRODUCTIVITY_TOOLS ||
+            it == RamblerFeature.BANGLA_LITE_SCRIPT ||
+            it == RamblerFeature.BANGLA_PHONETIC ||
+            it == RamblerFeature.RAMBLER_EXTRAS ||
+            it == RamblerFeature.HIDDEN_FLAGS ||
+            it == RamblerFeature.AT_MENTION_SUGGESTIONS ||
+            it == RamblerFeature.VOICE_ORB
+    }
+
 internal fun needsSessionBundleHook(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.CUSTOM_INSTRUCTIONS in selected ||
         RamblerFeature.BANGLA_PHONETIC in selected
@@ -754,8 +824,117 @@ internal fun needsVoiceStartKeyboardSyncHook(selected: Set<RamblerFeature>): Boo
     RamblerFeature.BANGLA_PHONETIC in selected ||
         RamblerFeature.BANGLA_LITE_SCRIPT in selected
 
+internal fun needsAccessPointHooks(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.PRODUCTIVITY_TOOLS in selected ||
+        RamblerFeature.VOICE_ORB in selected
+
 internal fun needsProductivityAccessPointAndSpacebarHooks(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.PRODUCTIVITY_TOOLS in selected
+
+internal fun needsInputViewLifecycleHooks(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.AT_MENTION_SUGGESTIONS in selected ||
+        RamblerFeature.VOICE_ORB in selected
+
+internal fun needsWaveformAudioFeedHooks(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.WAVEFORM in selected ||
+        RamblerFeature.VOICE_ORB in selected
+
+private fun MutableMethod.hasMethodCall(definingClass: String, methodName: String): Boolean {
+    val impl = implementation
+        ?: throw PatchException("Method ${this.definingClass}->$name has no implementation")
+    return impl.instructions.any { insn ->
+        val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        ref?.definingClass == definingClass && ref.name == methodName
+    }
+}
+
+internal fun installWaveformAudioFeedHooks(targets: WaveformTargets) {
+    val speechImpl = targets.speechLevelMethod.implementation
+        ?: throw PatchException("Rambler speech-level method has no implementation")
+    if (speechImpl.registerCount < 3) {
+        throw PatchException("Rambler speech-level register count too small: ${speechImpl.registerCount}")
+    }
+    if (!targets.speechLevelMethod.hasMethodCall(WAVEFORM_RUNTIME_TYPE, "onSpeechLevel")) {
+        val invokeSpeech = if (speechImpl.registerCount <= 16) {
+            "invoke-static {p0, p1, p2}, $WAVEFORM_RUNTIME_TYPE->onSpeechLevel(ILandroid/graphics/drawable/Drawable;Landroid/view/View;)V"
+        } else {
+            "invoke-static/range {p0 .. p2}, $WAVEFORM_RUNTIME_TYPE->onSpeechLevel(ILandroid/graphics/drawable/Drawable;Landroid/view/View;)V"
+        }
+        targets.speechLevelMethod.addInstructions(0, invokeSpeech)
+    }
+    if (!targets.legacyStartMethod.hasMethodCall(LEGACY_WAVEFORM_RUNTIME_TYPE, "onSessionStart")) {
+        targets.legacyStartMethod.addInstructions(
+            0,
+            "invoke-static {}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onSessionStart()V",
+        )
+    }
+    if (!targets.legacyLevelMethod.hasMethodCall(LEGACY_WAVEFORM_RUNTIME_TYPE, "onListeningLevel")) {
+        targets.legacyLevelMethod.addInstructions(
+            0,
+            "invoke-static/range {p0 .. p1}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onListeningLevel(Ljava/lang/Object;I)V",
+        )
+    }
+    if (!targets.legacyProcessingMethod.hasMethodCall(LEGACY_WAVEFORM_RUNTIME_TYPE, "onProcessing")) {
+        targets.legacyProcessingMethod.addInstructions(
+            0,
+            "invoke-static/range {p0 .. p0}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onProcessing(Ljava/lang/Object;)V",
+        )
+    }
+    if (!targets.legacyDoneMethod.hasMethodCall(LEGACY_WAVEFORM_RUNTIME_TYPE, "onStop")) {
+        targets.legacyDoneMethod.addInstructions(
+            0,
+            "invoke-static/range {p0 .. p0}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onStop(Ljava/lang/Object;)V",
+        )
+    }
+    installLegacyWaveformCloseHook(targets)
+}
+
+internal fun installVoiceOrbComputeInsetsHook(computeInsetsMethod: MutableMethod) {
+    val impl = computeInsetsMethod.implementation
+        ?: throw PatchException("onComputeInsets has no implementation")
+    if (impl.registerCount < 2) {
+        throw PatchException(
+            "onComputeInsets register count too small (need >= 2 for p0..p1): ${impl.registerCount}",
+        )
+    }
+    if (computeInsetsMethod.hasMethodCall(VOICE_ORB_RUNTIME_TYPE, "adjustComputeInsets")) {
+        return
+    }
+    val returnIndices = impl.instructions.indices.filter {
+        impl.instructions[it].opcode == Opcode.RETURN_VOID
+    }
+    if (returnIndices.isEmpty()) {
+        throw PatchException(
+            "onComputeInsets (${computeInsetsMethod.definingClass}->${computeInsetsMethod.name}) has no return-void",
+        )
+    }
+    val hookInsn = "invoke-static/range {p0 .. p1}, $VOICE_ORB_RUNTIME_TYPE->" +
+        "adjustComputeInsets(Ljava/lang/Object;Landroid/inputmethodservice/InputMethodService\$Insets;)V"
+    // Replace each return-void in place and re-append return-void right after it so every
+    // branch targeting return-void executes adjustComputeInsets(p0, p1) before returning.
+    for (retIdx in returnIndices.asReversed()) {
+        computeInsetsMethod.replaceInstruction(retIdx, hookInsn)
+        computeInsetsMethod.addInstructions(retIdx + 1, "return-void")
+    }
+}
+
+internal fun installAccessPointsPanelCompactHook(onMeasureMethod: MutableMethod) {
+    val impl = onMeasureMethod.implementation
+        ?: throw PatchException("AccessPointsPanel.onMeasure has no implementation")
+    if (impl.registerCount < 3) {
+        throw PatchException(
+            "AccessPointsPanel.onMeasure register count too small (need >= 3 for p0..p2): ${impl.registerCount}",
+        )
+    }
+    if (onMeasureMethod.hasMethodCall(VOICE_ORB_RUNTIME_TYPE, "compactLegacyAccessPointsPanel")) {
+        return
+    }
+    onMeasureMethod.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p0}, $VOICE_ORB_RUNTIME_TYPE->compactLegacyAccessPointsPanel(Landroid/view/ViewGroup;)V",
+    )
+}
 
 internal fun installLegacyWaveformCloseHook(targets: WaveformTargets) {
     installLegacyWaveformCloseHook(targets.legacyCloseMethod)
@@ -986,15 +1165,15 @@ internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
     ctor.addInstructions(superInitIdx + 1, invokeInsn)
 }
 
-internal fun installSpacebarTriggerHooks(
-    agenticTargets: AgenticExtensionTargets,
-    targets: SpacebarTriggerTargets,
-) {
-    // 1. Capture live AgenticDictationExtension instance right before constructor return-void
-    //    (using p0 only so R8 register reuse of p1 on 18.8.0+ is never touched).
+internal fun installAgenticExtensionCaptureHook(agenticTargets: AgenticExtensionTargets) {
+    // Capture live AgenticDictationExtension instance right before constructor return-void
+    // (using p0 only so R8 register reuse of p1 on 18.8.0+ is never touched).
     val ctor = agenticTargets.contextConstructor
     val ctorImpl = ctor.implementation
         ?: throw PatchException("AgenticDictationExtension.<init> has no implementation")
+    if (ctor.hasMethodCall(SPACEBAR_TRIGGER_TYPE, "onAgenticExtensionCreated")) {
+        return
+    }
     val ctorReturnIndices = ctorImpl.instructions.indices.filter {
         ctorImpl.instructions[it].opcode == Opcode.RETURN_VOID
     }
@@ -1014,33 +1193,44 @@ internal fun installSpacebarTriggerHooks(
         ctor.replaceInstruction(retIdx, captureInsn)
         ctor.addInstructions(retIdx + 1, "return-void")
     }
+}
+
+internal fun installSpacebarTriggerHooks(
+    agenticTargets: AgenticExtensionTargets,
+    targets: SpacebarTriggerTargets,
+) {
+    // 1. Capture live AgenticDictationExtension instance right before constructor return-void
+    //    (idempotent, shared with Voice Orb).
+    installAgenticExtensionCaptureHook(agenticTargets)
 
     // 2. Intercept Spacebar long-press (-10022, "space") at entry of LanguagePickerExtension.consumeEvent.
     val consumeMethod = targets.consumeEventMethod
     val consumeImpl = consumeMethod.implementation
         ?: throw PatchException("LanguagePickerExtension.consumeEvent has no implementation")
-    val firstConsumeInsn = consumeImpl.instructions.firstOrNull()
-        ?: throw PatchException("LanguagePickerExtension.consumeEvent has no instructions")
-    val consumeLocalRegs = consumeImpl.registerCount - 2
-    check(consumeLocalRegs >= 1) {
-        "LanguagePickerExtension.consumeEvent needs >= 1 local register, found $consumeLocalRegs"
+    if (!consumeMethod.hasMethodCall(SPACEBAR_TRIGGER_TYPE, "maybeHandleSpaceLongPress")) {
+        val firstConsumeInsn = consumeImpl.instructions.firstOrNull()
+            ?: throw PatchException("LanguagePickerExtension.consumeEvent has no instructions")
+        val consumeLocalRegs = consumeImpl.registerCount - 2
+        check(consumeLocalRegs >= 1) {
+            "LanguagePickerExtension.consumeEvent needs >= 1 local register, found $consumeLocalRegs"
+        }
+        val invokeConsume = if (consumeImpl.registerCount <= 16) {
+            "invoke-static {p0, p1}, $SPACEBAR_TRIGGER_TYPE->maybeHandleSpaceLongPress(Ljava/lang/Object;Ljava/lang/Object;)Z"
+        } else {
+            "invoke-static/range {p0 .. p1}, $SPACEBAR_TRIGGER_TYPE->maybeHandleSpaceLongPress(Ljava/lang/Object;Ljava/lang/Object;)Z"
+        }
+        consumeMethod.addInstructionsWithLabels(
+            0,
+            """
+            $invokeConsume
+            move-result v0
+            if-eqz v0, :rambler_stock_lang_picker_event
+            const/4 v0, 0x1
+            return v0
+            """.trimIndent(),
+            ExternalLabel("rambler_stock_lang_picker_event", firstConsumeInsn),
+        )
     }
-    val invokeConsume = if (consumeImpl.registerCount <= 16) {
-        "invoke-static {p0, p1}, $SPACEBAR_TRIGGER_TYPE->maybeHandleSpaceLongPress(Ljava/lang/Object;Ljava/lang/Object;)Z"
-    } else {
-        "invoke-static/range {p0 .. p1}, $SPACEBAR_TRIGGER_TYPE->maybeHandleSpaceLongPress(Ljava/lang/Object;Ljava/lang/Object;)Z"
-    }
-    consumeMethod.addInstructionsWithLabels(
-        0,
-        """
-        $invokeConsume
-        move-result v0
-        if-eqz v0, :rambler_stock_lang_picker_event
-        const/4 v0, 0x1
-        return v0
-        """.trimIndent(),
-        ExternalLabel("rambler_stock_lang_picker_event", firstConsumeInsn),
-    )
 
     // 3. Wrap LanguagePickerExtension.getInitialKeyboardState (3 regs / 0 locals -> rename stock
     //    method to private helper and replace with a 7-register wrapper so we always invoke the
@@ -1213,6 +1403,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_AT_MENTION_SUGGESTIONS", RamblerFeature.AT_MENTION_SUGGESTIONS in state.selectedFeatures)
     putBool("FEATURE_AMOLED_DARK_KEYBOARD", RamblerFeature.AMOLED_DARK_KEYBOARD in state.selectedFeatures)
     putBool("FEATURE_CLIPBOARD_REORDER", RamblerFeature.CLIPBOARD_REORDER in state.selectedFeatures)
+    putBool("FEATURE_VOICE_ORB", RamblerFeature.VOICE_ORB in state.selectedFeatures)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
@@ -1327,6 +1518,20 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("AT_MENTION_CONTROLLER_APPEND_METHOD", am?.controllerAppendMethod ?: "c")
     putStr("AT_MENTION_CANDIDATE_CLASS", am?.candidateClass ?: "owu")
     putStr("AT_MENTION_CANDIDATE_BUILDER_CLASS", am?.candidateBuilderClass ?: "owr")
+
+    // Voice Orb & native Collapsed Voice Toolbar bindings (resolved or 18.5.4 defaults)
+    val vo = state.voiceOrbTargets
+    putStr("VOICE_ORB_IME_MANAGER_CLASS", vo?.imeManagerClass ?: "pga")
+    putStr("VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD", vo?.imeManagerGetInstance ?: "F")
+    putStr("VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD", vo?.imeManagerGetCurrent ?: "C")
+    putStr("VOICE_ORB_IME_MANAGER_SWITCH_METHOD", vo?.imeManagerSwitch ?: "l")
+    putStr("VOICE_ORB_ENABLED_ENTRIES_CLASS", vo?.enabledEntriesClass ?: "peu")
+    putStr("VOICE_ORB_ENABLED_ENTRIES_METHOD", vo?.enabledEntriesMethod ?: "a")
+    putStr("VOICE_ORB_SWITCH_SOURCE_CLASS", vo?.switchSourceClass ?: "pfi")
+    putStr("VOICE_ORB_SWITCH_SOURCE_FIELD", vo?.switchSourceField ?: "c")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_CLASS", vo?.nativeToolbarClass ?: "msg")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD", vo?.nativeToolbarOpen ?: "p")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD", vo?.nativeToolbarClose ?: "k")
 
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())
@@ -1599,6 +1804,10 @@ internal val gboardHiddenFlagsOverrideResourcePatch = ramblerFeatureSelectionRes
 internal val ramblerAtMentionSuggestionsResourcePatch = ramblerFeatureSelectionResourcePatch(
     RamblerFeature.AT_MENTION_SUGGESTIONS,
     "Expose At-Mention & Email Strip Suggestions controls inside Rambler Enhancements settings.",
+)
+internal val ramblerVoiceOrbResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.VOICE_ORB,
+    "Expose Rambler Voice Orb and classic grid compact layout controls inside Rambler Enhancements settings.",
 )
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
