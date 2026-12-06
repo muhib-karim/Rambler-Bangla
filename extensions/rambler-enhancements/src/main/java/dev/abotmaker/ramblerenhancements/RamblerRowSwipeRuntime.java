@@ -76,9 +76,36 @@ public final class RamblerRowSwipeRuntime {
     private static volatile String cachedRows =
             RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ROWS;
 
-    // Bounded per-editor stack for Flexboard Delete-word -> Restore-word mode (never stores passwords).
+    // Bounded per-editor stack for Flexboard Delete-word -> Restore-word mode (never stores passwords/incognito).
+    private static long inputSessionGeneration = 0L;
+    private static WeakReference<InputConnection> activeInputConnectionRef =
+            new WeakReference<InputConnection>(null);
     private static String activeEditorSignature = "";
-    private static final Deque<String> DELETED_WORD_STACK = new ArrayDeque<String>();
+    private static final Deque<RestoreEntry> DELETED_WORD_STACK = new ArrayDeque<RestoreEntry>();
+
+    private static final int MAX_TEXT_BEFORE_CURSOR_LIMIT = 2048;
+    private static final int EXPECTED_CONTEXT_SUFFIX_LEN = 16;
+
+    private static final class RestoreEntry {
+        final String text;
+        final String expectedBeforeSuffix;
+        final boolean expectedBeforeExact;
+        final long sessionGen;
+        final WeakReference<InputConnection> icRef;
+
+        RestoreEntry(
+                String text,
+                String expectedBeforeSuffix,
+                boolean expectedBeforeExact,
+                long sessionGen,
+                InputConnection ic) {
+            this.text = text;
+            this.expectedBeforeSuffix = expectedBeforeSuffix;
+            this.expectedBeforeExact = expectedBeforeExact;
+            this.sessionGen = sessionGen;
+            this.icRef = new WeakReference<InputConnection>(ic);
+        }
+    }
 
     private static final class UndoReflectCache {
         final Class<?> extClass;
@@ -135,6 +162,16 @@ public final class RamblerRowSwipeRuntime {
         KEY_ROW_CACHE.remove(viewId);
     }
 
+    /** Called from Gboard IME session lifecycle hooks to isolate restore history across sessions. */
+    public static void onInputSessionChanged() {
+        synchronized (RESTORE_LOCK) {
+            inputSessionGeneration++;
+            activeInputConnectionRef = new WeakReference<InputConnection>(null);
+            activeEditorSignature = "";
+            DELETED_WORD_STACK.clear();
+        }
+    }
+
     public static void resetForTesting() {
         GESTURES.clear();
         CANCELLING.remove();
@@ -145,6 +182,8 @@ public final class RamblerRowSwipeRuntime {
             cachedUndoReflect = null;
         }
         synchronized (RESTORE_LOCK) {
+            inputSessionGeneration = 0L;
+            activeInputConnectionRef = new WeakReference<InputConnection>(null);
             activeEditorSignature = "";
             DELETED_WORD_STACK.clear();
         }
@@ -199,8 +238,8 @@ public final class RamblerRowSwipeRuntime {
             }
             gesture.begin(
                     event.getPointerId(0),
-                    event.getRawX(),
-                    event.getRawY(),
+                    event.getX(0),
+                    event.getY(0),
                     event.getDownTime(),
                     hitKey.getWidth(),
                     hitKey.getHeight());
@@ -266,14 +305,36 @@ public final class RamblerRowSwipeRuntime {
             // Keep safe defaults.
         }
 
-        RamblerRowSwipeGesture.MoveOutcome outcome = gesture.onMove(
-                event.getPointerId(pointerIndex),
-                event.getRawX(),
-                event.getRawY(),
-                event.getEventTime(),
-                density,
-                touchSlop,
-                longPressTimeout);
+        int pointerId = event.getPointerId(pointerIndex);
+        RamblerRowSwipeGesture.MoveOutcome outcome = RamblerRowSwipeGesture.MoveOutcome.PASS_THROUGH;
+        int historySize = event.getHistorySize();
+        for (int h = 0; h < historySize; h++) {
+            outcome = gesture.onMove(
+                    pointerId,
+                    event.getHistoricalX(pointerIndex, h),
+                    event.getHistoricalY(pointerIndex, h),
+                    event.getHistoricalEventTime(h),
+                    density,
+                    touchSlop,
+                    longPressTimeout);
+            if (outcome == RamblerRowSwipeGesture.MoveOutcome.TRIGGER_LEFT
+                    || outcome == RamblerRowSwipeGesture.MoveOutcome.TRIGGER_RIGHT
+                    || !gesture.isTrackingOrHolding()) {
+                break;
+            }
+        }
+        if (outcome != RamblerRowSwipeGesture.MoveOutcome.TRIGGER_LEFT
+                && outcome != RamblerRowSwipeGesture.MoveOutcome.TRIGGER_RIGHT
+                && gesture.isTrackingOrHolding()) {
+            outcome = gesture.onMove(
+                    pointerId,
+                    event.getX(pointerIndex),
+                    event.getY(pointerIndex),
+                    event.getEventTime(),
+                    density,
+                    touchSlop,
+                    longPressTimeout);
+        }
 
         switch (outcome) {
             case HOLD:
@@ -340,8 +401,8 @@ public final class RamblerRowSwipeRuntime {
             return false;
         }
         EditorInfo info = ims.getCurrentInputEditorInfo();
-        syncRestoreStackForEditor(info);
-        boolean isPassword = isPasswordInputType(info);
+        boolean isProtected = isSensitiveOrIncognitoSession(info);
+        long sessionGen = syncRestoreStackForSession(ic, info, isProtected);
 
         try {
             ic.beginBatchEdit();
@@ -349,23 +410,47 @@ public final class RamblerRowSwipeRuntime {
                 CharSequence selected = ic.getSelectedText(0);
                 if (selected != null && selected.length() > 0) {
                     String deleted = selected.toString();
+                    CharSequence ctxBefore = isProtected
+                            ? null
+                            : ic.getTextBeforeCursor(EXPECTED_CONTEXT_SUFFIX_LEN + 1, 0);
                     boolean ok = ic.commitText("", 1);
-                    if (ok && !isPassword) {
-                        pushDeletedWord(deleted);
+                    if (ok && !isProtected) {
+                        pushDeletedWord(deleted, ctxBefore, sessionGen, ic);
                     }
                     return ok;
                 }
                 ic.finishComposingText();
-                CharSequence before = ic.getTextBeforeCursor(TEXT_BEFORE_CURSOR_LIMIT, 0);
-                int deleteLen = computePreviousWordDeleteLength(before);
+                CharSequence before = null;
+                int deleteLen = 0;
+                int limit = TEXT_BEFORE_CURSOR_LIMIT;
+                while (limit <= MAX_TEXT_BEFORE_CURSOR_LIMIT) {
+                    before = ic.getTextBeforeCursor(limit, 0);
+                    if (before == null || before.length() == 0) {
+                        return false;
+                    }
+                    deleteLen = computePreviousWordDeleteLength(before);
+                    boolean reachedEdge = deleteLen >= before.length() && before.length() >= limit;
+                    if (!reachedEdge) {
+                        break;
+                    }
+                    if (limit >= MAX_TEXT_BEFORE_CURSOR_LIMIT) {
+                        // Cannot establish a safe boundary (may split a surrogate pair at lookback edge).
+                        return false;
+                    }
+                    limit = Math.min(limit * 4, MAX_TEXT_BEFORE_CURSOR_LIMIT);
+                }
                 if (deleteLen <= 0 || before == null) {
                     return false;
                 }
-                String deleted = before.subSequence(before.length() - deleteLen, before.length())
-                        .toString();
+                int delStart = before.length() - deleteLen;
+                if (delStart == 0 && Character.isLowSurrogate(before.charAt(0))) {
+                    return false;
+                }
+                String deleted = before.subSequence(delStart, before.length()).toString();
+                CharSequence remainingBefore = before.subSequence(0, delStart);
                 boolean ok = ic.deleteSurroundingText(deleteLen, 0);
-                if (ok && !isPassword) {
-                    pushDeletedWord(deleted);
+                if (ok && !isProtected) {
+                    pushDeletedWord(deleted, remainingBefore, sessionGen, ic);
                 }
                 return ok;
             } finally {
@@ -379,20 +464,34 @@ public final class RamblerRowSwipeRuntime {
 
     /**
      * Flexboard-style swipe-right action: restores the most recently deleted word for the current
-     * editor session, or falls back to {@link #performRedo(View)} when nothing is on the restore
-     * stack.
+     * editor session (without replacing live composing text or active selection), or falls back to
+     * {@link #performRedo(View)} when nothing is on the restore stack.
      */
     public static boolean performRestoreOrRedo(View hostView) {
         InputMethodService ims = resolveInputMethodService(hostView);
         if (ims != null) {
             InputConnection ic = ims.getCurrentInputConnection();
             EditorInfo info = ims.getCurrentInputEditorInfo();
-            syncRestoreStackForEditor(info);
-            if (ic != null && !isPasswordInputType(info)) {
-                String word = popDeletedWord();
-                if (word != null && !word.isEmpty()) {
+            boolean isProtected = isSensitiveOrIncognitoSession(info);
+            long sessionGen = syncRestoreStackForSession(ic, info, isProtected);
+            if (ic != null && !isProtected) {
+                RestoreEntry entry = peekDeletedWord(sessionGen, ic);
+                if (entry != null && !entry.text.isEmpty()) {
                     try {
-                        return ic.commitText(word, 1);
+                        CharSequence selected = ic.getSelectedText(0);
+                        if (selected != null && selected.length() > 0) {
+                            // Never clobber an active selection when restoring a deleted word.
+                            return false;
+                        }
+                        if (!isCaretAtExpectedRestoreContext(ic, entry)) {
+                            // User typed/composed new text or moved caret away; decline unsafe restore.
+                            return false;
+                        }
+                        boolean ok = ic.commitText(entry.text, 1);
+                        if (ok) {
+                            removeRestoredEntryIfSameSession(entry, sessionGen, ic);
+                        }
+                        return ok;
                     } catch (Throwable err) {
                         logWarningSafely("Restore deleted word failed", err);
                         return false;
@@ -456,20 +555,47 @@ public final class RamblerRowSwipeRuntime {
                 }
             }
         } else {
-            // Contiguous punctuation / symbol run (e.g. "।" or "...")
+            // Contiguous punctuation / emoji sequence (preserving ZWJ emoji clusters like family emojis).
+            boolean prevWasEmojiJoiner = false;
             while (idx > 0) {
                 int cp = Character.codePointBefore(beforeCursor, idx);
                 int charCount = Character.charCount(cp);
-                if (isWordCodePoint(cp)
-                        || isHorizontalSpace(beforeCursor.charAt(idx - 1))
+                if (cp == 0x200D) {
+                    idx -= charCount;
+                    prevWasEmojiJoiner = true;
+                    continue;
+                }
+                if (isEmojiModifierOrSelector(cp)) {
+                    idx -= charCount;
+                    prevWasEmojiJoiner = true;
+                    continue;
+                }
+                if (isHorizontalSpace(beforeCursor.charAt(idx - 1))
                         || cp == '\n'
                         || cp == '\r') {
                     break;
                 }
+                if (isWordCodePoint(cp)) {
+                    if (prevWasEmojiJoiner && ((cp >= '0' && cp <= '9') || cp == '#' || cp == '*')) {
+                        idx -= charCount;
+                        prevWasEmojiJoiner = false;
+                        continue;
+                    }
+                    break;
+                }
                 idx -= charCount;
+                prevWasEmojiJoiner = false;
             }
         }
         return end - idx;
+    }
+
+    private static boolean isEmojiModifierOrSelector(int cp) {
+        return cp == 0xFE0F
+                || cp == 0xFE0E
+                || cp == 0x20E3
+                || (cp >= 0x1F3FB && cp <= 0x1F3FF)
+                || (cp >= 0xE0020 && cp <= 0xE007F);
     }
 
     private static boolean isHorizontalSpace(char c) {
@@ -807,53 +933,90 @@ public final class RamblerRowSwipeRuntime {
         return null;
     }
 
-    private static boolean isPasswordInputType(EditorInfo info) {
-        if (info == null) {
-            return false;
-        }
-        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
-        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
-        if (cls == InputType.TYPE_CLASS_TEXT) {
-            return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-                    || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
-        }
-        if (cls == InputType.TYPE_CLASS_NUMBER) {
-            return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
-        }
-        return false;
+    private static boolean isSensitiveOrIncognitoSession(EditorInfo info) {
+        return RamblerTextPipeline.isSensitiveOrIncognitoField(info);
     }
 
-    private static void syncRestoreStackForEditor(EditorInfo info) {
+    private static long syncRestoreStackForSession(
+            InputConnection ic, EditorInfo info, boolean isProtected) {
         String sig = info == null
                 ? ""
                 : (info.packageName == null ? "" : info.packageName)
                         + "#" + info.fieldId
                         + "#" + info.inputType;
         synchronized (RESTORE_LOCK) {
-            if (!sig.equals(activeEditorSignature)) {
-                activeEditorSignature = sig;
+            InputConnection currentIc = activeInputConnectionRef.get();
+            if (isProtected || ic == null || currentIc != ic || !sig.equals(activeEditorSignature)) {
+                inputSessionGeneration++;
+                activeInputConnectionRef = new WeakReference<InputConnection>(isProtected ? null : ic);
+                activeEditorSignature = isProtected ? "" : sig;
                 DELETED_WORD_STACK.clear();
             }
+            return inputSessionGeneration;
         }
     }
 
-    private static void pushDeletedWord(String word) {
-        if (word == null || word.isEmpty()) {
+    private static void pushDeletedWord(
+            String word, CharSequence remainingBefore, long sessionGen, InputConnection ic) {
+        if (word == null || word.isEmpty() || ic == null) {
             return;
         }
+        String suffix = "";
+        boolean exact = true;
+        if (remainingBefore != null && remainingBefore.length() > 0) {
+            int len = remainingBefore.length();
+            if (len > EXPECTED_CONTEXT_SUFFIX_LEN) {
+                suffix = remainingBefore.subSequence(len - EXPECTED_CONTEXT_SUFFIX_LEN, len).toString();
+                exact = false;
+            } else {
+                suffix = remainingBefore.toString();
+                exact = len < TEXT_BEFORE_CURSOR_LIMIT;
+            }
+        }
         synchronized (RESTORE_LOCK) {
+            if (sessionGen != inputSessionGeneration || activeInputConnectionRef.get() != ic) {
+                return;
+            }
             while (DELETED_WORD_STACK.size() >= MAX_RESTORE_STACK) {
                 DELETED_WORD_STACK.removeLast();
             }
-            DELETED_WORD_STACK.addFirst(word);
+            DELETED_WORD_STACK.addFirst(new RestoreEntry(word, suffix, exact, sessionGen, ic));
         }
     }
 
-    private static String popDeletedWord() {
+    private static RestoreEntry peekDeletedWord(long sessionGen, InputConnection ic) {
         synchronized (RESTORE_LOCK) {
-            return DELETED_WORD_STACK.isEmpty() ? null : DELETED_WORD_STACK.removeFirst();
+            if (DELETED_WORD_STACK.isEmpty() || sessionGen != inputSessionGeneration) {
+                return null;
+            }
+            RestoreEntry top = DELETED_WORD_STACK.peekFirst();
+            if (top == null || top.sessionGen != sessionGen || top.icRef.get() != ic) {
+                DELETED_WORD_STACK.clear();
+                return null;
+            }
+            return top;
         }
+    }
+
+    private static void removeRestoredEntryIfSameSession(
+            RestoreEntry entry, long sessionGen, InputConnection ic) {
+        synchronized (RESTORE_LOCK) {
+            if (sessionGen == inputSessionGeneration
+                    && activeInputConnectionRef.get() == ic
+                    && DELETED_WORD_STACK.peekFirst() == entry) {
+                DELETED_WORD_STACK.removeFirst();
+            }
+        }
+    }
+
+    private static boolean isCaretAtExpectedRestoreContext(InputConnection ic, RestoreEntry entry) {
+        int queryLen = Math.max(1, entry.expectedBeforeSuffix.length() + 1);
+        CharSequence liveBefore = ic.getTextBeforeCursor(queryLen, 0);
+        String live = liveBefore == null ? "" : liveBefore.toString();
+        if (entry.expectedBeforeSuffix.isEmpty()) {
+            return !entry.expectedBeforeExact || live.isEmpty();
+        }
+        return live.endsWith(entry.expectedBeforeSuffix);
     }
 
     private static void logWarningSafely(String message, Throwable err) {

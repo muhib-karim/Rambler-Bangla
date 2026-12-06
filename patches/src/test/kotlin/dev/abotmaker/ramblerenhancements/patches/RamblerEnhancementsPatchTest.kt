@@ -3458,6 +3458,7 @@ class RamblerEnhancementsPatchTest {
         )
         val runState = RamblerPatchRunState().apply {
             selectedFeatures.add(RamblerFeature.ROW_SWIPE_UNDO)
+            rowSwipeTouchHookInstalled = true
             undoExtensionTargets = targets.copy(
                 undoExtensionClassName = "altUndo",
                 undoStackFieldName = "st",
@@ -3511,6 +3512,40 @@ class RamblerEnhancementsPatchTest {
         assertEquals("ol", strMap["UNDO_RANGE_OLDER_FIELD"])
         assertEquals("nw", strMap["UNDO_RANGE_NEWER_FIELD"])
         assertEquals("ci", strMap["UNDO_RANGE_CURRENT_ID_FIELD"])
+
+        // Without rowSwipeTouchHookInstalled, FEATURE_ROW_SWIPE_UNDO must NOT be advertised true.
+        val uninstalledCfg = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                DYNAMIC_CONFIG_TYPE,
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val uninstalledState = RamblerPatchRunState().apply {
+            selectedFeatures.add(RamblerFeature.ROW_SWIPE_UNDO)
+            rowSwipeTouchHookInstalled = false
+        }
+        rewriteDynamicConfigClinitOnClass(uninstalledCfg, uninstalledState)
+        val unInsns = uninstalledCfg.methods.single { it.name == "<clinit>" }.implementation!!.instructions.toList()
+        var advertisedUninstalled = false
+        var prevLit: Int? = null
+        for (insn in unInsns) {
+            if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.CONST_4) {
+                prevLit = (insn as? com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction)?.narrowLiteral
+            } else if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_BOOLEAN) {
+                val fName = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name
+                if (fName == "FEATURE_ROW_SWIPE_UNDO" && prevLit == 1) {
+                    advertisedUninstalled = true
+                }
+            }
+        }
+        assertFalse("FEATURE_ROW_SWIPE_UNDO must remain false if touch hook was not installed", advertisedUninstalled)
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

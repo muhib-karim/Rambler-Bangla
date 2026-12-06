@@ -1,6 +1,6 @@
 {
   "created_at": "2026-12-06T22:20:00",
-  "description": "Rambler Bangla v37.4.0 — Adds the 62nd Morphe patch 'Row Swipe Undo & Redo': horizontal left/right swipe gestures on the 2nd (A-L) and 3rd (Z-M) keyboard rows across English, Bangla, and symbol layouts to Undo (via Gboard's native UndoExtension + Android editor fallback) or Delete previous word (Flexboard style) and Redo/Restore, with live Settings under Patches -> Keyboard Tools right below Swipeable Custom Top Row.",
+  "description": "Rambler Bangla v37.4.0 — Adds the 62nd Morphe patch 'Row Swipe Undo & Redo': horizontal left/right swipe gestures on the 2nd (A-L) and 3rd (Z-M) keyboard rows across English, Bangla, and symbol layouts to Undo (via Gboard's native UndoExtension + Android editor fallback) or Delete previous word (Flexboard style) and Redo/Restore, with live Settings under Patches -> Typing Tools & Gestures right below Swipeable Custom Top Row.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v37.4.0/patches-37.4.0.mpp",
   "signature_download_url": "",
   "version": "37.4.0"

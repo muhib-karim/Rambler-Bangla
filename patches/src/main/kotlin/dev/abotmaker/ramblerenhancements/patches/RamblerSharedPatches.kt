@@ -121,6 +121,7 @@ internal class RamblerPatchRunState {
     var voiceOrbTargets: VoiceOrbTargets? = null
     var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
     var undoExtensionTargets: UndoExtensionTargets? = null
+    var rowSwipeTouchHookInstalled: Boolean = false
     var agenticCtorHooked: Boolean = false
 }
 
@@ -315,12 +316,21 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         }
 
         if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
+            val softKeyboardDef = classDefByOrNull(
+                "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
+            ) ?: throw PatchException(
+                "FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.",
+            )
+            val softKeyboardClass = mutableClassDefBy(softKeyboardDef.type)
+            installRowSwipeTouchHook(softKeyboardClass)
+            state.rowSwipeTouchHookInstalled = true
+
             val undoTargets = state.undoExtensionTargets
                 ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also {
                     state.undoExtensionTargets = it
                 }
             if (undoTargets != null) {
-                installRowSwipeUndoHooks(undoTargets)
+                installRowSwipeUndoExtensionHook(undoTargets)
             }
         }
 
@@ -856,7 +866,8 @@ internal fun needsProductivityAccessPointAndSpacebarHooks(selected: Set<RamblerF
 
 internal fun needsInputViewLifecycleHooks(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.AT_MENTION_SUGGESTIONS in selected ||
-        RamblerFeature.VOICE_ORB in selected
+        RamblerFeature.VOICE_ORB in selected ||
+        RamblerFeature.ROW_SWIPE_UNDO in selected
 
 internal fun needsWaveformAudioFeedHooks(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.WAVEFORM in selected ||
@@ -1441,6 +1452,11 @@ internal fun installSpacebarTriggerHooks(
 }
 
 internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
+    installRowSwipeUndoExtensionHook(targets)
+    installRowSwipeTouchHook(targets.softKeyboardViewClass)
+}
+
+internal fun installRowSwipeUndoExtensionHook(targets: UndoExtensionTargets) {
     // 1. Capture Gboard's live UndoExtension instance at the end of its constructor.
     val ctor = targets.undoExtensionCtor
     val ctorImpl = ctor.implementation
@@ -1461,10 +1477,11 @@ internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
             )
         }
     }
+}
 
+internal fun installRowSwipeTouchHook(softKeyboardClass: MutableClass) {
     // 2. Wrap SoftKeyboardView.dispatchTouchEvent(MotionEvent)Z without shifting any existing
     //    wrapper instructions (preserves GboardWu's clipboard wrapper and RamblerSpacebarTrigger).
-    val softKeyboardClass = targets.softKeyboardViewClass
     val nextHelperName = "morpheRamblerRowSwipeNextDispatchTouch"
     if (softKeyboardClass.methods.any { it.name == nextHelperName }) {
         return
@@ -1473,8 +1490,13 @@ internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
         m.name == "dispatchTouchEvent" &&
             m.parameterTypes.map { it.toString() } == listOf("Landroid/view/MotionEvent;") &&
             m.returnType == "Z"
-    } ?: return
-    val dispatchImpl = dispatchTouch.implementation ?: return
+    } ?: throw PatchException(
+        "FAIL-CLOSED: ${softKeyboardClass.type}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z not found.",
+    )
+    val dispatchImpl = dispatchTouch.implementation
+        ?: throw PatchException(
+            "FAIL-CLOSED: ${softKeyboardClass.type}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z has no implementation.",
+        )
 
     val touchParams = listOf(
         ImmutableMethodParameter("Landroid/view/MotionEvent;", emptySet(), null),
@@ -1577,7 +1599,10 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_AMOLED_DARK_KEYBOARD", RamblerFeature.AMOLED_DARK_KEYBOARD in state.selectedFeatures)
     putBool("FEATURE_CLIPBOARD_REORDER", RamblerFeature.CLIPBOARD_REORDER in state.selectedFeatures)
     putBool("FEATURE_VOICE_ORB", RamblerFeature.VOICE_ORB in state.selectedFeatures)
-    putBool("FEATURE_ROW_SWIPE_UNDO", RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures)
+    putBool(
+        "FEATURE_ROW_SWIPE_UNDO",
+        RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures && state.rowSwipeTouchHookInstalled,
+    )
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
@@ -1996,7 +2021,7 @@ internal val ramblerVoiceOrbResourcePatch = ramblerFeatureSelectionResourcePatch
 )
 internal val gboardRowSwipeUndoResourcePatch = ramblerFeatureSelectionResourcePatch(
     RamblerFeature.ROW_SWIPE_UNDO,
-    "Expose Row 2 & 3 Swipe Undo & Redo controls inside Patches -> Keyboard Tools settings.",
+    "Expose Row 2 & 3 Swipe Undo & Redo controls inside Patches -> Typing Tools & Gestures settings.",
 )
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(

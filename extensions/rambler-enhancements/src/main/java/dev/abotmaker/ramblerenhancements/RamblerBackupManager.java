@@ -584,26 +584,36 @@ public final class RamblerBackupManager {
                                     RamblerEnhancementsSettings.DEFAULT_DIRECT_TO_VOICE_TOOLBAR));
                     restoredVoiceToolbarFlags = true;
                 }
+                boolean rowSwipeOk = true;
                 if (behavior.has("rowSwipeUndoEnabled")) {
-                    RamblerEnhancementsSettings.writeRowSwipeUndoEnabled(
+                    if (!RamblerEnhancementsSettings.writeRowSwipeUndoEnabled(
                             context,
                             behavior.optBoolean(
                                     "rowSwipeUndoEnabled",
-                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ENABLED));
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ENABLED))) {
+                        rowSwipeOk = false;
+                    }
                 }
                 if (behavior.has("rowSwipeUndoMode")) {
-                    RamblerEnhancementsSettings.writeRowSwipeUndoMode(
+                    if (!RamblerEnhancementsSettings.writeRowSwipeUndoMode(
                             context,
                             behavior.optString(
                                     "rowSwipeUndoMode",
-                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_MODE));
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_MODE))) {
+                        rowSwipeOk = false;
+                    }
                 }
                 if (behavior.has("rowSwipeUndoRows")) {
-                    RamblerEnhancementsSettings.writeRowSwipeUndoRows(
+                    if (!RamblerEnhancementsSettings.writeRowSwipeUndoRows(
                             context,
                             behavior.optString(
                                     "rowSwipeUndoRows",
-                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ROWS));
+                                    RamblerEnhancementsSettings.DEFAULT_ROW_SWIPE_UNDO_ROWS))) {
+                        rowSwipeOk = false;
+                    }
+                }
+                if (!rowSwipeOk) {
+                    failedSections.add("row swipe undo");
                 }
                 restoredSections++;
             }

@@ -198,6 +198,10 @@ public final class RamblerRowSwipeTest {
         // Trailing newline deletes only the newline, preserving previous line
         assertEquals(1, RamblerRowSwipeRuntime.computePreviousWordDeleteLength("line1\n"));
         assertEquals(2, RamblerRowSwipeRuntime.computePreviousWordDeleteLength("line1\r\n"));
+        // ZWJ family emoji sequence must delete as a single intact grapheme (never leave a broken fragment)
+        String familyEmoji = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66";
+        assertEquals(familyEmoji.length(),
+                RamblerRowSwipeRuntime.computePreviousWordDeleteLength("hi " + familyEmoji));
         // Empty
         assertEquals(0, RamblerRowSwipeRuntime.computePreviousWordDeleteLength(""));
         assertEquals(0, RamblerRowSwipeRuntime.computePreviousWordDeleteLength(null));
@@ -288,6 +292,95 @@ public final class RamblerRowSwipeTest {
         // Swipe right must NOT restore deleted password text
         RamblerRowSwipeRuntime.performRestoreOrRedo(hostView);
         assertEquals("", ic.buffer.toString());
+
+        // Incognito field (IME_FLAG_NO_PERSONALIZED_LEARNING) must also skip restore stack
+        FakeInputConnection incIc = new FakeInputConnection("privateword");
+        EditorInfo incInfo = standardEditor("com.example.notes", 77);
+        incInfo.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        FakeImeService incIme = new FakeImeService(app, incIc, incInfo);
+        View incView = new View(incIme);
+        assertTrue(RamblerRowSwipeRuntime.performDeletePreviousWord(incView));
+        assertEquals("", incIc.buffer.toString());
+        RamblerRowSwipeRuntime.performRestoreOrRedo(incView);
+        assertEquals("", incIc.buffer.toString());
+    }
+
+    @Test
+    public void restoreHistoryClearsOnInputSessionChangeAndRefusesToOverwriteNewTextOrFailedCommit() {
+        FakeInputConnection icA = new FakeInputConnection("hello world");
+        EditorInfo sameSignature = standardEditor("com.whatsapp", 0);
+        FakeImeService ime = new FakeImeService(app, icA, sameSignature);
+        View hostView = new View(ime);
+
+        // Delete "world" -> buffer is "hello "
+        assertTrue(RamblerRowSwipeRuntime.performDeletePreviousWord(hostView));
+        assertEquals("hello ", icA.buffer.toString());
+
+        // User types new text "draft" -> swipe right MUST NOT overwrite or insert stale word
+        icA.buffer.append("draft");
+        assertFalse(RamblerRowSwipeRuntime.performRestoreOrRedo(hostView));
+        assertEquals("hello draft", icA.buffer.toString());
+
+        // Remove "draft" back to "hello ", simulate editor rejecting commit -> word stays on stack for retry
+        icA.buffer.setLength("hello ".length());
+        icA.rejectNextCommit = true;
+        assertFalse(RamblerRowSwipeRuntime.performRestoreOrRedo(hostView));
+        assertEquals("hello ", icA.buffer.toString());
+        // Retry succeeds now
+        icA.rejectNextCommit = false;
+        assertTrue(RamblerRowSwipeRuntime.performRestoreOrRedo(hostView));
+        assertEquals("hello world", icA.buffer.toString());
+
+        // Delete again, then switch sessions (even back to identical EditorInfo signature) -> must NOT leak!
+        assertTrue(RamblerRowSwipeRuntime.performDeletePreviousWord(hostView));
+        assertEquals("hello ", icA.buffer.toString());
+        RamblerRowSwipeRuntime.onInputSessionChanged();
+        assertTrue(RamblerRowSwipeRuntime.performRestoreOrRedo(hostView)); // falls back to Redo, no commit
+        assertEquals("hello ", icA.buffer.toString());
+
+        // Different InputConnection instance with identical EditorInfo signature -> must NOT leak!
+        assertTrue(RamblerRowSwipeRuntime.performDeletePreviousWord(hostView));
+        FakeInputConnection icB = new FakeInputConnection("");
+        ime.currentInputConnection = icB;
+        RamblerRowSwipeRuntime.performRestoreOrRedo(hostView);
+        assertEquals("", icB.buffer.toString());
+    }
+
+    @Test
+    public void batchedHistoricalDiagonalMoveIsRejectedSameAsSeparateEvents() {
+        RamblerEnhancementsSettings.writeRowSwipeUndoEnabled(app, true);
+        RamblerEnhancementsSettings.writeRowSwipeUndoMode(
+                app, RamblerEnhancementsSettings.ROW_SWIPE_MODE_UNDO_REDO);
+        RamblerEnhancementsSettings.writeRowSwipeUndoRows(
+                app, RamblerEnhancementsSettings.ROW_SWIPE_ROWS_BOTH);
+
+        FakeUndoExtension undoExt = new FakeUndoExtension(3, 1);
+        RamblerRowSwipeRuntime.onUndoExtensionCreated(undoExt);
+        FakeInputConnection ic = new FakeInputConnection("test");
+        FakeImeService ime = new FakeImeService(app, ic, standardEditor("com.whatsapp", 1));
+        RecordingKeyboardView kb = new RecordingKeyboardView(ime);
+        kb.layout(0, 0, 800, 400);
+        LinearLayout row2 = new LinearLayout(ime);
+        row2.layout(0, 100, 800, 200);
+        FrameLayout keyC04 = new FrameLayout(ime);
+        keyC04.setId(2002);
+        keyC04.layout(240, 0, 320, 100);
+        row2.addView(keyC04);
+        kb.addView(row2);
+        RamblerRowSwipeRuntime.seedKeyNameForTesting(2002, "C04");
+
+        long t0 = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 280f, 150f, 0);
+        assertFalse(RamblerRowSwipeRuntime.onKeyboardTouchEvent(kb, down));
+        down.recycle();
+
+        // First historical sample moves strongly diagonally (dy=40, dx=-25), then final sample ends horizontally left
+        MotionEvent batched = MotionEvent.obtain(t0, t0 + 15, MotionEvent.ACTION_MOVE, 255f, 190f, 0);
+        batched.addBatch(t0 + 45, 140f, 152f, 1f, 1f, 0);
+        assertFalse("Diagonal historical sample must disqualify swipe even when final sample is horizontal",
+                RamblerRowSwipeRuntime.onKeyboardTouchEvent(kb, batched));
+        batched.recycle();
+        assertTrue("Disqualified batched diagonal stroke must not trigger Undo", undoExt.stepDeltas.isEmpty());
     }
 
     // -------------------------------------------------------------------------
@@ -498,6 +591,7 @@ public final class RamblerRowSwipeTest {
     private static final class FakeInputConnection extends BaseInputConnection {
         final StringBuilder buffer;
         final List<Integer> contextMenuActions = new ArrayList<Integer>();
+        boolean rejectNextCommit;
 
         FakeInputConnection(String initial) {
             super(new View(RuntimeEnvironment.getApplication()), true);
@@ -525,6 +619,9 @@ public final class RamblerRowSwipeTest {
 
         @Override
         public boolean commitText(CharSequence text, int newCursorPosition) {
+            if (rejectNextCommit) {
+                return false;
+            }
             if (text != null) {
                 buffer.append(text);
             }
