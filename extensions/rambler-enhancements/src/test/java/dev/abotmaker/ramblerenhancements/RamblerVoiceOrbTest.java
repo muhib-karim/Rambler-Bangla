@@ -593,36 +593,35 @@ public final class RamblerVoiceOrbTest {
 
         assertNotNull(RamblerToolbarAccessPoint.createVoiceOrbToolbarIcon(app));
 
-        // Both Productivity Tools and Voice Orb selected
+        // Both Productivity Tools and Voice Toolbar selected: Rambler quick-settings button is
+        // registered, while retired custom Voice Orb entry is NOT injected (and any stale v37.3.0
+        // rambler_voice_orb catalog token is pruned cleanly).
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
         RamblerDynamicConfig.FEATURE_VOICE_ORB = true;
+        RamblerEnhancementsSettings.writeVoiceOrbToolbarEnabled(app, true);
 
-        FakeImmutableSet baseCatalog = FakeImmutableSet.n(Arrays.asList("clipboard", "translate"));
+        FakeImmutableSet baseCatalog = FakeImmutableSet.n(Arrays.asList(
+                "clipboard", "translate", RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
         Object expanded = RamblerToolbarAccessPoint.includeOrderCatalog(app, baseCatalog);
         assertTrue(expanded instanceof FakeImmutableSet);
         FakeImmutableSet expandedSet = (FakeImmutableSet) expanded;
         assertTrue(expandedSet.contains(RamblerToolbarAccessPoint.TOKEN));
-        assertTrue(expandedSet.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
+        assertFalse(RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app));
 
         FakeApController controller = new FakeApController(baseCatalog);
         RamblerToolbarAccessPoint.afterControllerCreated(controller, app);
-        assertEquals(2, controller.registered.size());
+        assertEquals(1, controller.registered.size());
         assertEquals(RamblerToolbarAccessPoint.TOKEN, controller.registered.get(0).token);
-        assertEquals(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN, controller.registered.get(1).token);
-        assertEquals(RamblerToolbarAccessPoint.VOICE_ORB_LABEL, controller.registered.get(1).label);
-        assertNotNull(controller.registered.get(1).icon);
-        assertNotNull(controller.registered.get(1).action);
-        assertTrue(controller.g.c.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
+        assertFalse(controller.g.c.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
 
-        // Voice Orb ONLY (Productivity Tools unselected) -> registers only Voice Orb
+        // Voice Toolbar ONLY (Productivity Tools unselected) -> neither Rambler nor retired Voice Orb injected
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
         RamblerDynamicConfig.FEATURE_VOICE_ORB = true;
         FakeApController voiceOnlyController = new FakeApController(baseCatalog);
         RamblerToolbarAccessPoint.afterControllerCreated(voiceOnlyController, app);
-        assertEquals(1, voiceOnlyController.registered.size());
-        assertEquals(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN, voiceOnlyController.registered.get(0).token);
+        assertEquals(0, voiceOnlyController.registered.size());
         assertFalse(voiceOnlyController.g.c.contains(RamblerToolbarAccessPoint.TOKEN));
-        assertTrue(voiceOnlyController.g.c.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
+        assertFalse(voiceOnlyController.g.c.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
     }
 
     @Test

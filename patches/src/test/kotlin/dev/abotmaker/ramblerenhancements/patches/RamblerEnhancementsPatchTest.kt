@@ -30,7 +30,7 @@ class RamblerEnhancementsPatchTest {
                 "Rambler Cursor-Aware Editing",
                 "Rambler App Context",
                 "Rambler Productivity Tools",
-                "Rambler Voice Orb",
+                "Rambler Voice Toolbar",
             ),
             names,
         )
@@ -3184,6 +3184,139 @@ class RamblerEnhancementsPatchTest {
         )
         assertEquals("c", RamblerDynamicResolver.findEnumFieldByName(enumDef, "LANGUAGE_PICKER"))
         assertEquals(null, RamblerDynamicResolver.findEnumFieldByName(enumDef, "NON_EXISTENT"))
+    }
+
+    @Test
+    fun nativeVoiceToolbarRamblerFixInsertsGuardIsIdempotentAndValidatesBranches() {
+        val listenerMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lkrt;",
+                "gi",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Lqch;", emptySet(), null),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Lqcl;", emptySet(), null),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Landroid/view/View;", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(7),
+            ),
+        ).apply {
+            app.morphe.patcher.extensions.InstructionExtensions.run {
+                addInstructionsWithLabels(
+                    0,
+                    """
+                    iget v4, p0, Lkrt;->cid:I
+                    iget-object v3, p0, Lkrt;->a:Lkru;
+                    const/4 v0, 0x0
+                    if-eqz v4, :header
+                    invoke-static {}, Lmsg;->a()Lmqz;
+                    move-result-object v4
+                    iget-object v1, v3, Lkru;->d:Lmqz;
+                    sget-object v2, Lmqz;->c:Lmqz;
+                    if-ne v1, v2, :skip
+                    if-eq v4, v2, :skip
+                    if-eqz v4, :skip
+                    const/4 v4, 0x0
+                    iput-object v4, v3, Lkru;->d:Lmqz;
+                    invoke-virtual {v3}, Lkru;->stopVoice()V
+                    return-void
+                    :skip
+                    iget-boolean v1, v3, Lkru;->e:Z
+                    return-void
+                    :header
+                    iput-boolean v0, v3, Lkru;->h:Z
+                    return-void
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        // Insert right after if-eqz v4, :skip (index 10 -> insertIndex = 11); :skip is index 15.
+        val targets = NativeVoiceToolbarRamblerFixTargets(
+            listenerMethod = listenerMethod,
+            insertIndex = 11,
+            skipTargetIndex = 15,
+            currentModeRegister = 4,
+            startedRegister = 1,
+            facilitatorRegister = 3,
+            voiceEnumRegister = 2,
+            modeEnumType = "Lmqz;",
+            ramblerEnumField = "d",
+            facilitatorType = "Lkru;",
+            facilitatorModeField = "d",
+        )
+
+        // Idempotent across repeated calls.
+        installNativeVoiceToolbarRamblerFixHook(targets)
+        val countAfterFirst = listenerMethod.implementation!!.instructions.size
+        installNativeVoiceToolbarRamblerFixHook(targets)
+        val insns = listenerMethod.implementation!!.instructions
+        assertEquals(
+            "Second installNativeVoiceToolbarRamblerFixHook call must be a no-op",
+            countAfterFirst,
+            insns.size,
+        )
+
+        // Verify inserted guard structure: sget-object v1, Lmqz->d; if-ne v4, v1; iput-object v4, v3, Lkru->d; goto/16 :skip
+        val sgetRamblerIdx = insns.indexOfFirst { insn ->
+            insn.opcode == com.android.tools.smali.dexlib2.Opcode.SGET_OBJECT &&
+                ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)
+                    ?.let { it.definingClass == "Lmqz;" && it.name == "d" } == true
+        }
+        assertEquals(11, sgetRamblerIdx)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.IF_NE, insns[sgetRamblerIdx + 1].opcode)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.IPUT_OBJECT, insns[sgetRamblerIdx + 2].opcode)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.GOTO_16, insns[sgetRamblerIdx + 3].opcode)
+
+        // Verify all branch offsets land on valid instructions and goto/16 lands exactly on :skip (iget-boolean Lkru->e)
+        val addrByIdx = IntArray(insns.size)
+        var addr = 0
+        for (idx in insns.indices) {
+            addrByIdx[idx] = addr
+            addr += insns[idx].codeUnits
+        }
+        val validOffsets = addrByIdx.toSet()
+        for ((idx, insn) in insns.withIndex()) {
+            if (insn is com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction) {
+                assertTrue("Branch offset must be non-zero at $idx", insn.codeOffset != 0)
+                assertTrue(
+                    "Branch target at $idx must land on valid instruction address",
+                    (addrByIdx[idx] + insn.codeOffset) in validOffsets,
+                )
+            }
+        }
+        val gotoInsn = insns[sgetRamblerIdx + 3] as com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
+        val gotoTargetIdx = addrByIdx.indexOf(addrByIdx[sgetRamblerIdx + 3] + gotoInsn.codeOffset)
+        val gotoTargetField = ((insns[gotoTargetIdx] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)
+        assertEquals("Lkru;", gotoTargetField?.definingClass)
+        assertEquals("e", gotoTargetField?.name)
+
+        // Non-Rambler branch (:not_rambler_transition) lands directly on stock const/4 v4, 0 -> stopVoice()
+        val ifNeInsn = insns[sgetRamblerIdx + 1] as com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
+        val fallbackIdx = addrByIdx.indexOf(addrByIdx[sgetRamblerIdx + 1] + ifNeInsn.codeOffset)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.CONST_4, insns[fallbackIdx].opcode)
+
+        // Outer :header branch (index 3) still lands on iput-boolean v0, v3, Lkru;->h:Z after insertion shift
+        val headerInsn = insns[3] as com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
+        val headerTargetIdx = addrByIdx.indexOf(addrByIdx[3] + headerInsn.codeOffset)
+        val headerField = ((insns[headerTargetIdx] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)
+        assertEquals("Lkru;", headerField?.definingClass)
+        assertEquals("h", headerField?.name)
+
+        // Reject colliding scratch registers fail-closed.
+        var threw = false
+        try {
+            installNativeVoiceToolbarRamblerFixHook(targets.copy(startedRegister = targets.currentModeRegister))
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threw = true
+        }
+        assertTrue("Colliding scratch register must throw PatchException", threw)
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
