@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-06T08:40:00",
+  "created_at": "2026-12-06T09:27:28",
   "description": "Rambler Bangla v37.2.1 — Zero-Overlap Settings Cleanup: 1-tap Rambler Bangla & Voice direct launcher in Patches (no duplicate 6-row submenu), single clean Voice typing entry, unified Backup & Restore in Patches → System, single App Updates home in About (+ dynamic Hub alert banner when an update exists), Rambler Auto Stop paired beside Max dictation duration, auto-closing Strip Manager trampoline, and clear shortcut labels on top of v37.2.0's RBLM v3 + RBCS/RBPN CRFs, Live Playground, Strip 2.0 & Calculator 2.0.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v37.2.1/patches-37.2.1.mpp",
   "signature_download_url": "",
