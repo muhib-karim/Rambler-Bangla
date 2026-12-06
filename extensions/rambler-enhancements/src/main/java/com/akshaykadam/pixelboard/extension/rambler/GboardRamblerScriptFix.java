@@ -3,7 +3,7 @@ package com.akshaykadam.pixelboard.extension.rambler;
 public final class GboardRamblerScriptFix {
     private static final java.lang.String ANUSVARA = "ং";
     private static final java.lang.String[][] CONSONANTS;
-    static java.util.HashSet<java.lang.String> ENGLISH = null;
+    static volatile java.util.Set<java.lang.String> ENGLISH = null;
     static final java.util.Map<java.lang.String, java.lang.String> EXCEPTIONS;
     static final java.util.Map<java.lang.String, java.lang.String> COLLISION_BANGLA = buildCollisionBangla();
 
@@ -254,9 +254,14 @@ public final class GboardRamblerScriptFix {
     }
 
     public static java.lang.String processVoice(java.lang.String str) {
+        return processVoice(null, str);
+    }
+
+    public static java.lang.String processVoice(android.content.Context ctx, java.lang.String str) {
         com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.enterVoice();
         try {
-            return com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.exitText(str, process(str, null, true));
+            return com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.exitText(
+                    str, process(str, null, true, ctx));
         } finally {
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.exitVoice();
         }
@@ -803,6 +808,7 @@ public final class GboardRamblerScriptFix {
         hashMap.put("tate", "তাতে");
         hashMap.put("ashte", "আস্তে");
         hashMap.put("bolsi", "বলছি");
+        hashMap.put("jani", "জানি");
         hashMap.put("korsi", "করছি");
         hashMap.put("khaisi", "খাইছি");
         hashMap.put("gesi", "গেছি");
@@ -879,11 +885,35 @@ public final class GboardRamblerScriptFix {
     }
 
     private static java.lang.String process(java.lang.String str, java.util.Locale locale, boolean z) {
-        java.lang.String processInternal = processInternal(str, locale, z);
+        return process(str, locale, z, null);
+    }
+
+    private static java.lang.String process(
+            java.lang.String str, java.util.Locale locale, boolean z, android.content.Context ctx) {
+        java.lang.String processInternal = processInternal(str, locale, z, ctx);
         if (str != null && processInternal != null) {
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerDiag.bump(processInternal.equals(str) ? "diag_process_unchanged" : "diag_process_changed");
         }
         return processInternal;
+    }
+
+    private static void incrementConverted(android.content.Context ctx) {
+        if (ctx == null) {
+            GboardRamblerScriptFixSettings.incrementConverted();
+            return;
+        }
+        if (GboardRamblerScriptFixSettings.isSuppressingSideEffects()) {
+            return;
+        }
+        android.content.SharedPreferences prefs = GboardRamblerScriptFixSettings.prefsOrNull(ctx);
+        if (prefs == null) {
+            return;
+        }
+        try {
+            int next = prefs.getInt(GboardRamblerScriptFixSettings.PREF_KEY_CONVERTED_COUNT, 0) + 1;
+            prefs.edit().putInt(GboardRamblerScriptFixSettings.PREF_KEY_CONVERTED_COUNT, next).apply();
+        } catch (java.lang.Throwable ignored) {
+        }
     }
 
     private static final class LatinPassResult {
@@ -896,7 +926,8 @@ public final class GboardRamblerScriptFix {
         }
     }
 
-    private static java.lang.String processInternal(java.lang.String input, java.util.Locale locale, boolean isVoice) {
+    private static java.lang.String processInternal(
+            java.lang.String input, java.util.Locale locale, boolean isVoice, android.content.Context ctx) {
         if (input == null || input.isEmpty()) {
             return input;
         }
@@ -904,7 +935,10 @@ public final class GboardRamblerScriptFix {
         try {
             int layout = currentLayout3();
             if (isVoice) {
-                if (!GboardRamblerScriptFixSettings.isEnabled()) {
+                boolean enabled = (ctx != null)
+                        ? GboardRamblerScriptFixSettings.isEnabled(ctx)
+                        : GboardRamblerScriptFixSettings.isEnabled();
+                if (!enabled) {
                     return input;
                 }
                 if (layout == 3) {
@@ -915,8 +949,12 @@ public final class GboardRamblerScriptFix {
             }
             boolean banglaOnlyLayout = (layout == 1);
             boolean voiceMultilingual = isVoice && (layout == 2);
-            boolean banglaDigitsOn = banglaOnlyLayout && GboardRamblerScriptFixSettings.isBanglaDigitsEnabled();
-            boolean itnEnabled = isVoice && GboardRamblerScriptFixSettings.isBanglaItnEnabled();
+            boolean banglaDigitsOn = banglaOnlyLayout && ((ctx != null)
+                    ? GboardRamblerScriptFixSettings.isBanglaDigitsEnabled(ctx)
+                    : GboardRamblerScriptFixSettings.isBanglaDigitsEnabled());
+            boolean itnEnabled = isVoice && ((ctx != null)
+                    ? GboardRamblerScriptFixSettings.isBanglaItnEnabled(ctx)
+                    : GboardRamblerScriptFixSettings.isBanglaItnEnabled());
 
             if (!containsLatin(input)) {
                 if (containsBengali(input) && (banglaOnlyLayout || voiceMultilingual)) {
@@ -931,14 +969,14 @@ public final class GboardRamblerScriptFix {
                         }
                     }
                     if (!normalizedBn.equals(input)) {
-                        GboardRamblerScriptFixSettings.incrementConverted();
+                        incrementConverted(ctx);
                     }
                     return normalizedBn;
                 }
                 if (banglaDigitsOn && containsAsciiDigit(input)) {
                     java.lang.String digitConverted = convertAsciiDigitsToBengali(input);
                     if (!digitConverted.equals(input)) {
-                        GboardRamblerScriptFixSettings.incrementConverted();
+                        incrementConverted(ctx);
                         return digitConverted;
                     }
                 }
@@ -982,7 +1020,7 @@ public final class GboardRamblerScriptFix {
                         }
                     }
                     if (!out.equals(input)) {
-                        GboardRamblerScriptFixSettings.incrementConverted();
+                        incrementConverted(ctx);
                     }
                     return out;
                 }
@@ -1000,7 +1038,7 @@ public final class GboardRamblerScriptFix {
                 }
             }
             logi("converted=" + pass.convertedCount + " inLen=" + text.length() + " outLen=" + result.length());
-            GboardRamblerScriptFixSettings.incrementConverted();
+            incrementConverted(ctx);
             return result;
         } catch (java.lang.Throwable th) {
             logw(th);
@@ -1205,6 +1243,14 @@ public final class GboardRamblerScriptFix {
                     }
                     if (outTok == null) {
                         outTok = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.OVERRIDE.get(lo);
+                        if (outTok != null) {
+                            wasLoanConverted = true;
+                        }
+                    }
+                    if (outTok == null && banglaOnlyLayout
+                            && isAllCapsAcronymToken(tok, lo)
+                            && !isAllCapsBanglishClause(tokens, kind, i)) {
+                        outTok = convertTokenLoan(tok, lo);
                         if (outTok != null) {
                             wasLoanConverted = true;
                         }
@@ -1606,7 +1652,7 @@ public final class GboardRamblerScriptFix {
         try {
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerCodeSwitchModel.preload();
-            java.util.HashSet<java.lang.String> existing = ENGLISH;
+            java.util.Set<java.lang.String> existing = ENGLISH;
             if (existing == null) {
                 synchronized (GboardRamblerScriptFix.class) {
                     existing = ENGLISH;
@@ -1626,8 +1672,9 @@ public final class GboardRamblerScriptFix {
                         if (start < len) {
                             built.add(joined.substring(start));
                         }
-                        ENGLISH = built;
-                        existing = built;
+                        java.util.Set<java.lang.String> frozen = java.util.Collections.unmodifiableSet(built);
+                        ENGLISH = frozen;
+                        existing = frozen;
                     }
                 }
             }
@@ -2329,6 +2376,76 @@ public final class GboardRamblerScriptFix {
         if ("to".equals(lo)) return "\u09a4\u09cb";
         if ("na".equals(lo)) return "\u09a8\u09be";
         return null;
+    }
+
+    private static boolean isAllCapsAcronymToken(java.lang.String tok, java.lang.String lo) {
+        if (tok == null || tok.length() < 2 || tok.length() > 5) {
+            return false;
+        }
+        for (int i = 0; i < tok.length(); i++) {
+            char c = tok.charAt(i);
+            if (c < 'A' || c > 'Z') {
+                return false;
+            }
+        }
+        return !GboardRamblerSentenceLang.bnWord(lo);
+    }
+
+    private static boolean isAllCapsBanglishClause(
+            java.util.ArrayList<java.lang.String> tokens,
+            java.util.ArrayList<java.lang.Integer> kind,
+            int idx) {
+        int start = idx;
+        while (start > 0) {
+            java.lang.String t = tokens.get(start - 1);
+            if (t.length() == 1 && ".?!\u0964\n,;:".indexOf(t.charAt(0)) >= 0) {
+                break;
+            }
+            start--;
+        }
+        int end = idx + 1;
+        while (end < tokens.size()) {
+            java.lang.String t = tokens.get(end);
+            if (t.length() == 1 && ".?!\u0964\n,;:".indexOf(t.charAt(0)) >= 0) {
+                break;
+            }
+            end++;
+        }
+        int multiLatin = 0;
+        boolean hasLongBangla = false;
+        java.util.Set<java.lang.String> enDict = ENGLISH;
+        for (int j = start; j < end; j++) {
+            if (kind.get(j) == 6) {
+                continue;
+            }
+            java.lang.String t = tokens.get(j);
+            if (t.length() < 2 || !isLatinLetter(t.charAt(0))) {
+                continue;
+            }
+            multiLatin++;
+            java.lang.String lo = t.toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+            if (!t.equals(t.toUpperCase(java.util.Locale.US)) || lo.equals(t)) {
+                return false;
+            }
+            if (GboardRamblerSentenceLang.EN_GRAM.contains(lo)
+                    || GboardRamblerSentenceLang.EN_SLANG.contains(lo)) {
+                return false;
+            }
+            boolean isBnCore = GboardRamblerSentenceLang.BN_GRAM.contains(lo)
+                    || GboardRamblerSentenceLang.BN_CONTENT.contains(lo)
+                    || GboardRamblerSentenceLang.DEMOTION_EXEMPT.contains(lo)
+                    || EXCEPTIONS.containsKey(lo);
+            if (enDict != null && enDict.contains(lo)
+                    && !isBnCore
+                    && !GboardRamblerSentenceLang.COLLISION.contains(lo)
+                    && !GboardRamblerSentenceLang.CONTEXT.contains(lo)) {
+                return false;
+            }
+            if (lo.length() >= 4 && isBnCore) {
+                hasLongBangla = true;
+            }
+        }
+        return multiLatin >= 2 && hasLongBangla;
     }
 
     public static void recordEngine(java.lang.Object obj) {

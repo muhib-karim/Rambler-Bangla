@@ -246,7 +246,9 @@ public final class RamblerCustomInstructionRules {
      * package name for the matching {@link #applyPerAppCustomInstruction(Bundle)} call.
      */
     public static void captureSessionContext(Object agenticExtension) {
-        if (!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS || agenticExtension == null) {
+        if ((!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS
+                        && !RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC)
+                || agenticExtension == null) {
             PENDING_SESSION.remove();
             return;
         }
@@ -290,7 +292,10 @@ public final class RamblerCustomInstructionRules {
     public static void applyPerAppCustomInstruction(Bundle bundle) {
         SessionSnapshot snapshot = PENDING_SESSION.get();
         PENDING_SESSION.remove();
-        if (!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS || bundle == null || snapshot == null) {
+        if ((!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS
+                        && !RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC)
+                || bundle == null
+                || snapshot == null) {
             return;
         }
         try {
@@ -373,18 +378,24 @@ public final class RamblerCustomInstructionRules {
         if (bundle == null || context == null) {
             return;
         }
-        List<Rule> rules = readRules(context);
-        Set<String> disabled = readDisabledApps(context);
+        boolean customInstrEnabled = RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
+        List<Rule> rules = customInstrEnabled ? readRules(context) : Collections.emptyList();
+        Set<String> disabled = customInstrEnabled
+                ? readDisabledApps(context)
+                : Collections.emptySet();
         String banglaInstr = buildActiveBanglaScriptInstruction(context);
         if (rules.isEmpty() && disabled.isEmpty() && banglaInstr == null) {
             // Fast path: untouched stock behavior when user has no per-app config and non-Bangla keyboard.
             return;
         }
-        String defaultInstruction = defaultInstructionOverrideForTesting != null
-                ? defaultInstructionOverrideForTesting
-                : RamblerMuseStatsBridge.readCustomInstruction(context);
-        String resolved = resolveEffectiveInstruction(
-                packageName, defaultInstruction, rules, disabled);
+        String resolved = null;
+        if (customInstrEnabled) {
+            String defaultInstruction = defaultInstructionOverrideForTesting != null
+                    ? defaultInstructionOverrideForTesting
+                    : RamblerMuseStatsBridge.readCustomInstruction(context);
+            resolved = resolveEffectiveInstruction(
+                    packageName, defaultInstruction, rules, disabled);
+        }
         String combined;
         if (banglaInstr != null && resolved != null && !resolved.isEmpty()) {
             combined = banglaInstr + "\n" + resolved;

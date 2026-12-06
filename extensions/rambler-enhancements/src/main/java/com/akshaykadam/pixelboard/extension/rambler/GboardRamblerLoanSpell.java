@@ -16,8 +16,10 @@ public final class GboardRamblerLoanSpell {
   static volatile int diagFailures;
   static volatile int diagHits;
   static volatile int diagColdMiss;
-  static final java.util.concurrent.CountDownLatch READY = new java.util.concurrent.CountDownLatch(1);
+  static volatile java.util.concurrent.CountDownLatch READY = new java.util.concurrent.CountDownLatch(1);
   static volatile long loadMs = -1;
+  private static volatile long lastLoadFailureMs;
+  private static final long LOAD_RETRY_COOLDOWN_MS = 5000L;
 
   private static void bumpDiagHits() {
     if (!GboardRamblerScriptFixSettings.isSuppressingSideEffects()) {
@@ -588,6 +590,7 @@ public final class GboardRamblerLoanSpell {
       "pdf", "পিডিএফ",
       "url", "ইউআরএল",
       "atm", "এটিএম",
+      "json", "জেসন",
       "mastercard", "মাস্টারকার্ড");
 
   private static final HashSet<String> NATIVE_BN_HOMOGRAPHS = new HashSet<>(java.util.Arrays.asList(
@@ -801,8 +804,21 @@ public final class GboardRamblerLoanSpell {
     GboardRamblerBanglaLexicon.preload();
     try {
       if (snapshot != null || loading) return;
+      long failAt = lastLoadFailureMs;
+      if (failAt != 0L) {
+        long elapsed = System.currentTimeMillis() - failAt;
+        if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) return;
+      }
       synchronized (GboardRamblerLoanSpell.class) {
         if (snapshot != null || loading) return;
+        failAt = lastLoadFailureMs;
+        if (failAt != 0L) {
+          long elapsed = System.currentTimeMillis() - failAt;
+          if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) return;
+        }
+        if (READY.getCount() == 0L) {
+          READY = new java.util.concurrent.CountDownLatch(1);
+        }
         loading = true;
       }
       try {
@@ -812,7 +828,11 @@ public final class GboardRamblerLoanSpell {
         t.start();
       } catch (Throwable e) {
         bumpDiagFailures();
-        synchronized (GboardRamblerLoanSpell.class) { loading = false; }
+        synchronized (GboardRamblerLoanSpell.class) {
+          loading = false;
+          lastLoadFailureMs = System.currentTimeMillis();
+          READY.countDown();
+        }
       }
     } catch (Throwable e) {
       bumpDiagFailures();
@@ -839,12 +859,13 @@ public final class GboardRamblerLoanSpell {
         allOutputs.addAll(loanMap.values());
         snapshot = new Snapshot(loanMap, allOutputs, bnMap);
         loadMs = (System.nanoTime() - t0) / 1000000L;
+        lastLoadFailureMs = 0L;
       } catch (Throwable e) {
         bumpDiagFailures();
-        if (snapshot == null) {
-          snapshot = new Snapshot(new HashMap<>(), new HashSet<>(CURATED_OUTPUTS), new HashMap<>());
-        }
+        // Do not permanently cache an empty failed snapshot; allow retry after cooldown.
+        lastLoadFailureMs = System.currentTimeMillis();
       } finally {
+        loading = false;
         READY.countDown();
       }
     }
@@ -985,10 +1006,12 @@ public final class GboardRamblerLoanSpell {
     if (COLD_WAITED.get() == Boolean.TRUE) return false;
     COLD_WAITED.set(Boolean.TRUE);
     preload();
+    if (!loading || snapshot != null) return true;
     long remMs = remainingColdWaitMs();
     if (remMs > 0L) {
       try {
-        READY.await(remMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        java.util.concurrent.CountDownLatch latch = READY;
+        latch.await(remMs, java.util.concurrent.TimeUnit.MILLISECONDS);
       } catch (InterruptedException ie) {
         Thread.currentThread().interrupt();
       }
@@ -1027,7 +1050,9 @@ public final class GboardRamblerLoanSpell {
       if (disp != null && disp.length() >= 2 && disp.length() <= 5 && disp.equals(disp.toUpperCase(Locale.US))) {
         String low = disp.toLowerCase(Locale.US);
         if (!low.equals(disp) && !GboardRamblerSentenceLang.bnWord(low)) {
-          String t1 = GboardRamblerTier1.get(low);
+          String t1 = ("cad".equals(low) || "ml".equals(low) || "brb".equals(low))
+              ? null
+              : GboardRamblerTier1.get(low);
           if (t1 != null) return t1;
           boolean vowel = false;
           for (int k = 0; k < disp.length(); k++) if ("AEIOU".indexOf(disp.charAt(k)) >= 0) vowel = true;

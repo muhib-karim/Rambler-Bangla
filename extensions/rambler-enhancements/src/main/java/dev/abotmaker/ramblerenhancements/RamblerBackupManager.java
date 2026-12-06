@@ -256,6 +256,9 @@ public final class RamblerBackupManager {
                 if (entry.expansion != null && !entry.expansion.isEmpty()) {
                     item.put("expansion", entry.expansion);
                 }
+                if (entry.kind != null) {
+                    item.put("kind", entry.kind.name());
+                }
                 mentionEntriesArr.put(item);
             }
             mentionsObj.put("entries", mentionEntriesArr);
@@ -779,12 +782,24 @@ public final class RamblerBackupManager {
                             String expansion = (item.has("expansion") && !item.isNull("expansion"))
                                     ? item.optString("expansion", null)
                                     : null;
+                            RamblerAtMentionStore.EntryKind kind = null;
+                            if (item.has("kind") && !item.isNull("kind")) {
+                                String rawKind = item.optString("kind", "").trim();
+                                if (!rawKind.isEmpty()) {
+                                    try {
+                                        kind = RamblerAtMentionStore.EntryKind.valueOf(rawKind);
+                                    } catch (IllegalArgumentException ignored) {
+                                        kind = null;
+                                    }
+                                }
+                            }
                             entries.add(new RamblerAtMentionStore.Entry(
                                     tok,
                                     item.optInt("count", 1),
                                     item.optLong("lastUsedMs", 0L),
                                     pinned,
-                                    expansion));
+                                    expansion,
+                                    kind));
                         }
                     }
                     if (!RamblerAtMentionStore.replaceEntries(context, entries)) {

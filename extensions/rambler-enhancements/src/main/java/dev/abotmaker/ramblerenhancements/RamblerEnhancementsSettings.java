@@ -902,25 +902,25 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static boolean setLauncherIconHidden(Context context, boolean hide) {
-        boolean saved = writeDedicatedBoolean(context, PREF_KEY_HIDE_LAUNCHER_ICON, hide);
         if (context == null) {
-            return saved;
+            return false;
         }
         try {
             PackageManager pm = context.getPackageManager();
-            if (pm != null) {
-                ComponentName cn = new ComponentName(context.getPackageName(), LAUNCHER_ACTIVITY_CLASS);
-                int newState = hide
-                        ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                        : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-                pm.setComponentEnabledSetting(cn, newState, PackageManager.DONT_KILL_APP);
-                return true;
+            if (pm == null) {
+                return false;
             }
+            ComponentName cn = new ComponentName(context.getPackageName(), LAUNCHER_ACTIVITY_CLASS);
+            int newState = hide
+                    ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            pm.setComponentEnabledSetting(cn, newState, PackageManager.DONT_KILL_APP);
+            writeDedicatedBoolean(context, PREF_KEY_HIDE_LAUNCHER_ICON, hide);
+            return true;
         } catch (Throwable err) {
             logWarningSafely("Failed to update launcher icon visibility", err);
             return false;
         }
-        return saved;
     }
 
     public static boolean readAutoCheckUpdates(Context context) {
