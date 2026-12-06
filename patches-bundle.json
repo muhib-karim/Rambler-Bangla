@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-06T20:35:00",
+  "created_at": "2026-12-06T21:11:46",
   "description": "Rambler Bangla v37.3.1 — Fixes Rambler+ dictation flickering inside Gboard's built-in horizontal & vertical Voice Toolbar (dynamic VoiceKeyboardFacilitator VOICE -> RAMBLER bytecode guard), simplifies the Voice Toolbar UX by focusing on Gboard's built-in Voice Toolbar, and preserves the clean Classic All-in-One toolbar grid default with zero 'Hold and drag to customize' banner.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v37.3.1/patches-37.3.1.mpp",
   "signature_download_url": "",
