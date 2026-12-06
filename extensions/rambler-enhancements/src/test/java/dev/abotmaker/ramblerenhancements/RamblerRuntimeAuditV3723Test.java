@@ -569,9 +569,9 @@ public final class RamblerRuntimeAuditV3723Test {
     @Test
     public void chipTapIncrementsStoreCountOnceEvenAfterImmediateSelectionRefresh() {
         RamblerAtMentionStore.recordToken(app, "@alice");
-        RamblerAtMentionStore.recordToken(app, "@gmail.com", RamblerAtMentionStore.EntryKind.EMAIL_DOMAIN);
+        RamblerAtMentionStore.recordToken(app, "@example.com", RamblerAtMentionStore.EntryKind.EMAIL_DOMAIN);
         assertEquals(1, countForToken("@alice"));
-        assertEquals(1, countForToken("@gmail.com"));
+        assertEquals(1, countForToken("@example.com"));
 
         // 1. Spaced commit ("hi @al" -> tap @alice -> "hi @alice "): count must go 1 -> 2, NOT 3.
         RamblerAtMentionStripRuntime.NativeMentionTag mentionTag =
@@ -586,23 +586,23 @@ public final class RamblerRuntimeAuditV3723Test {
                 2,
                 countForToken("@alice"));
 
-        // 2. Non-spaced email-domain commit ("mail bob@g" -> tap @gmail.com -> "mail bob@gmail.com")
+        // 2. Non-spaced email-domain commit ("mail bob@e" -> tap @example.com -> "mail bob@example.com")
         //    must not double-count via pendingToken or on subsequent trailing space.
         RamblerAtMentionStripRuntime.NativeMentionTag domainTag =
-                RamblerAtMentionStripRuntime.NativeMentionTag.entry("@gmail.com", true, true, false);
+                RamblerAtMentionStripRuntime.NativeMentionTag.entry("@example.com", true, true, false);
         RamblerAtMentionStripRuntime.recordAcceptedChipUsage(
-                app, domainTag, "mail bob@g", 2, 10, false);
-        assertEquals(2, countForToken("@gmail.com"));
-        assertEquals(1, countForToken("bob@gmail.com"));
+                app, domainTag, "mail bob@e", 2, 10, false);
+        assertEquals(2, countForToken("@example.com"));
+        assertEquals(1, countForToken("bob@example.com"));
 
-        RamblerAtMentionStripRuntime.learnTokensFromBeforeCursor(app, "mail bob@gmail.com", 18);
+        RamblerAtMentionStripRuntime.learnTokensFromBeforeCursor(app, "mail bob@example.com", 20);
         assertNull(
                 "Already-recorded email chip must not become pendingToken for double-count flush",
                 RamblerAtMentionStripRuntime.pendingTokenForTesting());
 
-        RamblerAtMentionStripRuntime.learnTokensFromBeforeCursor(app, "mail bob@gmail.com ", 19);
-        assertEquals(2, countForToken("@gmail.com"));
-        assertEquals(1, countForToken("bob@gmail.com"));
+        RamblerAtMentionStripRuntime.learnTokensFromBeforeCursor(app, "mail bob@example.com ", 21);
+        assertEquals(2, countForToken("@example.com"));
+        assertEquals(1, countForToken("bob@example.com"));
     }
 
     // ---- Fix 8d (P2): Bengali weekday labels never split combining vowel marks ----
