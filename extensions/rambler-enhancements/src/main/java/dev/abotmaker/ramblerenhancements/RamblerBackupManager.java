@@ -129,6 +129,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoParallelRetryEnabled(context));
             behavior.put("maxSessionSeconds",
                     RamblerEnhancementsSettings.readMaxSessionSeconds(context));
+            behavior.put("ramblerAutoStopSeconds",
+                    RamblerEnhancementsSettings.readRamblerAutoStopSeconds(context));
             behavior.put("stripTrailingPeriod",
                     RamblerEnhancementsSettings.readStripTrailingPeriod(context));
             behavior.put("historyEnabled",
@@ -441,6 +443,15 @@ public final class RamblerBackupManager {
                 if (behavior.has("maxSessionSeconds")) {
                     RamblerEnhancementsSettings.writeMaxSessionSeconds(
                             context, behavior.optInt("maxSessionSeconds", 0));
+                }
+                if (behavior.has("ramblerAutoStopSeconds")) {
+                    int autoStopVal = behavior.optInt(
+                            "ramblerAutoStopSeconds",
+                            RamblerEnhancementsSettings.RAMBLER_AUTO_STOP_OFF);
+                    if (RamblerEnhancementsSettings.isValidRamblerAutoStopSeconds(autoStopVal)) {
+                        RamblerEnhancementsSettings.writeRamblerAutoStopSeconds(
+                                context, autoStopVal);
+                    }
                 }
                 if (behavior.has("stripTrailingPeriod")) {
                     RamblerEnhancementsSettings.writeStripTrailingPeriod(

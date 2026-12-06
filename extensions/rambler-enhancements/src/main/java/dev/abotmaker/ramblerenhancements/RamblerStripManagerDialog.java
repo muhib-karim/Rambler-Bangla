@@ -81,6 +81,10 @@ final class RamblerStripManagerDialog {
     }
 
     static void show(Activity activity, Runnable onChanged) {
+        show(activity, onChanged, null);
+    }
+
+    static void show(Activity activity, Runnable onChanged, Runnable onDismiss) {
         if (activity == null) {
             return;
         }
@@ -648,6 +652,9 @@ final class RamblerStripManagerDialog {
                 });
             }
         });
+        if (onDismiss != null) {
+            dialog.setOnDismissListener(d -> onDismiss.run());
+        }
         rebuildRef[0].run();
         dialog.show();
     }

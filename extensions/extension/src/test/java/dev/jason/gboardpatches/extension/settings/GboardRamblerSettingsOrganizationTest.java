@@ -97,54 +97,35 @@ public final class GboardRamblerSettingsOrganizationTest {
     }
 
     @Test
-    public void ramblerHubCommandsDispatchExplicitPackageScopedIntentsForAllSixSections() {
+    public void ramblerHubOpensDirectlyOnRootTapWithoutIntermediateSubmenu() {
         GboardRamblerEnhancementsSettingsFeature feature =
                 new GboardRamblerEnhancementsSettingsFeature(app);
         Assert.assertTrue(feature.isAvailable(app));
 
         GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
         GboardPatchesSettingsContract.Screen screen = feature.buildScreen(host);
-        List<GboardPatchesSettingsContract.Row> rows = screen.getRows();
-        Assert.assertEquals(6, rows.size());
-        Assert.assertEquals("Instructions & App Rules", rows.get(4).getTitle().toString());
-        Assert.assertEquals(
-                "Manage per-app custom instructions and automatic rules.",
-                rows.get(4).getSummary().toString());
-        Assert.assertEquals("App Updates (OTA)", rows.get(5).getTitle().toString());
-        Assert.assertEquals(
-                "Check for Rambler Bangla releases and install verified updates.",
-                rows.get(5).getSummary().toString());
+        Assert.assertTrue(
+                "Rambler root entry must not show a duplicate intermediate submenu",
+                screen.getRows().isEmpty());
 
-        String[] expectedSections = {
-                "",
-                "bangla",
-                "playground",
-                "waveform",
-                "custom_instructions",
-                "updates"
-        };
-        for (int index = 0; index < expectedSections.length; index++) {
-            Assert.assertTrue(rows.get(index) instanceof GboardPatchesSettingsContract.CommandRow);
-            ((GboardPatchesSettingsContract.CommandRow) rows.get(index)).getAction().run();
-            Intent started = Shadows.shadowOf(app).getNextStartedActivity();
-            Assert.assertNotNull("Missing launched intent for section " + expectedSections[index],
-                    started);
-            Assert.assertEquals(
-                    GboardRamblerKeyboardPrefs.ACTION_OPEN_RAMBLER_SETTINGS,
-                    started.getAction());
-            Assert.assertEquals(app.getPackageName(), started.getPackage());
-            Assert.assertEquals(
-                    new ComponentName(
-                            app.getPackageName(),
-                            GboardRamblerKeyboardPrefs.RAMBLER_ENHANCEMENTS_ACTIVITY_CLASS),
-                    started.getComponent());
-            Assert.assertEquals(
-                    expectedSections[index],
-                    started.getStringExtra(GboardRamblerKeyboardPrefs.EXTRA_RAMBLER_SECTION));
-            Assert.assertTrue(
-                    "Non-Activity context must include FLAG_ACTIVITY_NEW_TASK",
-                    (started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
-        }
+        feature.openRootEntry(host);
+        Intent started = Shadows.shadowOf(app).getNextStartedActivity();
+        Assert.assertNotNull("Missing launched intent for Rambler Hub", started);
+        Assert.assertEquals(
+                GboardRamblerKeyboardPrefs.ACTION_OPEN_RAMBLER_SETTINGS,
+                started.getAction());
+        Assert.assertEquals(app.getPackageName(), started.getPackage());
+        Assert.assertEquals(
+                new ComponentName(
+                        app.getPackageName(),
+                        GboardRamblerKeyboardPrefs.RAMBLER_ENHANCEMENTS_ACTIVITY_CLASS),
+                started.getComponent());
+        Assert.assertEquals(
+                GboardRamblerEnhancementsSettingsFeature.SECTION_HUB,
+                started.getStringExtra(GboardRamblerKeyboardPrefs.EXTRA_RAMBLER_SECTION));
+        Assert.assertTrue(
+                "Non-Activity context must include FLAG_ACTIVITY_NEW_TASK",
+                (started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
     }
 
     @Test

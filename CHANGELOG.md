@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.2.1] - 2026-12-06
+
+**Zero-Overlap Settings Cleanup — eliminates every remaining overlapping menu across `Patches`, `Rambler Enhancements`, `Voice typing`, and `About` so every setting has one clear home.**
+
+### Settings Deduplication & UX Polish
+- **1-tap `Rambler Bangla & Voice` launcher in `Patches` (`GboardRamblerEnhancementsSettingsFeature`, `GboardSettingsSearchIndexData`):** Replaced the duplicate 6-row intermediate submenu under **Patches → Voice & Smart Input → Rambler Bangla & Voice** with a direct `openRootEntry` launcher straight into `RamblerEnhancementsActivity` (matching `Developer Options`, and keeping search-bar hits 1-tap direct).
+- **Single clean `Voice typing → Rambler voice typing` entry (`RamblerSharedPatches.kt`):** Collapsed `setting_jetson_voice.xml` from 3 redundant rows down to 1 clean **Rambler Enhancements** link matching `setting_voice_unified.xml` / `setting_voice.xml`.
+- **Single Backup & Restore home (`Patches → System & Preferences → Backup & Restore`):** Removed the duplicate static `Backup & restore (.json)` row from the `Rambler Enhancements` Hub and clarified the **Export everything (one tap)** / **Import everything (one tap)** descriptions so users know one tap covers Patches, Rambler Bangla/Voice/Strip/SwiftKey/AMOLED, and Gboard personal data (and also restores legacy standalone `.json` files).
+- **Single App Updates home (`Gboard Settings → About → App auto-updates` + dynamic Hub alert):** Removed the duplicate static `App updates` rows from `Patches` and `Rambler Enhancements → Maintenance`, keeping **Settings → About → App auto-updates** as the manual updater home while retaining the top Hub alert banner whenever a newer verified release is available.
+- **Paired Rambler Voice Timers (`RamblerEnhancementsSettings`, `RamblerProductivityDialogs`, `RamblerEnhancementsActivity`, `RamblerBackupManager`, `GboardAdvancedVoiceSettingsFeature`):** Moved **Rambler auto-stop (silence timeout)** out of **Patches → Voice & Smart Input → AI & Voice → Advanced Voice Typing** into **Rambler Enhancements → Dictation & reliability → Session & reliability** right beside **Max dictation duration**, sharing the exact `gboard_patches_settings` / `pref_rambler_auto_stop_seconds` CE store (100% compatible with existing values, `GboardRamblerAutoStopRuntime`, and backups).
+- **Auto-closing Personalized Strip Manager trampoline (`RamblerStripManagerDialog`, `RamblerEnhancementsActivity`):** Tapping **Patches → Keyboard → Personalized Strip → Manage saved entries, pins & `/snippets`** now auto-finishes the trampoline Activity as soon as the Strip Manager dialog closes (rotation-safe via `isChangingConfigurations()`), returning directly to `Patches` with zero stub screen or extra Back press.
+- **Intra-Hub cleanup & clear shortcut labels:** Removed the duplicate **Live Dictation Playground** row from inside **Rambler Bangla (engine & modes)** (keeping it strictly on the Hub), and differentiated **Typed Text Shortcuts** (SwiftKey Mode), **Personalized Strip `/snippets`**, and **Spoken voice snippets** (Rambler voice actions).
+
 ## [37.2.0] - 2026-12-05
 
 **Settings Menu Reorganization & Deduplication, Colab-Trained On-Device ML (`RBLM v3` trigrams + compound merges + BanglaBERT confusables, Pure-Java Code-Switch Viterbi CRF `RBCS v1`, 4-State Auto-Punctuation CRF `RBPN v1`), Spoken Bangla ITN & Edit Commands, Live Dictation Playground, Personalized Strip 2.0 (`#hashtags`, `/snippets`, dynamic macros, pinning & Strip Manager), Fix & Learn 2.0, Insights 2.0, Calculator 2.0, Direct Boot CE safety, and Morphe bytecode & CI hardening.**

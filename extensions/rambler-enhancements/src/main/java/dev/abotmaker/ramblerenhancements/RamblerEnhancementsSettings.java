@@ -36,6 +36,13 @@ import java.util.Set;
 public final class RamblerEnhancementsSettings {
     private static final String TAG = "RamblerEnhancements";
     public static final String PREF_FILE = "rambler_enhancements_prefs";
+    /** Shared store owned by GboardPatchesSettings (holds Rambler Auto Stop silence timeout). */
+    public static final String GBOARD_PATCHES_PREF_FILE = "gboard_patches_settings";
+    public static final String PREF_KEY_RAMBLER_AUTO_STOP_SECONDS =
+            "pref_rambler_auto_stop_seconds";
+    public static final int RAMBLER_AUTO_STOP_OFF = 0;
+    public static final int MIN_RAMBLER_AUTO_STOP_SECONDS = 1;
+    public static final int MAX_RAMBLER_AUTO_STOP_SECONDS = 59;
 
     public static final String PREF_KEY_USE_DICTIONARY_WORDS =
             "pref_rambler_use_dictionary_words";
@@ -334,7 +341,20 @@ public final class RamblerEnhancementsSettings {
      * never written to or read from unencrypted DE storage.
      */
     public static SharedPreferences preferencesCredentialOnlyOrNull(Context context) {
-        if (context == null) {
+        return openCredentialOnlyPreferencesOrNull(context, PREF_FILE);
+    }
+
+    /**
+     * Opens the credential-encrypted {@code gboard_patches_settings} store ONLY (never DE),
+     * sharing the exact preference store read by {@code GboardRamblerAutoStopRuntime}.
+     */
+    public static SharedPreferences gboardPatchesPreferencesCredentialOnlyOrNull(Context context) {
+        return openCredentialOnlyPreferencesOrNull(context, GBOARD_PATCHES_PREF_FILE);
+    }
+
+    private static SharedPreferences openCredentialOnlyPreferencesOrNull(
+            Context context, String prefFile) {
+        if (context == null || prefFile == null || prefFile.isEmpty()) {
             return null;
         }
         Context app = context.getApplicationContext();
@@ -351,11 +371,11 @@ public final class RamblerEnhancementsSettings {
             if (um != null && !um.isUserUnlocked()) {
                 return null;
             }
-            return base.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+            return base.getSharedPreferences(prefFile, Context.MODE_PRIVATE);
         } catch (IllegalStateException directBootLocked) {
             return null;
         } catch (Throwable throwable) {
-            logWarningSafely("Failed to open credential-only Rambler preferences", throwable);
+            logWarningSafely("Failed to open credential-only preferences: " + prefFile, throwable);
             return null;
         }
     }
@@ -423,6 +443,44 @@ public final class RamblerEnhancementsSettings {
             return MIN_CUSTOM_SESSION_SECONDS;
         }
         return Math.min(seconds, MAX_CUSTOM_SESSION_SECONDS);
+    }
+
+    public static boolean isValidRamblerAutoStopSeconds(int seconds) {
+        return seconds == RAMBLER_AUTO_STOP_OFF
+                || (seconds >= MIN_RAMBLER_AUTO_STOP_SECONDS
+                && seconds <= MAX_RAMBLER_AUTO_STOP_SECONDS);
+    }
+
+    /**
+     * Reads Rambler silence auto-stop timeout (0 = Off, 1..59 seconds) from the shared
+     * {@code gboard_patches_settings} store read by {@code GboardRamblerAutoStopRuntime}.
+     */
+    public static int readRamblerAutoStopSeconds(Context context) {
+        SharedPreferences prefs = gboardPatchesPreferencesCredentialOnlyOrNull(context);
+        if (prefs == null) {
+            return RAMBLER_AUTO_STOP_OFF;
+        }
+        try {
+            Object raw = prefs.getAll().get(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS);
+            int seconds;
+            if (raw instanceof Number) {
+                Number number = (Number) raw;
+                long value = number.longValue();
+                if (value != number.doubleValue()
+                        || value < RAMBLER_AUTO_STOP_OFF
+                        || value > MAX_RAMBLER_AUTO_STOP_SECONDS) {
+                    return RAMBLER_AUTO_STOP_OFF;
+                }
+                seconds = (int) value;
+            } else if (raw instanceof String) {
+                seconds = Integer.parseInt(((String) raw).trim());
+            } else {
+                return RAMBLER_AUTO_STOP_OFF;
+            }
+            return isValidRamblerAutoStopSeconds(seconds) ? seconds : RAMBLER_AUTO_STOP_OFF;
+        } catch (Throwable ignored) {
+            return RAMBLER_AUTO_STOP_OFF;
+        }
     }
 
     public static boolean readStripTrailingPeriod(Context context) {
@@ -668,6 +726,21 @@ public final class RamblerEnhancementsSettings {
                 .commit();
         RamblerFlagRuntime.refreshLiveFlags();
         return ok;
+    }
+
+    public static boolean writeRamblerAutoStopSeconds(Context context, int seconds) {
+        if (!isValidRamblerAutoStopSeconds(seconds)) {
+            return false;
+        }
+        SharedPreferences prefs = gboardPatchesPreferencesCredentialOnlyOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        try {
+            return prefs.edit().putInt(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS, seconds).commit();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static boolean writeStripTrailingPeriod(Context context, boolean enabled) {

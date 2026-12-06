@@ -108,19 +108,11 @@ class RamblerEnhancementsPatchTest {
         assertEquals(0, screen.getElementsByTagName("SwitchPreferenceCompat").length)
         val injectedPrefs = topChildren[1].childElements("Preference")
         assertEquals(
-            listOf(
-                "rambler_enh_bangla_entry",
-                "rambler_enh_custom_instructions_entry",
-                "rambler_enh_hub_entry",
-            ),
+            listOf("rambler_enh_hub_entry"),
             injectedPrefs.map { it.androidAttr("key") },
         )
-        val sections = (0 until screen.getElementsByTagName("extra").length).map { idx ->
-            (screen.getElementsByTagName("extra").item(idx) as org.w3c.dom.Element)
-                .androidAttr("value")
-        }
-        assertEquals(listOf("bangla", "custom_instructions"), sections)
-        val hubIntent = injectedPrefs.last().childElements("intent").single()
+        assertEquals(0, screen.getElementsByTagName("extra").length)
+        val hubIntent = injectedPrefs.single().childElements("intent").single()
         assertEquals(OPEN_SETTINGS_ACTION, hubIntent.androidAttr("action"))
         assertEquals(0, hubIntent.childElements("extra").size)
 

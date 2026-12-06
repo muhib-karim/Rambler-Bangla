@@ -1419,16 +1419,7 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             "values" to listOf(
                 "rambler_enhancements_entry_title" to "Rambler Enhancements",
                 "rambler_enhancements_entry_summary" to
-                    "Waveforms, instructions, dictation behavior, voice actions, dictionary, stats, history, and backup",
-                "rambler_enh_pref_bangla_title" to "Rambler Bangla & Playground",
-                "rambler_enh_pref_bangla_summary" to
-                    "Bengali Unicode voice script policy, phonetic engine, playground, and diagnostics",
-                "rambler_enh_pref_instructions_title" to "Instructions & app rules",
-                "rambler_enh_pref_instructions_summary" to
-                    "Default style prompt, per-app rules & behavior overrides, and disabled apps",
-                "rambler_enh_pref_hub_title" to "All Rambler Enhancements (Hub)",
-                "rambler_enh_pref_hub_summary" to
-                    "Waveforms, dictation behavior, voice actions, dictionary, stats, history, and backup",
+                    "Bangla engine, Playground, waveforms, instructions, dictation behavior, voice actions, dictionary & stats",
             ),
             "values-zh-rTW" to zhHantSettingsStrings(),
             "values-b+zh+Hant" to zhHantSettingsStrings(),
@@ -1544,13 +1535,7 @@ internal val ramblerAtMentionSuggestionsResourcePatch = ramblerFeatureSelectionR
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
     "rambler_enhancements_entry_title" to "Rambler 增強功能",
-    "rambler_enhancements_entry_summary" to "聲波動畫、自訂指示、聽寫行為、語音動作、語音辭典、統計、紀錄與備份",
-    "rambler_enh_pref_bangla_title" to "Rambler Bangla 與測試場",
-    "rambler_enh_pref_bangla_summary" to "孟加拉文 Unicode 腳本保護、拼音與多語聽寫引擎、測試場與診斷開關",
-    "rambler_enh_pref_instructions_title" to "自訂指示與應用程式規則",
-    "rambler_enh_pref_instructions_summary" to "預設風格指示、各應用程式規則與行為覆寫，以及停用名單",
-    "rambler_enh_pref_hub_title" to "所有 Rambler 增強功能（主頁）",
-    "rambler_enh_pref_hub_summary" to "聲波動畫、聽寫行為、語音動作、語音辭典、統計、紀錄與備份",
+    "rambler_enhancements_entry_summary" to "孟加拉語引擎、即時測試場、聲波動畫、自訂指示、聽寫行為、語音動作、語音辭典與統計",
 )
 
 internal fun injectExhaustiveJetsonVoicePreferences(
@@ -1564,70 +1549,31 @@ internal fun injectExhaustiveJetsonVoicePreferences(
 
     val root = screenDoc.documentElement
     val categoryTag = root.preferredCategoryTag()
-    // Place our single crisp category above Gboard's trailing Help & feedback PreferenceCategory.
+    // Place a single clean Rambler Enhancements link above Gboard's trailing Help & feedback category.
     val anchor = root.childElements()
         .lastOrNull { el ->
             el.tagName.endsWith("PreferenceCategory") &&
                 el.androidAttr("key")?.startsWith("rambler_enh_cat_") != true
         }
 
-    fun intentPreference(
-        key: String,
-        titleRes: String,
-        summaryRes: String,
-        section: String? = null,
-    ): Element? {
-        if (screenDoc.hasPreferenceKey(key)) return null
-        val pref = screenDoc.createElement("Preference").apply {
-            setAndroidAttr("key", key)
-            setAndroidAttr("persistent", "false")
-            setAndroidAttr("title", titleRes)
-            setAndroidAttr("summary", summaryRes)
-        }
-        val intent = screenDoc.createElement("intent").apply {
-            setAndroidAttr("action", OPEN_SETTINGS_ACTION)
-        }
-        if (section != null) {
-            val extra = screenDoc.createElement("extra").apply {
-                setAndroidAttr("name", "section")
-                setAndroidAttr("value", section)
-            }
-            intent.appendChild(extra)
-        }
-        pref.appendChild(intent)
-        return pref
+    val hubKey = "rambler_enh_hub_entry"
+    if (screenDoc.hasPreferenceKey(hubKey)) return
+    val hubPref = screenDoc.createElement("Preference").apply {
+        setAndroidAttr("key", hubKey)
+        setAndroidAttr("persistent", "false")
+        setAndroidAttr("title", "@string/rambler_enhancements_entry_title")
+        setAndroidAttr("summary", "@string/rambler_enhancements_entry_summary")
     }
+    val intent = screenDoc.createElement("intent").apply {
+        setAndroidAttr("action", OPEN_SETTINGS_ACTION)
+    }
+    hubPref.appendChild(intent)
 
-    val rows = mutableListOf<Element>()
-    if (RamblerFeature.BANGLA_LITE_SCRIPT in selected || RamblerFeature.BANGLA_PHONETIC in selected) {
-        intentPreference(
-            key = "rambler_enh_bangla_entry",
-            titleRes = "@string/rambler_enh_pref_bangla_title",
-            summaryRes = "@string/rambler_enh_pref_bangla_summary",
-            section = "bangla",
-        )?.let(rows::add)
-    }
-    if (RamblerFeature.CUSTOM_INSTRUCTIONS in selected) {
-        intentPreference(
-            key = "rambler_enh_custom_instructions_entry",
-            titleRes = "@string/rambler_enh_pref_instructions_title",
-            summaryRes = "@string/rambler_enh_pref_instructions_summary",
-            section = "custom_instructions",
-        )?.let(rows::add)
-    }
-    intentPreference(
-        key = "rambler_enh_hub_entry",
-        titleRes = "@string/rambler_enh_pref_hub_title",
-        summaryRes = "@string/rambler_enh_pref_hub_summary",
-        section = null,
-    )?.let(rows::add)
-
-    if (rows.isEmpty()) return
     val category = screenDoc.createElement(categoryTag).apply {
         setAndroidAttr("key", categoryKey)
         setAndroidAttr("title", "@string/rambler_enhancements_entry_title")
     }
-    rows.forEach(category::appendChild)
+    category.appendChild(hubPref)
     if (anchor != null) {
         root.insertBefore(category, anchor)
     } else {
