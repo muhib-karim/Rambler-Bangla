@@ -12,7 +12,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun catalogPublishesEverySingleAppGboardRamblerPatch() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(15, patches.size)
+        assertEquals(16, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
@@ -31,6 +31,7 @@ class RamblerEnhancementsPatchTest {
                 "Rambler App Context",
                 "Rambler Productivity Tools",
                 "Rambler Voice Toolbar",
+                "Row Swipe Undo & Redo",
             ),
             names,
         )
@@ -3317,6 +3318,234 @@ class RamblerEnhancementsPatchTest {
             threw = true
         }
         assertTrue("Colliding scratch register must throw PatchException", threw)
+    }
+
+    @Test
+    fun rowSwipeUndoHooksCaptureUndoExtensionWrapDispatchTouchIdempotentlyAndRewriteConfig() {
+        val ctor = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lryr;",
+                "<init>",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Lqec;", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(3),
+            ),
+        )
+        app.morphe.patcher.extensions.InstructionExtensions.apply {
+            ctor.addInstructions(
+                0,
+                """
+                invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+                return-void
+                """.trimIndent(),
+            )
+        }
+        val undoExtClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lryr;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(ctor),
+            ),
+        )
+
+        val stockDispatch = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
+                "dispatchTouchEvent",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        "Landroid/view/MotionEvent;",
+                        emptySet(),
+                        null,
+                    ),
+                ),
+                "Z",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(3),
+            ),
+        )
+        app.morphe.patcher.extensions.InstructionExtensions.apply {
+            stockDispatch.addInstructions(
+                0,
+                """
+                const/4 v0, 0x0
+                return v0
+                """.trimIndent(),
+            )
+        }
+        val skvClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Landroid/widget/FrameLayout;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(stockDispatch),
+            ),
+        )
+
+        val targets = UndoExtensionTargets(
+            undoExtensionClass = undoExtClass,
+            undoExtensionCtor = undoExtClass.methods.single { it.name == "<init>" },
+            undoExtensionClassName = "ryr",
+            undoStackFieldName = "c",
+            undoSuspendedFieldName = "f",
+            undoStepMethodName = "u",
+            undoStackGetRangeMethodName = "b",
+            undoRangeOlderFieldName = "b",
+            undoRangeNewerFieldName = "c",
+            undoRangeCurrentIdFieldName = "d",
+            softKeyboardViewClass = skvClass,
+        )
+
+        installRowSwipeUndoHooks(targets)
+        // Idempotent second call must not double-wrap or double-insert capture hook
+        installRowSwipeUndoHooks(targets)
+
+        val hookedCtor = undoExtClass.methods.single { it.name == "<init>" }
+        val captureCalls = hookedCtor.implementation!!.instructions.count { insn ->
+            ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+                ?.name == "onUndoExtensionCreated"
+        }
+        assertEquals(1, captureCalls)
+
+        assertTrue(skvClass.methods.any { it.name == "morpheRamblerRowSwipeNextDispatchTouch" })
+        val wrapper = skvClass.methods.single { it.name == "dispatchTouchEvent" }
+        val insns = wrapper.implementation!!.instructions.toList()
+        val addrByIdx = IntArray(insns.size)
+        var addr = 0
+        for (idx in insns.indices) {
+            addrByIdx[idx] = addr
+            addr += insns[idx].codeUnits
+        }
+        val branchIdx = insns.indexOfFirst { it.opcode == com.android.tools.smali.dexlib2.Opcode.IF_EQZ }
+        assertTrue("Wrapper must contain if-eqz branch to next delegate", branchIdx >= 0)
+        val branch = insns[branchIdx] as com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
+        assertTrue("Wrapper branch offset must be non-zero", branch.codeOffset > 0)
+        val targetIdx = addrByIdx.indexOf(addrByIdx[branchIdx] + branch.codeOffset)
+        val targetMethod = ((insns[targetIdx] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name
+        assertEquals("morpheRamblerRowSwipeNextDispatchTouch", targetMethod)
+
+        // Dynamic config clinit rewrite includes FEATURE_ROW_SWIPE_UNDO and all 8 UNDO_* fields
+        val cfgClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                DYNAMIC_CONFIG_TYPE,
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val runState = RamblerPatchRunState().apply {
+            selectedFeatures.add(RamblerFeature.ROW_SWIPE_UNDO)
+            rowSwipeTouchHookInstalled = true
+            undoExtensionTargets = targets.copy(
+                undoExtensionClassName = "altUndo",
+                undoStackFieldName = "st",
+                undoSuspendedFieldName = "sp",
+                undoStepMethodName = "go",
+                undoStackGetRangeMethodName = "rg",
+                undoRangeOlderFieldName = "ol",
+                undoRangeNewerFieldName = "nw",
+                undoRangeCurrentIdFieldName = "ci",
+            )
+        }
+        rewriteDynamicConfigClinitOnClass(cfgClass, runState)
+        val clinitInsns = cfgClass.methods.single { it.name == "<clinit>" }.implementation!!.instructions.toList()
+        val strMap = mutableMapOf<String, String>()
+        var lastStr: String? = null
+        var sawFeatureTrue = false
+        var lastInt: Int? = null
+        for (insn in clinitInsns) {
+            when (insn.opcode) {
+                com.android.tools.smali.dexlib2.Opcode.CONST_STRING -> {
+                    lastStr = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.StringReference)?.string
+                }
+                com.android.tools.smali.dexlib2.Opcode.CONST_4 -> {
+                    lastInt = (insn as? com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction)
+                        ?.narrowLiteral
+                }
+                com.android.tools.smali.dexlib2.Opcode.SPUT_OBJECT -> {
+                    val fName = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name
+                    if (fName != null && lastStr != null) {
+                        strMap[fName] = lastStr
+                    }
+                }
+                com.android.tools.smali.dexlib2.Opcode.SPUT_BOOLEAN -> {
+                    val fName = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name
+                    if (fName == "FEATURE_ROW_SWIPE_UNDO" && lastInt == 1) {
+                        sawFeatureTrue = true
+                    }
+                }
+                else -> {}
+            }
+        }
+        assertTrue("FEATURE_ROW_SWIPE_UNDO must be written true", sawFeatureTrue)
+        assertEquals("altUndo", strMap["UNDO_EXTENSION_CLASS"])
+        assertEquals("st", strMap["UNDO_EXTENSION_STACK_FIELD"])
+        assertEquals("sp", strMap["UNDO_EXTENSION_SUSPENDED_FIELD"])
+        assertEquals("go", strMap["UNDO_EXTENSION_STEP_METHOD"])
+        assertEquals("rg", strMap["UNDO_STACK_GET_RANGE_METHOD"])
+        assertEquals("ol", strMap["UNDO_RANGE_OLDER_FIELD"])
+        assertEquals("nw", strMap["UNDO_RANGE_NEWER_FIELD"])
+        assertEquals("ci", strMap["UNDO_RANGE_CURRENT_ID_FIELD"])
+
+        // Without rowSwipeTouchHookInstalled, FEATURE_ROW_SWIPE_UNDO must NOT be advertised true.
+        val uninstalledCfg = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                DYNAMIC_CONFIG_TYPE,
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val uninstalledState = RamblerPatchRunState().apply {
+            selectedFeatures.add(RamblerFeature.ROW_SWIPE_UNDO)
+            rowSwipeTouchHookInstalled = false
+        }
+        rewriteDynamicConfigClinitOnClass(uninstalledCfg, uninstalledState)
+        val unInsns = uninstalledCfg.methods.single { it.name == "<clinit>" }.implementation!!.instructions.toList()
+        var advertisedUninstalled = false
+        var prevLit: Int? = null
+        for (insn in unInsns) {
+            if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.CONST_4) {
+                prevLit = (insn as? com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction)?.narrowLiteral
+            } else if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_BOOLEAN) {
+                val fName = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name
+                if (fName == "FEATURE_ROW_SWIPE_UNDO" && prevLit == 1) {
+                    advertisedUninstalled = true
+                }
+            }
+        }
+        assertFalse("FEATURE_ROW_SWIPE_UNDO must remain false if touch hook was not installed", advertisedUninstalled)
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

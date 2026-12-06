@@ -26,6 +26,7 @@ public final class RamblerDynamicConfig {
     public static boolean FEATURE_AMOLED_DARK_KEYBOARD = false;
     public static boolean FEATURE_CLIPBOARD_REORDER = false;
     public static boolean FEATURE_VOICE_ORB = false;
+    public static boolean FEATURE_ROW_SWIPE_UNDO = false;
 
     // Flag class (oki in Gboard 18.5.4)
     public static String FLAG_NAME_FIELD = "a";
@@ -140,6 +141,16 @@ public final class RamblerDynamicConfig {
     public static String VOICE_ORB_NATIVE_TOOLBAR_CLASS = "msg";
     public static String VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD = "p";
     public static String VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD = "k";
+
+    // Native Gboard UndoExtension / UndoStack / UndoRange bindings (18.5.4 defaults)
+    public static String UNDO_EXTENSION_CLASS = "ryr";
+    public static String UNDO_EXTENSION_STACK_FIELD = "c";
+    public static String UNDO_EXTENSION_SUSPENDED_FIELD = "f";
+    public static String UNDO_EXTENSION_STEP_METHOD = "u";
+    public static String UNDO_STACK_GET_RANGE_METHOD = "b";
+    public static String UNDO_RANGE_OLDER_FIELD = "b";
+    public static String UNDO_RANGE_NEWER_FIELD = "c";
+    public static String UNDO_RANGE_CURRENT_ID_FIELD = "d";
 
     private RamblerDynamicConfig() {
     }

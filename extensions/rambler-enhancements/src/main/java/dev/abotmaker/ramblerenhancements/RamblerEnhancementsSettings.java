@@ -93,6 +93,12 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_amoled_dark_keyboard";
     public static final String PREF_KEY_CLIPBOARD_DRAG_REORDER =
             "pref_rambler_clipboard_drag_reorder";
+    public static final String PREF_KEY_ROW_SWIPE_UNDO_ENABLED =
+            "pref_rambler_row_swipe_undo_enabled";
+    public static final String PREF_KEY_ROW_SWIPE_UNDO_MODE =
+            "pref_rambler_row_swipe_undo_mode";
+    public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS =
+            "pref_rambler_row_swipe_undo_rows";
     public static final String PREF_KEY_HIDE_LAUNCHER_ICON =
             "pref_rambler_hide_launcher_icon";
     public static final String PREF_KEY_AUTO_CHECK_UPDATES =
@@ -181,6 +187,14 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
     public static final boolean DEFAULT_AMOLED_DARK_KEYBOARD = false;
     public static final boolean DEFAULT_CLIPBOARD_DRAG_REORDER = true;
+    public static final boolean DEFAULT_ROW_SWIPE_UNDO_ENABLED = false;
+    public static final String ROW_SWIPE_MODE_UNDO_REDO = "undo_redo";
+    public static final String ROW_SWIPE_MODE_DELETE_WORD = "delete_word";
+    public static final String DEFAULT_ROW_SWIPE_UNDO_MODE = ROW_SWIPE_MODE_UNDO_REDO;
+    public static final String ROW_SWIPE_ROWS_BOTH = "both";
+    public static final String ROW_SWIPE_ROWS_SECOND_ONLY = "row2";
+    public static final String ROW_SWIPE_ROWS_THIRD_ONLY = "row3";
+    public static final String DEFAULT_ROW_SWIPE_UNDO_ROWS = ROW_SWIPE_ROWS_BOTH;
     public static final boolean DEFAULT_HIDE_LAUNCHER_ICON = false;
     public static final boolean DEFAULT_AUTO_CHECK_UPDATES = true;
     /**
@@ -971,6 +985,58 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeClipboardDragReorderEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_CLIPBOARD_DRAG_REORDER, enabled);
+    }
+
+    public static boolean readRowSwipeUndoEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_ROW_SWIPE_UNDO_ENABLED, DEFAULT_ROW_SWIPE_UNDO_ENABLED);
+    }
+
+    public static boolean writeRowSwipeUndoEnabled(Context context, boolean enabled) {
+        boolean saved = writeDedicatedBoolean(context, PREF_KEY_ROW_SWIPE_UNDO_ENABLED, enabled);
+        RamblerRowSwipeRuntime.invalidateSettingsCache();
+        return saved;
+    }
+
+    public static String normalizeRowSwipeUndoMode(String mode) {
+        if (ROW_SWIPE_MODE_DELETE_WORD.equals(mode)) {
+            return ROW_SWIPE_MODE_DELETE_WORD;
+        }
+        return ROW_SWIPE_MODE_UNDO_REDO;
+    }
+
+    public static String readRowSwipeUndoMode(Context context) {
+        return normalizeRowSwipeUndoMode(readDedicatedString(
+                context, PREF_KEY_ROW_SWIPE_UNDO_MODE, DEFAULT_ROW_SWIPE_UNDO_MODE));
+    }
+
+    public static boolean writeRowSwipeUndoMode(Context context, String mode) {
+        boolean saved = writeDedicatedString(
+                context, PREF_KEY_ROW_SWIPE_UNDO_MODE, normalizeRowSwipeUndoMode(mode));
+        RamblerRowSwipeRuntime.invalidateSettingsCache();
+        return saved;
+    }
+
+    public static String normalizeRowSwipeUndoRows(String rows) {
+        if (ROW_SWIPE_ROWS_SECOND_ONLY.equals(rows)) {
+            return ROW_SWIPE_ROWS_SECOND_ONLY;
+        }
+        if (ROW_SWIPE_ROWS_THIRD_ONLY.equals(rows)) {
+            return ROW_SWIPE_ROWS_THIRD_ONLY;
+        }
+        return ROW_SWIPE_ROWS_BOTH;
+    }
+
+    public static String readRowSwipeUndoRows(Context context) {
+        return normalizeRowSwipeUndoRows(readDedicatedString(
+                context, PREF_KEY_ROW_SWIPE_UNDO_ROWS, DEFAULT_ROW_SWIPE_UNDO_ROWS));
+    }
+
+    public static boolean writeRowSwipeUndoRows(Context context, String rows) {
+        boolean saved = writeDedicatedString(
+                context, PREF_KEY_ROW_SWIPE_UNDO_ROWS, normalizeRowSwipeUndoRows(rows));
+        RamblerRowSwipeRuntime.invalidateSettingsCache();
+        return saved;
     }
 
     public static boolean readHideLauncherIcon(Context context) {

@@ -80,6 +80,8 @@ internal const val AT_MENTION_STRIP_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerAtMentionStripRuntime;"
 internal const val VOICE_ORB_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerVoiceOrbRuntime;"
+internal const val ROW_SWIPE_UNDO_RUNTIME_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerRowSwipeRuntime;"
 
 internal enum class RamblerFeature {
     WAVEFORM,
@@ -97,6 +99,7 @@ internal enum class RamblerFeature {
     AMOLED_DARK_KEYBOARD,
     CLIPBOARD_REORDER,
     VOICE_ORB,
+    ROW_SWIPE_UNDO,
 }
 
 internal class RamblerPatchRunState {
@@ -117,6 +120,8 @@ internal class RamblerPatchRunState {
     var nativeAtMentionTargets: NativeAtMentionTargets? = null
     var voiceOrbTargets: VoiceOrbTargets? = null
     var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
+    var undoExtensionTargets: UndoExtensionTargets? = null
+    var rowSwipeTouchHookInstalled: Boolean = false
     var agenticCtorHooked: Boolean = false
 }
 
@@ -308,6 +313,25 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
         } else if (needsInputViewLifecycleHooks(state.selectedFeatures)) {
             installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
+        }
+
+        if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
+            val softKeyboardDef = classDefByOrNull(
+                "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
+            ) ?: throw PatchException(
+                "FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.",
+            )
+            val softKeyboardClass = mutableClassDefBy(softKeyboardDef.type)
+            installRowSwipeTouchHook(softKeyboardClass)
+            state.rowSwipeTouchHookInstalled = true
+
+            val undoTargets = state.undoExtensionTargets
+                ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also {
+                    state.undoExtensionTargets = it
+                }
+            if (undoTargets != null) {
+                installRowSwipeUndoExtensionHook(undoTargets)
+            }
         }
 
         rewriteDynamicConfigClinit(state)
@@ -842,7 +866,8 @@ internal fun needsProductivityAccessPointAndSpacebarHooks(selected: Set<RamblerF
 
 internal fun needsInputViewLifecycleHooks(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.AT_MENTION_SUGGESTIONS in selected ||
-        RamblerFeature.VOICE_ORB in selected
+        RamblerFeature.VOICE_ORB in selected ||
+        RamblerFeature.ROW_SWIPE_UNDO in selected
 
 internal fun needsWaveformAudioFeedHooks(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.WAVEFORM in selected ||
@@ -1426,6 +1451,101 @@ internal fun installSpacebarTriggerHooks(
     }
 }
 
+internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
+    installRowSwipeUndoExtensionHook(targets)
+    installRowSwipeTouchHook(targets.softKeyboardViewClass)
+}
+
+internal fun installRowSwipeUndoExtensionHook(targets: UndoExtensionTargets) {
+    // 1. Capture Gboard's live UndoExtension instance at the end of its constructor.
+    val ctor = targets.undoExtensionCtor
+    val ctorImpl = ctor.implementation
+        ?: throw PatchException("UndoExtension.<init> has no instructions")
+    if (!ctor.hasMethodCall(ROW_SWIPE_UNDO_RUNTIME_TYPE, "onUndoExtensionCreated")) {
+        val returnIndices = ctorImpl.instructions.indices.filter { idx ->
+            ctorImpl.instructions[idx].opcode == Opcode.RETURN_VOID
+        }
+        if (returnIndices.isEmpty()) {
+            throw PatchException(
+                "UndoExtension.<init> has no return-void on ${targets.undoExtensionClass.type}",
+            )
+        }
+        for (retIdx in returnIndices.asReversed()) {
+            ctor.addInstructions(
+                retIdx,
+                "invoke-static/range {p0 .. p0}, $ROW_SWIPE_UNDO_RUNTIME_TYPE->onUndoExtensionCreated(Ljava/lang/Object;)V",
+            )
+        }
+    }
+}
+
+internal fun installRowSwipeTouchHook(softKeyboardClass: MutableClass) {
+    // 2. Wrap SoftKeyboardView.dispatchTouchEvent(MotionEvent)Z without shifting any existing
+    //    wrapper instructions (preserves GboardWu's clipboard wrapper and RamblerSpacebarTrigger).
+    val nextHelperName = "morpheRamblerRowSwipeNextDispatchTouch"
+    if (softKeyboardClass.methods.any { it.name == nextHelperName }) {
+        return
+    }
+    val dispatchTouch = softKeyboardClass.methods.singleOrNull { m ->
+        m.name == "dispatchTouchEvent" &&
+            m.parameterTypes.map { it.toString() } == listOf("Landroid/view/MotionEvent;") &&
+            m.returnType == "Z"
+    } ?: throw PatchException(
+        "FAIL-CLOSED: ${softKeyboardClass.type}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z not found.",
+    )
+    val dispatchImpl = dispatchTouch.implementation
+        ?: throw PatchException(
+            "FAIL-CLOSED: ${softKeyboardClass.type}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z has no implementation.",
+        )
+
+    val touchParams = listOf(
+        ImmutableMethodParameter("Landroid/view/MotionEvent;", emptySet(), null),
+    )
+    val touchAccess = dispatchTouch.accessFlags
+    val touchAnnotations = dispatchTouch.annotations
+    val touchHiddenApi = dispatchTouch.hiddenApiRestrictions
+
+    softKeyboardClass.methods.remove(dispatchTouch)
+
+    val renamedNext = ImmutableMethod(
+        softKeyboardClass.type,
+        nextHelperName,
+        touchParams,
+        "Z",
+        AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+        emptySet(),
+        emptySet(),
+        dispatchImpl,
+    ).toMutable()
+    softKeyboardClass.methods.add(renamedNext)
+
+    val wrapper = ImmutableMethod(
+        softKeyboardClass.type,
+        "dispatchTouchEvent",
+        touchParams,
+        "Z",
+        touchAccess,
+        touchAnnotations,
+        touchHiddenApi,
+        MutableMethodImplementation(3),
+    ).toMutable()
+    wrapper.addInstructionsWithLabels(
+        0,
+        """
+        invoke-static {p0, p1}, $ROW_SWIPE_UNDO_RUNTIME_TYPE->onKeyboardTouchEvent(Landroid/view/View;Landroid/view/MotionEvent;)Z
+        move-result v0
+        if-eqz v0, :rambler_row_swipe_next
+        const/4 v0, 0x1
+        return v0
+        :rambler_row_swipe_next
+        invoke-direct {p0, p1}, ${softKeyboardClass.type}->$nextHelperName(Landroid/view/MotionEvent;)Z
+        move-result v0
+        return v0
+        """.trimIndent(),
+    )
+    softKeyboardClass.methods.add(wrapper)
+}
+
 private fun BytecodePatchContext.rewriteDynamicConfigClinit(state: RamblerPatchRunState) {
     val configClass = mutableClassDefBy(DYNAMIC_CONFIG_TYPE)
     rewriteDynamicConfigClinitOnClass(configClass, state)
@@ -1479,6 +1599,10 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_AMOLED_DARK_KEYBOARD", RamblerFeature.AMOLED_DARK_KEYBOARD in state.selectedFeatures)
     putBool("FEATURE_CLIPBOARD_REORDER", RamblerFeature.CLIPBOARD_REORDER in state.selectedFeatures)
     putBool("FEATURE_VOICE_ORB", RamblerFeature.VOICE_ORB in state.selectedFeatures)
+    putBool(
+        "FEATURE_ROW_SWIPE_UNDO",
+        RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures && state.rowSwipeTouchHookInstalled,
+    )
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
@@ -1607,6 +1731,17 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("VOICE_ORB_NATIVE_TOOLBAR_CLASS", vo?.nativeToolbarClass ?: "msg")
     putStr("VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD", vo?.nativeToolbarOpen ?: "p")
     putStr("VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD", vo?.nativeToolbarClose ?: "k")
+
+    // Native Gboard UndoExtension / UndoStack / UndoRange bindings (resolved or 18.5.4 defaults)
+    val undo = state.undoExtensionTargets
+    putStr("UNDO_EXTENSION_CLASS", undo?.undoExtensionClassName ?: "ryr")
+    putStr("UNDO_EXTENSION_STACK_FIELD", undo?.undoStackFieldName ?: "c")
+    putStr("UNDO_EXTENSION_SUSPENDED_FIELD", undo?.undoSuspendedFieldName ?: "f")
+    putStr("UNDO_EXTENSION_STEP_METHOD", undo?.undoStepMethodName ?: "u")
+    putStr("UNDO_STACK_GET_RANGE_METHOD", undo?.undoStackGetRangeMethodName ?: "b")
+    putStr("UNDO_RANGE_OLDER_FIELD", undo?.undoRangeOlderFieldName ?: "b")
+    putStr("UNDO_RANGE_NEWER_FIELD", undo?.undoRangeNewerFieldName ?: "c")
+    putStr("UNDO_RANGE_CURRENT_ID_FIELD", undo?.undoRangeCurrentIdFieldName ?: "d")
 
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())
@@ -1883,6 +2018,10 @@ internal val ramblerAtMentionSuggestionsResourcePatch = ramblerFeatureSelectionR
 internal val ramblerVoiceOrbResourcePatch = ramblerFeatureSelectionResourcePatch(
     RamblerFeature.VOICE_ORB,
     "Expose Native Voice Toolbar and classic grid compact layout controls inside Rambler Enhancements settings.",
+)
+internal val gboardRowSwipeUndoResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.ROW_SWIPE_UNDO,
+    "Expose Row 2 & 3 Swipe Undo & Redo controls inside Patches -> Typing Tools & Gestures settings.",
 )
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(

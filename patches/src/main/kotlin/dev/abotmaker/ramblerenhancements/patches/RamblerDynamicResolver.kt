@@ -210,6 +210,20 @@ internal data class NativeVoiceToolbarRamblerFixTargets(
     val facilitatorModeField: String,
 )
 
+internal data class UndoExtensionTargets(
+    val undoExtensionClass: MutableClass,
+    val undoExtensionCtor: MutableMethod,
+    val undoExtensionClassName: String,
+    val undoStackFieldName: String,
+    val undoSuspendedFieldName: String,
+    val undoStepMethodName: String,
+    val undoStackGetRangeMethodName: String,
+    val undoRangeOlderFieldName: String,
+    val undoRangeNewerFieldName: String,
+    val undoRangeCurrentIdFieldName: String,
+    val softKeyboardViewClass: MutableClass,
+)
+
 internal object RamblerDynamicResolver {
     private const val CONTEXT_TYPE = "Landroid/content/Context;"
     private const val INTENT_TYPE = "Landroid/content/Intent;"
@@ -2502,6 +2516,126 @@ internal object RamblerDynamicResolver {
             ramblerEnumField = ramblerEnumField,
             facilitatorType = facilitator.type,
             facilitatorModeField = facilitatorModeField.name,
+        )
+    }
+
+    /**
+     * Dynamically fingerprints Gboard's built-in {@code UndoExtension}, {@code UndoStack},
+     * {@code UndoRange}, and {@code SoftKeyboardView} with zero hardcoded obfuscated names.
+     */
+    fun resolveUndoExtensionTargets(context: BytecodePatchContext): UndoExtensionTargets? {
+        val softKeyboardDef = context.classDefByOrNull(
+            "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
+        ) ?: return null
+        val softKeyboardClass = context.mutableClassDefBy(softKeyboardDef.type)
+
+        val undoExtCandidates = mutableListOf<ClassDef>()
+        val undoStackCandidates = mutableListOf<ClassDef>()
+        val undoRangeCandidates = mutableListOf<ClassDef>()
+
+        context.classDefForEach { cls ->
+            if (cls.methods.any {
+                    it.containsString("com/google/android/libraries/inputmethod/undo/UndoExtension")
+                }
+            ) {
+                undoExtCandidates += cls
+            }
+            if (cls.methods.any {
+                    it.containsString("com/google/android/libraries/inputmethod/undo/UndoStack")
+                }
+            ) {
+                undoStackCandidates += cls
+            }
+            if (cls.methods.any { m ->
+                    m.name == "toString" &&
+                        m.parameterTypes.isEmpty() &&
+                        m.containsString("UndoRange(olderChunks=")
+                }
+            ) {
+                undoRangeCandidates += cls
+            }
+        }
+
+        val undoExtDef = undoExtCandidates.singleOrNull() ?: return null
+        val undoStackDef = undoStackCandidates.firstOrNull { it.type != undoExtDef.type }
+            ?: return null
+        val undoRangeDef = undoRangeCandidates.singleOrNull() ?: return null
+
+        val undoStackField = undoExtDef.instanceFields.singleOrNull { it.type == undoStackDef.type }
+            ?: return null
+        val undoSuspendedField = undoExtDef.instanceFields.singleOrNull { it.type == "Z" }
+            ?: return null
+
+        val undoStepMethod = undoExtDef.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.parameterTypes.map { it.toString() } == listOf("I") &&
+                m.returnType == "V" &&
+                m.implementation?.instructions?.any { insn ->
+                    insn.opcode == Opcode.ADD_INT || insn.opcode == Opcode.ADD_INT_2ADDR
+                } == true &&
+                m.implementation?.instructions?.none { insn ->
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ref?.name == "hasPrevious"
+                } == true
+        } ?: return null
+
+        val undoStackGetRangeMethod = undoStackDef.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == undoRangeDef.type &&
+                m.implementation?.instructions?.none { insn ->
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ref?.name == "clear"
+                } == true
+        } ?: return null
+
+        val toStringMethod = undoRangeDef.methods.singleOrNull {
+            it.name == "toString" && it.parameterTypes.isEmpty()
+        } ?: return null
+        val toStringInsns = toStringMethod.implementation?.instructions?.toList() ?: return null
+        var lastStr: String? = null
+        var olderField: String? = null
+        var newerField: String? = null
+        var currentIdField: String? = null
+        for (insn in toStringInsns) {
+            when (insn.opcode) {
+                Opcode.CONST_STRING, Opcode.CONST_STRING_JUMBO -> {
+                    lastStr = ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string
+                }
+                Opcode.IGET -> {
+                    val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                    if (fRef?.definingClass == undoRangeDef.type && fRef.type == "I") {
+                        when (lastStr) {
+                            "UndoRange(olderChunks=" -> if (olderField == null) olderField = fRef.name
+                            ", newerChunks=" -> if (newerField == null) newerField = fRef.name
+                            ", currentChunkId=" -> if (currentIdField == null) currentIdField = fRef.name
+                        }
+                    }
+                }
+                else -> {}
+            }
+        }
+        if (olderField == null || newerField == null || currentIdField == null) {
+            return null
+        }
+
+        val mutableUndoExt = context.mutableClassDefBy(undoExtDef.type)
+        val undoCtor = mutableUndoExt.methods.singleOrNull { m ->
+            m.name == "<init>" && m.implementation != null
+        } ?: return null
+
+        return UndoExtensionTargets(
+            undoExtensionClass = mutableUndoExt,
+            undoExtensionCtor = undoCtor,
+            undoExtensionClassName = descriptorToJavaName(undoExtDef.type),
+            undoStackFieldName = undoStackField.name,
+            undoSuspendedFieldName = undoSuspendedField.name,
+            undoStepMethodName = undoStepMethod.name,
+            undoStackGetRangeMethodName = undoStackGetRangeMethod.name,
+            undoRangeOlderFieldName = olderField,
+            undoRangeNewerFieldName = newerField,
+            undoRangeCurrentIdFieldName = currentIdField,
+            softKeyboardViewClass = softKeyboardClass,
         )
     }
 

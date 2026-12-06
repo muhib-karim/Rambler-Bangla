@@ -20,6 +20,7 @@ object PatchCatalog {
         ramblerAppContextPatch,
         ramblerProductivityToolsPatch,
         ramblerVoiceOrbPatch,
+        gboardRowSwipeUndoPatch,
     )
 
     fun publishedInventory(version: String): String {
