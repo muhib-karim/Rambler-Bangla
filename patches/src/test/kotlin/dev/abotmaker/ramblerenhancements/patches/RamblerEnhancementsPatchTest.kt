@@ -1,6 +1,7 @@
 package dev.abotmaker.ramblerenhancements.patches
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.xml.sax.InputSource
@@ -2107,6 +2108,282 @@ class RamblerEnhancementsPatchTest {
             """,
         )
         assertEquals("z", RamblerDynamicResolver.findEnumFieldForFeatureId(enumDef, 23))
+    }
+
+    @Test
+    fun legacyWaveformCloseHookDefersAfterExternalLabelPatchAndSerializesCleanly() {
+        val closeMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lflb;",
+                "i",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Z", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.FINAL.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(6),
+            ),
+        )
+        app.morphe.patcher.extensions.InstructionExtensions.run {
+            closeMethod.addInstructions(
+                0,
+                """
+                const/4 v0, 0x0
+                return-void
+                """.trimIndent(),
+            )
+            val fallbackTarget = closeMethod.implementation!!.instructions[1]
+            // Simulate gboardRambler1803OfficialSelectorPatch.execute inserting preservePendingRamblerResetCleanup
+            // with an ExternalLabel before ramblerSharedExtensionPatch.finalize hooks legacyCloseMethod.
+            closeMethod.addInstructionsWithLabels(
+                1,
+                """
+                if-eqz p1, :morphe_reset_fallback
+                const/4 v0, 0x1
+                """.trimIndent(),
+                app.morphe.patcher.util.smali.ExternalLabel("morphe_reset_fallback", fallbackTarget),
+            )
+        }
+
+        // Applying installLegacyWaveformCloseHook twice must be idempotent and prepend at index 0.
+        installLegacyWaveformCloseHook(closeMethod)
+        installLegacyWaveformCloseHook(closeMethod)
+
+        val insns = closeMethod.implementation!!.instructions.toList()
+        val firstRef = (insns[0] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            .reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, insns[0].opcode)
+        assertEquals(LEGACY_WAVEFORM_RUNTIME_TYPE, firstRef.definingClass)
+        assertEquals("onStop", firstRef.name)
+        val stopCalls = insns.filterIsInstance<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>()
+            .mapNotNull { it.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .count { it.definingClass == LEGACY_WAVEFORM_RUNTIME_TYPE && it.name == "onStop" }
+        assertEquals(1, stopCalls)
+
+        // Serialize to DEX and verify all branch offsets remain non-zero and instruction-aligned.
+        val ownerClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lflb;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(closeMethod),
+            ),
+        )
+        val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+        )
+        pool.internClass(ownerClass)
+        val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
+        pool.writeTo(store)
+        val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+            com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
+        )
+        val serializedInsns = dex.classes.single().methods.single().implementation!!.instructions.toList()
+        val validOffsets = mutableSetOf<Int>()
+        var addr = 0
+        val addrByIdx = IntArray(serializedInsns.size)
+        for (idx in serializedInsns.indices) {
+            addrByIdx[idx] = addr
+            validOffsets.add(addr)
+            addr += serializedInsns[idx].codeUnits
+        }
+        var checkedBranches = 0
+        for (idx in serializedInsns.indices) {
+            val insn = serializedInsns[idx]
+            if (insn is com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction) {
+                checkedBranches++
+                assertTrue("Branch offset must be non-zero", insn.codeOffset != 0)
+                assertTrue(
+                    "Branch target must land on a valid instruction boundary",
+                    (addrByIdx[idx] + insn.codeOffset) in validOffsets,
+                )
+            }
+        }
+        assertTrue("Expected at least one serialized branch instruction", checkedBranches >= 1)
+    }
+
+    @Test
+    fun featureSelectionGatesMatchProductivityAndBanglaCapabilities() {
+        for (standalone in listOf(
+            RamblerFeature.AMOLED_DARK_KEYBOARD,
+            RamblerFeature.CLIPBOARD_REORDER,
+            RamblerFeature.WAVEFORM,
+        )) {
+            val selected = setOf(standalone)
+            assertFalse(
+                "$standalone must not install Toolbar Access Point or Spacebar hooks",
+                needsProductivityAccessPointAndSpacebarHooks(selected),
+            )
+            assertFalse(needsSessionBundleHook(selected))
+            assertFalse(needsActivateHook(selected))
+            assertFalse(needsVoiceStartKeyboardSyncHook(selected))
+        }
+
+        val banglaPhoneticOnly = setOf(RamblerFeature.BANGLA_PHONETIC)
+        assertTrue(needsSessionBundleHook(banglaPhoneticOnly))
+        assertTrue(needsActivateHook(banglaPhoneticOnly))
+        assertTrue(needsVoiceStartKeyboardSyncHook(banglaPhoneticOnly))
+        assertFalse(needsProductivityAccessPointAndSpacebarHooks(banglaPhoneticOnly))
+
+        val banglaLiteOnly = setOf(RamblerFeature.BANGLA_LITE_SCRIPT)
+        assertFalse(needsSessionBundleHook(banglaLiteOnly))
+        assertTrue(needsActivateHook(banglaLiteOnly))
+        assertTrue(needsVoiceStartKeyboardSyncHook(banglaLiteOnly))
+        assertFalse(needsProductivityAccessPointAndSpacebarHooks(banglaLiteOnly))
+
+        val productivityOnly = setOf(RamblerFeature.PRODUCTIVITY_TOOLS)
+        assertTrue(needsProductivityAccessPointAndSpacebarHooks(productivityOnly))
+        assertTrue(needsActivateHook(productivityOnly))
+        assertFalse(needsSessionBundleHook(productivityOnly))
+
+        fun stubLifecycleMethod(name: String, params: List<String>) =
+            app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    "Lfhv;",
+                    name,
+                    params.map {
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
+                    },
+                    "V",
+                    com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                    emptySet(),
+                    emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        6,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        val onStart = stubLifecycleMethod("f", listOf("Lyvx;"))
+        val onStop = stubLifecycleMethod("fH", emptyList())
+        installVoiceStartKeyboardSyncHook(VoiceLifecycleTargets(onStart, onStop))
+        val startInsns = onStart.implementation!!.instructions.toList()
+        assertEquals(2, startInsns.size)
+        val syncRef = (startInsns[0] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            .reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, startInsns[0].opcode)
+        assertEquals(TEXT_PIPELINE_TYPE, syncRef.definingClass)
+        assertEquals("onVoiceStart", syncRef.name)
+        assertEquals(1, onStop.implementation!!.instructions.size)
+    }
+
+    @Test
+    fun agenticCtorStartupHookFailsClosedWithoutSuperInit() {
+        val noSuperCtor = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Lfhv;",
+            "<init>",
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                    "Landroid/content/Context;",
+                    emptySet(),
+                    null,
+                ),
+            ),
+            "V",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                4,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val cls = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lfhv;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ladbc;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(noSuperCtor),
+            ),
+        )
+        var threw = false
+        try {
+            installAgenticCtorStartupHook(AgenticExtensionTargets(cls, cls.methods.single(), 1))
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threw = true
+        }
+        assertTrue("Missing super.<init> must fail closed with PatchException", threw)
+    }
+
+    @Test
+    fun ramblerAutoStopDirectInvokeUsesRangeAboveSixteenRegistersAndFailsClosedBelowParamWords() {
+        fun makeAutoStopTarget(regCount: Int) = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lkrm;",
+                "e",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("I", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    regCount,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        assertEquals(
+            "invoke-direct {p0, p1}, Lkrm;->morpheRamblerAutoStopLevel(I)V",
+            dev.jason.gboardpatches.patches.gboard.features.rambler.buildAutoStopDirectInvoke(
+                makeAutoStopTarget(16),
+                "morpheRamblerAutoStopLevel",
+                listOf("I"),
+            ),
+        )
+        assertEquals(
+            "invoke-direct/range {p0 .. p1}, Lkrm;->morpheRamblerAutoStopLevel(I)V",
+            dev.jason.gboardpatches.patches.gboard.features.rambler.buildAutoStopDirectInvoke(
+                makeAutoStopTarget(17),
+                "morpheRamblerAutoStopLevel",
+                listOf("I"),
+            ),
+        )
+        var threw = false
+        try {
+            dev.jason.gboardpatches.patches.gboard.features.rambler.buildAutoStopDirectInvoke(
+                makeAutoStopTarget(1),
+                "morpheRamblerAutoStopLevel",
+                listOf("I"),
+            )
+        } catch (_: app.morphe.patcher.patch.PatchException) {
+            threw = true
+        }
+        assertTrue("registerCount < paramWords must fail closed with PatchException", threw)
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

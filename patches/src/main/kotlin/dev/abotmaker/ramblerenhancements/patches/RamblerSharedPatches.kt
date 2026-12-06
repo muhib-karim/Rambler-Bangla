@@ -210,7 +210,15 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
-        if (RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures) {
+        if (RamblerFeature.WAVEFORM in state.selectedFeatures) {
+            val waveform = state.waveformTargets
+                ?: RamblerDynamicResolver.resolveWaveformTargets(this).also {
+                    state.waveformTargets = it
+                }
+            installLegacyWaveformCloseHook(waveform)
+        }
+
+        if (needsSessionBundleHook(state.selectedFeatures)) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
             val sessionBundle = RamblerDynamicResolver.resolveSessionBundleTargets(agentic.extensionClass)
@@ -218,11 +226,7 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             installPerAppCustomInstructionHook(sessionBundle)
         }
 
-        val needsActivateHook =
-            RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures ||
-                RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
-                RamblerFeature.BANGLA_PHONETIC in state.selectedFeatures
-        if (needsActivateHook) {
+        if (needsActivateHook(state.selectedFeatures)) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
             val activateTargets = RamblerDynamicResolver.resolveActivateHookTargets(agentic.extensionClass)
@@ -242,34 +246,45 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             val pipelineTargets = RamblerDynamicResolver.resolveCommitPipelineTargets(this, spacing)
             state.commitPipelineTargets = pipelineTargets
             installCommitPipelineHook(pipelineTargets)
-            if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
-                val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
-                state.voiceLifecycleTargets = lifecycleTargets
-                installVoiceLifecycleStatsHooks(lifecycleTargets)
-            }
+        }
+
+        if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
+            val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
+                .also { state.agenticTargets = it }
+            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
+            state.voiceLifecycleTargets = lifecycleTargets
+            installVoiceLifecycleStatsHooks(lifecycleTargets)
+        } else if (needsVoiceStartKeyboardSyncHook(state.selectedFeatures)) {
+            val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
+                .also { state.agenticTargets = it }
+            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
+            state.voiceLifecycleTargets = lifecycleTargets
+            installVoiceStartKeyboardSyncHook(lifecycleTargets)
         }
 
         val prefLaunch = RamblerDynamicResolver.resolvePreferenceLaunchTargets(this)
         state.prefLaunchTargets = prefLaunch
         installExplicitPreferenceLaunchHook(prefLaunch)
 
-        val apTargets = RamblerDynamicResolver.resolveAccessPointTargets(this)
-        if (apTargets != null) {
-            state.accessPointTargets = apTargets
-            installToolbarAccessPointHooks(apTargets)
-        }
+        if (needsProductivityAccessPointAndSpacebarHooks(state.selectedFeatures)) {
+            val apTargets = RamblerDynamicResolver.resolveAccessPointTargets(this)
+            if (apTargets != null) {
+                state.accessPointTargets = apTargets
+                installToolbarAccessPointHooks(apTargets)
+            }
 
-        val agenticForSpacebar = state.agenticTargets
-            ?: runCatching { RamblerDynamicResolver.resolveAgenticExtension(this) }.getOrNull()
-                ?.also { state.agenticTargets = it }
-        if (agenticForSpacebar != null) {
-            val spacebarTargets = RamblerDynamicResolver.resolveSpacebarTriggerTargets(
-                this,
-                agenticForSpacebar.extensionClass,
-            )
-            if (spacebarTargets != null) {
-                state.spacebarTriggerTargets = spacebarTargets
-                installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets)
+            val agenticForSpacebar = state.agenticTargets
+                ?: runCatching { RamblerDynamicResolver.resolveAgenticExtension(this) }.getOrNull()
+                    ?.also { state.agenticTargets = it }
+            if (agenticForSpacebar != null) {
+                val spacebarTargets = RamblerDynamicResolver.resolveSpacebarTriggerTargets(
+                    this,
+                    agenticForSpacebar.extensionClass,
+                )
+                if (spacebarTargets != null) {
+                    state.spacebarTriggerTargets = spacebarTargets
+                    installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets)
+                }
             }
         }
 
@@ -725,6 +740,43 @@ internal fun installCommitPipelineHook(targets: CommitPipelineTargets) {
     )
 }
 
+internal fun needsSessionBundleHook(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.CUSTOM_INSTRUCTIONS in selected ||
+        RamblerFeature.BANGLA_PHONETIC in selected
+
+internal fun needsActivateHook(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.CUSTOM_INSTRUCTIONS in selected ||
+        RamblerFeature.PRODUCTIVITY_TOOLS in selected ||
+        RamblerFeature.BANGLA_PHONETIC in selected ||
+        RamblerFeature.BANGLA_LITE_SCRIPT in selected
+
+internal fun needsVoiceStartKeyboardSyncHook(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.BANGLA_PHONETIC in selected ||
+        RamblerFeature.BANGLA_LITE_SCRIPT in selected
+
+internal fun needsProductivityAccessPointAndSpacebarHooks(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.PRODUCTIVITY_TOOLS in selected
+
+internal fun installLegacyWaveformCloseHook(targets: WaveformTargets) {
+    installLegacyWaveformCloseHook(targets.legacyCloseMethod)
+}
+
+internal fun installLegacyWaveformCloseHook(closeMethod: MutableMethod) {
+    val impl = closeMethod.implementation
+        ?: throw PatchException("Rambler legacy close method has no implementation")
+    val alreadyHooked = impl.instructions.any { insn ->
+        val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        ref?.definingClass == LEGACY_WAVEFORM_RUNTIME_TYPE && ref.name == "onStop"
+    }
+    if (!alreadyHooked) {
+        closeMethod.addInstructions(
+            0,
+            "invoke-static/range {p0 .. p0}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onStop(Ljava/lang/Object;)V",
+        )
+    }
+}
+
 internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
     targets.onVoiceStartMethod.addInstructions(
         0,
@@ -736,6 +788,13 @@ internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
     targets.onListeningStopMethod.addInstructions(
         0,
         "invoke-static {}, $DICTATION_STATS_TYPE->onListeningStop()V",
+    )
+}
+
+internal fun installVoiceStartKeyboardSyncHook(targets: VoiceLifecycleTargets) {
+    targets.onVoiceStartMethod.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p0}, $TEXT_PIPELINE_TYPE->onVoiceStart(Ljava/lang/Object;)V",
     )
 }
 
@@ -911,7 +970,9 @@ internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
         val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
             ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
         ref?.name == "<init>" && ref.definingClass == targets.extensionClass.superclass
-    } ?: 0
+    } ?: throw PatchException(
+        "AgenticDictationExtension.<init> is missing super.<init> call on ${targets.extensionClass.type}",
+    )
     val pIdx = targets.contextParamIndex
     val ctorParamWords = ctor.parameterTypes.sumOf {
         if (it.toString() == "J" || it.toString() == "D") 2 else 1
@@ -1350,21 +1411,17 @@ private fun MutableMethod.retainHelperExceptionMetadata(body: String) {
     }
 }
 
-internal const val CUSTOM_INSTRUCTION_PREF_KEY = "pref_key_rambler_custom_instruction"
-internal const val USE_DICTIONARY_WORDS_PREF_KEY = "pref_rambler_use_dictionary_words"
-internal const val APPEND_ONLY_PREF_KEY = "pref_rambler_append_only"
-internal const val CURSOR_EDITING_PREF_KEY = "pref_rambler_cursor_editing_enabled"
-internal const val RESELECT_AFTER_EDIT_PREF_KEY = "pref_rambler_reselect_after_edit"
-internal const val APP_CONTEXT_PREF_KEY = "pref_rambler_app_context_enabled"
-internal const val AUTO_PARALLEL_RETRY_PREF_KEY = "pref_rambler_auto_parallel_retry"
 internal const val JETSON_VOICE_SETTINGS_XML = "res/xml/setting_jetson_voice.xml"
 
 internal object RamblerResourceStateStore {
     private val byContext = WeakHashMap<ResourcePatchContext, LinkedHashSet<RamblerFeature>>()
 
     @Synchronized
-    fun markSelected(context: ResourcePatchContext, feature: RamblerFeature) {
-        byContext.getOrPut(context) { linkedSetOf() }.add(feature)
+    fun markSelected(context: ResourcePatchContext, feature: RamblerFeature): Boolean {
+        val selected = byContext.getOrPut(context) { linkedSetOf() }
+        val wasEmpty = selected.isEmpty()
+        selected.add(feature)
+        return wasEmpty
     }
 
     @Synchronized
@@ -1388,9 +1445,9 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             // build where Rambler+ silently draws Gboard's plain light bar.
             println(
                 "Rambler Enhancements: no Rambler feature selected - Hex waveform animations, " +
-                    "settings and voice tools are inactive. Select at least 'Rambler Hex " +
-                    "Waveform' (or 'Rambler Bangla') in the patch list to expose them, then " +
-                    "pick a Listening style in Rambler Enhancements.",
+                    "settings and voice tools are inactive. Select at least 'Rambler Waveform " +
+                    "Animation' (or 'Rambler Bangla Phonetic & Multilingual Engine') in the patch " +
+                    "list to expose them, then pick a Listening style in Rambler Enhancements.",
             )
             return@finalize
         }
@@ -1477,7 +1534,13 @@ private fun ramblerFeatureSelectionResourcePatch(
     dependsOn(ramblerSharedSettingsResourcePatch)
 
     execute {
-        RamblerResourceStateStore.markSelected(this, feature)
+        if (RamblerResourceStateStore.markSelected(this, feature)) {
+            // Register RamblerEnhancementsActivity during execute so finalize-only patches
+            // (such as gboardAboutPageResourcePatch) detect it regardless of finalize order.
+            document("AndroidManifest.xml").use { manifestDoc ->
+                registerSettingsActivity(manifestDoc)
+            }
+        }
     }
 }
 

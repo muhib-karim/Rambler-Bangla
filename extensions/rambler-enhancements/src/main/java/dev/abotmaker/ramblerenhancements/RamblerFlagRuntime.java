@@ -441,7 +441,8 @@ public final class RamblerFlagRuntime {
                 return rawValue;
 
             case CUSTOM_INSTRUCTION_FLAG:
-                return RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS
+                return (RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS
+                        || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC)
                         ? enableBoolean(rawValue)
                         : rawValue;
 

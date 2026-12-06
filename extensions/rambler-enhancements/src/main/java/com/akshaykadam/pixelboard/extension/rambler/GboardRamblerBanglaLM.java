@@ -95,6 +95,8 @@ public final class GboardRamblerBanglaLM {
                 {"পড়তে", "পরতে"},
                 {"পড়ছে", "পরছে"},
                 {"পড়েছে", "পরেছে"},
+                {"পড়ি", "পরি"},
+                {"পড়েছি", "পরেছি"},
                 {"পাড়", "পার"},
                 {"কথা", "কোথা"},
                 {"জোর", "জোড়"},
@@ -127,7 +129,8 @@ public final class GboardRamblerBanglaLM {
                 {"শর", "সর"},
                 {"নিচ", "নীচ"},
                 {"বেস", "বেশ"},
-                {"আসি", "আশি"},
+                {"আসি", "আছি", "আশি"},
+                {"আসো", "আছো"},
                 {"করুন", "করুণ"},
                 {"আস", "আশ"},
                 {"ডাল", "ঢাল"},
@@ -396,7 +399,157 @@ public final class GboardRamblerBanglaLM {
                 || "পাঠাব".equals(next) || "পাঠাবো".equals(next) || "কথা".equals(next) || "দেখা".equals(next);
     }
 
+    private static boolean isClothingWearableNoun(String word) {
+        if (word == null || word.isEmpty()) {
+            return false;
+        }
+        if (isClothingWearableStem(word)) {
+            return true;
+        }
+        String[] enclitics = {"গুলো", "গুলা", "টা", "টি"};
+        for (String suf : enclitics) {
+            if (word.length() > suf.length() + 1 && word.endsWith(suf)) {
+                if (isClothingWearableStem(word.substring(0, word.length() - suf.length()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isClothingWearableStem(String w) {
+        return "জামা".equals(w) || "জুতা".equals(w) || "জুতো".equals(w)
+                || "শাড়ি".equals(w) || "কাপড়".equals(w) || "শার্ট".equals(w)
+                || "প্যান্ট".equals(w) || "চশমা".equals(w) || "পাঞ্জাবি".equals(w)
+                || "গেঞ্জি".equals(w) || "টুপি".equals(w) || "ঘড়ি".equals(w)
+                || "মালা".equals(w) || "স্যান্ডেল".equals(w) || "বোরকা".equals(w)
+                || "হিজাব".equals(w) || "মাস্ক".equals(w) || "পোশাক".equals(w)
+                || "জ্যাকেট".equals(w) || "কোট".equals(w) || "সোয়েটার".equals(w)
+                || "ব্লাউজ".equals(w) || "লুঙ্গি".equals(w) || "ওড়না".equals(w)
+                || "মোজা".equals(w) || "বেল্ট".equals(w) || "জামাকাপড়".equals(w);
+    }
+
+    private static boolean isSittingSurfaceForBose(String prev) {
+        return "চেয়ারে".equals(prev) || "মেঝেতে".equals(prev) || "বিছানায়".equals(prev)
+                || "সোফায়".equals(prev) || "মাটিতে".equals(prev) || "পাশে".equals(prev)
+                || "পাড়ে".equals(prev) || "একসাথে".equals(prev) || "চুপচাপ".equals(prev)
+                || "এখানে".equals(prev) || "ওখানে".equals(prev);
+    }
+
+    private static boolean isBusContextPrev(String prev) {
+        if (prev == null || prev.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < prev.length(); i++) {
+            char c = prev.charAt(i);
+            if ((c >= '0' && c <= '9') || (c >= '\u09e6' && c <= '\u09ef')) {
+                return true;
+            }
+        }
+        return "আমি".equals(prev) || "আমরা".equals(prev) || "তুমি".equals(prev)
+                || "তোমরা".equals(prev) || "আপনি".equals(prev) || "আপনারা".equals(prev)
+                || "সে".equals(prev) || "তারা".equals(prev) || "ও".equals(prev)
+                || "ওরা".equals(prev) || "তিনি".equals(prev) || "এখন".equals(prev)
+                || "আজ".equals(prev) || "আজকে".equals(prev) || "কাল".equals(prev)
+                || "কালকে".equals(prev) || "সকালের".equals(prev) || "রাতের".equals(prev)
+                || "দুপুরের".equals(prev) || "বিকেলের".equals(prev) || "লোকাল".equals(prev)
+                || "নতুন".equals(prev) || "বড়".equals(prev) || "ছোট".equals(prev)
+                || "কোন".equals(prev) || "কোনো".equals(prev) || "এই".equals(prev)
+                || "ওই".equals(prev) || "সেই".equals(prev) || "একটা".equals(prev)
+                || "একটি".equals(prev) || "পরের".equals(prev) || "আগের".equals(prev)
+                || "শেষ".equals(prev) || "প্রথম".equals(prev) || "থেকে".equals(prev)
+                || "দিয়ে".equals(prev) || "বরং".equals(prev) || "ঢাকার".equals(prev)
+                || "ঢাকা".equals(prev) || "চট্টগ্রামের".equals(prev) || "রাস্তার".equals(prev)
+                || "অফিসের".equals(prev) || "কলেজের".equals(prev) || "স্কুলের".equals(prev)
+                || "বিশ্ববিদ্যালয়ের".equals(prev)
+                || "এক".equals(prev) || "দুই".equals(prev) || "তিন".equals(prev)
+                || "চার".equals(prev) || "পাঁচ".equals(prev) || "ছয়".equals(prev)
+                || "সাত".equals(prev) || "আট".equals(prev) || "নয়".equals(prev)
+                || "দশ".equals(prev);
+    }
+
+    private static boolean isBusContextNext(String next) {
+        return "আছি".equals(next) || "আছে".equals(next) || "আছো".equals(next)
+                || "আছেন".equals(next) || "যাই".equals(next) || "যাচ্ছি".equals(next)
+                || "যাচ্ছে".equals(next) || "যাব".equals(next) || "যাবো".equals(next)
+                || "করে".equals(next) || "উঠে".equals(next) || "উঠব".equals(next)
+                || "উঠবো".equals(next) || "চড়ে".equals(next) || "চলে".equals(next)
+                || "ছিলাম".equals(next) || "ছিল".equals(next);
+    }
+
+    private static boolean isOpenableForKhola(String prev) {
+        if (prev == null || prev.isEmpty()) {
+            return false;
+        }
+        String base = prev;
+        if (base.length() > 3 && (base.endsWith("টা") || base.endsWith("টি"))) {
+            base = base.substring(0, base.length() - 2);
+        } else if (base.length() > 5 && (base.endsWith("গুলো") || base.endsWith("গুলা"))) {
+            base = base.substring(0, base.length() - 4);
+        }
+        return "দরজা".equals(base) || "জানালা".equals(base) || "দোকান".equals(base)
+                || "অফিস".equals(base) || "গেট".equals(base) || "ব্যাংক".equals(base)
+                || "হাসপাতাল".equals(base) || "মার্কেট".equals(base) || "বাজার".equals(base)
+                || "বই".equals(base) || "খাতা".equals(base) || "বক্স".equals(base)
+                || "প্যাকেট".equals(base);
+    }
+
     private static boolean isBlockedContextualFlip(String obs, String cand, String prev, String next) {
+        if (("আছি".equals(obs) && "আশি".equals(cand)) || ("আশি".equals(obs) && "আছি".equals(cand))) {
+            return true;
+        }
+        if ("আসি".equals(obs) && "আছি".equals(cand)) {
+            if ("চলে".equals(prev) || "ঘুরে".equals(prev) || "ফিরে".equals(prev)
+                    || "নিয়ে".equals(prev) || "দিয়ে".equals(prev) || "এসে".equals(prev)
+                    || "বাড়ি".equals(prev) || "বাসায়".equals(prev) || "পরে".equals(prev)
+                    || "আগে".equals(prev) || "নিচে".equals(prev) || "উপরে".equals(prev)
+                    || "ভেতরে".equals(prev)) {
+                return true;
+            }
+        }
+        if ("আসো".equals(obs) && "আছো".equals(cand)) {
+            if ("চলে".equals(prev) || "ঘুরে".equals(prev) || "ফিরে".equals(prev)
+                    || "নিয়ে".equals(prev) || "দিয়ে".equals(prev) || "দেখিয়ে".equals(prev)
+                    || "ভেতরে".equals(prev) || "বাইরে".equals(prev) || "এখানে".equals(prev)
+                    || "তাড়াতাড়ি".equals(prev) || "দ্রুত".equals(prev)
+                    || "বাড়ি".equals(prev) || "বাসায়".equals(prev)) {
+                return true;
+            }
+        }
+        if ("বাসে".equals(obs) && "বসে".equals(cand)) {
+            if (!isSittingSurfaceForBose(prev) && (isBusContextPrev(prev) || isBusContextNext(next))) {
+                return true;
+            }
+        }
+        if ((("পরতে".equals(obs) && "পড়তে".equals(cand))
+                || ("পরে".equals(obs) && "পড়ে".equals(cand))
+                || ("পরি".equals(obs) && "পড়ি".equals(cand))
+                || ("পরেছি".equals(obs) && "পড়েছি".equals(cand))
+                || ("পরেছে".equals(obs) && "পড়েছে".equals(cand))
+                || ("পরছে".equals(obs) && "পড়ছে".equals(cand))
+                || ("পরা".equals(obs) && "পড়া".equals(cand)))
+                && isClothingWearableNoun(prev)) {
+            return true;
+        }
+        if ("খেলা".equals(obs) && "খোলা".equals(cand)) {
+            if (!isOpenableForKhola(prev)) {
+                if ("আজ".equals(prev) || "আজকে".equals(prev) || "কাল".equals(prev)
+                        || "কালকে".equals(prev) || "এখন".equals(prev) || "রাতে".equals(prev)
+                        || "বিকেলে".equals(prev) || "সকালে".equals(prev) || "বাংলাদেশের".equals(prev)
+                        || "ক্রিকেট".equals(prev) || "ফুটবল".equals(prev) || "হকি".equals(prev)
+                        || "ব্যাডমিন্টন".equals(prev) || "টেনিস".equals(prev) || "ভালো".equals(prev)
+                        || "বড়".equals(prev) || "দারুণ".equals(prev) || "সুন্দর".equals(prev)
+                        || "ফাইনাল".equals(prev) || "আজকের".equals(prev) || "কালকের".equals(prev)
+                        || "সঙ্গে".equals(prev) || "সাথে".equals(prev)
+                        || "আছে".equals(next) || "হবে".equals(next) || "হচ্ছে".equals(next)
+                        || "চলছে".equals(next) || "শুরু".equals(next) || "শেষ".equals(next)
+                        || "দেখব".equals(next) || "দেখবো".equals(next) || "দেখছি".equals(next)
+                        || "দেখেছো".equals(next) || "দেখলাম".equals(next)
+                        || "খেলব".equals(next) || "খেলবো".equals(next)) {
+                    return true;
+                }
+            }
+        }
         if ("আসে".equals(obs) && "আছে".equals(cand) && isNaturalAseSubject(prev)) {
             return true;
         }
