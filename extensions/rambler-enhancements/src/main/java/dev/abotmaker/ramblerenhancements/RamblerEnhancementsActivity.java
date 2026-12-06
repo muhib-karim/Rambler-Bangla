@@ -140,6 +140,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String SECTION_BANGLA = "bangla";
     public static final String SECTION_PLAYGROUND = "playground";
     public static final String SECTION_WAVEFORM = "waveform";
+    public static final String SECTION_VOICE_ORB = "voice_orb";
     public static final String SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions";
     public static final String SECTION_BEHAVIOR = "behavior";
     public static final String SECTION_PRODUCTIVITY = "productivity";
@@ -1242,6 +1243,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (SECTION_BANGLA.equals(section)
                 || SECTION_PLAYGROUND.equals(section)
                 || SECTION_WAVEFORM.equals(section)
+                || SECTION_VOICE_ORB.equals(section)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(section)
                 || SECTION_BEHAVIOR.equals(section)
                 || SECTION_PRODUCTIVITY.equals(section)
@@ -1265,6 +1267,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (SECTION_WAVEFORM.equals(normalized)) {
             return "Waveform animation (Hex)";
+        }
+        if (SECTION_VOICE_ORB.equals(normalized)) {
+            return "Voice Orb & Toolbar";
         }
         if (SECTION_CUSTOM_INSTRUCTIONS.equals(normalized)) {
             return "Instructions & app rules";
@@ -1331,6 +1336,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerPlaygroundSection.build(this, contentContainer, playgroundState, mainHandler);
         } else if (SECTION_WAVEFORM.equals(activeSection) && RamblerDynamicConfig.FEATURE_WAVEFORM) {
             buildWaveformSection();
+        } else if (SECTION_VOICE_ORB.equals(activeSection)
+                && (RamblerDynamicConfig.FEATURE_VOICE_ORB
+                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS)) {
+            buildVoiceOrbSection();
         } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
             buildCustomInstructionsSection();
@@ -1433,6 +1442,29 @@ public final class RamblerEnhancementsActivity extends Activity {
                     : "Using Gboard's stock Rambler light bar.";
             addRow("Waveform animation (Hex)", summary, badge, true,
                     () -> openSection(SECTION_WAVEFORM));
+        }
+
+        if (RamblerDynamicConfig.FEATURE_VOICE_ORB
+                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            boolean orbOn = RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(this);
+            boolean nativeToolbarOn =
+                    RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this);
+            String badge;
+            if (orbOn && nativeToolbarOn) {
+                badge = "Orb + Toolbar";
+            } else if (orbOn) {
+                badge = "Voice Orb";
+            } else if (nativeToolbarOn) {
+                badge = "Toolbar";
+            } else {
+                badge = "Off";
+            }
+            addRow(
+                    "Voice Orb & Toolbar",
+                    "Circular audio-reactive orb, hold-swipe language switcher & native Voice Toolbar",
+                    badge,
+                    true,
+                    () -> openSection(SECTION_VOICE_ORB));
         }
 
         // Group 2: Dictation rules & automation
@@ -2025,6 +2057,74 @@ public final class RamblerEnhancementsActivity extends Activity {
                                     : "Disabled custom instructions in " + picked.size() + " app(s).");
                             refreshUi();
                         })));
+    }
+
+    private void buildVoiceOrbSection() {
+        addRow(
+                "How to use Voice Orb",
+                "Tap 'Voice Orb' in Gboard's classic grid menu (or drag it onto the top bar) to minimize the keyboard. Tap the orb to dictate; press, hold & swipe to switch languages and release.",
+                null,
+                false,
+                null);
+
+        addSectionHeader("Rambler Voice Orb");
+        addToggleRow(
+                "Show Voice Orb in quick menu",
+                "Adds a draggable \"Voice Orb\" entry to Gboard's classic grid menu so you can collapse the keyboard into a circular audio-reactive dictation orb.",
+                RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeVoiceOrbToolbarEnabled(this, checked);
+                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+                    refreshUi();
+                });
+        addToggleRow(
+                "Auto-start Rambler on Orb open",
+                "Immediately starts Rambler voice dictation as soon as you open the Voice Orb strip.",
+                RamblerEnhancementsSettings.readVoiceOrbAutoStart(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeVoiceOrbAutoStart(this, checked);
+                    refreshUi();
+                });
+        addToggleRow(
+                "Show Backspace & Send beside Orb",
+                "Displays quick Backspace and Send action keys on either side of the circular orb.",
+                RamblerEnhancementsSettings.readVoiceOrbActionKeys(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeVoiceOrbActionKeys(this, checked);
+                    refreshUi();
+                });
+
+        addSectionHeader("Native Gboard Voice Toolbar");
+        addToggleRow(
+                "Enable Native Voice Toolbar in quick menu",
+                "Unlocks Gboard's built-in Direct-to-Dictation Voice Toolbar entry in the quick menu.",
+                RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(this, checked);
+                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+                    RamblerFlagRuntime.refreshLiveFlags();
+                    refreshUi();
+                });
+        addToggleRow(
+                "Auto-collapse keyboard on first mic tap",
+                "Automatically collapses the keyboard into the Voice Toolbar on your first tap of the mic.",
+                RamblerEnhancementsSettings.readAutoCollapseOnMic(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, checked);
+                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+                    RamblerFlagRuntime.refreshLiveFlags();
+                    refreshUi();
+                });
+        addToggleRow(
+                "Open directly into Voice Toolbar",
+                "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field.",
+                RamblerEnhancementsSettings.readDirectToVoiceToolbar(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, checked);
+                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+                    RamblerFlagRuntime.refreshLiveFlags();
+                    refreshUi();
+                });
     }
 
     private void buildDictationBehaviorSection() {

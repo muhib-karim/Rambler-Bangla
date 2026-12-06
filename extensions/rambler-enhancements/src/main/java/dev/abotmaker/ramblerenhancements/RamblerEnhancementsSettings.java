@@ -121,6 +121,18 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_spoken_edit_bangla_aliases";
     public static final String PREF_KEY_BANGLA_ITN_ENABLED =
             "pref_rambler_bangla_itn_enabled";
+    public static final String PREF_KEY_VOICE_ORB_TOOLBAR =
+            "rambler_voice_orb_toolbar_enabled";
+    public static final String PREF_KEY_VOICE_ORB_AUTO_START =
+            "rambler_voice_orb_auto_start";
+    public static final String PREF_KEY_VOICE_ORB_ACTION_KEYS =
+            "rambler_voice_orb_action_keys";
+    public static final String PREF_KEY_NATIVE_VOICE_TOOLBAR =
+            "rambler_native_voice_toolbar_enabled";
+    public static final String PREF_KEY_AUTO_COLLAPSE_ON_MIC =
+            "rambler_auto_collapse_on_mic";
+    public static final String PREF_KEY_DIRECT_TO_VOICE_TOOLBAR =
+            "rambler_direct_to_voice_toolbar";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -130,7 +142,13 @@ public final class RamblerEnhancementsSettings {
             PREF_KEY_CURSOR_EDITING_ENABLED,
             PREF_KEY_RESELECT_AFTER_EDIT,
             PREF_KEY_APP_CONTEXT_ENABLED,
-            PREF_KEY_AUTO_PARALLEL_RETRY
+            PREF_KEY_AUTO_PARALLEL_RETRY,
+            PREF_KEY_VOICE_ORB_TOOLBAR,
+            PREF_KEY_VOICE_ORB_AUTO_START,
+            PREF_KEY_VOICE_ORB_ACTION_KEYS,
+            PREF_KEY_NATIVE_VOICE_TOOLBAR,
+            PREF_KEY_AUTO_COLLAPSE_ON_MIC,
+            PREF_KEY_DIRECT_TO_VOICE_TOOLBAR
     };
 
     public static final boolean DEFAULT_USE_DICTIONARY_WORDS = true;
@@ -179,6 +197,12 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
     public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
     public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
+    public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = true;
+    public static final boolean DEFAULT_VOICE_ORB_AUTO_START = true;
+    public static final boolean DEFAULT_VOICE_ORB_ACTION_KEYS = true;
+    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
+    public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
+    public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
 
     private static final ThreadLocal<Boolean> IN_GBOARD_PREFS_LOOKUP = new ThreadLocal<Boolean>();
     private static volatile GboardPrefsBridge cachedGboardBridge;
@@ -390,7 +414,13 @@ public final class RamblerEnhancementsSettings {
                 || PREF_KEY_CURSOR_EDITING_ENABLED.equals(key)
                 || PREF_KEY_RESELECT_AFTER_EDIT.equals(key)
                 || PREF_KEY_APP_CONTEXT_ENABLED.equals(key)
-                || PREF_KEY_AUTO_PARALLEL_RETRY.equals(key);
+                || PREF_KEY_AUTO_PARALLEL_RETRY.equals(key)
+                || PREF_KEY_VOICE_ORB_TOOLBAR.equals(key)
+                || PREF_KEY_VOICE_ORB_AUTO_START.equals(key)
+                || PREF_KEY_VOICE_ORB_ACTION_KEYS.equals(key)
+                || PREF_KEY_NATIVE_VOICE_TOOLBAR.equals(key)
+                || PREF_KEY_AUTO_COLLAPSE_ON_MIC.equals(key)
+                || PREF_KEY_DIRECT_TO_VOICE_TOOLBAR.equals(key);
     }
 
     public static boolean readUseDictionaryWords(Context context) {
@@ -843,6 +873,69 @@ public final class RamblerEnhancementsSettings {
         return writeDedicatedBoolean(context, PREF_KEY_TOOLBAR_BUTTON_ENABLED, enabled);
     }
 
+    public static boolean readVoiceOrbToolbarEnabled(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_VOICE_ORB_TOOLBAR, DEFAULT_VOICE_ORB_TOOLBAR);
+    }
+
+    public static void writeVoiceOrbToolbarEnabled(Context context, boolean enabled) {
+        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_TOOLBAR, enabled);
+    }
+
+    public static boolean readVoiceOrbAutoStart(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_VOICE_ORB_AUTO_START, DEFAULT_VOICE_ORB_AUTO_START);
+    }
+
+    public static void writeVoiceOrbAutoStart(Context context, boolean enabled) {
+        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_AUTO_START, enabled);
+    }
+
+    public static boolean readVoiceOrbActionKeys(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_VOICE_ORB_ACTION_KEYS, DEFAULT_VOICE_ORB_ACTION_KEYS);
+    }
+
+    public static void writeVoiceOrbActionKeys(Context context, boolean enabled) {
+        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_ACTION_KEYS, enabled);
+    }
+
+    public static boolean readNativeVoiceToolbarEnabled(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_NATIVE_VOICE_TOOLBAR, DEFAULT_NATIVE_VOICE_TOOLBAR);
+    }
+
+    public static void writeNativeVoiceToolbarEnabled(Context context, boolean enabled) {
+        if (writeCredentialBoolean(context, PREF_KEY_NATIVE_VOICE_TOOLBAR, enabled)) {
+            RamblerFlagRuntime.seedApplicationContext(context);
+            RamblerFlagRuntime.refreshLiveFlags();
+        }
+    }
+
+    public static boolean readAutoCollapseOnMic(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_AUTO_COLLAPSE_ON_MIC, DEFAULT_AUTO_COLLAPSE_ON_MIC);
+    }
+
+    public static void writeAutoCollapseOnMic(Context context, boolean enabled) {
+        if (writeCredentialBoolean(context, PREF_KEY_AUTO_COLLAPSE_ON_MIC, enabled)) {
+            RamblerFlagRuntime.seedApplicationContext(context);
+            RamblerFlagRuntime.refreshLiveFlags();
+        }
+    }
+
+    public static boolean readDirectToVoiceToolbar(Context context) {
+        return readCredentialBoolean(
+                context, PREF_KEY_DIRECT_TO_VOICE_TOOLBAR, DEFAULT_DIRECT_TO_VOICE_TOOLBAR);
+    }
+
+    public static void writeDirectToVoiceToolbar(Context context, boolean enabled) {
+        if (writeCredentialBoolean(context, PREF_KEY_DIRECT_TO_VOICE_TOOLBAR, enabled)) {
+            RamblerFlagRuntime.seedApplicationContext(context);
+            RamblerFlagRuntime.refreshLiveFlags();
+        }
+    }
+
     public static boolean writeSpacebarLongPressRamblerEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER, enabled);
     }
@@ -969,6 +1062,22 @@ public final class RamblerEnhancementsSettings {
                     .commit();
         } catch (Throwable err) {
             logWarningSafely("Failed to persist typing baseline WPM", err);
+            return false;
+        }
+    }
+
+    private static boolean readCredentialBoolean(Context context, String key, boolean fallback) {
+        SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+        Boolean val = readBooleanOrNull(prefs, key);
+        return val != null ? val.booleanValue() : fallback;
+    }
+
+    private static boolean writeCredentialBoolean(Context context, String key, boolean value) {
+        try {
+            SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+            return prefs != null && prefs.edit().putBoolean(key, value).commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist setting " + key, err);
             return false;
         }
     }

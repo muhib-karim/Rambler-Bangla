@@ -2,6 +2,25 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [37.3.0] - 2026-12-06
+
+**New Signature Morphe Patch (`Rambler Voice Orb` — 61st patch), Native Gboard Collapsed Voice Toolbar Unlocked in Quick Menu, Clean Classic All-in-One Access Points Grid Default (Zero Banner), and Live Phone Dictation Polish.**
+
+### New Patch: `Rambler Voice Orb` (61st Morphe Patch)
+- **Minimized Circular Audio-Reactive Voice Orb (`RamblerVoiceOrbPatch.kt`, `RamblerVoiceOrbRuntime`, `RamblerVoiceOrbView`, `RamblerVoiceOrbLanguageBridge`, `RamblerToolbarAccessPoint`):**
+  - Registers a native, draggable **`Voice Orb`** Access Point right inside Gboard's Classic Grid menu (draggable onto your top toolbar strip for 1-tap access).
+  - Cleanly minimizes Gboard's full keyboard body inside `SoftInputWindow` and shrinks Android IME insets via `onComputeInsets(Insets)` — freeing **~85% of your screen** for full-paragraph reading and zero-dead-zone app scrolling, with zero Android overlay permissions.
+  - **60fps Audio-Reactive Circular Animation:** Concentric pulsing outer halo + 24-bar radial circular spectrum ring + subtle breathing core driven directly by live microphone RMS intensity (`0..100`) on Android 8–16, matching your Hex Waveform palette/Material You accent & Light/Dark/AMOLED theme (and respecting Reduce Motion), plus a rotating arc during transcription.
+  - **Tap to Dictate · Press, Hold & Swipe-to-Release Language Switcher:** Tap the orb to start/stop Rambler dictation; press & hold (`220 ms`) to pop up all enabled Gboard languages (`বাংলা`, `abc→বাং`, `EN`, etc.) right above the orb, slide your thumb across pills with crisp haptic ticks, and release to switch Gboard's active keyboard immediately (`InputMethodEntryManager`) while syncing Rambler's active script engine.
+  - Includes 1-tap **`⌨` Expand keyboard**, **`◫` Native Voice Toolbar**, optional **`⌫` (hold-repeat) & `↵` Send**, and automatic full-keyboard restore on password/PIN/OTP/numeric/incognito fields.
+
+### Native Gboard Voice Toolbar & Classic All-in-One Grid Default
+- **Native Gboard Collapsed Voice Toolbar (`RamblerFlagRuntime`, `RamblerHiddenFlagOverrideRuntime`, `RamblerEnhancementsActivity`, `RamblerEnhancementsSettings`, `RamblerBackupManager`):** Unlocked Gboard `18.5.4`'s dormant native Voice Toolbar flags (`config_global_direct_to_dictation`, `show_direct_to_dictation_access_point`, `enable_voice_widget`, `enable_action_key_on_voice_toolbar`, `gradient_animation_on_collapse_button`) plus live Settings toggles under **Rambler Enhancements → Voice Orb & Toolbar** for **Auto-collapse keyboard on first mic tap** and **Open directly into Voice Toolbar** (with full JSON backup round-trip).
+- **Classic All-in-One Access Points Grid Default + Zero Banner (`GboardAccessPointsMenuSettings`, `RamblerVoiceOrbRuntime`, `RamblerSharedPatches.kt`):** Flipped **Access Points menu style** (`GboardAccessPointsMenuSettings.DEFAULT_ENABLED`) to `false` so every user starts on the classic 4-column all-buttons-on-one-screen grid (still toggleable to the redesigned paginated view under **Patches → Keyboard → Layout & Toolbar → Access Points menu style**), and hid the hardcoded `"Hold and drag to customize"` banner (`0x7f0b020a`) + tightened grid vertical padding via `AccessPointsPanel.onMeasure` so all icons fit cleanly on one screen without vertical cutoff.
+
+### Live Dictation Improvements
+- **Pure Bangla English `"or"` & ASR Typo Fixes (`GboardRamblerLoanSpell`, `GboardRamblerScriptFix`, `GboardRamblerBanglaNormalizer`):** Spells English-flanked `"or"` in Pure Bangla as `"অর"` (`right or not` → `রাইট অর নট`) while preserving Bengali `"or bari"` → `"ওর বাড়ি"`, and normalizes upstream Bangla ASR phonetic slips `"আকুরাতলি"` / `"আকুরেটলি"` → `"অ্যাকিউরেটলি"`.
+
 ## [37.2.3] - 2026-12-06
 
 **Comprehensive End-to-End Audit & Hardening Release — fixes every P0, P1, and P2 finding across Settings/OTA/Migration, Bangla & Mixed Dictation NLP, Keyboard Runtime/Privacy/UI, and Morphe Patches/CI.**

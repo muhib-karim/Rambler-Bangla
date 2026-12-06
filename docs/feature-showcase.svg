@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v37.2.3 — Feature Overview Poster</title>
-  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.2.3: RBLM v3 Context LM (104k trigrams, 1,663 merges, 42 BanglaBERT edges) with Pure-Java RBCS v1 and RBPN v1 CRFs, Live Dictation Playground with 3-Mode Bangla ITN and Spoken Commands, Personalized Strip 2.0 with Macros and Tabbed Manager, Calculator 2.0 with Fail-Closed Privacy, Zero-Overlap Settings with Insights 2.0 and Atomic Clipboard, and AMOLED Dark with Single-Flight SHA-256 OTA.</desc>
+  <title id="title">Rambler Bangla v37.3.0 — Feature Overview Poster</title>
+  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v37.3.0: RBLM v3 Context LM (104k trigrams, 1,663 merges, 42 BanglaBERT edges) with Pure-Java RBCS v1 and RBPN v1 CRFs, Live Dictation Playground with 3-Mode Bangla ITN and Spoken Commands, Personalized Strip 2.0 with Macros and Tabbed Manager, Calculator 2.0 with Fail-Closed Privacy, Zero-Overlap Settings with Insights 2.0 and Atomic Clipboard, and AMOLED Dark with Single-Flight SHA-256 OTA.</desc>
   <defs>
     <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -17,8 +17,8 @@
 
   <g font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
     <!-- Header -->
-    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.2.3</tspan></text>
-    <text x="44" y="78" font-size="14.2" fill="#AFC5DF">RBLM v3 + RBCS v1 / RBPN v1 CRFs · Live Dictation Playground · Strip 2.0 · Calculator 2.0 · Reorganized Settings · 60 Morphe Patches · GPL-3.0.</text>
+    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v37.3.0</tspan></text>
+    <text x="44" y="78" font-size="14.2" fill="#AFC5DF">Rambler Voice Orb · RBLM v3 + RBCS/RBPN CRFs · Live Playground · Strip 2.0 · Calculator 2.0 · Classic Grid Default · 61 Morphe Patches · GPL-3.0.</text>
 
     <!-- Row 1 -->
     <!-- Card 1: Deterministic Orthography & RBLM v3 + CRFs -->
@@ -84,7 +84,7 @@
       <text x="22" y="112" font-size="12.8" fill="#C4D7EC">Quick Hub in Voice, Hide Icon in System; 7-day</text>
       <text x="22" y="132" font-size="12.8" fill="#C4D7EC">sparklines, Hex waves &amp; atomic drag clipboard.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">60 Morphe patches · Direct Boot CE safe</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#AFC5DF">61 Morphe patches · Direct Boot CE safe</text>
     </g>
 
     <!-- Card 6: Themes & Auto-OTA -->
