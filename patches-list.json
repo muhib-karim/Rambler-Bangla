@@ -1,5 +1,5 @@
 {
-  "version": "37.3.1",
+  "version": "37.4.0",
   "patches": [
     {
       "name": "AI Writing Tools",
@@ -632,6 +632,19 @@
       "compatiblePackages": {
         "com.google.android.inputmethod.latin": [
           "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Row Swipe Undo & Redo",
+      "description": "Adds horizontal left/right swipe gestures on the 2nd (A-L) and 3rd (Z-M) keyboard rows to Undo (or Delete previous word, Flexboard style) and Redo via Gboard's native Undo engine with Android editor fallback. Leaves Top-Row Swipe, Shift, Backspace, Spacebar, and long-press popups untouched. Verified on Gboard 18.5.4 (current GboardWu target); newer versions are best-effort and unverified.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a",
+          "18.8.0.1022711984-beta-arm64-v8a"
         ]
       },
       "options": []
