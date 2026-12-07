@@ -52,6 +52,7 @@ public final class GboardRamblerLoanRepair {
     private static volatile long lastLoadFailureMs;
     private static volatile CountDownLatch READY = new CountDownLatch(1);
     private static volatile long loadMs = -1L;
+    private static final Object LOAD_LOCK = new Object();
     private static final ThreadLocal<Boolean> COLD_WAITED = new ThreadLocal<>();
 
     private GboardRamblerLoanRepair() {
@@ -86,9 +87,12 @@ public final class GboardRamblerLoanRepair {
             loading = true;
         }
         try {
-            Thread t = new Thread(GboardRamblerLoanRepair::loadNow, "rambler-bn-loan-repair");
+            Thread t = new Thread(() -> {
+                GboardRamblerScriptFix.setBackgroundThreadPrioritySafely();
+                loadNow();
+            }, "rambler-bn-loan-repair");
             t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY);
+            t.setPriority(Thread.MIN_PRIORITY);
             t.start();
         } catch (Throwable ignored) {
             synchronized (GboardRamblerLoanRepair.class) {
@@ -240,12 +244,43 @@ public final class GboardRamblerLoanRepair {
                 : Normalizer.normalize(word, Normalizer.Form.NFC);
     }
 
-    private static void loadNow() {
+    static void loadQuietlyIfNeeded() {
+        if (snapshot != null || loading) {
+            return;
+        }
+        long failAt = lastLoadFailureMs;
+        if (failAt != 0L) {
+            long elapsed = System.currentTimeMillis() - failAt;
+            if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                return;
+            }
+        }
+        synchronized (GboardRamblerLoanRepair.class) {
+            if (snapshot != null || loading) {
+                return;
+            }
+            failAt = lastLoadFailureMs;
+            if (failAt != 0L) {
+                long elapsed = System.currentTimeMillis() - failAt;
+                if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                    return;
+                }
+            }
+            if (READY.getCount() == 0L) {
+                READY = new CountDownLatch(1);
+            }
+            loading = true;
+        }
+        loadNow();
+    }
+
+    static void loadNow() {
         if (snapshot != null) {
+            loading = false;
             READY.countDown();
             return;
         }
-        synchronized (GboardRamblerLoanRepair.class) {
+        synchronized (LOAD_LOCK) {
             if (snapshot != null) {
                 READY.countDown();
                 return;

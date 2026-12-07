@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v38.0.0: YouTube &amp; Spoken BD ML Engine (RBLM v4 + RBLR v1 + RBCS v2/RBPN v2), Row Swipe Undo &amp; Redo, Native Voice Toolbar &amp; 62-patch Morphe suite for Gboard 18.5.4" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v38.0.1: YouTube &amp; Spoken BD ML Engine (RBLM v4 + RBLR v1 + RBCS v2/RBPN v2), Zero-Jank Startup, Row Swipe Undo &amp; Redo &amp; 62-patch Morphe suite for Gboard 18.5.4" width="100%"></p>
 
 <h3 align="center">Dictate in Bangla. Get Bangla. Zero-hallucination 3-mode Bangla &amp; Mixed voice engine trained on 499k Bangladeshi YouTube &amp; dialect lines + RBLR v1 + Row Swipe Undo + 62 Morphe patches for Gboard 18.5.4.</h3>
 
@@ -33,7 +33,7 @@
 
 ---
 
-## Live Dictation Examples (`v38.0.0`)
+## Live Dictation Examples (`v38.0.1`)
 
 Verified on-device deterministic outputs (under 5 ms, zero extra model downloads, zero word drops):
 
@@ -52,10 +52,10 @@ Verified on-device deterministic outputs (under 5 ms, zero extra model downloads
 
 Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`com.aidev2024.ramblerbangla`) with its own `র` icon:
 
-- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v38.0.0-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate (`679cfdec...`) so **Settings → About → App updates** can download, `SHA256SUMS.txt`-verify, and install future updates in 1 tap.
-- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-38.0.0.mpp` from Releases.)*
+- **Option A — Official Release APK (Fastest):** Download `RamblerBangla-v38.0.1-gboard-18.5.4-arm64-v8a.apk` from the **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install it. Signed consistently by the maintainer certificate (`679cfdec...`) so **Settings → About → App updates** can download, `SHA256SUMS.txt`-verify, and install future updates in 1 tap.
+- **Option B — Self-Patch with Morphe:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, choose your patches, and tap **Patch**. *(Or patch on desktop with `morphe-cli` using `patches-38.0.1.mpp` from Releases.)*
 
-> **Upgrading from `v37.0.0`:** `v37.0.1+` (including `v38.0.0`) automatically deletes any leftover `rambler-neural/` cache directory on startup, freeing ~248 MB immediately with zero manual steps.
+> **Upgrading from `v37.0.0`:** `v37.0.1+` (including `v38.0.1`) automatically deletes any leftover `rambler-neural/` cache directory on startup, freeing ~248 MB immediately with zero manual steps.
 
 ---
 
@@ -79,7 +79,7 @@ Both options install **Rambler Bangla** side-by-side alongside stock Gboard (`co
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v38.0.0 feature overview poster" width="100%" />
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v38.0.1 feature overview poster" width="100%" />
 </p>
 
 | Feature | What It Gives You Every Day |
@@ -227,7 +227,8 @@ Android verifies and optimizes the ~89 MB full keyboard package in the backgroun
 
 ## Roadmap
 
-- **Latest Release — [`v38.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v38.0.0) (2026-12-07):** **YouTube & Spoken Bangladeshi ML Engine** — retrained all 5 pure-Java on-device ML models on `499,308` real Bangladeshi YouTube/dialect/code-mixed lines (`150,887`-word lexicon, `RBLM v4` with `112.6k` trigrams & `1,808` merges, `RBCS v2`, `RBPN v2`, new always-on `RBLR v1` with `1,564` zero-FP loanword repair pairs), decoupled Pure Bangla prompt + derivational English G2P + morphophonemic Latin-Bangla hyphen joining, plus opt-in Tier 3B Post-Commit AI Cleanup / Neural GER and Tier 4 Direct Bangladeshi Audio ASR (`100%` across `3,726` V37/V38/V39 benchmark cases, `0.00% FP`). Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest Release — [`v38.0.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v38.0.1) (2026-12-07):** **Zero-Jank Startup, Clean Settings & Live Bangla/Mixed Fixes** — replaced 7 simultaneous normal-priority startup preload threads with a single deferred `THREAD_PRIORITY_BACKGROUND` loader skipped completely on English keyboards, defaulted experimental Native Voice Toolbar (Seamless voice typing) OFF with an automatic one-time upgrade migration (also clearing unconfigured Cloud AI Spacebar overrides), decluttered **Optional Cloud AI (API Key)** with plain-English progressive disclosure & hidden unpublished model placeholders, and fixed live dictation slips (`worse, man → ওয়ার্স, ম্যান`, `option toption → অপশন টপশন`, `bujhtasi` in Mixed mode, `load UP → লোড আপ`, `thingy → থিংগি`, `আগের চেয়ে বেতার → বেটার`). Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Previous — [`v38.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v38.0.0) (2026-12-07):** **YouTube & Spoken Bangladeshi ML Engine** — retrained all 5 pure-Java on-device ML models on `499,308` real Bangladeshi YouTube/dialect/code-mixed lines (`150,887`-word lexicon, `RBLM v4` with `112.6k` trigrams & `1,808` merges, `RBCS v2`, `RBPN v2`, new always-on `RBLR v1` with `1,564` zero-FP loanword repair pairs), decoupled Pure Bangla prompt + derivational English G2P + morphophonemic Latin-Bangla hyphen joining, plus opt-in Post-Commit AI Cleanup and Direct Bangladeshi Audio ASR (`100%` across `3,726` V37/V38/V39 benchmark cases, `0.00% FP`).
 - **Previous — [`v37.4.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.4.0) (2026-12-06):** Added **`Row Swipe Undo & Redo`** (62nd Morphe patch) — swipe left or right across the 2nd & 3rd keyboard rows to **Undo / Redo** (via Gboard's native `UndoExtension` with Android `InputConnection` fallback) or **Delete word / Restore** (Flexboard style, Bengali Unicode-safe with per-editor restore stack & password privacy), with opt-in live settings right under **Swipeable Custom Top Row** in **Settings → Patches → Keyboard → Typing Tools & Gestures**.
 - **Previous — [`v37.3.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.3.1) (2026-12-06):** Fixed **Rambler+** dictation flickering inside Gboard's built-in horizontal & vertical **Voice Toolbar** (dynamic `VoiceKeyboardFacilitator` bytecode fix permitting `VOICE -> RAMBLER` transitions), retired the experimental custom Voice Orb to focus on Gboard's native Voice Toolbar (`Rambler Voice Toolbar` patch), and kept the clean Classic All-in-One Grid default (zero `"Hold and drag to customize"` banner).
 - **Previous — [`v37.3.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v37.3.0) (2026-12-06):** Unlocked Gboard's native **Collapsed Voice Toolbar** right in the quick menu, made the clean **Classic All-in-One Access Points Grid** default (with the permanent `"Hold and drag to customize"` banner removed and toggleable back anytime), and shipped live Bangla dictation improvements (`right or not` → `রাইট অর নট`, `আকুরাতলি` → `অ্যাকিউরেটলি`).

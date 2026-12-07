@@ -411,6 +411,8 @@ public final class GboardRamblerLoanSpell {
       "lot", "লট",
       "clean", "ক্লিন",
       "thing", "থিং",
+      "thingy", "থিংগি",
+      "up", "আপ",
       "whereas", "হোয়্যারঅ্যাজ",
       "phonetical", "ফোনেটিক্যাল",
       "alphabet", "অ্যালফাবেট",
@@ -887,9 +889,12 @@ public final class GboardRamblerLoanSpell {
         loading = true;
       }
       try {
-        Thread t = new Thread(GboardRamblerLoanSpell::loadNow, "rambler-loan");
+        Thread t = new Thread(() -> {
+          GboardRamblerScriptFix.setBackgroundThreadPrioritySafely();
+          loadNow();
+        }, "rambler-loan");
         t.setDaemon(true);
-        t.setPriority(Thread.NORM_PRIORITY);
+        t.setPriority(Thread.MIN_PRIORITY);
         t.start();
       } catch (Throwable e) {
         bumpDiagFailures();
@@ -904,12 +909,37 @@ public final class GboardRamblerLoanSpell {
     }
   }
 
+  private static final Object LOAD_LOCK = new Object();
+
+  static void loadQuietlyIfNeeded() {
+    if (snapshot != null || loading) return;
+    long failAt = lastLoadFailureMs;
+    if (failAt != 0L) {
+      long elapsed = System.currentTimeMillis() - failAt;
+      if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) return;
+    }
+    synchronized (GboardRamblerLoanSpell.class) {
+      if (snapshot != null || loading) return;
+      failAt = lastLoadFailureMs;
+      if (failAt != 0L) {
+        long elapsed = System.currentTimeMillis() - failAt;
+        if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) return;
+      }
+      if (READY.getCount() == 0L) {
+        READY = new java.util.concurrent.CountDownLatch(1);
+      }
+      loading = true;
+    }
+    loadNow();
+  }
+
   static void loadNow() {
     if (snapshot != null) {
+      loading = false;
       READY.countDown();
       return;
     }
-    synchronized (GboardRamblerLoanSpell.class) {
+    synchronized (LOAD_LOCK) {
       if (snapshot != null) {
         READY.countDown();
         return;
@@ -1120,6 +1150,13 @@ public final class GboardRamblerLoanSpell {
     } catch (Throwable e) { bumpDiagFailures(); }
   }
 
+  private static final HashSet<String> NON_ACRONYM_ALL_CAPS_SHORT = new HashSet<>(java.util.Arrays.asList(
+      "up", "on", "to", "of", "by", "so", "do", "if", "as", "at", "an", "my", "me", "we", "he"));
+
+  static boolean isNonAcronymAllCapsShort(String low) {
+    return low != null && NON_ACRONYM_ALL_CAPS_SHORT.contains(low);
+  }
+
   /**
    * Hook at the top of ScriptFix.convertTokenLoan with the display form. An all-caps token of 2-5 letters gets the same
    * acronym decision as SentenceLang.render (letters unless it has a vowel and 4+ letters), so one word has one spelling on
@@ -1130,7 +1167,7 @@ public final class GboardRamblerLoanSpell {
     try {
       if (disp != null && disp.length() >= 2 && disp.length() <= 5 && disp.equals(disp.toUpperCase(Locale.US))) {
         String low = disp.toLowerCase(Locale.US);
-        if (!low.equals(disp) && !GboardRamblerSentenceLang.bnWord(low)) {
+        if (!low.equals(disp) && !GboardRamblerSentenceLang.bnWord(low) && !NON_ACRONYM_ALL_CAPS_SHORT.contains(low)) {
           String t1 = ("cad".equals(low) || "ml".equals(low) || "brb".equals(low))
               ? null
               : GboardRamblerTier1.get(low);

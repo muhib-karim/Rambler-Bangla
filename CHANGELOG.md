@@ -2,6 +2,23 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [38.0.1] - 2026-12-07
+
+**Snappier Zero-Jank Keyboard Startup, Clean Decluttered Settings UI, Experimental Voice Toolbar Defaulted OFF & Live Bangla/Mixed Dictation Fixes.**
+
+### Performance & Zero-Jank Startup
+- **Eliminated Cold Keyboard Open Jank (`RamblerTextPipeline.java`, `RamblerAtMentionStripRuntime.java`, `GboardRamblerScriptFix.java`, `GboardRamblerBanglaLexicon.java`, `GboardRamblerBanglaLM.java`, `GboardRamblerLoanSpell.java`, `GboardRamblerLoanRepair.java`):** Replaced the 6–7 parallel `Thread.NORM_PRIORITY` model-preload threads that previously fired synchronously on every `onInputViewStarted` (competing with Gboard's slide-up animation and RenderThread even on the English keyboard) with a single debounced, post-animation (`1500 ms`) sequential `Thread.MIN_PRIORITY` / `THREAD_PRIORITY_BACKGROUND` loader that is **completely skipped on English/Latin keyboards** (0 Bangla threads & 0 Bangla allocations when opening, typing, or dictating on English).
+
+### Clean Settings UI & Seamless Voice Typing Fix
+- **Native Voice Toolbar ("Seamless voice typing") Defaulted OFF + One-Time Upgrade Migration (`RamblerEnhancementsSettings.java`, `RamblerHiddenFlagOverrideRuntime.java`, `RamblerEnhancementsActivity.java`):** Flipped `DEFAULT_NATIVE_VOICE_TOOLBAR` to `false` so Gboard's experimental "Seamless voice typing" prompt and stock-voice bar never hijack Rambler+. Added a CE-safe one-time `v38.0.1` upgrade migration (`migrateV3801DefaultsIfNeeded`) that clears stale Voice Toolbar flags from Gboard's `OVERRIDE` store and automatically resets unconfigured Cloud AI / Spacebar Direct ASR toggles (when no API key is set) back to `OFF` so Spacebar long-press Rambler+ works immediately after upgrading.
+- **Decluttered `Optional Cloud AI (API Key)` Screen (`RamblerEnhancementsActivity.java`):** Removed the duplicate top-level `"Neural GER & Direct BD ASR"` card from the main hub, replaced internal jargon (`Tier 3B`, `Neural GER`, `Zero-ANR`, `CE-only`, `Tier 4`) with plain English + progressive disclosure (model/provider/API-key rows stay hidden unless a toggle is explicitly turned ON), and hid unpublished placeholder on-device model-pack rows when no pack/runtime is published.
+
+### Live Bangla & Mixed Dictation Fixes (`0.00% FP`)
+- **Comma-Separated English Vocatives (`GboardRamblerScriptFix.java`):** Added sentence-scoped English dominance (`isEnglishDominantSentence`) across commas so `"This looks much worse, man."` converts `"man"` → **`ম্যান`** instead of Bangla `"মান"`, while preserving `"আমি মান রাখব।"`.
+- **Unseen English `-tion`/`-sion` Echo & Morphological Loanwords (`GboardRamblerEnglishG2P.java`, `GboardRamblerScriptFix.java`, `GboardRamblerBanglaNormalizer.java`):** Added `looksLikeEnglishMorphology()` routing unseen `-tion`/`-sion`/`-ment`/`-ness`/`-able`/`-ible` tokens through English G2P instead of letter-by-letter Banglish (`"option toption"` / `"অপশন তপ্তিওন"` → **`অপশন টপশন`**).
+- **Mixed-Mode Bangladeshi Progressive Verbs (`GboardRamblerSentenceLang.java`):** Added colloquial Bangladeshi progressive & spoken verbs (`bujhtasi`, `kortasi`, `jaitasi`, `dekhtasi`, `hoitase`, `astase`, `bujhsi`, etc.) and extended `BN_SUFFIX`/`BN_DIGRAPH` so English-heavy mixed sentences like `"It doesn't look good and bujhtasi না কেমন কাজ করতেছে"` cleanly convert `"bujhtasi"` to Bangla while keeping English untouched.
+- **ALL-CAPS Short Prepositions, `-ngy` Loanwords & Context-Gated `বেতার → বেটার` (`GboardRamblerLoanSpell.java`, `GboardRamblerEnglishG2P.java`, `GboardRamblerBanglaNormalizer.java`):** Stopped spelling ALL-CAPS `"UP"` letter-by-letter as `"ইউপি"` (`"trying to load UP"` / `"লোড ইউপি"` → **`লোড আপ`**) while protecting real acronyms (`GPU`, `ML`, `AI`), fixed `-ngy` loanwords (`"thingy"` / `"থিংয়"` → **`থিংগি`**), and added strictly context-gated `বেতার → বেটার` repair (`"আগের চেয়ে বেতার"` → **`আগের চেয়ে বেটার`**) with `0.00% FP` on genuine radio phrases (`বাংলাদেশ বেতার কেন্দ্র`, `বেতার তরঙ্গ`).
+
 ## [38.0.0] - 2026-12-07
 
 **YouTube & Spoken Bangladeshi ML Engine — All 4 Tiers Shipped in Parallel: Prompt Decoupling, 499k-Line Bangladeshi YouTube/Dialect/Code-Mixed Corpus Retraining (`RBLM v4`, `RBCS v2`, `RBPN v2`, `150,887`-word Lexicon), Always-On Pure-Java `RBLR v1` Loanword Repair (`1,564` Zero-FP Pairs), Plus Opt-In Tier 3B Post-Commit Neural GER / BYOK Cleanup and Tier 4 Direct Bangladeshi Audio ASR.**

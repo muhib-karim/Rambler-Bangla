@@ -310,6 +310,15 @@ public final class GboardRamblerBanglaNormalizer {
         {"হায়ি গেল", "হয়ে গেল"},
         {"দন্ত মেজে", "দাঁত মেজে"},
         {"গুগল কলবে", "গুগল কোল্যাবে"},
+        {"লোড ইউপি", "লোড আপ"},
+        {"বুট ইউপি", "বুট আপ"},
+        {"সেট ইউপি", "সেট আপ"},
+        {"ব্যাক ইউপি", "ব্যাক আপ"},
+        {"পিক ইউপি", "পিক আপ"},
+        {"ওয়েক ইউপি", "ওয়েক আপ"},
+        {"সাইন ইউপি", "সাইন আপ"},
+        {"লগ ইউপি", "লগ আপ"},
+        {"স্টার্ট ইউপি", "স্টার্ট আপ"},
     };
 
     private static final String[][] PREFIX_PHRASE_FIXES = {
@@ -626,6 +635,8 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("শরৎে", "শরতে");
         m.put("শরতে", "শরতে");
         m.put("উপয়ুক্ত", "উপযুক্ত");
+        m.put("তপ্তিওন", "টপশন");
+        m.put("থিংয়", "থিংগি");
 
         SPELLING_FIXES = Collections.unmodifiableMap(m);
 
@@ -803,6 +814,9 @@ public final class GboardRamblerBanglaNormalizer {
         }
         if (out.contains("পে না") || out.contains("ডে") || out.contains("ফলায়")) {
             out = fixSpokenBdVerbSlips(out);
+        }
+        if (out.contains("বেতার")) {
+            out = fixContextualBetarToBetter(out);
         }
         if (out.contains("জনি না")) {
             out = fixClauseFinalJoniNa(out);
@@ -1198,6 +1212,71 @@ public final class GboardRamblerBanglaNormalizer {
     private static final Set<String> FALAY_PRECEDERS = buildSet(
             "ঘুমায়", "খায়", "যায়", "দেয়", "করে", "বলে", "কেটে", "মেরে", "ভেঙে",
             "ছিঁড়ে", "উড়িয়ে", "নষ্ট", "শেষ", "বাদ", "ছেড়ে", "ভুলে", "হয়ে", "নিয়ে");
+
+    private static final Set<String> BETTER_PRECEDERS = buildSet(
+            "চেয়ে", "থেকে", "চাইতে", "অনেক", "খুব", "আরও", "আরো", "একটু", "সবচেয়ে",
+            "বেশি", "কম", "মোটামুটি", "কতটা");
+
+    private static final Set<String> BETTER_FOLLOWERS = buildSet(
+            "ইংলিশ", "বানান", "বানানো", "অপশন", "রেজাল্ট", "পারফরম্যান্স", "কোয়ালিটি",
+            "অভিজ্ঞতা", "লাগছে", "লাগে");
+
+    private static final Set<String> RADIO_PRECEDERS = buildSet(
+            "বাংলাদেশ", "ঢাকা", "জাতীয়", "সরকারি", "আঞ্চলিক", "বাংলা", "স্বাধীন",
+            "চট্টগ্রাম", "রাজশাহী", "খুলনা", "সিলেট", "রংপুর", "আকাশবাণী", "বিবিসি",
+            "পুরোনো", "পুরানো", "স্থানীয়", "কমিউনিটি", "এফএম", "একটা", "একটি", "এই");
+
+    private static final Set<String> RADIO_FOLLOWERS = buildSet(
+            "কেন্দ্র", "কেন্দ্রে", "কেন্দ্রের", "তরঙ্গ", "যন্ত্র", "সম্প্রচার",
+            "অনুষ্ঠান", "বার্তা", "যোগাযোগ", "শিল্পী", "ভবন",
+            "স্টেশন", "সেন্টার", "সংযোগ", "নেটওয়ার্ক", "প্রযুক্তি", "মাধ্যম",
+            "সংবাদ", "খবর", "শোনা", "শোনো", "শুনছি", "শুনতাম", "চালানো",
+            "চ্যানেল", "অফিস", "বিভাগ");
+
+    /**
+     * Context-gated repair for spoken English loanword {@code better} misheard as Bengali
+     * {@code বেতার} (radio), e.g. {@code আগের চেয়ে বেতার → আগের চেয়ে বেটার}. Strictly preserves
+     * genuine radio contexts ({@code বাংলাদেশ বেতার}, {@code বেতার কেন্দ্র}, {@code বেতার তরঙ্গ}).
+     */
+    private static String fixContextualBetarToBetter(String text) {
+        if (text == null || !text.contains("বেতার") || userDictWords.contains("বেতার")) {
+            return text;
+        }
+        StringBuilder sb = null;
+        int n = text.length();
+        int last = 0;
+        int i = 0;
+        while (i < n) {
+            int idx = text.indexOf("বেতার", i);
+            if (idx < 0) {
+                break;
+            }
+            int end = idx + "বেতার".length();
+            boolean leftOk = idx == 0 || !isAnyWordChar(text.charAt(idx - 1));
+            boolean rightOk = end == n || !isAnyWordChar(text.charAt(end));
+            if (leftOk && rightOk) {
+                String prev = extractPrevWord(text, idx);
+                String next = extractNextWord(text, end);
+                boolean isRadio = RADIO_PRECEDERS.contains(prev) || RADIO_FOLLOWERS.contains(next);
+                boolean isBetter = BETTER_PRECEDERS.contains(prev) || BETTER_FOLLOWERS.contains(next);
+                if (!isRadio && isBetter) {
+                    if (sb == null) {
+                        sb = new StringBuilder(n + 4);
+                    }
+                    sb.append(text, last, idx).append("বেটার");
+                    last = end;
+                    i = end;
+                    continue;
+                }
+            }
+            i = idx + 1;
+        }
+        if (sb == null) {
+            return text;
+        }
+        sb.append(text, last, n);
+        return sb.toString();
+    }
 
     /**
      * Strictly context-gated repair for spoken Bangladeshi acoustic slips:
