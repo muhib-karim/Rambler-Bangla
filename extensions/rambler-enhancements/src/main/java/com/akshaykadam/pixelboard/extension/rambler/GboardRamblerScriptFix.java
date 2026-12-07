@@ -179,10 +179,7 @@ public final class GboardRamblerScriptFix {
      */
     public static java.lang.String activeEngineMetricsSummary() {
         try {
-            GboardRamblerBanglaLexicon.preload();
-            GboardRamblerLoanSpell.preload();
-            GboardRamblerLoanRepair.preload();
-            GboardRamblerBanglaLM.preload();
+            preloadAllEnginesQuietAsync();
         } catch (java.lang.Throwable ignored) {
         }
         int lexLoaded = GboardRamblerBanglaLexicon.loadedValidWordCount();
@@ -249,7 +246,8 @@ public final class GboardRamblerScriptFix {
         if (voice2 != null) {
             return voice2;
         }
-        if (GboardRamblerEnglishG2P.isEnglishOrInflected(str2, ENGLISH)) {
+        if (GboardRamblerEnglishG2P.isEnglishOrInflected(str2, ENGLISH)
+                || GboardRamblerEnglishG2P.looksLikeEnglishMorphology(str2)) {
             java.lang.String g2p = GboardRamblerEnglishG2P.transliterate(str2, ENGLISH);
             if (g2p != null && !g2p.isEmpty()) {
                 return g2p;
@@ -1271,6 +1269,11 @@ public final class GboardRamblerScriptFix {
                         boolean knownEnglishOrLoan = ENGLISH.contains(lo)
                                 || com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.hasLoanEntry(lo)
                                 || GboardRamblerEnglishG2P.isEnglishOrInflected(lo, ENGLISH)
+                                || (GboardRamblerEnglishG2P.looksLikeEnglishMorphology(lo)
+                                        && !EXCEPTIONS.containsKey(lo)
+                                        && !COLLISION_BANGLA.containsKey(lo)
+                                        && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.banglish(lo) == null
+                                        && GboardRamblerPhoneticDecoder.decode(lo, prevBn, nextBn) == null)
                                 || (hasInternalUpper(tok)
                                         && !EXCEPTIONS.containsKey(lo)
                                         && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.banglish(lo) == null);
@@ -1425,8 +1428,10 @@ public final class GboardRamblerScriptFix {
 
     public static java.util.List<java.lang.Object> lockVoiceCandidates(java.util.List<java.lang.Object> list, java.lang.Object obj) {
         java.lang.Object obj2;
-        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
         int voiceLockKind = voiceLockKind();
+        if (voiceLockKind != 2) {
+            preloadAllEnginesQuietAsync();
+        }
         if (voiceLockKind == 0 || list == null || list.isEmpty()) {
             return list;
         }
@@ -1658,6 +1663,70 @@ public final class GboardRamblerScriptFix {
     }
 
     private static volatile boolean englishLoading;
+    private static final Object ENGLISH_LOAD_LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicBoolean QUIET_PRELOAD_RUNNING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    static void setBackgroundThreadPrioritySafely() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        } catch (java.lang.Throwable ignored) {
+            // Pure JVM unit tests lack android.os.Process native implementation.
+        }
+    }
+
+    /** Returns true once all offline Bangla engines are warm in memory (O(1), zero allocations). */
+    public static boolean areAllBanglaEnginesLoaded() {
+        return ENGLISH != null
+                && GboardRamblerBanglaLexicon.loadedValidWordCount() >= 0
+                && GboardRamblerBanglaLM.isLoaded()
+                && GboardRamblerLoanSpell.loadedLoanTableSize() >= 0
+                && GboardRamblerLoanRepair.isLoaded()
+                && GboardRamblerPunctuation.isLoaded()
+                && GboardRamblerCodeSwitchModel.isLoaded();
+    }
+
+    /**
+     * Warms all offline Bangla engines sequentially on a single {@code THREAD_PRIORITY_BACKGROUND}
+     * daemon thread instead of spawning 6+ simultaneous normal-priority threads that contend with
+     * Gboard's keyboard open animation and RenderThread.
+     */
+    public static void preloadAllEnginesQuietAsync() {
+        if (areAllBanglaEnginesLoaded()) {
+            return;
+        }
+        if (!QUIET_PRELOAD_RUNNING.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Thread t = new Thread(() -> {
+                try {
+                    setBackgroundThreadPrioritySafely();
+                    ensureEnglishDictionaryOnly();
+                    Thread.yield();
+                    GboardRamblerLoanRepair.loadQuietlyIfNeeded();
+                    Thread.yield();
+                    GboardRamblerCodeSwitchModel.preload();
+                    Thread.yield();
+                    GboardRamblerPunctuation.preload();
+                    Thread.yield();
+                    GboardRamblerLoanSpell.loadQuietlyIfNeeded();
+                    Thread.yield();
+                    GboardRamblerBanglaLexicon.loadQuietlyIfNeeded();
+                    Thread.yield();
+                    GboardRamblerBanglaLM.loadQuietlyIfNeeded();
+                } catch (java.lang.Throwable ignored) {
+                } finally {
+                    QUIET_PRELOAD_RUNNING.set(false);
+                }
+            }, "rambler-bn-warm");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            t.start();
+        } catch (java.lang.Throwable ignored) {
+            QUIET_PRELOAD_RUNNING.set(false);
+        }
+    }
 
     public static void preloadDictionary() {
         if (ENGLISH != null || englishLoading) {
@@ -1672,12 +1741,13 @@ public final class GboardRamblerScriptFix {
         try {
             Thread t = new Thread(() -> {
                 try {
-                    ensureDictionary();
+                    setBackgroundThreadPrioritySafely();
+                    ensureEnglishDictionaryOnly();
                 } catch (Throwable ignored) {
                 }
             }, "rambler-en-dict");
             t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY);
+            t.setPriority(Thread.MIN_PRIORITY);
             t.start();
         } catch (Throwable ignored) {
             synchronized (GboardRamblerScriptFix.class) {
@@ -1686,34 +1756,40 @@ public final class GboardRamblerScriptFix {
         }
     }
 
-    static int ensureDictionary() {
+    private static int ensureEnglishDictionaryOnly() {
+        java.util.Set<java.lang.String> existing = ENGLISH;
+        if (existing != null) {
+            return existing.size();
+        }
+        synchronized (GboardRamblerScriptFix.class) {
+            existing = ENGLISH;
+            if (existing != null) {
+                return existing.size();
+            }
+            englishLoading = true;
+        }
         try {
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerCodeSwitchModel.preload();
-            java.util.Set<java.lang.String> existing = ENGLISH;
-            if (existing == null) {
-                synchronized (GboardRamblerScriptFix.class) {
-                    existing = ENGLISH;
-                    if (existing == null) {
-                        java.lang.String joined = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.join();
-                        java.util.HashSet<java.lang.String> built = new java.util.HashSet<>(32768);
-                        int len = joined.length();
-                        int start = 0;
-                        for (int i = 0; i < len; i++) {
-                            if (joined.charAt(i) == ' ') {
-                                if (i > start) {
-                                    built.add(joined.substring(start, i));
-                                }
-                                start = i + 1;
+            synchronized (ENGLISH_LOAD_LOCK) {
+                existing = ENGLISH;
+                if (existing == null) {
+                    java.lang.String joined = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.join();
+                    java.util.HashSet<java.lang.String> built = new java.util.HashSet<>(32768);
+                    int len = joined.length();
+                    int start = 0;
+                    for (int i = 0; i < len; i++) {
+                        if (joined.charAt(i) == ' ') {
+                            if (i > start) {
+                                built.add(joined.substring(start, i));
                             }
+                            start = i + 1;
                         }
-                        if (start < len) {
-                            built.add(joined.substring(start));
-                        }
-                        java.util.Set<java.lang.String> frozen = java.util.Collections.unmodifiableSet(built);
-                        ENGLISH = frozen;
-                        existing = frozen;
                     }
+                    if (start < len) {
+                        built.add(joined.substring(start));
+                    }
+                    java.util.Set<java.lang.String> frozen = java.util.Collections.unmodifiableSet(built);
+                    ENGLISH = frozen;
+                    existing = frozen;
                 }
             }
             return existing.size();
@@ -1722,6 +1798,13 @@ public final class GboardRamblerScriptFix {
                 englishLoading = false;
             }
         }
+    }
+
+    static int ensureDictionary() {
+        int size = ensureEnglishDictionaryOnly();
+        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
+        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerCodeSwitchModel.preload();
+        return size;
     }
 
     static java.lang.String convertTokenOrig(java.lang.String str, java.lang.String str2) {
@@ -1749,7 +1832,8 @@ public final class GboardRamblerScriptFix {
         if (loanHit != null) {
             return loanHit;
         }
-        if (GboardRamblerEnglishG2P.isEnglishOrInflected(str2, ENGLISH)) {
+        if (GboardRamblerEnglishG2P.isEnglishOrInflected(str2, ENGLISH)
+                || GboardRamblerEnglishG2P.looksLikeEnglishMorphology(str2)) {
             java.lang.String g2p = GboardRamblerEnglishG2P.transliterate(str2, ENGLISH);
             if (g2p != null && !g2p.isEmpty()) {
                 return g2p;
@@ -2119,6 +2203,48 @@ public final class GboardRamblerScriptFix {
         return bn == 0 && en >= 2;
     }
 
+    /** Sentence-scoped English check (crosses commas, stops at sentence boundaries .?!।\n). */
+    private static boolean isEnglishDominantSentence(
+            java.util.ArrayList<java.lang.String> tokens,
+            java.util.ArrayList<java.lang.Integer> kind,
+            int idx) {
+        int en = 0;
+        int bn = 0;
+        int start = idx;
+        while (start > 0) {
+            java.lang.String t = tokens.get(start - 1);
+            if (t.length() == 1 && ".?!\u0964\n".indexOf(t.charAt(0)) >= 0) {
+                break;
+            }
+            start--;
+        }
+        int end = idx;
+        while (end < tokens.size()) {
+            java.lang.String t = tokens.get(end);
+            if (t.length() == 1 && ".?!\u0964\n".indexOf(t.charAt(0)) >= 0) {
+                break;
+            }
+            end++;
+        }
+        for (int j = start; j < end; j++) {
+            java.lang.String t = tokens.get(j);
+            int k = kind.get(j);
+            if (containsBengali(t)) {
+                bn++;
+            } else if (k == 1 || k == 3) {
+                bn++;
+            } else if (k == 2) {
+                java.lang.String lo = t.toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+                if (lo.indexOf('\'') >= 0 || (!COLLISION_BANGLA.containsKey(lo) && !EXCEPTIONS.containsKey(lo))) {
+                    en++;
+                }
+            } else if (k == 4 && "i".equalsIgnoreCase(t)) {
+                en++;
+            }
+        }
+        return bn == 0 && en >= 2;
+    }
+
     private static boolean hasAdjacentEnglishToken(
             java.util.ArrayList<java.lang.String> tokens,
             java.util.ArrayList<java.lang.Integer> kind,
@@ -2298,7 +2424,11 @@ public final class GboardRamblerScriptFix {
                 clauseBn++;
             }
         }
-        if (clauseBn == 0 && (leftPureEn || rightPureEn || isEnglishDominantClause(tokens, kind, idx))) {
+        if (clauseBn == 0
+                && (leftPureEn
+                        || rightPureEn
+                        || isEnglishDominantClause(tokens, kind, idx)
+                        || isEnglishDominantSentence(tokens, kind, idx))) {
             return loanCand;
         }
         if (!leftPureEn && !rightPureEn) {

@@ -260,7 +260,18 @@ public final class RamblerTextPipeline {
     private static volatile Method cachedPcnEditorInfoMethod;
     private static volatile Method cachedPcnPerformActionMethod;
     private static volatile ActionDispatcher actionDispatcherOverrideForTesting;
-    private static final AtomicBoolean PUNCT_PRELOAD_STARTED = new AtomicBoolean(false);
+    private static final long IDLE_BANGLA_PRELOAD_DELAY_MS = 1500L;
+    private static final Object IDLE_PRELOAD_LOCK = new Object();
+    private static Handler idlePreloadHandler;
+    private static final Runnable IDLE_BANGLA_PRELOAD_RUNNABLE = new Runnable() {
+        @Override
+        public void run() {
+            if (!shouldPreloadBanglaForCurrentKeyboard(null)) {
+                return;
+            }
+            preloadBanglaEnginesAsync();
+        }
+    };
 
     private RamblerTextPipeline() {
     }
@@ -483,39 +494,61 @@ public final class RamblerTextPipeline {
     }
 
     /**
-     * Eagerly preloads offline Bangla accuracy engines (Lexicon, LM, LoanSpell, English dict)
-     * in background daemon threads when keyboard view opens, eliminating cold-start misses.
+     * Returns true when offline Bangla engines should be warmed for the current keyboard layout.
+     * Strictly returns {@code false} on English / Latin layouts so opening or typing on the
+     * English keyboard incurs zero Bangla CPU or GC overhead.
      */
-    public static void preloadBanglaEnginesAsync() {
+    public static boolean shouldPreloadBanglaForCurrentKeyboard(Context context) {
         if (!RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
                 && !RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT) {
+            return false;
+        }
+        if (GboardRamblerScriptFix.areAllBanglaEnginesLoaded()) {
+            return false;
+        }
+        try {
+            if (context != null && !GboardRamblerScriptFixSettings.isEnabled(context)) {
+                return false;
+            }
+            return GboardRamblerScriptFix.currentLayout3() != 3;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Schedules a single debounced, post-animation Bangla engine warm-up on Bangla/Mixed
+     * keyboards only. No-op on English keyboards or once engines are already loaded.
+     */
+    public static void scheduleIdleBanglaPreload(Context context) {
+        if (!shouldPreloadBanglaForCurrentKeyboard(context)) {
+            cancelPendingBanglaPreload();
             return;
         }
         try {
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon.preload();
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanRepair.preload();
-            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLM.preload();
-            GboardRamblerScriptFix.preloadDictionary();
-            if (!GboardRamblerPunctuation.isLoaded() && PUNCT_PRELOAD_STARTED.compareAndSet(false, true)) {
-                Thread t = new Thread(() -> {
-                    try {
-                        GboardRamblerPunctuation.preload();
-                    } catch (Throwable ignored) {
-                        if (!GboardRamblerPunctuation.isLoaded()) {
-                            PUNCT_PRELOAD_STARTED.set(false);
-                        }
-                    } finally {
-                        if (!GboardRamblerPunctuation.isLoaded()) {
-                            PUNCT_PRELOAD_STARTED.set(false);
-                        }
-                    }
-                }, "rambler-punct-preload");
-                t.setDaemon(true);
-                try {
-                    t.start();
-                } catch (Throwable startErr) {
-                    PUNCT_PRELOAD_STARTED.set(false);
+            Looper mainLooper = Looper.getMainLooper();
+            if (mainLooper == null) {
+                preloadBanglaEnginesAsync();
+                return;
+            }
+            synchronized (IDLE_PRELOAD_LOCK) {
+                if (idlePreloadHandler == null) {
+                    idlePreloadHandler = new Handler(mainLooper);
+                }
+                idlePreloadHandler.removeCallbacks(IDLE_BANGLA_PRELOAD_RUNNABLE);
+                idlePreloadHandler.postDelayed(
+                        IDLE_BANGLA_PRELOAD_RUNNABLE, IDLE_BANGLA_PRELOAD_DELAY_MS);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Cancels any pending deferred Bangla warm-up (e.g. keyboard closed or switched to English). */
+    public static void cancelPendingBanglaPreload() {
+        try {
+            synchronized (IDLE_PRELOAD_LOCK) {
+                if (idlePreloadHandler != null) {
+                    idlePreloadHandler.removeCallbacks(IDLE_BANGLA_PRELOAD_RUNNABLE);
                 }
             }
         } catch (Throwable ignored) {
@@ -523,10 +556,24 @@ public final class RamblerTextPipeline {
     }
 
     /**
+     * Warms offline Bangla accuracy engines sequentially on a single lowest-priority background
+     * daemon thread (zero UI/RenderThread contention).
+     */
+    public static void preloadBanglaEnginesAsync() {
+        if (!RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
+                && !RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT) {
+            return;
+        }
+        try {
+            GboardRamblerScriptFix.preloadAllEnginesQuietAsync();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
      * Refreshes the active Gboard keyboard locale + layout descriptor ({@code বাংলা},
-     * {@code abc -> বাংলা}, or {@code English (US)}) and warms the lightweight Bengali lexicon
-     * asynchronously so voice commits incur 0 ms latency. Called on extension activation,
-     * Rambler+ bundle build, and voice start.
+     * {@code abc -> বাংলা}, or {@code English (US)}) and warms the Bangla engines asynchronously
+     * ONLY when a Bangla or Mixed layout is active (never on English/Latin keyboards).
      */
     static void syncActiveGboardKeyboard(Object agenticExtension) {
         if (!RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC
@@ -539,7 +586,11 @@ public final class RamblerTextPipeline {
             if (localeTag != null || layoutDescriptor != null) {
                 GboardRamblerScriptFix.setActiveGboardKeyboard(localeTag, layoutDescriptor);
             }
-            preloadBanglaEnginesAsync();
+            if (GboardRamblerScriptFix.currentLayout3() == 3) {
+                cancelPendingBanglaPreload();
+            } else {
+                preloadBanglaEnginesAsync();
+            }
         } catch (Throwable ignored) {
         }
     }

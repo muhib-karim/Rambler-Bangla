@@ -654,38 +654,38 @@ public final class RamblerVoiceOrbTest {
         assertEquals(Long.valueOf(2L), RamblerFlagRuntime.applyFlagByName(
                 null, RamblerFlagRuntime.AD_ACTIVATION_TYPE_FLAG, Long.valueOf(1L)));
 
-        // Native Voice Toolbar defaults: 5 ON, 2 opt-in OFF
+        // Native Voice Toolbar defaults: all 7 experimental Seamless Voice Typing flags OFF by default
         FakeLiveFlag directDictFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.CONFIG_GLOBAL_DIRECT_TO_DICTATION_FLAG, Boolean.FALSE);
+                RamblerFlagRuntime.CONFIG_GLOBAL_DIRECT_TO_DICTATION_FLAG, Boolean.TRUE);
         FakeLiveFlag showApFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.SHOW_DIRECT_TO_DICTATION_ACCESS_POINT_FLAG, Boolean.FALSE);
+                RamblerFlagRuntime.SHOW_DIRECT_TO_DICTATION_ACCESS_POINT_FLAG, Boolean.TRUE);
         FakeLiveFlag widgetFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.ENABLE_VOICE_WIDGET_FLAG, Boolean.FALSE);
+                RamblerFlagRuntime.ENABLE_VOICE_WIDGET_FLAG, Boolean.TRUE);
         FakeLiveFlag actionKeyFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.ENABLE_ACTION_KEY_ON_VOICE_TOOLBAR_FLAG, Boolean.FALSE);
+                RamblerFlagRuntime.ENABLE_ACTION_KEY_ON_VOICE_TOOLBAR_FLAG, Boolean.TRUE);
         FakeLiveFlag gradientFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.GRADIENT_ANIMATION_ON_COLLAPSE_BUTTON_FLAG, Boolean.FALSE);
+                RamblerFlagRuntime.GRADIENT_ANIMATION_ON_COLLAPSE_BUTTON_FLAG, Boolean.TRUE);
         FakeLiveFlag autoCollapseFlag = new FakeLiveFlag(
                 RamblerFlagRuntime.AUTO_COLLAPSE_KEYBOARD_ON_MIC_FLAG, Boolean.TRUE);
         FakeLiveFlag directToolbarFlag = new FakeLiveFlag(
                 RamblerFlagRuntime.ENABLE_GLOBAL_DIRECT_TO_VOICE_TOOLBAR_FLAG, Boolean.TRUE);
 
-        assertEquals(Boolean.TRUE, directDictFlag.recomputeAndGet());
-        assertEquals(Boolean.TRUE, showApFlag.recomputeAndGet());
-        assertEquals(Boolean.TRUE, widgetFlag.recomputeAndGet());
-        assertEquals(Boolean.TRUE, actionKeyFlag.recomputeAndGet());
-        assertEquals(Boolean.TRUE, gradientFlag.recomputeAndGet());
+        assertEquals(Boolean.FALSE, directDictFlag.recomputeAndGet());
+        assertEquals(Boolean.FALSE, showApFlag.recomputeAndGet());
+        assertEquals(Boolean.FALSE, widgetFlag.recomputeAndGet());
+        assertEquals(Boolean.FALSE, actionKeyFlag.recomputeAndGet());
+        assertEquals(Boolean.FALSE, gradientFlag.recomputeAndGet());
         assertEquals(Boolean.FALSE, autoCollapseFlag.recomputeAndGet());
         assertEquals(Boolean.FALSE, directToolbarFlag.recomputeAndGet());
 
         // Live toggling updates cached flags immediately on refreshLiveFlags()
-        RamblerFlagRuntime.setNativeVoiceToolbarOverrideForTesting(Boolean.FALSE);
+        RamblerFlagRuntime.setNativeVoiceToolbarOverrideForTesting(Boolean.TRUE);
         RamblerFlagRuntime.setAutoCollapseOnMicOverrideForTesting(Boolean.TRUE);
         RamblerFlagRuntime.setDirectToVoiceToolbarOverrideForTesting(Boolean.TRUE);
         RamblerFlagRuntime.refreshLiveFlags();
 
-        assertEquals(Boolean.FALSE, directDictFlag.currentValue);
-        assertEquals(Boolean.FALSE, widgetFlag.currentValue);
+        assertEquals(Boolean.TRUE, directDictFlag.currentValue);
+        assertEquals(Boolean.TRUE, widgetFlag.currentValue);
         assertEquals(Boolean.TRUE, autoCollapseFlag.currentValue);
         assertEquals(Boolean.TRUE, directToolbarFlag.currentValue);
         assertTrue(directDictFlag.notifyCount > 0);

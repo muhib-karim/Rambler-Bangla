@@ -163,6 +163,7 @@ public final class GboardRamblerBanglaLexicon {
     private static final long LOAD_RETRY_COOLDOWN_MS = 5000L;
     private static volatile CountDownLatch READY = new CountDownLatch(1);
     private static volatile long loadMs = -1L;
+    private static final Object LOAD_LOCK = new Object();
 
     private GboardRamblerBanglaLexicon() {
     }
@@ -196,11 +197,13 @@ public final class GboardRamblerBanglaLexicon {
             loading = true;
         }
         try {
-            Thread t = new Thread(GboardRamblerBanglaLexicon::loadNow, "rambler-bn-lexicon");
+            Thread t = new Thread(() -> {
+                GboardRamblerScriptFix.setBackgroundThreadPrioritySafely();
+                loadNow();
+            }, "rambler-bn-lexicon");
             t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY);
+            t.setPriority(Thread.MIN_PRIORITY);
             t.start();
-            GboardRamblerBanglaLM.preload();
         } catch (Throwable ignored) {
             synchronized (GboardRamblerBanglaLexicon.class) {
                 loading = false;
@@ -1017,12 +1020,47 @@ public final class GboardRamblerBanglaLexicon {
         return out;
     }
 
+    /**
+     * Loads synchronously on the caller's background thread while setting {@code loading=true}
+     * and respecting retry cooldowns, without holding the class monitor across heavy decoding.
+     */
+    static void loadQuietlyIfNeeded() {
+        if (snapshot != null || loading) {
+            return;
+        }
+        long failAt = lastLoadFailureMs;
+        if (failAt != 0L) {
+            long elapsed = System.currentTimeMillis() - failAt;
+            if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                return;
+            }
+        }
+        synchronized (GboardRamblerBanglaLexicon.class) {
+            if (snapshot != null || loading) {
+                return;
+            }
+            failAt = lastLoadFailureMs;
+            if (failAt != 0L) {
+                long elapsed = System.currentTimeMillis() - failAt;
+                if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
+                    return;
+                }
+            }
+            if (READY.getCount() == 0L) {
+                READY = new CountDownLatch(1);
+            }
+            loading = true;
+        }
+        loadNow();
+    }
+
     static void loadNow() {
         if (snapshot != null) {
+            loading = false;
             READY.countDown();
             return;
         }
-        synchronized (GboardRamblerBanglaLexicon.class) {
+        synchronized (LOAD_LOCK) {
             if (snapshot != null) {
                 READY.countDown();
                 return;
