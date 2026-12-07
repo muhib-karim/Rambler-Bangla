@@ -51,6 +51,13 @@ public final class GboardGoogleSansSettingsFeature
     }
 
     @Override
+    public Boolean isEntryActive(Context context) {
+        return context == null
+                ? null
+                : GboardRamblerKeyboardPrefs.readGoogleSansFlexEnabled(context);
+    }
+
+    @Override
     public GboardPatchesSettingsContract.Screen buildScreen(
             GboardPatchesSettingsContract.FeatureHost host) {
         Context ctx = host == null ? textContext : host.getContext();

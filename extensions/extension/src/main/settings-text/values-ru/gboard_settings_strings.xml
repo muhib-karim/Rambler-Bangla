@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">Сохранить</string>
     <string name="gboard_patches_dialog_close">Закрыть</string>
     <string name="gboard_patches_keyboard_preview_action">Открыть клавиатуру</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">Поле для проверки клавиатуры</string>
     <string name="gboard_patches_dialog_error_positive">Введите положительное число.</string>
     <string name="gboard_patches_dialog_error_save_failed">Не удалось сохранить настройку.</string>

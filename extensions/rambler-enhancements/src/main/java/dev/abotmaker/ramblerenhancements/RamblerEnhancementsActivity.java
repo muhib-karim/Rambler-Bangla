@@ -338,11 +338,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                     SECTION_VOICE_ORB,
                     "voice toolbar orb seamless mic auto collapse direct"),
             new SettingsSearchEntry(
-                    "AMOLED dark styling & Voice Toolbar",
-                    "Pure black AMOLED surface adaptation for dark keyboard & Voice Toolbar controls.",
-                    SECTION_VOICE_ORB,
-                    "amoled oled pure black dark keyboard theme styling voice"),
-            new SettingsSearchEntry(
                     "Instructions, per-app & language rules",
                     "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.",
                     SECTION_CUSTOM_INSTRUCTIONS,
@@ -374,9 +369,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "spacebar long press trigger toolbar quick access button"),
             new SettingsSearchEntry(
                     "Rambler UI & live flags",
-                    "Toggle live Rambler feature flags, UI extras, and AMOLED dark keyboard behavior.",
+                    "Toggle live Rambler feature flags and UI extras.",
                     SECTION_BEHAVIOR,
-                    "flags hidden overrides ui extras live amoled dark"),
+                    "flags hidden overrides ui extras live"),
             new SettingsSearchEntry(
                     "Hands-free voice actions (Send & Search)",
                     "Voice Send, Voice Search, and Auto-search on commit per app.",
@@ -2842,7 +2837,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     });
             addToggleRow(
                     "Open directly into Voice Toolbar",
-                    "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field.",
+                    "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field (activates when Seamless voice typing is turned on from the 4-square grid menu).",
                     RamblerEnhancementsSettings.readDirectToVoiceToolbar(this),
                     checked -> {
                         RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, checked);

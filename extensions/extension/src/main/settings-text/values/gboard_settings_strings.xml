@@ -73,19 +73,19 @@
     <string name="gboard_patches_restart_action">Restart Rambler Bangla</string>
     <string name="gboard_patches_restart_failed">Rambler Bangla could not be restarted. Reopen settings and try again.</string>
     <string name="gboard_patches_language_title">Patch UI Language</string>
-    <string name="gboard_patches_language_summary"></string>
+    <string name="gboard_patches_language_summary">Language used for Patches menus and dialogs.</string>
     <string name="gboard_patches_language_system_label">System default</string>
     <string name="gboard_patches_language_english_label">English</string>
     <string name="gboard_patches_language_traditional_chinese_label">Traditional Chinese</string>
     <string name="gboard_patches_language_system_value">System default (%1$s)</string>
     <string name="gboard_patches_group_keyboard_appearance_title">Appearance &amp; Theme</string>
-    <string name="gboard_patches_group_keyboard_appearance_summary">AMOLED dark mode, Frosted Glass live blur, custom themes, rounded corners, spacebar logo, and emoji size.</string>
+    <string name="gboard_patches_group_keyboard_appearance_summary">AMOLED dark mode, Frosted Glass, custom themes, rounded corners, spacebar logo, emoji &amp; Google Sans Flex.</string>
     <string name="gboard_patches_group_keyboard_tools_title">Typing Tools &amp; Gestures</string>
-    <string name="gboard_patches_group_keyboard_tools_summary">Snippets &amp; scripts, cursor trackpad, Quick Insert, haptics, shift-delete, OCR, calculator, and incognito.</string>
+    <string name="gboard_patches_group_keyboard_tools_summary">Snippets &amp; scripts, unlimited undo, cursor trackpad, Quick Insert, translate, spell check, OCR &amp; calculator.</string>
     <string name="gboard_patches_group_ai_voice_title">AI &amp; Voice Input</string>
     <string name="gboard_patches_group_ai_voice_summary">AI writing tools, advanced voice typing, and Bluetooth microphone.</string>
     <string name="gboard_patches_group_keyboard_layout_title">Layout &amp; Toolbar</string>
-    <string name="gboard_patches_group_keyboard_layout_summary">Toolbar item count, menu style, split &amp; accessibility layouts, globe key delay, and tab order.</string>
+    <string name="gboard_patches_group_keyboard_layout_summary">Top &amp; second toolbar rows, menu style, split &amp; accessibility layouts, hide accents, globe delay &amp; tab order.</string>
     <string name="gboard_patches_group_keyboard_header_summary"></string>
     <string name="gboard_patches_group_keyboard_empty_title">No keyboard settings available</string>
     <string name="gboard_patches_group_keyboard_empty_summary">This build does not include any keyboard settings features.</string>
@@ -98,7 +98,7 @@
     <string name="gboard_patches_close_proactive_suggestions_error_summary">The dismiss suggestions button settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_close_proactive_suggestions_section_feature">Feature</string>
     <string name="gboard_patches_access_point_count_title">Top Toolbar Item Count</string>
-    <string name="gboard_patches_access_point_count_summary"></string>
+    <string name="gboard_patches_access_point_count_summary">Customize how many tool icons fit on Gboard\'s top toolbar (3–8).</string>
     <string name="gboard_patches_access_point_count_error_title">Top toolbar item count unavailable</string>
     <string name="gboard_patches_access_point_count_error_summary">The top toolbar item count settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_access_point_count_section">Behavior</string>
@@ -111,7 +111,7 @@
     <string name="gboard_patches_developer_options_title">Developer options</string>
     <string name="gboard_patches_developer_options_summary">Open Developer options and the Flag Editor.</string>
     <string name="gboard_patches_developer_options_package_warning_title">Unsupported Gboard package</string>
-    <string name="gboard_patches_developer_options_package_warning_message">The current Gboard package is %1$s. Gboard Patches supports only the official package com.google.android.inputmethod.latin and the package name set by its own Package Rename patch. Packages renamed by other tools are not supported, and mixing Gboard builds from multiple sources may cause instability.</string>
+    <string name="gboard_patches_developer_options_package_warning_message">The current Gboard package is %1$s. Rambler Bangla supports only the official package com.google.android.inputmethod.latin and the package name set by its own Package Rename patch. Packages renamed by other tools are not supported, and mixing Gboard builds from multiple sources may cause instability.</string>
     <string name="gboard_patches_developer_options_try_anyway">Try anyway</string>
     <string name="gboard_patches_developer_options_launch_failed">Unable to open Developer options for %1$s.</string>
     <string name="gboard_patches_top_row_title">Snippets &amp; Scripts</string>
@@ -481,12 +481,12 @@
     <string name="gboard_patches_long_press_quick_actions_action_redo">Redo</string>
     <string name="gboard_patches_advanced_voice_title">Advanced Voice Typing</string>
     <string name="gboard_patches_bluetooth_microphone_title">Use Bluetooth microphone</string>
-    <string name="gboard_patches_bluetooth_microphone_summary">Voice typing -&gt; Use Bluetooth microphone</string>
+    <string name="gboard_patches_bluetooth_microphone_summary">Voice typing › Use Bluetooth microphone</string>
     <string name="gboard_patches_bluetooth_microphone_error_title">Bluetooth microphone unavailable</string>
     <string name="gboard_patches_bluetooth_microphone_error_summary">The Bluetooth microphone settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_bluetooth_microphone_section_behavior">Behavior</string>
     <string name="gboard_patches_advanced_voice_summary">Controls whether Advanced Voice Typing is forced on.</string>
-    <string name="gboard_patches_advanced_voice_header_summary">Voice typing -&gt; Advanced features, Add punctuation</string>
+    <string name="gboard_patches_advanced_voice_header_summary">Voice typing › Advanced features, Add punctuation</string>
     <string name="gboard_patches_advanced_voice_error_title">Advanced Voice Typing unavailable</string>
     <string name="gboard_patches_advanced_voice_error_summary">The Advanced Voice Typing settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_advanced_voice_enabled_title">Enable Advanced Voice Typing</string>
@@ -600,7 +600,7 @@
     <string name="gboard_patches_accessibility_preview_keyboard">Accessibility keyboard layout</string>
     <string name="gboard_patches_accessibility_preview_setting">Show accessibility layout setting</string>
     <string name="gboard_patches_split_keyboard_preview_layout">Split keyboard layout</string>
-    <string name="gboard_patches_spacebar_logo_title">G logo</string>
+    <string name="gboard_patches_spacebar_logo_title">Spacebar Logo</string>
     <string name="gboard_patches_spacebar_logo_summary">Show an icon instead of the language name on the spacebar</string>
     <string name="gboard_patches_spacebar_logo_section_appearance">Appearance</string>
     <string name="gboard_patches_spacebar_logo_icon_title">Spacebar icon</string>
@@ -703,7 +703,7 @@
     <string name="gboard_patches_backup_section_patches">Patches settings</string>
     <string name="gboard_patches_backup_export_title">Export Patches settings</string>
     <string name="gboard_patches_backup_restore_action_title">Import Patches settings</string>
-    <string name="gboard_patches_backup_export_summary">Save Gboard Patches settings as JSON (use Export everything above to also include Rambler Bangla, Strip, SwiftKey &amp; AMOLED)</string>
+    <string name="gboard_patches_backup_export_summary">Save Rambler Bangla patches settings as JSON (use Export everything above to also include Rambler Bangla, Strip, SwiftKey &amp; AMOLED)</string>
     <string name="gboard_patches_backup_import_summary">Choose modules and review the differences before restoring</string>
     <string name="gboard_migration_section_title">Move to a new phone</string>
     <string name="gboard_migration_section_description">One file with everything: Patches settings, Rambler Enhancements (Bangla engine, Strip 2.0, SwiftKey, AMOLED, waveforms, voice tools), and Gboard personal data.</string>
@@ -908,8 +908,8 @@
     <string name="gboard_edit_ap_label_arrow_down">Down</string>
     <string name="gboard_patches_section_settings">Settings</string>
     <plurals name="gboard_patches_restart_action_pending">
-        <item quantity="one">Restart Gboard (%1$d change waiting to apply)</item>
-        <item quantity="other">Restart Gboard (%1$d changes waiting to apply)</item>
+        <item quantity="one">Restart Rambler Bangla (%1$d change waiting to apply)</item>
+        <item quantity="other">Restart Rambler Bangla (%1$d changes waiting to apply)</item>
     </plurals>
     <string name="gboard_patches_preview_row_description">Preview “%1$s”</string>
     <string name="gboard_patches_preview_done">Done</string>
@@ -1422,4 +1422,25 @@
     <string name="gboard_patches_unlimited_translate_summary">Removes Gboard Translate\'s length limit and automatically chunks long texts (including Bengali) cleanly.</string>
     <string name="gboard_patches_spell_checker_chips_title">Inline spell checker chips</string>
     <string name="gboard_patches_spell_checker_chips_summary">Unlocks Android 12+ inline spell-checker suggestion chips and add-to-dictionary prompts.</string>
+
+    <!-- Wave 2: Patches menu UX upgrade, subsections, App Updates & non-blank summaries -->
+    <string name="gboard_patches_app_updates_title">App Updates</string>
+    <string name="gboard_patches_app_updates_summary">Check GitHub releases for signed Rambler Bangla updates.</string>
+    <string name="gboard_patches_group_ai_voice_empty_title">No AI &amp; voice settings available</string>
+    <string name="gboard_patches_group_ai_voice_empty_summary">This build does not include any AI or voice settings features.</string>
+    <string name="gboard_patches_subgroup_surface_themes">Surface &amp; Themes</string>
+    <string name="gboard_patches_subgroup_branding_emoji_font">Branding, Emoji &amp; Typography</string>
+    <string name="gboard_patches_subgroup_toolbar_suggestions">Toolbar &amp; Suggestions</string>
+    <string name="gboard_patches_subgroup_keyboard_layouts">Keyboard Layouts</string>
+    <string name="gboard_patches_subgroup_keys_regional">Keys &amp; Regional Input</string>
+    <string name="gboard_patches_subgroup_snippets_gestures">Snippets, Gestures &amp; Undo</string>
+    <string name="gboard_patches_subgroup_editing_shortcuts">Editing &amp; Shortcuts</string>
+    <string name="gboard_patches_subgroup_utilities_feedback">Utilities, Privacy &amp; Feedback</string>
+    <string name="gboard_patches_emoji_size_summary">Unlock Gboard\'s emoji size slider in Preferences.</string>
+    <string name="gboard_patches_access_points_menu_summary">Switch between classic grid and redesigned feature menu styles.</string>
+    <string name="gboard_patches_close_proactive_suggestions_summary">Show a quick button to dismiss proactive suggestion banners.</string>
+    <string name="gboard_patches_split_keyboard_summary">Enable split keyboard layout and optional automatic split on wide screens.</string>
+    <string name="gboard_patches_accessibility_layout_summary">Expose Gboard\'s high-visibility accessibility keyboard layout option.</string>
+    <string name="gboard_patches_quick_insert_summary">Unlock Gboard\'s Quick Insert bar and toolbar shortcut.</string>
+    <string name="gboard_flag_store_replacement_summary">Export or replace raw Gboard Phenotype .pb and .xml flag stores.</string>
 </resources>

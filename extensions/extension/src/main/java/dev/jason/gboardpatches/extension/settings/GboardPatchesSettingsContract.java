@@ -59,6 +59,14 @@ public final class GboardPatchesSettingsContract {
             return false;
         }
 
+        default String getEntryBadge(Context context) {
+            return null;
+        }
+
+        default Boolean isEntryActive(Context context) {
+            return null;
+        }
+
         Screen buildScreen(FeatureHost host);
     }
 

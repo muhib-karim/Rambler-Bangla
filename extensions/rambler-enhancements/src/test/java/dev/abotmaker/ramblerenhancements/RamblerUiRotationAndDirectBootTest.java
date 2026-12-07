@@ -332,8 +332,11 @@ public final class RamblerUiRotationAndDirectBootTest {
         assertSearchContainsSection("cloud", RamblerEnhancementsActivity.SECTION_AI_ENGINE);
         assertSearchContainsSection("voice", RamblerEnhancementsActivity.SECTION_VOICE_ORB);
         assertSearchContainsSection("haptics", RamblerEnhancementsActivity.SECTION_BEHAVIOR);
-        assertSearchContainsSection("amoled", RamblerEnhancementsActivity.SECTION_VOICE_ORB);
-        assertSearchContainsSection("amoled", RamblerEnhancementsActivity.SECTION_BEHAVIOR);
+        assertSearchContainsSection("sounds", RamblerEnhancementsActivity.SECTION_BEHAVIOR);
+        assertSearchContainsSection("toolbar", RamblerEnhancementsActivity.SECTION_VOICE_ORB);
+        assertSearchContainsSection("locale", RamblerEnhancementsActivity.SECTION_CUSTOM_INSTRUCTIONS);
+        assertTrue("AMOLED now lives in Patches -> Appearance & Theme, not Rambler Hub",
+                RamblerEnhancementsActivity.searchSettings("amoled").isEmpty());
         assertSearchContainsSection("itn", RamblerEnhancementsActivity.SECTION_BANGLA);
         assertSearchContainsSection("snippets", RamblerEnhancementsActivity.SECTION_PRODUCTIVITY);
         assertSearchContainsSection("updates", RamblerEnhancementsActivity.SECTION_UPDATES);

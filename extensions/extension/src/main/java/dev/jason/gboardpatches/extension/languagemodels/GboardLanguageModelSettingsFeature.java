@@ -24,6 +24,11 @@ public final class GboardLanguageModelSettingsFeature implements GboardPatchesSe
     private String text(int id) { return GboardSettingsText.get(context, id); }
     @Override public String getEntryTitle() { return text(R.string.language_models_entry_title); }
     @Override public String getEntrySummary() { return text(R.string.language_models_summary); }
+    @Override public String getEntryBadge(Context context) {
+        GboardLanguageModelSettings.Snapshot state =
+                GboardLanguageModelSettings.read(GboardPatchesSettings.preferencesOrNull(context));
+        return state != null && state.enabled ? "Custom" : "Default";
+    }
     @Override public int getEntryIcon() { return GboardPatchesIcons.KEYBOARD; }
     @Override public String getEntryTone() { return "teal"; }
     @Override public String getRootSectionKey() { return GboardPatchesSettingsContract.ROOT_SECTION_VOICE_INPUT; }
@@ -64,7 +69,7 @@ public final class GboardLanguageModelSettingsFeature implements GboardPatchesSe
                         true,
                         () -> GboardPatchesSettingsContract.openFeature(
                                 host, new GboardLanguageModelAboutFeature(context))))));
-        return new GboardPatchesSettingsContract.Screen(pageTitle, "", pageTitle, getEntrySummary(),
+        return new GboardPatchesSettingsContract.Screen(pageTitle, text(R.string.gboard_patches_header_badge), pageTitle, getEntrySummary(),
                 List.of(), sections, GboardPatchesSettingsContract.RefreshPolicy.none(),
                 GboardPatchesSettingsContract.PanelStyle.FLAT);
     }

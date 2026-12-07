@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">保存</string>
     <string name="gboard_patches_dialog_close">关闭</string>
     <string name="gboard_patches_keyboard_preview_action">打开键盘</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">键盘测试输入框</string>
     <string name="gboard_patches_dialog_error_positive">请输入正整数。</string>
     <string name="gboard_patches_dialog_error_save_failed">保存设置失败。</string>

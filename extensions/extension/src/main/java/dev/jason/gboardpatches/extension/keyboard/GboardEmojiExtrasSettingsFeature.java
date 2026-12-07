@@ -53,6 +53,14 @@ public final class GboardEmojiExtrasSettingsFeature
     }
 
     @Override
+    public Boolean isEntryActive(Context context) {
+        return context == null
+                ? null
+                : GboardRamblerKeyboardPrefs.readEmojiKitchenBrowseEnabled(context)
+                        || GboardRamblerKeyboardPrefs.readFrequentEmojisEnabled(context);
+    }
+
+    @Override
     public GboardPatchesSettingsContract.Screen buildScreen(
             GboardPatchesSettingsContract.FeatureHost host) {
         Context ctx = host == null ? textContext : host.getContext();
