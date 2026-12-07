@@ -144,7 +144,9 @@ public final class GboardSettingsGroupingTest {
                 "new GboardAccessibilityLayoutSettingsFeature(context)",
                 "new GboardEnglishUppercaseToggleSettingsFeature(context)",
                 "new GboardLatinGlobeKeyIgnoreIntervalSettingsFeature(context)",
-                "new GboardZhuyinBottomRowWeightSettingsFeature(context)");
+                "new GboardZhuyinBottomRowWeightSettingsFeature(context)",
+                "new GboardSecondToolbarSettingsFeature(context)",
+                "new GboardHideLongPressAccentsSettingsFeature(context)");
         Assert.assertFalse(registrySource.contains("GboardKeyboardSettingsGroupFeature"));
         Assert.assertFalse(registrySource.contains("GboardMoreSettingsGroupFeature"));
 

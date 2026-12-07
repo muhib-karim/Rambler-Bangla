@@ -10,6 +10,8 @@ import dev.jason.gboardpatches.extension.accessibilitylayout.GboardAccessibility
 import dev.jason.gboardpatches.extension.accesspointcount.GboardAccessPointCountSettingsFeature;
 import dev.jason.gboardpatches.extension.accesspointsmenu.GboardAccessPointsMenuSettingsFeature;
 import dev.jason.gboardpatches.extension.closeproactivesuggestions.GboardCloseProactiveSuggestionsSettingsFeature;
+import dev.jason.gboardpatches.extension.hidelongpressaccents.GboardHideLongPressAccentsSettingsFeature;
+import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarSettingsFeature;
 import dev.jason.gboardpatches.extension.settings.GboardFeatureGroup;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesIcons;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract;
@@ -44,7 +46,9 @@ public final class GboardKeyboardLayoutSettingsGroupFeature
                         new GboardAccessibilityLayoutSettingsFeature(context),
                         new GboardEnglishUppercaseToggleSettingsFeature(context),
                         new GboardLatinGlobeKeyIgnoreIntervalSettingsFeature(context),
-                        new GboardZhuyinBottomRowWeightSettingsFeature(context)));
+                        new GboardZhuyinBottomRowWeightSettingsFeature(context),
+                        new GboardSecondToolbarSettingsFeature(context),
+                        new GboardHideLongPressAccentsSettingsFeature(context)));
     }
 
     @Override
