@@ -1396,4 +1396,30 @@
     <string name="gboard_patches_hide_long_press_accents_presets_title">Language presets</string>
     <string name="gboard_patches_hide_long_press_accents_presets_summary">Fill the kept list from one or more common languages</string>
     <string name="gboard_patches_hide_long_press_accents_presets_apply">Apply</string>
+
+    <!-- Wave 1B: Unlimited Undo, Emoji Kitchen & Frequent, Google Sans Flex, Translate & Spell Check -->
+    <string name="gboard_patches_undo_history_section">Undo history &amp; suggestions</string>
+    <string name="gboard_patches_unlimited_undo_title">Unlimited undo history</string>
+    <string name="gboard_patches_unlimited_undo_summary">Removes Gboard\'s 100-chunk and 64 KB undo caps so long dictations and edits stay undoable.</string>
+    <string name="gboard_patches_proactive_undo_title">Proactive undo strip</string>
+    <string name="gboard_patches_proactive_undo_summary">Shows Gboard\'s 1-tap undo suggestion chip right after auto-corrections and bulk deletes.</string>
+    <string name="gboard_patches_emoji_extras_title">Emoji Kitchen &amp; Frequent</string>
+    <string name="gboard_patches_emoji_extras_summary">Unlock Emoji Kitchen Browse across all languages and restore frequency-ranked Frequent Emojis.</string>
+    <string name="gboard_patches_emoji_extras_section">Emoji picker enhancements</string>
+    <string name="gboard_patches_emoji_kitchen_browse_title">Emoji Kitchen Browse</string>
+    <string name="gboard_patches_emoji_kitchen_browse_summary">Enables Emoji Kitchen Browse and search for all languages including Bangla (restart Gboard to reload module).</string>
+    <string name="gboard_patches_frequent_emojis_title">Frequent Emojis restored</string>
+    <string name="gboard_patches_frequent_emojis_summary">Sorts the first emoji tab by your most frequently used emojis instead of strictly chronological recents.</string>
+    <string name="gboard_patches_google_sans_flex_title">Google Sans Flex</string>
+    <string name="gboard_patches_google_sans_flex_summary">Use Google\'s expressive Google Sans Flex typeface across Gboard keys and UI.</string>
+    <string name="gboard_patches_google_sans_flex_section">Typography</string>
+    <string name="gboard_patches_google_sans_flex_enabled_title">Enable Google Sans Flex</string>
+    <string name="gboard_patches_google_sans_flex_enabled_summary">Applies Google Sans Flex across keyboard labels and surfaces (restart Gboard to apply).</string>
+    <string name="gboard_patches_translate_spell_title">Translate &amp; Spell Check</string>
+    <string name="gboard_patches_translate_spell_summary">Unlimited Translate with automatic long-text chunking and Android 12+ inline spell-checker chips.</string>
+    <string name="gboard_patches_translate_spell_section">Text tools</string>
+    <string name="gboard_patches_unlimited_translate_title">Unlimited Translate</string>
+    <string name="gboard_patches_unlimited_translate_summary">Removes Gboard Translate\'s length limit and automatically chunks long texts (including Bengali) cleanly.</string>
+    <string name="gboard_patches_spell_checker_chips_title">Inline spell checker chips</string>
+    <string name="gboard_patches_spell_checker_chips_summary">Unlocks Android 12+ inline spell-checker suggestion chips and add-to-dictionary prompts.</string>
 </resources>

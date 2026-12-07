@@ -21,6 +21,10 @@ object PatchCatalog {
         ramblerProductivityToolsPatch,
         ramblerVoiceOrbPatch,
         gboardRowSwipeUndoPatch,
+        gboardUnlimitedUndoPatch,
+        gboardUnlimitedTranslatePatch,
+        gboardSpellCheckerChipsPatch,
+        gboardFeaturesMenuAccessibilityPatch,
     )
 
     fun publishedInventory(version: String): String {

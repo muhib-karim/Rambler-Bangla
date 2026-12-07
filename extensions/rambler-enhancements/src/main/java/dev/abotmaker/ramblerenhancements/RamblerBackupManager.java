@@ -147,6 +147,32 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
             behavior.put("dictationHapticsEnabled",
                     RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
+            behavior.put("dictationSoundsEnabled",
+                    RamblerEnhancementsSettings.readDictationSoundsEnabled(context));
+            behavior.put("dictationSoundsStyle",
+                    RamblerEnhancementsSettings.readDictationSoundsStyle(context));
+            behavior.put("dictationSoundsVolume",
+                    RamblerEnhancementsSettings.readDictationSoundsVolume(context));
+            behavior.put("dictationSoundsHeadphonesOnly",
+                    RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(context));
+            behavior.put("strictBiasingGuard",
+                    RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(context));
+            behavior.put("dualStreamArbitration",
+                    RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(context));
+            behavior.put("unlimitedUndoEnabled",
+                    RamblerEnhancementsSettings.readUnlimitedUndoEnabled(context));
+            behavior.put("proactiveUndoEnabled",
+                    RamblerEnhancementsSettings.readProactiveUndoEnabled(context));
+            behavior.put("frequentEmojisEnabled",
+                    RamblerEnhancementsSettings.readFrequentEmojisEnabled(context));
+            behavior.put("emojiKitchenBrowseEnabled",
+                    RamblerEnhancementsSettings.readEmojiKitchenBrowseEnabled(context));
+            behavior.put("unlimitedTranslateEnabled",
+                    RamblerEnhancementsSettings.readUnlimitedTranslateEnabled(context));
+            behavior.put("spellCheckerChipsEnabled",
+                    RamblerEnhancementsSettings.readSpellCheckerChipsEnabled(context));
+            behavior.put("googleSansFlexEnabled",
+                    RamblerEnhancementsSettings.readGoogleSansFlexEnabled(context));
             behavior.put("autoLearnFixesEnabled",
                     RamblerEnhancementsSettings.readAutoLearnFixesEnabled(context));
             behavior.put("autoLearnToastEnabled",
@@ -205,6 +231,9 @@ public final class RamblerBackupManager {
             customInstr.put("rules", new JSONArray(
                     RamblerCustomInstructionRules.serializeRulesJson(
                             RamblerCustomInstructionRules.readRules(context))));
+            customInstr.put("localeRules", new JSONArray(
+                    RamblerCustomInstructionRules.serializeLocaleRulesJson(
+                            RamblerCustomInstructionRules.readLocaleRules(context))));
             JSONArray disabledArr = new JSONArray();
             Set<String> disabled = RamblerCustomInstructionRules.readDisabledApps(context);
             for (String pkg : disabled) {
@@ -615,6 +644,103 @@ public final class RamblerBackupManager {
                 if (!rowSwipeOk) {
                     failedSections.add("row swipe undo");
                 }
+                if (behavior.has("dictationSoundsEnabled")) {
+                    RamblerEnhancementsSettings.writeDictationSoundsEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "dictationSoundsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_DICTATION_SOUNDS_ENABLED));
+                }
+                if (behavior.has("dictationSoundsStyle")) {
+                    RamblerEnhancementsSettings.writeDictationSoundsStyle(
+                            context,
+                            behavior.optString(
+                                    "dictationSoundsStyle",
+                                    RamblerEnhancementsSettings.DEFAULT_DICTATION_SOUNDS_STYLE));
+                }
+                if (behavior.has("dictationSoundsVolume")) {
+                    RamblerEnhancementsSettings.writeDictationSoundsVolume(
+                            context,
+                            behavior.optString(
+                                    "dictationSoundsVolume",
+                                    RamblerEnhancementsSettings.DEFAULT_DICTATION_SOUNDS_VOLUME));
+                }
+                if (behavior.has("dictationSoundsHeadphonesOnly")) {
+                    RamblerEnhancementsSettings.writeDictationSoundsHeadphonesOnly(
+                            context,
+                            behavior.optBoolean(
+                                    "dictationSoundsHeadphonesOnly",
+                                    RamblerEnhancementsSettings.DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY));
+                }
+                if (behavior.has("strictBiasingGuard")) {
+                    RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "strictBiasingGuard",
+                                    RamblerEnhancementsSettings.DEFAULT_STRICT_BIASING_GUARD));
+                }
+                if (behavior.has("dualStreamArbitration")) {
+                    RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "dualStreamArbitration",
+                                    RamblerEnhancementsSettings.DEFAULT_DUAL_STREAM_ARBITRATION));
+                }
+                if (behavior.has("preserveTranscriptOnUndo") && !root.has("hiddenFlags")) {
+                    RamblerHiddenFlagOverrideRuntime.setEnabled(
+                            context,
+                            RamblerFlagRuntime.RAMBLER_PRESERVE_REWRITTEN_FLAG,
+                            behavior.optBoolean("preserveTranscriptOnUndo", true));
+                }
+                if (behavior.has("unlimitedUndoEnabled")) {
+                    RamblerEnhancementsSettings.writeUnlimitedUndoEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "unlimitedUndoEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_UNLIMITED_UNDO_ENABLED));
+                }
+                if (behavior.has("proactiveUndoEnabled")) {
+                    RamblerEnhancementsSettings.writeProactiveUndoEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "proactiveUndoEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_PROACTIVE_UNDO_ENABLED));
+                }
+                if (behavior.has("frequentEmojisEnabled")) {
+                    RamblerEnhancementsSettings.writeFrequentEmojisEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "frequentEmojisEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_FREQUENT_EMOJIS_ENABLED));
+                }
+                if (behavior.has("emojiKitchenBrowseEnabled")) {
+                    RamblerEnhancementsSettings.writeEmojiKitchenBrowseEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "emojiKitchenBrowseEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_EMOJI_KITCHEN_BROWSE_ENABLED));
+                }
+                if (behavior.has("unlimitedTranslateEnabled")) {
+                    RamblerEnhancementsSettings.writeUnlimitedTranslateEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "unlimitedTranslateEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_UNLIMITED_TRANSLATE_ENABLED));
+                }
+                if (behavior.has("spellCheckerChipsEnabled")) {
+                    RamblerEnhancementsSettings.writeSpellCheckerChipsEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "spellCheckerChipsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_SPELL_CHECKER_CHIPS_ENABLED));
+                }
+                if (behavior.has("googleSansFlexEnabled")) {
+                    RamblerEnhancementsSettings.writeGoogleSansFlexEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "googleSansFlexEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_GOOGLE_SANS_FLEX_ENABLED));
+                }
                 restoredSections++;
             }
 
@@ -699,6 +825,19 @@ public final class RamblerBackupManager {
                     }
                     if (!RamblerCustomInstructionRules.writeRules(context, parsedRules)) {
                         failedSections.add("app rules");
+                    }
+                }
+                JSONArray localeRulesArr = customInstr.optJSONArray("localeRules");
+                if (localeRulesArr != null) {
+                    List<RamblerCustomInstructionRules.LocaleRule> parsedLocaleRules =
+                            RamblerCustomInstructionRules.parseLocaleRulesJson(
+                                    localeRulesArr.toString());
+                    if (parsedLocaleRules.size() > MAX_IMPORT_RULES) {
+                        parsedLocaleRules = new ArrayList<RamblerCustomInstructionRules.LocaleRule>(
+                                parsedLocaleRules.subList(0, MAX_IMPORT_RULES));
+                    }
+                    if (!RamblerCustomInstructionRules.writeLocaleRules(context, parsedLocaleRules)) {
+                        failedSections.add("language rules");
                     }
                 }
                 JSONArray disabledArr = customInstr.optJSONArray("disabledApps");

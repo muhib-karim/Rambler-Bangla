@@ -53,7 +53,8 @@ public final class GboardKeyboardToolsSettingsGroupFeature
                         new GboardCalculatorSettingsFeature(context),
                         new GboardSwipeDismissSettingsFeature(context),
                         new GboardKeypressHapticsSettingsFeature(context),
-                        new GboardShiftDeleteSettingsFeature(context)));
+                        new GboardShiftDeleteSettingsFeature(context),
+                        new GboardTranslateAndSpellCheckSettingsFeature(context)));
     }
 
     @Override

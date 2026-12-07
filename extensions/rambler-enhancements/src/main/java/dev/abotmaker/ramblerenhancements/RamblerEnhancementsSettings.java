@@ -51,6 +51,10 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_cursor_editing_enabled";
     public static final String PREF_KEY_RESELECT_AFTER_EDIT =
             "pref_rambler_reselect_after_edit";
+    public static final String PREF_KEY_STRICT_BIASING_GUARD =
+            "pref_rambler_strict_biasing_guard";
+    public static final String PREF_KEY_DUAL_STREAM_ARBITRATION =
+            "pref_rambler_dual_stream_arbitration";
     public static final String PREF_KEY_APP_CONTEXT_ENABLED =
             "pref_rambler_app_context_enabled";
     public static final String PREF_KEY_AUTO_PARALLEL_RETRY =
@@ -87,8 +91,32 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_spacebar_long_press_mode";
     public static final String PREF_KEY_DICTATION_HAPTICS_ENABLED =
             "pref_rambler_dictation_haptics_enabled";
+    public static final String PREF_KEY_DICTATION_SOUNDS_ENABLED =
+            "pref_rambler_dictation_sounds_enabled";
+    public static final String PREF_KEY_DICTATION_SOUNDS_STYLE =
+            "pref_rambler_dictation_sounds_style";
+    public static final String PREF_KEY_DICTATION_SOUNDS_VOLUME =
+            "pref_rambler_dictation_sounds_volume";
+    public static final String PREF_KEY_DICTATION_SOUNDS_HEADPHONES_ONLY =
+            "pref_rambler_dictation_sounds_headphones_only";
     public static final String PREF_KEY_SEEDED_CONTACTS =
             "pref_rambler_contacts_seeded_names";
+    public static final String PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE =
+            "pref_rambler_last_native_biasing_override";
+    public static final String PREF_KEY_UNLIMITED_UNDO_ENABLED =
+            "pref_rambler_unlimited_undo_enabled";
+    public static final String PREF_KEY_PROACTIVE_UNDO_ENABLED =
+            "pref_rambler_proactive_undo_enabled";
+    public static final String PREF_KEY_FREQUENT_EMOJIS_ENABLED =
+            "pref_rambler_frequent_emojis_enabled";
+    public static final String PREF_KEY_EMOJI_KITCHEN_BROWSE_ENABLED =
+            "pref_rambler_emoji_kitchen_browse_enabled";
+    public static final String PREF_KEY_UNLIMITED_TRANSLATE_ENABLED =
+            "pref_rambler_unlimited_translate_enabled";
+    public static final String PREF_KEY_SPELL_CHECKER_CHIPS_ENABLED =
+            "pref_rambler_spell_checker_chips_enabled";
+    public static final String PREF_KEY_GOOGLE_SANS_FLEX_ENABLED =
+            "pref_rambler_google_sans_flex_enabled";
     public static final String PREF_KEY_AMOLED_DARK_KEYBOARD =
             "pref_rambler_amoled_dark_keyboard";
     public static final String PREF_KEY_CLIPBOARD_DRAG_REORDER =
@@ -215,6 +243,27 @@ public final class RamblerEnhancementsSettings {
     public static final String SPACEBAR_MODE_TOGGLE = "toggle";
     public static final String DEFAULT_SPACEBAR_LONG_PRESS_MODE = SPACEBAR_MODE_HYBRID;
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
+    public static final boolean DEFAULT_DICTATION_SOUNDS_ENABLED = false;
+    public static final String SOUND_STYLE_SOFT = "soft";
+    public static final String SOUND_STYLE_CLICK = "click";
+    public static final String SOUND_STYLE_WOOD = "wood";
+    public static final String SOUND_STYLE_THOCK = "thock";
+    public static final String SOUND_STYLE_CLASSIC = "classic";
+    public static final String DEFAULT_DICTATION_SOUNDS_STYLE = SOUND_STYLE_SOFT;
+    public static final String SOUND_VOLUME_SUBTLE = "subtle";
+    public static final String SOUND_VOLUME_MEDIUM = "medium";
+    public static final String SOUND_VOLUME_LOUD = "loud";
+    public static final String DEFAULT_DICTATION_SOUNDS_VOLUME = SOUND_VOLUME_SUBTLE;
+    public static final boolean DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY = false;
+    public static final boolean DEFAULT_STRICT_BIASING_GUARD = true;
+    public static final boolean DEFAULT_DUAL_STREAM_ARBITRATION = false;
+    public static final boolean DEFAULT_UNLIMITED_UNDO_ENABLED = true;
+    public static final boolean DEFAULT_PROACTIVE_UNDO_ENABLED = false;
+    public static final boolean DEFAULT_FREQUENT_EMOJIS_ENABLED = false;
+    public static final boolean DEFAULT_EMOJI_KITCHEN_BROWSE_ENABLED = true;
+    public static final boolean DEFAULT_UNLIMITED_TRANSLATE_ENABLED = true;
+    public static final boolean DEFAULT_SPELL_CHECKER_CHIPS_ENABLED = true;
+    public static final boolean DEFAULT_GOOGLE_SANS_FLEX_ENABLED = false;
     public static final boolean DEFAULT_AMOLED_DARK_KEYBOARD = false;
     public static final boolean DEFAULT_CLIPBOARD_DRAG_REORDER = true;
     public static final boolean DEFAULT_ROW_SWIPE_UNDO_ENABLED = false;
@@ -730,6 +779,99 @@ public final class RamblerEnhancementsSettings {
                 context, PREF_KEY_DICTATION_HAPTICS_ENABLED, DEFAULT_DICTATION_HAPTICS_ENABLED);
     }
 
+    public static boolean readDictationSoundsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_DICTATION_SOUNDS_ENABLED, DEFAULT_DICTATION_SOUNDS_ENABLED);
+    }
+
+    public static String normalizeDictationSoundsStyle(String style) {
+        if (SOUND_STYLE_CLICK.equals(style)) {
+            return SOUND_STYLE_CLICK;
+        }
+        if (SOUND_STYLE_WOOD.equals(style)) {
+            return SOUND_STYLE_WOOD;
+        }
+        if (SOUND_STYLE_THOCK.equals(style)) {
+            return SOUND_STYLE_THOCK;
+        }
+        if (SOUND_STYLE_CLASSIC.equals(style)) {
+            return SOUND_STYLE_CLASSIC;
+        }
+        return SOUND_STYLE_SOFT;
+    }
+
+    public static String readDictationSoundsStyle(Context context) {
+        return normalizeDictationSoundsStyle(readDedicatedString(
+                context, PREF_KEY_DICTATION_SOUNDS_STYLE, DEFAULT_DICTATION_SOUNDS_STYLE));
+    }
+
+    public static String normalizeDictationSoundsVolume(String volume) {
+        if (SOUND_VOLUME_MEDIUM.equals(volume)) {
+            return SOUND_VOLUME_MEDIUM;
+        }
+        if (SOUND_VOLUME_LOUD.equals(volume)) {
+            return SOUND_VOLUME_LOUD;
+        }
+        return SOUND_VOLUME_SUBTLE;
+    }
+
+    public static String readDictationSoundsVolume(Context context) {
+        return normalizeDictationSoundsVolume(readDedicatedString(
+                context, PREF_KEY_DICTATION_SOUNDS_VOLUME, DEFAULT_DICTATION_SOUNDS_VOLUME));
+    }
+
+    public static boolean readDictationSoundsHeadphonesOnly(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_DICTATION_SOUNDS_HEADPHONES_ONLY,
+                DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY);
+    }
+
+    public static boolean readStrictBiasingGuardEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_STRICT_BIASING_GUARD, DEFAULT_STRICT_BIASING_GUARD);
+    }
+
+    public static boolean readDualStreamArbitrationEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_DUAL_STREAM_ARBITRATION, DEFAULT_DUAL_STREAM_ARBITRATION);
+    }
+
+    public static boolean readUnlimitedUndoEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_UNLIMITED_UNDO_ENABLED, DEFAULT_UNLIMITED_UNDO_ENABLED);
+    }
+
+    public static boolean readProactiveUndoEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_PROACTIVE_UNDO_ENABLED, DEFAULT_PROACTIVE_UNDO_ENABLED);
+    }
+
+    public static boolean readFrequentEmojisEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_FREQUENT_EMOJIS_ENABLED, DEFAULT_FREQUENT_EMOJIS_ENABLED);
+    }
+
+    public static boolean readEmojiKitchenBrowseEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_EMOJI_KITCHEN_BROWSE_ENABLED, DEFAULT_EMOJI_KITCHEN_BROWSE_ENABLED);
+    }
+
+    public static boolean readUnlimitedTranslateEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_UNLIMITED_TRANSLATE_ENABLED, DEFAULT_UNLIMITED_TRANSLATE_ENABLED);
+    }
+
+    public static boolean readSpellCheckerChipsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_SPELL_CHECKER_CHIPS_ENABLED, DEFAULT_SPELL_CHECKER_CHIPS_ENABLED);
+    }
+
+    public static boolean readGoogleSansFlexEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_GOOGLE_SANS_FLEX_ENABLED, DEFAULT_GOOGLE_SANS_FLEX_ENABLED);
+    }
+
     public static int readTypingBaselineWpm(Context context) {
         SharedPreferences prefs = preferencesOrNull(context);
         if (prefs == null) {
@@ -752,7 +894,132 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeUseDictionaryWords(Context context, boolean enabled) {
         RamblerFlagRuntime.seedApplicationContext(context);
-        boolean ok = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled);
+        final boolean[] ok = new boolean[1];
+        RamblerFlagRuntime.runWithoutPrefListenerRefresh(
+                () -> ok[0] = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled));
+        boolean hadNativeOverride = !readLastNativeBiasingOverride(context).isEmpty();
+        if (hadNativeOverride) {
+            writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
+        }
+        boolean syncedNative = RamblerFlagRuntime.syncSendWordsNativeOverride(context, enabled);
+        if (syncedNative && !hadNativeOverride) {
+            writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
+        }
+        RamblerPreferenceLauncher.syncLiveBiasingSwitchUi(enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok[0];
+    }
+
+    static boolean syncUseDictionaryWordsFromNativeOverride(Context context, boolean enabled) {
+        // Persist the marker before writing live prefs and suppress listener re-entry so tapping
+        // Gboard's native switch performs a single flag recompute instead of re-entering flag.x().
+        writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
+        final boolean[] ok = new boolean[1];
+        RamblerFlagRuntime.runWithoutPrefListenerRefresh(
+                () -> ok[0] = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled));
+        return ok[0];
+    }
+
+    static String readLastNativeBiasingOverride(Context context) {
+        String value = readDedicatedString(context, PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE, "");
+        return value == null ? "" : value.trim();
+    }
+
+    static boolean writeLastNativeBiasingOverride(Context context, String value) {
+        return writeDedicatedString(
+                context, PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE, value == null ? "" : value.trim());
+    }
+
+    public static boolean writeStrictBiasingGuardEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_STRICT_BIASING_GUARD, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeDualStreamArbitrationEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_DUAL_STREAM_ARBITRATION, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeDictationSoundsEnabled(Context context, boolean enabled) {
+        if (!enabled) {
+            RamblerDictationSounds.release();
+        }
+        return writeDedicatedBoolean(context, PREF_KEY_DICTATION_SOUNDS_ENABLED, enabled);
+    }
+
+    public static boolean writeDictationSoundsStyle(Context context, String style) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_DICTATION_SOUNDS_STYLE,
+                normalizeDictationSoundsStyle(style));
+    }
+
+    public static boolean writeDictationSoundsVolume(Context context, String volume) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_DICTATION_SOUNDS_VOLUME,
+                normalizeDictationSoundsVolume(volume));
+    }
+
+    public static boolean writeDictationSoundsHeadphonesOnly(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_DICTATION_SOUNDS_HEADPHONES_ONLY, enabled);
+    }
+
+    public static boolean writeUnlimitedUndoEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_UNLIMITED_UNDO_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeProactiveUndoEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_PROACTIVE_UNDO_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeFrequentEmojisEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_FREQUENT_EMOJIS_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeEmojiKitchenBrowseEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_EMOJI_KITCHEN_BROWSE_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeUnlimitedTranslateEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_UNLIMITED_TRANSLATE_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        return ok;
+    }
+
+    public static boolean writeSpellCheckerChipsEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_SPELL_CHECKER_CHIPS_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeGoogleSansFlexEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_GOOGLE_SANS_FLEX_ENABLED, enabled);
+        RamblerFlagRuntime.invalidateToggleCache();
         RamblerFlagRuntime.refreshLiveFlags();
         return ok;
     }

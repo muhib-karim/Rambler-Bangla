@@ -72,6 +72,8 @@ internal const val TEXT_PIPELINE_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerTextPipeline;"
 internal const val DICTATION_STATS_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerDictationStats;"
+internal const val DICTATION_SOUNDS_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerDictationSounds;"
 internal const val TOOLBAR_ACCESS_POINT_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerToolbarAccessPoint;"
 internal const val SPACEBAR_TRIGGER_TYPE =
@@ -102,6 +104,10 @@ internal enum class RamblerFeature {
     CLIPBOARD_REORDER,
     VOICE_ORB,
     ROW_SWIPE_UNDO,
+    UNLIMITED_UNDO,
+    UNLIMITED_TRANSLATE,
+    SPELL_CHECKER_CHIPS,
+    ACCESSIBILITY_MENU_FIX,
 }
 
 internal class RamblerPatchRunState {
@@ -280,13 +286,13 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
-            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
+            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(this, agentic.extensionClass)
             state.voiceLifecycleTargets = lifecycleTargets
             installVoiceLifecycleStatsHooks(lifecycleTargets)
         } else if (needsVoiceStartKeyboardSyncHook(state.selectedFeatures)) {
             val agentic = state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this)
                 .also { state.agenticTargets = it }
-            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(agentic.extensionClass)
+            val lifecycleTargets = RamblerDynamicResolver.resolveVoiceLifecycleTargets(this, agentic.extensionClass)
             state.voiceLifecycleTargets = lifecycleTargets
             installVoiceStartKeyboardSyncHook(lifecycleTargets)
         }
@@ -854,6 +860,7 @@ internal fun needsFlagHook(selected: Set<RamblerFeature>): Boolean =
     selected.any {
         it == RamblerFeature.CUSTOM_INSTRUCTIONS ||
             it == RamblerFeature.PERSONAL_DICTIONARY ||
+            it == RamblerFeature.CONTACT_NAMES ||
             it == RamblerFeature.CURSOR_EDITING ||
             it == RamblerFeature.APP_CONTEXT ||
             it == RamblerFeature.PRODUCTIVITY_TOOLS ||
@@ -862,14 +869,20 @@ internal fun needsFlagHook(selected: Set<RamblerFeature>): Boolean =
             it == RamblerFeature.RAMBLER_EXTRAS ||
             it == RamblerFeature.HIDDEN_FLAGS ||
             it == RamblerFeature.AT_MENTION_SUGGESTIONS ||
-            it == RamblerFeature.VOICE_ORB
+            it == RamblerFeature.VOICE_ORB ||
+            it == RamblerFeature.ROW_SWIPE_UNDO ||
+            it == RamblerFeature.UNLIMITED_UNDO ||
+            it == RamblerFeature.UNLIMITED_TRANSLATE ||
+            it == RamblerFeature.SPELL_CHECKER_CHIPS
     }
 
 internal fun needsHiddenFlagOverrideTargets(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.HIDDEN_FLAGS in selected ||
         RamblerFeature.RAMBLER_EXTRAS in selected ||
         RamblerFeature.VOICE_ORB in selected ||
-        RamblerFeature.PRODUCTIVITY_TOOLS in selected
+        RamblerFeature.PRODUCTIVITY_TOOLS in selected ||
+        RamblerFeature.PERSONAL_DICTIONARY in selected ||
+        RamblerFeature.CONTACT_NAMES in selected
 
 internal fun needsSessionBundleHook(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.CUSTOM_INSTRUCTIONS in selected ||
@@ -1216,6 +1229,99 @@ internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
         0,
         "invoke-static {}, $DICTATION_STATS_TYPE->onListeningStop()V",
     )
+
+    val onVoiceStop = targets.onVoiceStopMethod
+    val onVoiceStopInsns = onVoiceStop?.implementation?.instructions
+    if (onVoiceStop != null && onVoiceStopInsns != null) {
+        val voiceStopEdits = mutableListOf<Pair<Int, String>>()
+        val activeIdx = targets.onVoiceStopActiveStringIndex
+        if (activeIdx != null && activeIdx + 1 <= onVoiceStopInsns.size) {
+            voiceStopEdits += (activeIdx + 1) to "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceStop()V"
+        }
+        val autoRetryIdx = targets.onVoiceStopAutoRetryStringIndex
+        if (autoRetryIdx != null && autoRetryIdx + 1 <= onVoiceStopInsns.size) {
+            voiceStopEdits += (autoRetryIdx + 1) to "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorPendingRetry()V"
+        }
+        for ((insertIdx, smali) in voiceStopEdits.sortedByDescending { it.first }) {
+            onVoiceStop.addInstructions(insertIdx, smali)
+        }
+    }
+
+    val onVoiceError = targets.onVoiceErrorMethod
+    val onVoiceErrorInsns = onVoiceError?.implementation?.instructions
+    if (onVoiceError != null && onVoiceErrorInsns != null) {
+        val returnIndices = onVoiceErrorInsns.indices.filter {
+            onVoiceErrorInsns[it].opcode == Opcode.RETURN_VOID
+        }
+        if (returnIndices.isNotEmpty()) {
+            data class ErrorEdit(val index: Int, val replaceReturn: Boolean, val smali: String)
+            val edits = mutableListOf<ErrorEdit>()
+            edits += ErrorEdit(
+                0,
+                false,
+                "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorBegin()V",
+            )
+            val inactiveIdx = targets.onVoiceErrorInactiveStringIndex
+            if (inactiveIdx != null && inactiveIdx + 1 <= onVoiceErrorInsns.size) {
+                edits += ErrorEdit(
+                    inactiveIdx + 1,
+                    false,
+                    "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorInactive()V",
+                )
+            }
+            val pendingRetryIdx = targets.onVoiceErrorPendingRetryStringIndex
+            if (pendingRetryIdx != null && pendingRetryIdx + 1 <= onVoiceErrorInsns.size) {
+                edits += ErrorEdit(
+                    pendingRetryIdx + 1,
+                    false,
+                    "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorPendingRetry()V",
+                )
+            }
+            for (retIdx in returnIndices) {
+                edits += ErrorEdit(
+                    retIdx,
+                    true,
+                    "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorFinished()V",
+                )
+            }
+            for (edit in edits.sortedWith(
+                compareByDescending<ErrorEdit> { it.index }.thenByDescending { it.replaceReturn },
+            )) {
+                if (edit.replaceReturn) {
+                    onVoiceError.replaceInstruction(edit.index, edit.smali)
+                    onVoiceError.addInstructions(edit.index + 1, "return-void")
+                } else {
+                    onVoiceError.addInstructions(edit.index, edit.smali)
+                }
+            }
+        }
+    }
+
+    val abortMethod = targets.abortVoiceSessionMethod
+    val abortIdx = targets.abortVoiceSessionActiveStringIndex
+    val abortInsns = abortMethod?.implementation?.instructions
+    if (abortMethod != null && abortIdx != null && abortInsns != null && abortIdx + 1 <= abortInsns.size) {
+        abortMethod.addInstructions(
+            abortIdx + 1,
+            "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceAbort()V",
+        )
+    }
+
+    val soundPlayMethod = targets.voiceSoundManagerPlayMethod
+    val soundPlayImpl = soundPlayMethod?.implementation
+    if (soundPlayMethod != null && soundPlayImpl != null && soundPlayImpl.registerCount >= 3) {
+        soundPlayMethod.addInstructions(
+            0,
+            """
+            invoke-static {}, $DICTATION_SOUNDS_TYPE->shouldSuppressStockVoiceSound()Z
+            move-result v0
+            if-eqz v0, :rambler_allow_stock_sound
+            return-void
+            :rambler_allow_stock_sound
+            nop
+            """.trimIndent(),
+        )
+    }
 }
 
 internal fun installVoiceStartKeyboardSyncHook(targets: VoiceLifecycleTargets) {
@@ -1751,6 +1857,10 @@ internal fun rewriteDynamicConfigClinitOnClass(
         "FEATURE_ROW_SWIPE_UNDO",
         RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures && state.rowSwipeTouchHookInstalled,
     )
+    putBool("FEATURE_UNLIMITED_UNDO", RamblerFeature.UNLIMITED_UNDO in state.selectedFeatures)
+    putBool("FEATURE_UNLIMITED_TRANSLATE", RamblerFeature.UNLIMITED_TRANSLATE in state.selectedFeatures)
+    putBool("FEATURE_SPELL_CHECKER_CHIPS", RamblerFeature.SPELL_CHECKER_CHIPS in state.selectedFeatures)
+    putBool("FEATURE_ACCESSIBILITY_MENU_FIX", RamblerFeature.ACCESSIBILITY_MENU_FIX in state.selectedFeatures)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
@@ -1789,6 +1899,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("MUSE_STATS_CLASS", ms?.museStatsClass ?: "scf")
     putStr("MUSE_STATS_DEFAULT_FIELD", ms?.museStatsDefaultField ?: "a")
     putStr("MUSE_STATS_WORDS_FIELD", ms?.museStatsWordsField ?: "b")
+    putStr("MUSE_STATS_EXTRA_DELETE_FIELDS", ms?.museStatsExtraDeleteFields ?: "")
     putStr("MUSE_WORD_CLASS", ms?.museWordClass ?: "sce")
     putStr("MUSE_WORD_DEFAULT_FIELD", ms?.museWordDefaultField ?: "a")
     putStr("MUSE_WORD_TEXT_FIELD", ms?.museWordTextField ?: "b")
@@ -1998,6 +2109,7 @@ private fun MutableMethod.retainHelperExceptionMetadata(body: String) {
 }
 
 internal const val JETSON_VOICE_SETTINGS_XML = "res/xml/setting_jetson_voice.xml"
+internal const val RAMBLER_VOICE_TYPING_SETTINGS_XML = "res/xml/setting_rambler_voice_typing.xml"
 
 internal object RamblerResourceStateStore {
     private val byContext = WeakHashMap<ResourcePatchContext, LinkedHashSet<RamblerFeature>>()
@@ -2086,16 +2198,18 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         // 3. Inject a single clean Rambler Enhancements link inside Gboard's Rambler+ screen
         //    (setting_jetson_voice.xml). Do NOT duplicate it onto the parent Voice typing screen
         //    (setting_voice_unified.xml / setting_voice.xml) when setting_jetson_voice.xml exists.
-        val hasJetsonVoiceXml = get(JETSON_VOICE_SETTINGS_XML).isFile
-        if (hasJetsonVoiceXml) {
-            document(JETSON_VOICE_SETTINGS_XML).use { doc ->
+        var hasRamblerVoiceXml = false
+        for (xmlPath in listOf(JETSON_VOICE_SETTINGS_XML, RAMBLER_VOICE_TYPING_SETTINGS_XML)) {
+            if (!get(xmlPath).isFile) continue
+            document(xmlPath).use { doc ->
                 injectExhaustiveJetsonVoicePreferences(doc, selected)
             }
+            hasRamblerVoiceXml = true
             injectedCount++
         }
 
-        // 4. Fallback only for Gboard builds that lack setting_jetson_voice.xml
-        if (shouldInjectParentVoiceTypingFallback(hasJetsonVoiceXml)) {
+        // 4. Fallback only for Gboard builds that lack setting_jetson_voice.xml / setting_rambler_voice_typing.xml
+        if (shouldInjectParentVoiceTypingFallback(hasRamblerVoiceXml)) {
             for (xmlPath in voiceXmls) {
                 if (!get(xmlPath).isFile) continue
                 document(xmlPath).use { doc ->
@@ -2193,6 +2307,22 @@ internal val ramblerVoiceOrbResourcePatch = ramblerFeatureSelectionResourcePatch
 internal val gboardRowSwipeUndoResourcePatch = ramblerFeatureSelectionResourcePatch(
     RamblerFeature.ROW_SWIPE_UNDO,
     "Expose Row 2 & 3 Swipe Undo & Redo controls inside Patches -> Typing Tools & Gestures settings.",
+)
+internal val gboardUnlimitedUndoResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.UNLIMITED_UNDO,
+    "Expose Unlimited Undo History & Proactive Undo toggles inside Patches -> Typing Tools & Gestures.",
+)
+internal val gboardUnlimitedTranslateResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.UNLIMITED_TRANSLATE,
+    "Expose Unlimited Translate & Chunking controls inside Patches -> Typing Tools & Gestures.",
+)
+internal val gboardSpellCheckerChipsResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.SPELL_CHECKER_CHIPS,
+    "Expose Android 12+ Inline Spell Checker Chips controls inside Patches -> Typing Tools & Gestures.",
+)
+internal val gboardFeaturesMenuAccessibilityResourcePatch = ramblerFeatureSelectionResourcePatch(
+    RamblerFeature.ACCESSIBILITY_MENU_FIX,
+    "Expose TalkBack Features Menu Focus fix inside Rambler Enhancements.",
 )
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
