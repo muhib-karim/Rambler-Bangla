@@ -61,8 +61,8 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 
 - **Avro Keyboard phonetic dictionary** (`OthmanAhmad/Avro Keyboard`,
   **Mozilla Public License 2.0**) — the romanized-Bangla to Bengali Unicode spelling pairs
-  underlying the V29 Tier-1 normalization table (2,247 alphabetic pairs plus 18 additions and
-  19 corpus overrides; total 2,265 pairs). MPL 2.0 text: https://mozilla.org/MPL/2.0/
+  underlying the V29 Tier-1 normalization table (`2,264` pairs, losslessly GZIP+Base64 compressed
+  into `CompactUtf8Map` in `GboardRamblerTier1.java`). MPL 2.0 text: https://mozilla.org/MPL/2.0/
 - **CMU Pronouncing Dictionary** (Carnegie Mellon University, **BSD-style license**) —
   pronunciations used by `data/loanspell/gen_java.py` to generate the V29.3+ English-to-Bangla
   loanword table (`data/loanspell/loan-table.tsv` and `GboardRamblerLoanTable.java`).
@@ -72,8 +72,8 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   by `scripts/build_bangla_lexicon.py` to build `GboardRamblerBanglaLexiconData.java`.
 - **LibreOffice `bn_BD` Hunspell Dictionary** (`LibreOffice/dictionaries`, **GNU GPL v2.0+ / LGPL / MPL**) —
   https://github.com/LibreOffice/dictionaries/tree/master/bn_BD — 79,224 Bangladesh Bangla Academy
-  root entries combined into the 150,230-word offline valid Bengali lexicon (including 60,379 productive
-  nominal & Bangladeshi colloquial verbal inflections from 89,851 stems, plus 29,724 spoken frequency entries).
+  root entries combined into the `150,887`-word offline valid Bengali lexicon (including `60,458` productive
+  nominal & Bangladeshi colloquial verbal inflections from `90,429` stems, plus `31,853` spoken frequency entries).
 - **HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`)** (`hermitdave/FrequencyWords`, **MIT / CC-BY-SA**) —
   https://github.com/hermitdave/FrequencyWords — OpenSubtitles spoken Bengali & English frequency rankings
   used to rank phonetic-skeleton spell-correction candidates (`v31.9.0+`) and top-25k loanwords (`v32.2.0`).
@@ -86,26 +86,26 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 - **OPUS OpenSubtitles (`v2018` & `v2024` EN & BN corpora)** (`OPUS`, **open-subtitles corpus**) —
   https://opus.nlpl.eu/OpenSubtitles.php — conversational Bengali (`bn`) dialogue frequencies compiled
   offline with Leipzig Corpora Collection and OpenSLR-53 by `scripts/build_bangla_context_lm.py` into
-  `GboardRamblerBanglaLMData.java` (`RBLM v3`, `FORMAT_VERSION=3`: `32,768` lexicon-validated words,
-  `160,000` bigrams, `64,000` skip-bigrams, `104,003` high-gain trigrams, `1,663` compound merges, and
-  `42` BanglaBERT-calibrated zero-FP confusable edges; `~1.06 MB` gzip, `v37.2.0`) and
-  `GboardRamblerPunctuationData.java` (`RBPN v1`, `34.3 KB` gzip, `v37.2.0`); conversational English (`en`)
-  samples (`opensub_v2018_en_sample`) used offline during build-time training of
-  `GboardRamblerCodeSwitchData.java` (`RBCS v1` Pure-Java Viterbi CRF, `8.7 KB` gzip, `v37.2.0`).
+  `GboardRamblerBanglaLMData.java` (`RBLM v5`: `32,768` lexicon-validated words,
+  `160,000` bigrams, `64,000` skip-bigrams, `112,640` high-gain trigrams, `1,809` compound merges, and
+  `116` BanglaBERT-calibrated zero-FP confusable edges; `~1.07 MB` gzip) and
+  `GboardRamblerPunctuationData.java` (`RBPN v2` true 4-state PyTorch Viterbi CRF, `79.4 KB` gzip);
+  conversational English (`en`) samples (`opensub_v2018_en_sample`) used offline during build-time
+  training of `GboardRamblerCodeSwitchData.java` (`RBCS v2` leak-free Pure-Java Viterbi CRF, `13.5 KB` gzip).
 - **Leipzig Corpora Collection (`ben_wikipedia_2021_300K` & `ben_news_2020_300K`)** (Leipzig University, **CC-BY-4.0**) —
   https://wortschatz.uni-leipzig.de/en/download/Bengali — standard Bengali encyclopedia and news prose
-  compiled offline into `GboardRamblerBanglaLMData.java` (`RBLM v3`) and
-  `GboardRamblerPunctuationData.java` (`RBPN v1`, `v37.2.0`).
+  compiled offline into `GboardRamblerBanglaLMData.java` (`RBLM v5`) and
+  `GboardRamblerPunctuationData.java` (`RBPN v2`).
 - **OpenSLR-53 (Large Bengali ASR Training Data)** (Google / Kjartansson et al., **CC-BY-SA-4.0**) —
   https://www.openslr.org/53/ — clean Bangladeshi spoken Bengali transcripts blended offline with
   OpenSubtitles and Leipzig corpora by `scripts/build_bangla_context_lm.py` into the
-  `RBLM v3` `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams,
-  `64,000` distance-2 skip-bigrams, `104,003` trigrams, `1,663` compound merges, and `42`
-  BanglaBERT-calibrated zero-FP confusable edges; `~1.06 MB` gzip).
+  `RBLM v5` `GboardRamblerBanglaLMData.java` (`32,768` lexicon-validated words, `160,000` context bigrams,
+  `64,000` distance-2 skip-bigrams, `112,640` trigrams, `1,809` compound merges, and `116`
+  BanglaBERT-calibrated zero-FP confusable edges; `~1.07 MB` gzip).
 - **`csebuetnlp/banglabert_generator`** (CSE BUET NLP, **Apache License 2.0**) —
   https://huggingface.co/csebuetnlp/banglabert_generator — used **strictly offline during build-time MLM
-  calibration** (`scripts/build_bangla_context_lm.py`) to validate the `42` zero-FP confusable edges in
-  `RBLM v3` (`v37.2.0`). **Zero pretrained neural weights, tokenizers, or native binary blobs are shipped
+  calibration** (`scripts/build_bangla_context_lm.py`) to validate the `116` zero-FP confusable edges in
+  `RBLM v5` (`v39.0.0`–`v40.0.0`). **Zero pretrained neural weights, tokenizers, or native binary blobs are shipped
   in the APK or committed to this repository.**
 
 ## Licensing & Non-Affiliation

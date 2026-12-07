@@ -7,6 +7,7 @@ Welcome to **Rambler Bangla (`v40.0.0`)** — a Bengali-first voice typing & Gbo
 - [Quick install](#quick-install)
 - [3-Keyboard Bangla dictation setup](#3-keyboard-bangla-dictation-setup)
 - [Reorganized settings map](#reorganized-settings-map)
+- [Toolbar, scripts, waveforms & sounds](#toolbar-scripts-waveforms--sounds)
 - [Personalized Strip 2.0 (`@`, `#`, `/`, `/snippets` & macros)](#personalized-strip-20----snippets--macros)
 - [Auto-Punctuation, Spoken Bangla ITN & Spoken Edit Commands](#auto-punctuation-spoken-bangla-itn--spoken-edit-commands)
 - [Live Dictation Playground & Calculator 2.0](#live-dictation-playground--calculator-20)
@@ -38,8 +39,8 @@ How dictation behaves by active keyboard:
 | Active keyboard | Mode | What happens when you speak |
 | --- | --- | --- |
 | **`English (US)`** | **English / Phonetic Latin** | Always stays in English / phonetic ASCII Latin — even if you speak Bangla (`ami bhalo achi`). |
-| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **Mode 0 (`০-৯`) / Mode 2 (`0-9`) Pure Bangla** | Outputs instant (`<5 ms`), zero-hallucination Bengali Unicode (`আমি ভালো আছি।`) powered by the offline `150,230`-word Bangla lexicon, `20,607` CMUdict-verified loanwords, compound English G2P, **`RBLM v3` Context LM** (`160k` bigrams + `64k` skip-bigrams + `104k` trigrams + `1,663` compound merges + `42` BanglaBERT-calibrated zero-FP confusables), **Auto-Punctuation CRF (`RBPN v1`)**, and **Spoken Bangla ITN** — formatting digits as Bengali (`০-৯`) or ASCII (`0-9`) per Settings. |
-| **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **Mode 1 — True Mixed Bangla + English** | Converts spoken Bangla words & clauses into **বাংলা** while strictly preserving English words, brands, ALL-CAPS acronyms (`OTA`, `API`, `SDK`), URLs, emails, and ASCII digits inside the same sentence — backed by the Pure-Java **Code-Switch Viterbi CRF (`RBCS v1`)**. |
+| **`বাংলা (বাংলাদেশ)` — `বাংলা`** | **Mode 0 (`০-৯`) / Mode 2 (`0-9`) Pure Bangla** | Outputs instant (`<1 ms` mean), zero-hallucination Bengali Unicode (`আমি ভালো আছি।`) powered by the offline `150,887`-word Bangladeshi spoken lexicon, `20,607` CMUdict-verified loanwords, **`RBLR v2` Loanword Repair** (`16,412` zero-FP pairs), derivational + Germanic hard-G English G2P, **`RBLM v5` Context LM** (`160k` bigrams + `64k` skip-bigrams + `112,640` trigrams + `1,809` compound merges + `116` BanglaBERT-calibrated zero-FP confusables), **True 4-State PyTorch Viterbi Auto-Punctuation CRF (`RBPN v2`)**, and expanded **Spoken Bangla ITN** — formatting digits as Bengali (`০-৯`) or ASCII (`0-9`) per Settings. |
+| **`বাংলা (বাংলাদেশ)` — `abc → বাংলা`** | **Mode 1 — True Mixed Bangla + English** | Converts spoken Bangla words & clauses into **বাংলা** while strictly preserving English words, brands, ALL-CAPS acronyms (`OTA`, `API`, `SDK`), URLs, emails, and ASCII digits inside the same sentence — backed by the Pure-Java **Leak-Free Code-Switch Viterbi CRF (`RBCS v2`, `99.73%` held-out acc, `0.024%` EN FP)**. |
 
 ---
 
@@ -55,6 +56,19 @@ How dictation behaves by active keyboard:
 | **Settings → Patches → System & Preferences** | **Settings Style**, **Hide launcher icon**, **Patch UI language**, **App Updates** (1-tap `SHA256SUMS.txt`-verified OTA right inside Patches), **Backup & Restore** (canonical 1-tap full archive with interactive diff preview), **Developer options**, and clickable `Rambler Bangla v40.0.0 · GPLv3` footer. |
 | **Settings → Voice typing → Rambler+ → Rambler Enhancements** | **Rambler Bangla (engine & modes)** (3-keyboard script correction, Bengali numerals `০-৯`, **Spoken Bangla ITN**, **Auto-punctuation** Smart/Dari-only), **Live Dictation Playground**, **Waveforms & Commit Sweep** (9 Listening + 7 Processing zero-alloc styles across Android 10–16 with pinned live preview & `reduceMotion` support), **Dictation Sounds & Haptics** (5 procedural 44.1 kHz sounds + stock beep suppression + Cancel/Error cues), **Instructions, Per-Language & App Rules** (`bn`/`bn-bd`/`bn-in` + Strict Name Guard + opt-in Dual-Stream Phonetic Arbitration), **Dictation & reliability** (`2500 ms` rotation grace, Auto Parallel Retry, **Max dictation duration**, and **Rambler auto-stop** silence timeout), **Voice actions, spoken snippets & ReDoS-guarded replace**, **Voice dictionary + Bidirectional Remember Corrected Words + Fix & Learn 2.0 + Contact names**, and **Dictation Insights 2.0** (7-day rolling sparklines, Bangla/Mixed/English split, typing WPM baseline & local history). |
 | **Settings → About → App auto-updates** | Toggle **Auto-check for updates** or tap **Check for updates now** for single-flight, `SHA256SUMS.txt`-verified in-app updates directly from GitHub Releases (with live Cancel button, rotation-safe installer handoff, and an automatic alert banner atop Rambler Enhancements whenever a newer release exists). |
+
+---
+
+## Toolbar, scripts, waveforms & sounds
+
+- **Second Toolbar Row & Snippets & Scripts (`QuickJS-NG v0.18.0`):** Enable a persistent second row of Gboard toolbar buttons (with Material 3 sliders for alignment, icon size `50–150%`, row height `0–150%`, and drag-to-reorder editing) under **Patches → Keyboard → Layout & Toolbar → Second Toolbar Row**, and launch the **Snippets & Scripts** floating panel (**32 searchable Host APIs**, **14 built-in examples**, persistent cross-script storage, JSON import/export) under **Patches → Keyboard → Typing Tools & Gestures**.
+- **Hide Long-Press Accents, Row Swipe Undo, Unlimited Undo/Translate & Inline Spell Chips:** All toggle cleanly inside **Patches → Keyboard → Typing Tools & Gestures**:
+  - **Hide Long-Press Accents:** Hides Latin accent popups while keeping digits, symbols, editing shortcuts, and Bengali layouts intact (10 language presets + custom kept letters).
+  - **Row Swipe Undo & Redo:** Swipe left/right across the 2nd & 3rd keyboard rows for Gboard-native Undo/Redo or Bengali-safe Flexboard word delete/restore (strictly password/incognito-private).
+  - **Unlimited Undo History & Unlimited Translate:** Bypasses `UndoStack` eviction (+ 10 Proactive Undo flags) and removes Google Translate input length caps with `<=1400`-byte UTF-8/Bangla boundary chunking.
+  - **Inline Spell Checker Chips & TalkBack Features Menu Fix:** Restores API 31+ inline spell-check chips and moves TalkBack focus cleanly to the first actionable button in the 4-square grid menu.
+- **Native Floating Voice Toolbar (Horizontal & Vertical):** Enabled in the 4-square grid menu by default (`Rambler Voice Toolbar`), mirroring your active **Rambler+** or **Normal Voice** selector 1:1 (icon + launch target) while leaving normal full-keyboard typing unaffected when off.
+- **16 Zero-Alloc Waveform Styles, Commit Sweep, Procedural Sounds & Per-Language Instructions:** Open **Rambler Enhancements → Waveforms & Commit Sweep** to pick from **9 Listening styles** (*Liquid Ribbon*, *Spectrum Bars*, *Aurora Wave*, *Voice Filament*, *Particle Stream*, *Hex Dot Scope*, *Hex Android Wave*, *Gboard Default*, *Gboard GLIF Gradient*) and **7 Processing styles** (*Comet Orbit*, *Thinking Wave*, *Harmonic Ripple*, *Prism Shimmer*, *Flow*, *Pulse*, *Sweep*) with a pinned live preview and **280 ms Commit Sweep**; configure **5 procedural 44.1 kHz Dictation Sounds** (with stock beep suppression + Cancel/Error haptics) under **Dictation Sounds & Haptics**; and set locale-scoped **Per-Language Custom Instructions** (`bn`, `bn-bd`, `bn-in`) + **Strict Name Guard** under **Instructions, Per-Language & App Rules**.
 
 ---
 
@@ -76,10 +90,11 @@ Configure under **Settings → Patches → Keyboard → Personalized Strip (`@`,
 
 ## Auto-Punctuation, Spoken Bangla ITN & Spoken Edit Commands
 
-- **Auto-Punctuation (`RBPN v1` CRF):** Enabled under **Rambler Bangla (engine & modes) → Auto-punctuation**. Choose **Smart** (restores missing `,`, `।`, and `?` on unpunctuated Bengali sentences ≥ 3 words) or **Dari-only** (sentence-ending `।` only). Automatically skips search bars, sensitive fields, URLs/emails, and utterances that already end with punctuation.
+- **Auto-Punctuation (`RBPN v2` True 4-State PyTorch Viterbi CRF):** Enabled under **Rambler Bangla (engine & modes) → Auto-punctuation**. Choose **Smart** (restores missing `,`, `।`, and `?` on unpunctuated Bengali sentences ≥ 3 words using 5-word context and learned BOS/EOS transitions) or **Dari-only** (sentence-ending `।` only). Automatically skips search bars, sensitive fields, URLs/emails, non-final `>512`-char chunk splits, and utterances that already end with punctuation.
 - **Spoken Bangla ITN:** Enabled under **Rambler Bangla (engine & modes) → Spoken Bangla ITN**. Converts spoken Bengali phrases deterministically into clean numerals (following your `০-৯` / `0-9` setting):
-  - **Fractional clock times:** `সাড়ে পাঁচটায়` → `৫:৩০টায়`, `সোয়া তিনটায়` → `৩:১৫টায়`, `পৌনে ছয়টায়` → `৫:৪৫টায়`, `দেড়টায়` → `১:৩০টায়`, `আড়াইটায়` → `২:৩০টায়`.
+  - **Fractional & standard clock times:** `সাড়ে পাঁচটায়` → `৫:৩০টায়`, `সোয়া তিনটায়` → `৩:১৫টায়`, `পৌনে ছয়টায়` → `৫:৪৫টায়`, `দেড়টায়` → `১:৩০টায়`, `আড়াইটায়` → `২:৩০টায়`.
   - **Scale-bearing currency:** `পাঁচশো টাকা` → `৫০০ টাকা`, `দুই হাজার পাঁচশো টাকা` → `২৫০০ টাকা`, `দেড় হাজার টাকা` → `১৫০০ টাকা`, `এক লাখ টাকা` → `১০০০০০ টাকা` (leaves bare prose like `দুই টাকা` or `হাজার হাজার টাকা` untouched).
+  - **Decimals, percentages & Bengali dates:** Formats spoken decimals, percentages (`%`), and Bengali calendar dates cleanly without touching ambiguous prose.
   - **Spoken phone / OTP digits (≥ 5 digits):** `জিরো ওয়ান সেভেন ওয়ান টু` → `০১৭১২`, including `ডাবল` / `ট্রিপল` repeaters.
 - **Spoken Edit Commands:** Configure under **Rambler Enhancements → Voice actions, snippets & replace → Spoken edit commands** (with optional **Bangla spoken edit aliases**):
   - **New line (`\n`):** `new line`, `next line`, `নতুন লাইন`, `নেক্সট লাইন`, `নিউ লাইন`
@@ -98,9 +113,9 @@ Configure under **Settings → Patches → Keyboard → Personalized Strip (`@`,
 
 ## Troubleshooting
 
-- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~89 MB full keyboard package. Wait until Android finishes before reopening settings.
-- **Where did AMOLED Dark and Hide launcher icon move in `v37.2.0`?** **AMOLED Dark Keyboard (#000000)** is now the first option inside **Settings → Patches → Keyboard → Appearance & Theme**, and **Hide launcher icon** is now inside **Settings → Patches → System & Preferences**.
-- **Upgrading from `v37.0.0` with a cached offline model:** `v37.0.1+` (including `v37.2.0`) automatically removes any leftover `rambler-neural/` cache directory on startup, freeing the ~248 MB download with no manual action needed.
+- **Update takes 20–30 seconds after tapping Update:** Normal on Android 12–16 while Android verifies and optimizes an ~91 MB full keyboard package. Wait until Android finishes before reopening settings.
+- **Where are AMOLED Dark, Hide launcher icon, and App Updates located?** **AMOLED Dark Keyboard (#000000)** (default OFF) is the first option inside **Settings → Patches → Keyboard → Appearance & Theme**, while **Hide launcher icon** and 1-tap **App Updates** live inside **Settings → Patches → System & Preferences** (and **Settings → About → App updates**).
+- **Upgrading from `v37.0.0` with a cached offline model:** `v37.0.1+` (including `v40.0.0`) automatically removes any leftover `rambler-neural/` cache directory on startup, freeing the ~248 MB download with no manual action needed.
 - **Signature conflict when installing over a previous build:** Builds signed with different keys cannot update in place. Export a backup first (**Settings → Patches → System & Preferences → Backup & Restore → Export everything (one tap)**), uninstall the mismatched build, install the new build, and import your backup.
 - **Unexpected Bengali conversion or spelling:** Test the exact phrase inside **Live Dictation Playground** to see which stage modified it, or turn off **Bangla script correction** temporarily under **Rambler Bangla (engine & modes)**, then report a bug via [Issues](https://github.com/muhib-karim/Rambler-Bangla/issues/new/choose) (without attaching APKs, keystores, or personal data).
 - **No Strip 2.0, Calculator 2.0, Auto-Punctuation, or Auto-Learn in passwords/PINs (or URLs for `/commands`):** Intentional fail-closed privacy protection (`EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING` / password input types) and Direct Boot CE-only isolation. Slash-command suggestions also ignore URLs (`https://...`) and mid-word slashes (`foo/bar`, `2026/12/05`), triggering only on standalone `/` tokens after whitespace or at the start of text.

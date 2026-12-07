@@ -181,11 +181,25 @@ class ReleaseMetadataTests(unittest.TestCase):
 
         readme_active = _read_text("README.md").split("## Roadmap", 1)[0]
         site_active = _read_text("docs/index.html").split('<section id="roadmap"', 1)[0]
-        stale_claims = ("SwiftKey Preset", "190k lexicon", "190k-lexicon", "89,556-word")
+        user_guide = _read_text("docs/USER_GUIDE.md")
+        architecture = _read_text("docs/ARCHITECTURE.md")
+        stale_claims = (
+            "SwiftKey Preset",
+            "190k lexicon",
+            "190k-lexicon",
+            "89,556-word",
+            "Morphe 2.1",
+            "RBLM v3",
+            "RBCS v1",
+            "RBPN v1",
+            "150,230-word",
+        )
         for label, body in (
             ("docs/feature-showcase.svg", showcase_svg),
             ("README.md (active)", readme_active),
             ("docs/index.html (active)", site_active),
+            ("docs/USER_GUIDE.md", user_guide),
+            ("docs/ARCHITECTURE.md", architecture),
         ):
             for stale in stale_claims:
                 self.assertNotIn(stale, body, f"Stale claim {stale!r} in {label}")

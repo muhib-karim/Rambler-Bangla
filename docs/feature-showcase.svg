@@ -51,7 +51,7 @@
     <g transform="translate(856 104)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#5FA3DA" stroke-opacity="0.6" stroke-width="1.5"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#5FA3DA"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">NEW IN v37.2.0 · STRIP 2.0</text>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8EC2EE" letter-spacing="0.7">STRIP 2.0 · MACROS &amp; PLAYGROUND</text>
       <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Personalized Strip 2.0 &amp; Macros</text>
       <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Learns @mentions, #hashtags, /commands &amp;</text>
       <text x="22" y="112" font-size="12.8" fill="#C4D7EC">/snippets on Gboard's strip, live /date /time</text>
@@ -97,7 +97,7 @@
       <text x="22" y="112" font-size="12.8" fill="#C4D7EC">in-app back stack + Hub update banner, 5 MB</text>
       <text x="22" y="132" font-size="12.8" fill="#C4D7EC">backups &amp; single-flight SHA256SUMS.txt OTA.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Settings → About → Updates · Zero telemetry</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">About / Patches → App Updates · Zero telemetry</text>
     </g>
   </g>
 </svg>
