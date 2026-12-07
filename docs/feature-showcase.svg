@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v40.0.0 — Feature Overview Poster</title>
-  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v40.0.0: 68 Morphe 2.6 patches for Gboard 18.5.4, RBLM v5 Context LM (116 BanglaBERT zero-FP confusables, 112.6k trigrams, 1,809 merges) + RBLR v2 Loanword Repair (16,412 pairs) + True Viterbi RBPN v2 &amp; Leak-Free RBCS v2 CRFs in 14.43 MB flat arrays, 9 new zero-alloc waveform styles + 280 ms Commit Sweep &amp; 5 procedural Dictation Sounds, Second Toolbar Row &amp; Snippets &amp; Scripts (QuickJS-NG v0.18.0), Unlimited Undo &amp; Translate + Inline Spell Checker Chips + Emoji Kitchen Browse, Upgraded Patches UX with live status badges, and AMOLED Dark with SHA-256 OTA.</desc>
+  <title id="title">Rambler Bangla v40.1.0 — Feature Overview Poster</title>
+  <desc id="desc">Six-pillar architectural overview of Rambler Bangla v40.1.0: 68 Morphe 2.6 patches for Gboard 18.5.4, movable Floating Voice Toolbar &amp; Shrinkable Circular Rambler+ Orb with animated perimeter waveform border &amp; GTA 5 radial wheel, RBLM v5 Context LM (116 BanglaBERT zero-FP confusables, 112.6k trigrams, 1,809 merges) + RBLR v2 Loanword Repair (16,412 pairs) + True Viterbi RBPN v2 &amp; Leak-Free RBCS v2 CRFs in 14.43 MB flat arrays, 16 zero-alloc waveform styles + 280 ms Commit Sweep &amp; 5 procedural Dictation Sounds, Second Toolbar Row &amp; Snippets &amp; Scripts (QuickJS-NG v0.18.0), Unlimited Undo &amp; Translate + Inline Spell Checker Chips + Emoji Kitchen Browse, Upgraded Patches UX with live status badges, and AMOLED Dark with SHA-256 OTA.</desc>
   <defs>
     <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -17,8 +17,8 @@
 
   <g font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
     <!-- Header -->
-    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v40.0.0</tspan></text>
-    <text x="44" y="78" font-size="14.2" fill="#AFC5DF">68 Morphe 2.6 Patches · 9 New Waveforms + Commit Sweep · Second Toolbar Row · QuickJS v0.18 · Unlimited Undo/Translate · RBLM v5 + RBLR v2 · GPL-3.0.</text>
+    <text x="44" y="52" font-size="25" font-weight="800" fill="#F2F6FC">Everything Inside Rambler Bangla <tspan fill="#F6B13E">v40.1.0</tspan></text>
+    <text x="44" y="78" font-size="14.2" fill="#AFC5DF">68 Morphe 2.6 Patches · Movable Floating Voice Toolbar &amp; Circular Orb · GTA 5 Radial Wheel · 16 Animated Border Waveforms · QuickJS v0.18 · RBLM v5 + RBLR v2.</text>
 
     <!-- Row 1 -->
     <!-- Card 1: Deterministic Orthography & RBLM v5 + RBLR v2 + CRFs -->
@@ -38,13 +38,13 @@
     <g transform="translate(450 104)">
       <rect width="380" height="202" rx="14" fill="url(#card)" stroke="#1E3D61" stroke-width="1.4"/>
       <rect x="14" y="0" width="352" height="3.5" rx="1.75" fill="#8BE3A8"/>
-      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.7">NEW IN v40.0.0 · 9 ZERO-ALLOC WAVEFORMS</text>
-      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Waveforms, Sweep &amp; Sounds</text>
-      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">5 new Listening + 4 Processing styles, 280 ms</text>
-      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">Commit Sweep, pinned live picker preview &amp; 5</text>
-      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">procedural 44.1 kHz Dictation Sounds + haptics.</text>
+      <text x="22" y="34" font-size="11.5" font-weight="700" fill="#8BE3A8" letter-spacing="0.7">NEW IN v40.1.0 · FLOATING TOOLBAR &amp; ORB</text>
+      <text x="22" y="64" font-size="17" font-weight="800" fill="#F2F6FC">Voice Toolbar, Orb &amp; 16 Waves</text>
+      <text x="22" y="92" font-size="12.8" fill="#C4D7EC">Drag Horizontal/Vertical pill or Circular Orb</text>
+      <text x="22" y="112" font-size="12.8" fill="#C4D7EC">anywhere, GTA 5 hold wheel, live 16-style</text>
+      <text x="22" y="132" font-size="12.8" fill="#C4D7EC">border waveform + 280 ms Sweep &amp; 5 Sounds.</text>
       <rect x="22" y="156" width="336" height="28" rx="7" fill="#061224" stroke="#1E3D61"/>
-      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Zero per-frame allocs · Per-Lang Instructions</text>
+      <text x="190" y="174" text-anchor="middle" font-size="10.8" font-weight="600" fill="#8BE3A8">Zero bottom popup · Zero per-frame allocs</text>
     </g>
 
     <!-- Card 3: Personalized Strip 2.0 -->

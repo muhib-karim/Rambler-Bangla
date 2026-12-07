@@ -281,6 +281,7 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewFinished(Object receiver) {
         try {
             RamblerLearnedFixesTracker.finishTracking();
+            RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.cancelPendingBanglaPreload();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
@@ -405,6 +406,7 @@ public final class RamblerAtMentionStripRuntime {
         } finally {
             RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
+            RamblerVoiceOrbRuntime.onInputWindowHidden();
             RamblerRowSwipeRuntime.onInputSessionChanged();
         }
     }

@@ -253,6 +253,7 @@ public final class RamblerHiddenFlagOverrideRuntime {
         if (RamblerEnhancementsSettings.isCredentialStorageUnlocked(context)) {
             RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(context);
             RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(context);
+            RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(context);
             V3801_POST_UNLOCK_CHECKED.set(true);
         }
         if (applyHidden) {
@@ -269,9 +270,9 @@ public final class RamblerHiddenFlagOverrideRuntime {
     }
 
     /**
-     * Completes one-time v38.0.1 / v39.0.1 upgrade migrations after the user unlocks from Direct
-     * Boot (when {@link #applyAtStartupIfNeeded(Context)} originally ran while CE storage was
-     * locked). O(1) atomic boolean fast-path once verified unlocked.
+     * Completes one-time v38.0.1 / v39.0.1 / v40.1.0 upgrade migrations after the user unlocks
+     * from Direct Boot (when {@link #applyAtStartupIfNeeded(Context)} originally ran while CE
+     * storage was locked). O(1) atomic boolean fast-path once verified unlocked.
      */
     public static void ensurePostUnlockMigrationIfNeeded(Context context) {
         if (context == null || V3801_POST_UNLOCK_CHECKED.get()) {
@@ -285,7 +286,8 @@ public final class RamblerHiddenFlagOverrideRuntime {
         }
         boolean migrated3801 = RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(context);
         boolean migrated3901 = RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(context);
-        if (migrated3801 || migrated3901) {
+        boolean migrated4010 = RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(context);
+        if (migrated3801 || migrated3901 || migrated4010) {
             applyVoiceToolbarOverrides(context);
             RamblerFlagRuntime.refreshLiveFlags();
         }

@@ -185,6 +185,14 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
             behavior.put("directToVoiceToolbar",
                     RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            behavior.put("floatingVoiceToolbarEnabled",
+                    RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(context));
+            behavior.put("floatingToolbarOrientation",
+                    RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
+            behavior.put("floatingToolbarShrunk",
+                    RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
+            behavior.put("floatingToolbarAutoStart",
+                    RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
             behavior.put("rowSwipeUndoEnabled",
                     RamblerEnhancementsSettings.readRowSwipeUndoEnabled(context));
             behavior.put("rowSwipeUndoMode",
@@ -560,29 +568,45 @@ public final class RamblerBackupManager {
                                     "autoCheckUpdates",
                                     RamblerEnhancementsSettings.DEFAULT_AUTO_CHECK_UPDATES));
                 }
-                if (behavior.has("nativeVoiceToolbarEnabled")) {
-                    RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(
-                            context,
-                            behavior.optBoolean(
-                                    "nativeVoiceToolbarEnabled",
-                                    RamblerEnhancementsSettings.DEFAULT_NATIVE_VOICE_TOOLBAR));
+                // Legacy Google "Seamless voice typing" (Native Voice Toolbar) was retired in
+                // v40.1.0 in favor of Rambler's Floating Voice Toolbar. Never let an older v40.0.0
+                // backup resurrect those removed Seamless flags with no Settings toggle to turn off.
+                if (behavior.has("nativeVoiceToolbarEnabled")
+                        || behavior.has("autoCollapseOnMic")
+                        || behavior.has("directToVoiceToolbar")) {
+                    RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
+                    RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, false);
+                    RamblerEnhancementsSettings.writeDirectToVoiceToolbar(context, false);
                     restoredVoiceToolbarFlags = true;
                 }
-                if (behavior.has("autoCollapseOnMic")) {
-                    RamblerEnhancementsSettings.writeAutoCollapseOnMic(
+                if (behavior.has("floatingVoiceToolbarEnabled")) {
+                    RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(
                             context,
                             behavior.optBoolean(
-                                    "autoCollapseOnMic",
-                                    RamblerEnhancementsSettings.DEFAULT_AUTO_COLLAPSE_ON_MIC));
-                    restoredVoiceToolbarFlags = true;
+                                    "floatingVoiceToolbarEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_FLOATING_VOICE_TOOLBAR_ENABLED));
+                    RamblerToolbarAccessPoint.refreshRegisteredControllers(context);
                 }
-                if (behavior.has("directToVoiceToolbar")) {
-                    RamblerEnhancementsSettings.writeDirectToVoiceToolbar(
+                if (behavior.has("floatingToolbarOrientation")) {
+                    RamblerEnhancementsSettings.writeFloatingToolbarOrientation(
+                            context,
+                            behavior.optString(
+                                    "floatingToolbarOrientation",
+                                    RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_ORIENTATION));
+                }
+                if (behavior.has("floatingToolbarShrunk")) {
+                    RamblerEnhancementsSettings.writeFloatingToolbarShrunk(
                             context,
                             behavior.optBoolean(
-                                    "directToVoiceToolbar",
-                                    RamblerEnhancementsSettings.DEFAULT_DIRECT_TO_VOICE_TOOLBAR));
-                    restoredVoiceToolbarFlags = true;
+                                    "floatingToolbarShrunk",
+                                    RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_SHRUNK));
+                }
+                if (behavior.has("floatingToolbarAutoStart")) {
+                    RamblerEnhancementsSettings.writeFloatingToolbarAutoStart(
+                            context,
+                            behavior.optBoolean(
+                                    "floatingToolbarAutoStart",
+                                    RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_AUTO_START));
                 }
                 boolean rowSwipeOk = true;
                 if (behavior.has("rowSwipeUndoEnabled")) {

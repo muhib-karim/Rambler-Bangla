@@ -161,6 +161,25 @@ public final class RamblerEnhancementsSettings {
             "rambler_auto_collapse_on_mic";
     public static final String PREF_KEY_DIRECT_TO_VOICE_TOOLBAR =
             "rambler_direct_to_voice_toolbar";
+    // v40.1.0 — Floating Voice Toolbar & Shrinkable Circular Rambler+ Orb
+    public static final String PREF_KEY_FLOATING_VOICE_TOOLBAR_ENABLED =
+            "pref_rambler_floating_voice_toolbar_enabled";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_ORIENTATION =
+            "pref_rambler_floating_toolbar_orientation";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_SHRUNK =
+            "pref_rambler_floating_toolbar_shrunk";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_AUTO_START =
+            "pref_rambler_floating_toolbar_auto_start";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_X_FRAC =
+            "pref_rambler_floating_toolbar_x_frac";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_Y_FRAC =
+            "pref_rambler_floating_toolbar_y_frac";
+    public static final String PREF_KEY_FLOATING_ORB_X_FRAC =
+            "pref_rambler_floating_orb_x_frac";
+    public static final String PREF_KEY_FLOATING_ORB_Y_FRAC =
+            "pref_rambler_floating_orb_y_frac";
+    public static final String PREF_KEY_FLOATING_ORB_HINT_SHOWN =
+            "pref_rambler_floating_orb_hint_shown";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -191,6 +210,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_v3801_defaults_migrated";
     public static final String PREF_KEY_V3901_DEFAULTS_MIGRATED =
             "pref_rambler_v3901_defaults_migrated";
+    public static final String PREF_KEY_V4010_DEFAULTS_MIGRATED =
+            "pref_rambler_v4010_defaults_migrated";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -281,9 +302,20 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
     public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
     public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
-    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
+    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = false;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
-    public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = true;
+    public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
+    public static final boolean DEFAULT_FLOATING_VOICE_TOOLBAR_ENABLED = true;
+    public static final String FLOATING_ORIENTATION_VERTICAL = "vertical";
+    public static final String FLOATING_ORIENTATION_HORIZONTAL = "horizontal";
+    public static final String DEFAULT_FLOATING_TOOLBAR_ORIENTATION = FLOATING_ORIENTATION_VERTICAL;
+    public static final boolean DEFAULT_FLOATING_TOOLBAR_SHRUNK = false;
+    public static final boolean DEFAULT_FLOATING_TOOLBAR_AUTO_START = false;
+    public static final float DEFAULT_FLOATING_TOOLBAR_X_FRAC = 0.03f;
+    public static final float DEFAULT_FLOATING_TOOLBAR_Y_FRAC = 0.45f;
+    public static final float DEFAULT_FLOATING_ORB_X_FRAC = -1f;
+    public static final float DEFAULT_FLOATING_ORB_Y_FRAC = -1f;
+    public static final boolean DEFAULT_FLOATING_ORB_HINT_SHOWN = false;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
     public static final boolean DEFAULT_DIRECT_ASR_ENABLED = false;
     public static final String DEFAULT_DIRECT_ASR_PACK_ID = "sherpa-whisper-small-bn-bd-int8";
@@ -1214,6 +1246,163 @@ public final class RamblerEnhancementsSettings {
         }
     }
 
+    public static boolean readFloatingVoiceToolbarEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_FLOATING_VOICE_TOOLBAR_ENABLED,
+                DEFAULT_FLOATING_VOICE_TOOLBAR_ENABLED);
+    }
+
+    public static boolean writeFloatingVoiceToolbarEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(
+                context, PREF_KEY_FLOATING_VOICE_TOOLBAR_ENABLED, enabled);
+    }
+
+    public static String normalizeFloatingToolbarOrientation(String orientation) {
+        if (orientation != null
+                && FLOATING_ORIENTATION_HORIZONTAL.equalsIgnoreCase(orientation.trim())) {
+            return FLOATING_ORIENTATION_HORIZONTAL;
+        }
+        return FLOATING_ORIENTATION_VERTICAL;
+    }
+
+    public static String readFloatingToolbarOrientation(Context context) {
+        return normalizeFloatingToolbarOrientation(readDedicatedString(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_ORIENTATION,
+                DEFAULT_FLOATING_TOOLBAR_ORIENTATION));
+    }
+
+    public static boolean writeFloatingToolbarOrientation(Context context, String orientation) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_ORIENTATION,
+                normalizeFloatingToolbarOrientation(orientation));
+    }
+
+    public static boolean readFloatingToolbarShrunk(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_SHRUNK,
+                DEFAULT_FLOATING_TOOLBAR_SHRUNK);
+    }
+
+    public static boolean writeFloatingToolbarShrunk(Context context, boolean shrunk) {
+        return writeDedicatedBoolean(context, PREF_KEY_FLOATING_TOOLBAR_SHRUNK, shrunk);
+    }
+
+    public static boolean readFloatingToolbarAutoStart(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_AUTO_START,
+                DEFAULT_FLOATING_TOOLBAR_AUTO_START);
+    }
+
+    public static boolean writeFloatingToolbarAutoStart(Context context, boolean autoStart) {
+        return writeDedicatedBoolean(context, PREF_KEY_FLOATING_TOOLBAR_AUTO_START, autoStart);
+    }
+
+    public static float readFloatingToolbarXFrac(Context context) {
+        float val = readDedicatedFloat(
+                context, PREF_KEY_FLOATING_TOOLBAR_X_FRAC, DEFAULT_FLOATING_TOOLBAR_X_FRAC);
+        return clampUnitFraction(val, DEFAULT_FLOATING_TOOLBAR_X_FRAC);
+    }
+
+    public static float readFloatingToolbarYFrac(Context context) {
+        float val = readDedicatedFloat(
+                context, PREF_KEY_FLOATING_TOOLBAR_Y_FRAC, DEFAULT_FLOATING_TOOLBAR_Y_FRAC);
+        return clampUnitFraction(val, DEFAULT_FLOATING_TOOLBAR_Y_FRAC);
+    }
+
+    public static boolean writeFloatingToolbarPosition(
+            Context context, float xFrac, float yFrac) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            if (prefs == null) {
+                return false;
+            }
+            float clampedX = clampUnitFraction(xFrac, DEFAULT_FLOATING_TOOLBAR_X_FRAC);
+            float clampedY = clampUnitFraction(yFrac, DEFAULT_FLOATING_TOOLBAR_Y_FRAC);
+            return prefs.edit()
+                    .putFloat(PREF_KEY_FLOATING_TOOLBAR_X_FRAC, clampedX)
+                    .putFloat(PREF_KEY_FLOATING_TOOLBAR_Y_FRAC, clampedY)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist floating toolbar position", err);
+            return false;
+        }
+    }
+
+    public static float readFloatingOrbXFrac(Context context) {
+        float val = readDedicatedFloat(
+                context, PREF_KEY_FLOATING_ORB_X_FRAC, DEFAULT_FLOATING_ORB_X_FRAC);
+        if (Float.isNaN(val) || Float.isInfinite(val) || val < 0f) {
+            return DEFAULT_FLOATING_ORB_X_FRAC;
+        }
+        return Math.min(1f, val);
+    }
+
+    public static float readFloatingOrbYFrac(Context context) {
+        float val = readDedicatedFloat(
+                context, PREF_KEY_FLOATING_ORB_Y_FRAC, DEFAULT_FLOATING_ORB_Y_FRAC);
+        if (Float.isNaN(val) || Float.isInfinite(val) || val < 0f) {
+            return DEFAULT_FLOATING_ORB_Y_FRAC;
+        }
+        return Math.min(1f, val);
+    }
+
+    public static boolean writeFloatingOrbPosition(Context context, float xFrac, float yFrac) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            if (prefs == null) {
+                return false;
+            }
+            float clampedX = clampUnitFraction(xFrac, 0.5f);
+            float clampedY = clampUnitFraction(yFrac, 0.5f);
+            return prefs.edit()
+                    .putFloat(PREF_KEY_FLOATING_ORB_X_FRAC, clampedX)
+                    .putFloat(PREF_KEY_FLOATING_ORB_Y_FRAC, clampedY)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist floating orb position", err);
+            return false;
+        }
+    }
+
+    public static boolean readFloatingOrbHintShown(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_FLOATING_ORB_HINT_SHOWN, DEFAULT_FLOATING_ORB_HINT_SHOWN);
+    }
+
+    public static boolean writeFloatingOrbHintShown(Context context, boolean shown) {
+        return writeDedicatedBoolean(context, PREF_KEY_FLOATING_ORB_HINT_SHOWN, shown);
+    }
+
+    public static boolean resetFloatingToolbarPositions(Context context) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            if (prefs == null) {
+                return false;
+            }
+            return prefs.edit()
+                    .remove(PREF_KEY_FLOATING_TOOLBAR_X_FRAC)
+                    .remove(PREF_KEY_FLOATING_TOOLBAR_Y_FRAC)
+                    .remove(PREF_KEY_FLOATING_ORB_X_FRAC)
+                    .remove(PREF_KEY_FLOATING_ORB_Y_FRAC)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to reset floating toolbar positions", err);
+            return false;
+        }
+    }
+
+    private static float clampUnitFraction(float value, float fallback) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) {
+            return fallback;
+        }
+        return Math.max(0f, Math.min(1f, value));
+    }
+
     public static boolean writeSpacebarLongPressRamblerEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER, enabled);
     }
@@ -1526,6 +1715,31 @@ public final class RamblerEnhancementsSettings {
         return ok;
     }
 
+    /**
+     * One-time v40.1.0 upgrade migration (runs only once CE storage is unlocked):
+     * disables legacy Google "Seamless voice typing" (Native Voice Toolbar) flags for upgrading
+     * v40.0.0 users so only the single clean Rambler Floating Voice Toolbar entry appears in
+     * Gboard's 4-square quick menu.
+     */
+    public static boolean migrateV4010DefaultsIfNeeded(Context context) {
+        if (context == null || !isCredentialStorageUnlocked(context)) {
+            return false;
+        }
+        if (readCredentialBoolean(context, PREF_KEY_V4010_DEFAULTS_MIGRATED, false)) {
+            return false;
+        }
+        boolean ok = true;
+        ok &= writeCredentialBoolean(context, PREF_KEY_NATIVE_VOICE_TOOLBAR, false);
+        ok &= writeCredentialBoolean(context, PREF_KEY_AUTO_COLLAPSE_ON_MIC, false);
+        ok &= writeCredentialBoolean(context, PREF_KEY_DIRECT_TO_VOICE_TOOLBAR, false);
+        if (ok) {
+            writeCredentialBoolean(context, PREF_KEY_V4010_DEFAULTS_MIGRATED, true);
+        }
+        RamblerFlagRuntime.seedApplicationContext(context);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
     public static RamblerDirectAsrController.Config buildDirectAsrControllerConfig(Context context) {
         String mode = readDirectAsrMode(context);
         String apiKey = readDirectAsrApiKey(context);
@@ -1762,6 +1976,21 @@ public final class RamblerEnhancementsSettings {
         } catch (Throwable err) {
             logWarningSafely("Failed to persist setting " + key, err);
             return false;
+        }
+    }
+
+    private static float readDedicatedFloat(Context context, String key, float fallback) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return fallback;
+        }
+        try {
+            if (!prefs.contains(key)) {
+                return fallback;
+            }
+            return prefs.getFloat(key, fallback);
+        } catch (Throwable ignored) {
+            return fallback;
         }
     }
 

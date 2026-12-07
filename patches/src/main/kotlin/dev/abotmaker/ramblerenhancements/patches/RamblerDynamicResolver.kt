@@ -6,6 +6,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -198,9 +199,23 @@ internal data class SpacebarTriggerTargets(
 )
 
 internal data class VoiceOrbTargets(
+    val computeInsetsMethod: MutableMethod,
+    val configurationChangedMethod: MutableMethod?,
     val accessPointsPanelMeasureMethod: MutableMethod?,
+    val imeManagerClass: String,
+    val imeManagerGetInstance: String,
+    val imeManagerGetCurrent: String,
+    val imeManagerSwitch: String,
+    val enabledEntriesClass: String,
+    val enabledEntriesMethod: String,
+    val switchSourceClass: String,
+    val switchSourceField: String,
     val nativeToolbarClass: String,
     val nativeToolbarOpen: String,
+    val nativeToolbarClose: String,
+    val ramblerUiModeSelectMethod: MutableMethod? = null,
+    val ramblerUiVkAreaEnumType: String? = null,
+    val ramblerUiVkAreaEnumField: String? = null,
 )
 
 internal data class NativeVoiceToolbarRamblerFixTargets(
@@ -278,17 +293,33 @@ internal object RamblerDynamicResolver {
         "Lcom/google/android/apps/inputmethod/libs/agenticdictation/settings/VoiceCorrectionListFragment;"
     private const val ACCESS_POINTS_PANEL_TYPE =
         "Lcom/google/android/libraries/inputmethod/accesspoint/widget/AccessPointsPanel;"
+    private const val INPUT_METHOD_SERVICE_TYPE =
+        "Landroid/inputmethodservice/InputMethodService;"
+    private const val INPUT_METHOD_SERVICE_INSETS_TYPE =
+        "Landroid/inputmethodservice/InputMethodService\$Insets;"
+    private const val CONFIGURATION_TYPE = "Landroid/content/res/Configuration;"
+    private const val INPUT_VIEW_TYPE =
+        "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
 
     private const val AGENTIC_EXTENSION_LOG_TAG =
         "com/google/android/apps/inputmethod/libs/agenticdictation/extension/AgenticDictationExtension"
     private const val ABSTRACT_UI_CONTROLLER_LOG_TAG =
         "com/google/android/apps/inputmethod/libs/agenticdictation/ui/impl/AbstractRamblerUiController"
+    private const val DEFAULT_RAMBLER_UI_MANAGER_LOG_TAG =
+        "com/google/android/apps/inputmethod/libs/agenticdictation/ui/impl/DefaultRamblerUiManager"
     private const val FLAG_FACTORY_LOG_TAG =
         "com/google/android/libraries/inputmethod/flag/FlagFactory"
 
     private const val FLOAT_BITS_0_25 = 0x3e800000
     private const val FLOAT_BITS_0_75 = 0x3f400000
     private const val FLOAT_BITS_1_3 = 0x3fa66666
+
+    private data class RamblerUiModeSelectMatch(
+        val ownerType: String,
+        val method: Method,
+        val vkAreaEnumType: String,
+        val vkAreaEnumField: String,
+    )
 
     fun resolvePreferenceLaunchTargets(context: BytecodePatchContext): PreferenceLaunchTargets {
         val prefClassDef = context.classDefByOrNull(ANDROIDX_PREFERENCE_TYPE)
@@ -2394,31 +2425,136 @@ internal object RamblerDynamicResolver {
     }
 
     /**
-     * Dynamically fingerprints legacy {@code AccessPointsPanel.onMeasure} and
-     * {@code AccessoryInputModeNotification} (native Collapsed Voice Toolbar open) so toolbar
-     * grid compaction and Native Voice Toolbar work across obfuscated Gboard versions.
+     * Dynamically fingerprints Gboard's {@code InputMethodService.onComputeInsets} &
+     * {@code onConfigurationChanged}, legacy {@code AccessPointsPanel.onMeasure},
+     * {@code InputMethodEntryManager} (language switching),
+     * {@code EnabledInputMethodEntriesNotification} (enabled keyboard list),
+     * {@code AccessoryInputModeNotification} (native Collapsed Voice Toolbar open/close), and
+     * {@code DefaultRamblerUiManager}'s static view-area mode selector ({@code Lfln;->g()Lqcl;}
+     * on 18.5.4) so the v40.1.0 Floating Voice Toolbar & Shrinkable Circular Orb works across
+     * obfuscated Gboard versions without hardcoded names.
      */
-    fun resolveVoiceOrbTargets(context: BytecodePatchContext): VoiceOrbTargets {
-        var nativeToolbarDef: ClassDef? = null
+    fun resolveVoiceOrbTargets(context: BytecodePatchContext): VoiceOrbTargets =
+        resolveVoiceOrbTargets(
+            forEachClass = { block -> context.classDefForEach(block) },
+            classDefByOrNull = { type -> context.classDefByOrNull(type) },
+            mutableClassDefBy = { type -> context.mutableClassDefBy(type) },
+        )
 
-        context.classDefForEach { cls ->
-            if (nativeToolbarDef != null) return@classDefForEach
+    internal fun resolveVoiceOrbTargets(
+        forEachClass: ((ClassDef) -> Unit) -> Unit,
+        classDefByOrNull: (String) -> ClassDef?,
+        mutableClassDefBy: (String) -> MutableClass,
+    ): VoiceOrbTargets {
+        val computeInsetsCandidates = mutableListOf<Pair<ClassDef, Method>>()
+        var imeManagerDef: ClassDef? = null
+        var enabledEntriesTagDef: ClassDef? = null
+        var nativeToolbarDef: ClassDef? = null
+        val defaultUiManagerClinitCandidates = mutableListOf<ClassDef>()
+        val defaultUiManagerAnyMethodCandidates = mutableListOf<ClassDef>()
+        val allClasses = mutableListOf<ClassDef>()
+
+        forEachClass { cls ->
+            allClasses.add(cls)
+            var matchedUiMgrInClinit = false
+            var matchedUiMgrInOtherMethod = false
             for (method in cls.methods) {
+                if (method.name == "onComputeInsets" &&
+                    (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                    (method.accessFlags and AccessFlags.ABSTRACT.value) == 0 &&
+                    method.returnType == "V" &&
+                    method.parameterTypes.map { it.toString() } == listOf(INPUT_METHOD_SERVICE_INSETS_TYPE) &&
+                    method.implementation != null
+                ) {
+                    computeInsetsCandidates.add(cls to method)
+                }
                 if (method.name == "getDumpableTag" &&
                     (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
                     method.parameterTypes.isEmpty() &&
-                    method.returnType == STRING_TYPE &&
-                    method.containsString("AccessoryInputModeNotification")
+                    method.returnType == STRING_TYPE
                 ) {
-                    nativeToolbarDef = cls
-                    break
+                    if (imeManagerDef == null && method.containsString("InputMethodEntryManager")) {
+                        imeManagerDef = cls
+                    }
+                    if (enabledEntriesTagDef == null &&
+                        method.containsString("EnabledInputMethodEntriesNotification")
+                    ) {
+                        enabledEntriesTagDef = cls
+                    }
+                    if (nativeToolbarDef == null &&
+                        method.containsString("AccessoryInputModeNotification")
+                    ) {
+                        nativeToolbarDef = cls
+                    }
                 }
+                if (method.name == "<clinit>" &&
+                    method.containsString(DEFAULT_RAMBLER_UI_MANAGER_LOG_TAG)
+                ) {
+                    matchedUiMgrInClinit = true
+                } else if (!matchedUiMgrInClinit &&
+                    method.containsString(DEFAULT_RAMBLER_UI_MANAGER_LOG_TAG)
+                ) {
+                    matchedUiMgrInOtherMethod = true
+                }
+            }
+            if (matchedUiMgrInClinit) {
+                defaultUiManagerClinitCandidates.add(cls)
+            } else if (matchedUiMgrInOtherMethod) {
+                defaultUiManagerAnyMethodCandidates.add(cls)
             }
         }
 
-        val accessPointsPanelMeasureMethod = context.classDefByOrNull(ACCESS_POINTS_PANEL_TYPE)
+        if (computeInsetsCandidates.isEmpty()) {
+            throw PatchException(
+                "Could not locate InputMethodService.onComputeInsets(InputMethodService\$Insets)V in target APK.",
+            )
+        }
+
+        fun scoreComputeInsets(pair: Pair<ClassDef, Method>): Long {
+            val (cls, method) = pair
+            var score = 0L
+            val isConcrete = (cls.accessFlags and (AccessFlags.INTERFACE.value or AccessFlags.ABSTRACT.value)) == 0
+            if (isConcrete) score += 100L
+            if (cls.superclass == INPUT_METHOD_SERVICE_TYPE) score += 50L
+            if (method.referencesType(INPUT_VIEW_TYPE) ||
+                cls.instanceFields.any { it.type == INPUT_VIEW_TYPE }
+            ) {
+                score += 40L
+            }
+            val referencesVisibleTopInsets = method.hasInstruction { insn ->
+                val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                fRef?.definingClass == INPUT_METHOD_SERVICE_INSETS_TYPE &&
+                    fRef.name == "visibleTopInsets"
+            }
+            if (referencesVisibleTopInsets) score += 40L
+            val insnCount = (method.implementation?.instructions?.count() ?: 0).coerceAtMost(999_999)
+            return score * 1_000_000L + insnCount.toLong()
+        }
+
+        val bestComputeInsets = computeInsetsCandidates.maxByOrNull { scoreComputeInsets(it) }!!
+        val computeInsetsClass = mutableClassDefBy(bestComputeInsets.first.type)
+        val computeInsetsMethod = computeInsetsClass.methods.singleOrNull { m ->
+            m.name == "onComputeInsets" &&
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                (m.accessFlags and AccessFlags.ABSTRACT.value) == 0 &&
+                m.returnType == "V" &&
+                m.parameterTypes.map { it.toString() } == listOf(INPUT_METHOD_SERVICE_INSETS_TYPE)
+        } ?: throw PatchException(
+            "Could not resolve mutable onComputeInsets(InputMethodService\$Insets)V on ${computeInsetsClass.type}",
+        )
+
+        val configurationChangedMethod = computeInsetsClass.methods.singleOrNull { m ->
+            m.name == "onConfigurationChanged" &&
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                (m.accessFlags and AccessFlags.ABSTRACT.value) == 0 &&
+                m.returnType == "V" &&
+                m.parameterTypes.map { it.toString() } == listOf(CONFIGURATION_TYPE) &&
+                m.implementation != null
+        }
+
+        val accessPointsPanelMeasureMethod = classDefByOrNull(ACCESS_POINTS_PANEL_TYPE)
             ?.let { panelDef ->
-                val mutablePanel = context.mutableClassDefBy(panelDef.type)
+                val mutablePanel = mutableClassDefBy(panelDef.type)
                 mutablePanel.methods.singleOrNull { m ->
                     m.name == "onMeasure" &&
                         (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
@@ -2430,8 +2566,98 @@ internal object RamblerDynamicResolver {
             }
 
         // Verified Gboard 18.5.4 defaults; overridden dynamically when resolved below.
+        var imeManagerClass = "pga"
+        var imeManagerGetInstance = "F"
+        var imeManagerGetCurrent = "C"
+        var imeManagerSwitch = "l"
+        var enabledEntriesClass = "peu"
+        var enabledEntriesMethod = "a"
+        var switchSourceClass = "pfi"
+        var switchSourceField = "c"
         var nativeToolbarClass = "msg"
         var nativeToolbarOpen = "p"
+        var nativeToolbarClose = "k"
+
+        var resolvedEnabledEntries = false
+        val mgrDef = imeManagerDef
+        if (mgrDef != null) {
+            imeManagerClass = descriptorToJavaName(mgrDef.type)
+            mgrDef.methods.singleOrNull { m ->
+                (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                    m.parameterTypes.map { it.toString() } == listOf(CONTEXT_TYPE) &&
+                    m.returnType == mgrDef.type
+            }?.let { imeManagerGetInstance = it.name }
+
+            val switchMethod = mgrDef.methods.singleOrNull { m ->
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                    m.returnType == "V" &&
+                    m.parameterTypes.size == 2 &&
+                    m.parameterTypes[0].toString().startsWith("L") &&
+                    m.parameterTypes[1].toString().startsWith("L") &&
+                    m.containsString("setCurrentInputMethodEntry")
+            }
+            if (switchMethod != null) {
+                imeManagerSwitch = switchMethod.name
+                val entryType = switchMethod.parameterTypes[0].toString()
+                val sourceType = switchMethod.parameterTypes[1].toString()
+
+                mgrDef.methods.singleOrNull { m ->
+                    (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                        m.parameterTypes.isEmpty() &&
+                        m.returnType == entryType
+                }?.let { imeManagerGetCurrent = it.name }
+
+                switchSourceClass = descriptorToJavaName(sourceType)
+                classDefByOrNull(sourceType)?.let { sourceEnumDef ->
+                    findEnumFieldByName(sourceEnumDef, "LANGUAGE_PICKER")?.let { field ->
+                        switchSourceField = field
+                    }
+                }
+
+                val switchInsns = switchMethod.implementation?.instructions?.toList().orEmpty()
+                val enabledCall = switchInsns.firstNotNullOfOrNull { insn ->
+                    if (insn.opcode != Opcode.INVOKE_STATIC && insn.opcode != Opcode.INVOKE_STATIC_RANGE) {
+                        return@firstNotNullOfOrNull null
+                    }
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        ?: return@firstNotNullOfOrNull null
+                    if (ref.parameterTypes.isEmpty() &&
+                        ref.returnType.startsWith("L") &&
+                        ref.returnType != sourceType &&
+                        ref.definingClass != mgrDef.type
+                    ) {
+                        val defCls = classDefByOrNull(ref.definingClass)
+                        val isEnabledHolder = defCls?.methods?.any { dm ->
+                            dm.name == "getDumpableTag" &&
+                                dm.parameterTypes.isEmpty() &&
+                                dm.containsString("EnabledInputMethodEntriesNotification")
+                        } == true
+                        if (isEnabledHolder) ref else null
+                    } else {
+                        null
+                    }
+                }
+                if (enabledCall != null) {
+                    enabledEntriesClass = descriptorToJavaName(enabledCall.definingClass)
+                    enabledEntriesMethod = enabledCall.name
+                    resolvedEnabledEntries = true
+                }
+            }
+        }
+
+        val holderDef = enabledEntriesTagDef
+        if (!resolvedEnabledEntries && holderDef != null) {
+            val staticGetter = holderDef.methods.singleOrNull { m ->
+                (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                    m.parameterTypes.isEmpty() &&
+                    m.returnType.startsWith("L") &&
+                    m.returnType != holderDef.type
+            }
+            if (staticGetter != null) {
+                enabledEntriesClass = descriptorToJavaName(holderDef.type)
+                enabledEntriesMethod = staticGetter.name
+            }
+        }
 
         val toolbarDef = nativeToolbarDef
         if (toolbarDef != null) {
@@ -2446,10 +2672,17 @@ internal object RamblerDynamicResolver {
             }
             if (startModeMethod != null) {
                 val modeEnumType = startModeMethod.parameterTypes[0].toString()
-                val modeEnumDef = context.classDefByOrNull(modeEnumType)
+                val modeEnumDef = classDefByOrNull(modeEnumType)
                 val voiceEnumField = modeEnumDef?.let { findEnumFieldByName(it, "VOICE") }
-                if (voiceEnumField != null) {
-                    toolbarDef.methods.singleOrNull { m ->
+                val modeEnumArrayType = "[$modeEnumType"
+
+                fun findStaticModeInvoker(
+                    targetMethod: Method?,
+                    targetParams: List<String>,
+                    enumFieldName: String,
+                ): String? {
+                    if (targetMethod == null) return null
+                    return toolbarDef.methods.singleOrNull { m ->
                         (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
                             m.parameterTypes.isEmpty() &&
                             m.returnType == "V" &&
@@ -2457,25 +2690,276 @@ internal object RamblerDynamicResolver {
                                 val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference
                                 (insn.opcode == Opcode.INVOKE_STATIC || insn.opcode == Opcode.INVOKE_STATIC_RANGE) &&
                                     mr?.definingClass == toolbarDef.type &&
-                                    mr.name == startModeMethod.name &&
-                                    mr.parameterTypes.map { it.toString() } == listOf(modeEnumType, "Z")
+                                    mr.name == targetMethod.name &&
+                                    mr.parameterTypes.map { it.toString() } == targetParams
                             } &&
                             m.hasInstruction { insn ->
                                 val fr = (insn as? ReferenceInstruction)?.reference as? FieldReference
                                 insn.opcode == Opcode.SGET_OBJECT &&
                                     fr?.definingClass == modeEnumType &&
-                                    fr.name == voiceEnumField &&
+                                    fr.name == enumFieldName &&
                                     fr.type == modeEnumType
                             }
-                    }?.name?.let { nativeToolbarOpen = it }
+                    }?.name
+                }
+
+                // Exit-mode dispatcher accepts varargs/array of mode enum: static D([Lmqz;)V
+                val removeModesMethod = toolbarDef.methods.singleOrNull { m ->
+                    (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                        m.parameterTypes.size == 1 &&
+                        m.parameterTypes[0].toString() == modeEnumArrayType &&
+                        m.returnType == "V" &&
+                        m.containsString("AccessoryInputModeNotification.notifyEndMode->NotificationCenter.notify")
+                } ?: toolbarDef.methods.firstOrNull { m ->
+                    (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                        m.parameterTypes.size == 1 &&
+                        m.parameterTypes[0].toString() == modeEnumArrayType &&
+                        m.returnType == "V"
+                }
+
+                if (voiceEnumField != null) {
+                    findStaticModeInvoker(startModeMethod, listOf(modeEnumType, "Z"), voiceEnumField)
+                        ?.let { nativeToolbarOpen = it }
+                    findStaticModeInvoker(removeModesMethod, listOf(modeEnumArrayType), voiceEnumField)
+                        ?.let { nativeToolbarClose = it }
                 }
             }
         }
 
+        // Resolve DefaultRamblerUiManager static zero-arg view-area mode selector
+        // (Lfln;->g()Lqcl; on 18.5.4) that calls AccessoryInputModeNotification.x()Z and returns
+        // either normal VK (HEADER, Lqcl.a) or bottom-popup widget (WIDGET, Lqcl.d).
+        fun matchRamblerUiModeSelectMethod(
+            owner: ClassDef,
+            method: Method,
+            requireHeaderWidgetEnumNames: Boolean,
+        ): RamblerUiModeSelectMatch? {
+            if ((method.accessFlags and AccessFlags.STATIC.value) == 0 ||
+                (method.accessFlags and AccessFlags.ABSTRACT.value) != 0 ||
+                method.parameterTypes.isNotEmpty()
+            ) {
+                return null
+            }
+            val retType = method.returnType
+            if (!retType.startsWith("L") ||
+                retType == STRING_TYPE ||
+                retType == OBJECT_TYPE ||
+                retType == owner.type
+            ) {
+                return null
+            }
+            val retEnumDef = classDefByOrNull(retType)
+            if (retEnumDef != null && retEnumDef.superclass != "Ljava/lang/Enum;") {
+                return null
+            }
+            val insns = method.implementation?.instructions?.toList() ?: return null
+            if (insns.size < 6) return null
+
+            val codeAddrs = IntArray(insns.size)
+            var addr = 0
+            for (k in insns.indices) {
+                codeAddrs[k] = addr
+                addr += insns[k].codeUnits
+            }
+
+            fun resolveBranchTargetIndex(branchIdx: Int): Int? {
+                val insn = insns[branchIdx]
+                val targetAddr = if (insn is BuilderOffsetInstruction) {
+                    insn.target.location.codeAddress
+                } else {
+                    val off = (insn as? OffsetInstruction)?.codeOffset ?: return null
+                    codeAddrs[branchIdx] + off
+                }
+                val idx = codeAddrs.indexOfFirst { it == targetAddr }
+                return if (idx >= 0) idx else null
+            }
+
+            // Locate static zero-arg ()Z call (AccessoryInputModeNotification.x()Z when present).
+            val condInvokeIdx = insns.indices.firstOrNull { idx ->
+                val insn = insns[idx]
+                if (insn.opcode != Opcode.INVOKE_STATIC && insn.opcode != Opcode.INVOKE_STATIC_RANGE) {
+                    return@firstOrNull false
+                }
+                val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ?: return@firstOrNull false
+                val ownerMatches = toolbarDef == null || mr.definingClass == toolbarDef.type
+                ownerMatches && mr.parameterTypes.isEmpty() && mr.returnType == "Z"
+            } ?: return null
+
+            val moveRes = insns.getOrNull(condInvokeIdx + 1) ?: return null
+            if (moveRes.opcode != Opcode.MOVE_RESULT) return null
+            val condReg = (moveRes as? OneRegisterInstruction)?.registerA ?: return null
+
+            val branchIdx = ((condInvokeIdx + 2) until insns.size).firstOrNull { idx ->
+                val insn = insns[idx]
+                (insn.opcode == Opcode.IF_EQZ || insn.opcode == Opcode.IF_NEZ) &&
+                    (insn as? OneRegisterInstruction)?.registerA == condReg
+            } ?: return null
+
+            val targetIdx = resolveBranchTargetIndex(branchIdx) ?: return null
+            if (targetIdx <= branchIdx) return null
+
+            fun enumSgetsInRange(range: IntRange): Set<String> {
+                val found = linkedSetOf<String>()
+                for (i in range) {
+                    val insn = insns[i]
+                    if (insn.opcode == Opcode.SGET_OBJECT) {
+                        val fr = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                        if (fr?.definingClass == retType && fr.type == retType) {
+                            found += fr.name
+                        }
+                    }
+                }
+                return found
+            }
+
+            val allEnumFields = enumSgetsInRange(insns.indices)
+            if (allEnumFields.size != 2) return null
+
+            val fallthroughFields = enumSgetsInRange((branchIdx + 1) until targetIdx)
+            val targetFields = enumSgetsInRange(targetIdx until insns.size)
+            if (fallthroughFields.size != 1 || targetFields.size != 1) return null
+            val fallthroughField = fallthroughFields.single()
+            val targetField = targetFields.single()
+            if (fallthroughField == targetField) return null
+
+            val hasReturnObject = ((branchIdx + 1) until insns.size).any {
+                insns[it].opcode == Opcode.RETURN_OBJECT
+            }
+            if (!hasReturnObject) return null
+
+            val branchOp = insns[branchIdx].opcode
+            val vkField = if (branchOp == Opcode.IF_EQZ) fallthroughField else targetField
+            val widgetField = if (branchOp == Opcode.IF_EQZ) targetField else fallthroughField
+
+            val headerEnumField = retEnumDef?.let { findEnumFieldByName(it, "HEADER") }
+            val widgetEnumField = retEnumDef?.let { findEnumFieldByName(it, "WIDGET") }
+            if (requireHeaderWidgetEnumNames && (headerEnumField == null || widgetEnumField == null)) {
+                return null
+            }
+            if (headerEnumField != null && widgetEnumField != null) {
+                if (vkField != headerEnumField || widgetField != widgetEnumField) {
+                    return null
+                }
+            }
+
+            return RamblerUiModeSelectMatch(
+                ownerType = owner.type,
+                method = method,
+                vkAreaEnumType = retType,
+                vkAreaEnumField = vkField,
+            )
+        }
+
+        val defaultUiManagerDef: ClassDef? = when {
+            defaultUiManagerClinitCandidates.size == 1 -> defaultUiManagerClinitCandidates.single()
+            defaultUiManagerClinitCandidates.size > 1 -> throw PatchException(
+                "FAIL-CLOSED: Ambiguous DefaultRamblerUiManager classes: " +
+                    defaultUiManagerClinitCandidates.map { it.type },
+            )
+            defaultUiManagerAnyMethodCandidates.isNotEmpty() -> {
+                val filtered = defaultUiManagerAnyMethodCandidates.filter { cls ->
+                    cls.methods.any { m ->
+                        (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                            (m.accessFlags and AccessFlags.ABSTRACT.value) == 0 &&
+                            m.parameterTypes.isEmpty() &&
+                            m.returnType.startsWith("L") &&
+                            m.returnType != STRING_TYPE &&
+                            m.returnType != OBJECT_TYPE &&
+                            m.returnType != cls.type &&
+                            m.implementation != null
+                    }
+                }
+                when {
+                    filtered.size == 1 -> filtered.single()
+                    filtered.size > 1 -> throw PatchException(
+                        "FAIL-CLOSED: Ambiguous DefaultRamblerUiManager fallback classes: " +
+                            filtered.map { it.type },
+                    )
+                    else -> null
+                }
+            }
+            else -> null
+        }
+
+        var ramblerUiModeSelectMethod: MutableMethod? = null
+        var ramblerUiVkAreaEnumType: String? = null
+        var ramblerUiVkAreaEnumField: String? = null
+
+        val modeSelectMatch: RamblerUiModeSelectMatch? = if (defaultUiManagerDef != null) {
+            val matches = defaultUiManagerDef.methods.mapNotNull { m ->
+                matchRamblerUiModeSelectMethod(
+                    owner = defaultUiManagerDef,
+                    method = m,
+                    requireHeaderWidgetEnumNames = false,
+                )
+            }
+            if (matches.size != 1) {
+                throw PatchException(
+                    "FAIL-CLOSED: DefaultRamblerUiManager (${defaultUiManagerDef.type}) exists in " +
+                        "target APK, but its static zero-arg view-area mode selector did not match " +
+                        "uniquely (found ${matches.size} matches).",
+                )
+            }
+            matches.single()
+        } else if (toolbarDef != null) {
+            // Structural fallback if log tag string is ever stripped in a future Gboard build:
+            // requires exact HEADER/WIDGET enum constants and AccessoryInputModeNotification ()Z call.
+            val structuralMatches = allClasses
+                .filter { it.type != toolbarDef.type }
+                .flatMap { cls ->
+                    cls.methods.mapNotNull { m ->
+                        matchRamblerUiModeSelectMethod(
+                            owner = cls,
+                            method = m,
+                            requireHeaderWidgetEnumNames = true,
+                        )
+                    }
+                }
+            if (structuralMatches.size > 1) {
+                throw PatchException(
+                    "FAIL-CLOSED: Multiple structural DefaultRamblerUiManager mode-selector " +
+                        "matches found: ${structuralMatches.map { "${it.ownerType}->${it.method.name}" }}",
+                )
+            }
+            structuralMatches.singleOrNull()
+        } else {
+            null
+        }
+
+        if (modeSelectMatch != null) {
+            val mutableUiMgr = mutableClassDefBy(modeSelectMatch.ownerType)
+            ramblerUiModeSelectMethod = mutableUiMgr.methods.singleOrNull { m ->
+                m.name == modeSelectMatch.method.name &&
+                    (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                    m.parameterTypes.isEmpty() &&
+                    m.returnType == modeSelectMatch.vkAreaEnumType
+            } ?: throw PatchException(
+                "FAIL-CLOSED: Could not resolve mutable ${modeSelectMatch.ownerType}->" +
+                    "${modeSelectMatch.method.name}()${modeSelectMatch.vkAreaEnumType}",
+            )
+            ramblerUiVkAreaEnumType = modeSelectMatch.vkAreaEnumType
+            ramblerUiVkAreaEnumField = modeSelectMatch.vkAreaEnumField
+        }
+
         return VoiceOrbTargets(
+            computeInsetsMethod = computeInsetsMethod,
+            configurationChangedMethod = configurationChangedMethod,
             accessPointsPanelMeasureMethod = accessPointsPanelMeasureMethod,
+            imeManagerClass = imeManagerClass,
+            imeManagerGetInstance = imeManagerGetInstance,
+            imeManagerGetCurrent = imeManagerGetCurrent,
+            imeManagerSwitch = imeManagerSwitch,
+            enabledEntriesClass = enabledEntriesClass,
+            enabledEntriesMethod = enabledEntriesMethod,
+            switchSourceClass = switchSourceClass,
+            switchSourceField = switchSourceField,
             nativeToolbarClass = nativeToolbarClass,
             nativeToolbarOpen = nativeToolbarOpen,
+            nativeToolbarClose = nativeToolbarClose,
+            ramblerUiModeSelectMethod = ramblerUiModeSelectMethod,
+            ramblerUiVkAreaEnumType = ramblerUiVkAreaEnumType,
+            ramblerUiVkAreaEnumField = ramblerUiVkAreaEnumField,
         )
     }
 

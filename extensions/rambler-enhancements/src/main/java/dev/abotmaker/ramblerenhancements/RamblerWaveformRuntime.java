@@ -105,16 +105,19 @@ public final class RamblerWaveformRuntime {
     /** Clears any active commit sweep when a new dictation session starts. */
     public static void onVoiceStart() {
         commitSweepStartMs = 0L;
+        RamblerVoiceOrbRuntime.onVoiceSessionStart();
     }
 
     /** Clears any active commit sweep when a dictation session aborts or errors. */
     public static void onVoiceAbort() {
         commitSweepStartMs = 0L;
+        RamblerVoiceOrbRuntime.onVoiceStop();
     }
 
     /** Triggers a smooth 280 ms incandescent commit sweep across the active waveform bar. */
     public static void onDictationCommitted() {
         commitSweepStartMs = SystemClock.uptimeMillis();
+        RamblerVoiceOrbRuntime.onDictationCommitted();
     }
 
     public static void onAttach(View view, Drawable drawable) {
@@ -142,6 +145,7 @@ public final class RamblerWaveformRuntime {
 
     public static void onSpeechLevel(int level, Drawable drawable, View view) {
         try {
+            RamblerVoiceOrbRuntime.onVoiceSpeechLevel(level);
             if (view != null && applicationContext == null) {
                 seedApplicationContext(view.getContext());
             }

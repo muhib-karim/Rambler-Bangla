@@ -36,6 +36,7 @@ public final class RamblerToolbarAccessPoint {
     public static final String TOKEN = "rambler_enhancements";
     public static final String LABEL = "Rambler";
     public static final String VOICE_ORB_TOKEN = "rambler_voice_orb";
+    public static final String VOICE_ORB_LABEL = "Voice Toolbar";
 
     private static final Map<Object, WeakReference<Context>> CONTROLLERS =
             Collections.synchronizedMap(new WeakHashMap<Object, WeakReference<Context>>());
@@ -60,9 +61,8 @@ public final class RamblerToolbarAccessPoint {
     }
 
     static boolean shouldIncludeVoiceOrb(Context context) {
-        // Custom Voice Orb quick-menu entry is retired in v37.3.1 in favor of Gboard's built-in
-        // horizontal & vertical Native Voice Toolbar (with fixed VOICE -> RAMBLER transitions).
-        return false;
+        return RamblerDynamicConfig.FEATURE_VOICE_ORB
+                && RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(context);
     }
 
     public static Object includeOrderCatalog(Context context, Object original) {
@@ -157,6 +157,15 @@ public final class RamblerToolbarAccessPoint {
                     createRamblerToolbarIcon(context),
                     LABEL,
                     new OpenRamblerAction(context));
+        }
+        if (includeVoiceOrb) {
+            registerAccessPoint(
+                    handles,
+                    controller,
+                    VOICE_ORB_TOKEN,
+                    createVoiceToolbarIcon(context),
+                    VOICE_ORB_LABEL,
+                    new ToggleVoiceToolbarAction(context));
         }
     }
 
@@ -315,6 +324,87 @@ public final class RamblerToolbarAccessPoint {
         }
     }
 
+    /**
+     * Draws a crisp 24dp monochrome floating-toolbar pill + Rambler+ mic-sparkle icon in pure
+     * white so Gboard's toolbar ImageView tints it automatically for Light, Dark, AMOLED, and
+     * Material You themes.
+     */
+    static Icon createVoiceToolbarIcon(Context context) {
+        try {
+            DisplayMetrics dm = context.getResources().getDisplayMetrics();
+            float density = dm.density > 0f ? dm.density : 2.0f;
+            int sizePx = Math.max(24, Math.round(24f * density));
+            Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+            bitmap.setDensity(dm.densityDpi);
+
+            Canvas canvas = new Canvas(bitmap);
+            float scale = sizePx / 24.0f;
+
+            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            stroke.setColor(Color.WHITE);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(Color.WHITE);
+            fill.setStyle(Paint.Style.FILL);
+
+            // Outer floating pill contour
+            stroke.setStrokeWidth(1.75f * scale);
+            RectF pill = new RectF(2.1f * scale, 4.4f * scale, 21.9f * scale, 19.6f * scale);
+            canvas.drawRoundRect(pill, 7.6f * scale, 7.6f * scale, stroke);
+
+            // Microphone capsule on left-center inside pill
+            float micCx = 9.4f * scale;
+            RectF capsule = new RectF(
+                    micCx - 1.75f * scale,
+                    7.4f * scale,
+                    micCx + 1.75f * scale,
+                    12.7f * scale);
+            canvas.drawRoundRect(capsule, 1.75f * scale, 1.75f * scale, fill);
+
+            // Microphone cradle arc + stem
+            stroke.setStrokeWidth(1.45f * scale);
+            RectF cradle = new RectF(
+                    micCx - 3.25f * scale,
+                    8.5f * scale,
+                    micCx + 3.25f * scale,
+                    14.3f * scale);
+            canvas.drawArc(cradle, 12f, 156f, false, stroke);
+            canvas.drawLine(micCx, 14.3f * scale, micCx, 16.5f * scale, stroke);
+            canvas.drawLine(
+                    micCx - 1.7f * scale, 16.5f * scale,
+                    micCx + 1.7f * scale, 16.5f * scale,
+                    stroke);
+
+            // Crisp 4-point Rambler+ AI sparkle to the right of the mic
+            float sx = 16.5f * scale;
+            float sy = 10.6f * scale;
+            float outerR = 3.1f * scale;
+            float innerR = 0.95f * scale;
+            Path star = new Path();
+            star.moveTo(sx, sy - outerR);
+            star.lineTo(sx + innerR, sy - innerR);
+            star.lineTo(sx + outerR, sy);
+            star.lineTo(sx + innerR, sy + innerR);
+            star.lineTo(sx, sy + outerR);
+            star.lineTo(sx - innerR, sy + innerR);
+            star.lineTo(sx - outerR, sy);
+            star.lineTo(sx - innerR, sy - innerR);
+            star.close();
+            canvas.drawPath(star, fill);
+
+            // Subtle floating toolbar micro-dot below sparkle
+            canvas.drawCircle(16.5f * scale, 15.6f * scale, 0.95f * scale, fill);
+
+            return Icon.createWithBitmap(bitmap);
+        } catch (Throwable err) {
+            logWarningSafely("Failed to render Voice Toolbar icon", err);
+            return null;
+        }
+    }
+
     static Intent buildLaunchIntent(Context context) {
         Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -338,6 +428,23 @@ public final class RamblerToolbarAccessPoint {
                 context.startActivity(buildLaunchIntent(context));
             } catch (Throwable err) {
                 logWarningSafely("Failed to launch Rambler Enhancements from toolbar", err);
+            }
+        }
+    }
+
+    private static final class ToggleVoiceToolbarAction implements Runnable {
+        private final WeakReference<Context> contextRef;
+
+        ToggleVoiceToolbarAction(Context context) {
+            this.contextRef = new WeakReference<Context>(context);
+        }
+
+        @Override
+        public void run() {
+            try {
+                RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(contextRef.get());
+            } catch (Throwable err) {
+                logWarningSafely("Failed to toggle Floating Voice Toolbar from access point", err);
             }
         }
     }
