@@ -3665,6 +3665,56 @@ class RamblerEnhancementsPatchTest {
         assertEquals(2, invoke.registerD) // p2 = v2 (visibility), NOT p1 = v1 (changedView)
     }
 
+    @Test
+    fun translateKeyboardFilterHookMatchesLowercaseDexlib2InvokeOpcodeName() {
+        val setInputTypeRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Lcom/google/android/libraries/inputmethod/widgets/EditTextOnKeyboard;",
+            "setInputType",
+            listOf("I"),
+            "V",
+        )
+        val method = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lcom/google/android/apps/inputmethod/libs/translate/TranslateKeyboard;",
+                "H",
+                emptyList(),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PRIVATE.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.FINAL.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    3,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                            com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL,
+                            2,
+                            2,
+                            0,
+                            0,
+                            0,
+                            0,
+                            setInputTypeRef,
+                        ),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        assertTrue(installTranslateKeyboardFilterHook(method))
+        val calledMethods = method.implementation!!.instructions
+            .mapNotNull { (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .map { it.name }
+        assertTrue("Expected isUnlimitedTranslateEnabled guard", "isUnlimitedTranslateEnabled" in calledMethods)
+        assertTrue("Expected TextView.setFilters clear", "setFilters" in calledMethods)
+        assertFalse("Hook should be idempotent", installTranslateKeyboardFilterHook(method))
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

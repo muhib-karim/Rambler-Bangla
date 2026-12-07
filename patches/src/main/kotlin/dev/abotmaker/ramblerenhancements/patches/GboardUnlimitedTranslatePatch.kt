@@ -374,7 +374,11 @@ private fun Instruction.isExactMethodRef(descriptor: String): Boolean =
     ((this as? ReferenceInstruction)?.reference as? MethodReference)?.toString() == descriptor
 
 private fun Instruction.invokeRegistersFor(descriptor: String): List<Int>? {
-    if (!isExactMethodRef(descriptor) || !opcode.name.startsWith("INVOKE_")) return null
+    if (!isExactMethodRef(descriptor) ||
+        !opcode.name.uppercase().replace('-', '_').startsWith("INVOKE_")
+    ) {
+        return null
+    }
     return when (this) {
         is RegisterRangeInstruction -> (startRegister until startRegister + registerCount).toList()
         is FiveRegisterInstruction ->
