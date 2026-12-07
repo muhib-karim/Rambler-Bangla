@@ -169,5 +169,25 @@ public final class RamblerV39CompactAndNlpTest {
         assertTrue("Long line >512 chars should be punctuated", !p1.equals(rawLong));
         String p2 = GboardRamblerPunctuation.punctuate(p1, GboardRamblerPunctuation.MODE_SMART);
         assertEquals("Long-line punctuation must be strictly idempotent", p1, p2);
+
+        // Non-final chunk fallback split (no clause starters near 512 chars) must not inject terminal
+        // punctuation mid-sentence at the artificial split boundary.
+        StringBuilder noClauseLong = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            if (i > 0) noClauseLong.append(' ');
+            noClauseLong.append("বাংলাদেশের সুন্দর সবুজ");
+        }
+        String rawNoClause = noClauseLong.toString();
+        assertTrue(rawNoClause.length() > 512 && rawNoClause.length() <= 2048);
+        String pn = GboardRamblerPunctuation.punctuate(rawNoClause, GboardRamblerPunctuation.MODE_SMART);
+        int midDari = pn.indexOf('।');
+        assertTrue(
+                "Artificial non-final chunk boundary must not receive mid-sentence danda: " + pn,
+                midDari < 0 || midDari == pn.length() - 1);
+        int midQmark = pn.indexOf('?');
+        assertTrue(
+                "Artificial non-final chunk boundary must not receive mid-sentence question mark: " + pn,
+                midQmark < 0 || midQmark == pn.length() - 1);
+        assertEquals(pn, GboardRamblerPunctuation.punctuate(pn, GboardRamblerPunctuation.MODE_SMART));
     }
 }
