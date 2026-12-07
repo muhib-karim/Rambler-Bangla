@@ -779,7 +779,8 @@ public final class RamblerBorderWaveformRendererTest {
             if (paint.getShader() instanceof SweepGradient) {
                 sweepGradientOps++;
             }
-            if (paint.getStyle() == Paint.Style.STROKE && paint.getAlpha() > 140) {
+            int effectiveAlpha = Math.max(paint.getAlpha(), Color.alpha(paint.getColor()));
+            if (paint.getStyle() == Paint.Style.STROKE && effectiveAlpha > 140) {
                 lastNonGlowStrokeWidth = paint.getStrokeWidth();
             }
         }
