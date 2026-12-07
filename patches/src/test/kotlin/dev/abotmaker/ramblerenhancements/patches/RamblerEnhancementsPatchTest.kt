@@ -3873,7 +3873,8 @@ class RamblerEnhancementsPatchTest {
         assertTrue(installAccessPointsVisibilityHook(method))
         val invoke = method.implementation!!.instructions.first()
             as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
-        val ref = invoke.reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        val ref = (invoke as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
+            as com.android.tools.smali.dexlib2.iface.reference.MethodReference
         assertEquals("onAccessPointsPanelVisibilityChanged", ref.name)
         assertEquals(0, invoke.registerC) // p0 = v0 (this)
         assertEquals(2, invoke.registerD) // p2 = v2 (visibility), NOT p1 = v1 (changedView)
