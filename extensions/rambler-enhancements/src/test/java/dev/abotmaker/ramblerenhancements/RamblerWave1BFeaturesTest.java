@@ -294,7 +294,7 @@ public final class RamblerWave1BFeaturesTest {
         RamblerCustomInstructionRules.deleteLocaleRule(app, "bn-bd");
 
         RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, json);
-        assertTrue(res.ok);
+        assertTrue(res.message, res.success);
         assertTrue(RamblerEnhancementsSettings.readDictationSoundsEnabled(app));
         assertEquals(RamblerEnhancementsSettings.SOUND_STYLE_WOOD,
                 RamblerEnhancementsSettings.readDictationSoundsStyle(app));
