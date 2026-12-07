@@ -54,7 +54,7 @@ public final class RamblerCustomInstructionRules {
     private static final Pattern TAG_SANITIZER =
             Pattern.compile("(?i)</?(user_instruction|custom_instruction)[^>]*>");
     private static final Pattern EOP_TAG_SANITIZER =
-            Pattern.compile("(?i)<eop>");
+            Pattern.compile("(?i)\\s*<eop>\\s*");
 
     // Matches Gboard 18.5.4 / 18.8.0's exact <custom_instruction> wrapper.
     private static final String CUSTOM_INSTRUCTION_TEMPLATE =
@@ -281,7 +281,7 @@ public final class RamblerCustomInstructionRules {
         if (raw == null) {
             return "";
         }
-        String withoutEop = EOP_TAG_SANITIZER.matcher(raw).replaceAll("");
+        String withoutEop = EOP_TAG_SANITIZER.matcher(raw).replaceAll(" ");
         return sanitizeInstruction(withoutEop);
     }
 
