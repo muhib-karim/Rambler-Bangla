@@ -271,6 +271,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         super.onCreate(savedInstanceState);
         RamblerFlagRuntime.seedAndRefreshIfNeeded(this);
         RamblerWaveformRuntime.seedApplicationContext(this);
+        if (RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(this)) {
+            RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+            RamblerFlagRuntime.refreshLiveFlags();
+        }
         Intent launchIntent = getIntent();
         if (savedInstanceState != null) {
             navigator.restore(
@@ -1265,7 +1269,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             return "Rambler Bangla (engine & modes)";
         }
         if (SECTION_AI_ENGINE.equals(normalized)) {
-            return "Neural GER & Direct BD ASR";
+            return "Optional Cloud AI (API Key)";
         }
         if (SECTION_PLAYGROUND.equals(normalized)) {
             return "Live Dictation Playground";
@@ -1429,13 +1433,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                     () -> openSection(SECTION_BANGLA));
         }
 
-        boolean byokOn = RamblerEnhancementsSettings.readByokCleanupEnabled(this);
-        boolean directAsrOn = RamblerEnhancementsSettings.readDirectAsrEnabled(this);
-        String aiBadge = (byokOn || directAsrOn) ? "ON" : "Opt-in";
-        String aiSummary = "Optional post-commit Neural GER / BYOK cleanup & Direct Bangladeshi Audio ASR (Whisper-bn / Gemini Audio). Keys stay CE-only.";
-        addRow("Neural GER & Direct BD ASR", aiSummary, aiBadge, true,
-                () -> openSection(SECTION_AI_ENGINE));
-
         addRow(
                 "Live Dictation Playground",
                 "Test Pure Bangla, Mixed abc→বাংলা & English live with stage-by-stage trace and 1-tap Fix & Learn.",
@@ -1478,7 +1475,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
             addRow(
                     "Voice Toolbar",
-                    "Built-in horizontal & vertical Voice Toolbar with Rambler+ dictation",
+                    "Experimental Gboard Seamless voice typing bar (off by default)",
                     badge,
                     true,
                     () -> openSection(SECTION_VOICE_ORB));
@@ -1785,237 +1782,271 @@ public final class RamblerEnhancementsActivity extends Activity {
                 : "Phonetic engine: not patched\n")
                 + "Converted voice commits: " + converted;
         addRow("Active Bangla layers", activeLayers, enabled ? "Active" : "Paused", false, null);
+        boolean cloudAiActive = RamblerEnhancementsSettings.readByokCleanupEnabled(this)
+                || RamblerEnhancementsSettings.readDirectAsrEnabled(this);
         addRow(
-                "Neural GER & Direct BD ASR (Advanced)",
-                "Configure optional post-commit AI cleanup (Gemini / OpenAI-compat / Local GER) or Direct Bangladeshi Audio ASR & on-device model packs.",
-                (RamblerEnhancementsSettings.readByokCleanupEnabled(this)
-                        || RamblerEnhancementsSettings.readDirectAsrEnabled(this)) ? "Active" : "Opt-in",
+                "Optional Cloud AI (API Key)",
+                "Not needed for offline Bangla. Only open this if you want to plug in your own Gemini or OpenAI/Whisper API key.",
+                cloudAiActive ? "Active" : "Off",
                 true,
                 () -> openSection(SECTION_AI_ENGINE));
     }
 
     private void buildAiEngineSection() {
-        addSectionHeader("Tier 3B · Post-commit Neural GER / BYOK AI cleanup");
+        addRow(
+                "Offline Bangla is already active",
+                "All built-in Bangla & Bangladeshi speech improvements run offline automatically. You do not need anything on this screen unless you have your own Gemini or OpenAI/Whisper API key.",
+                null,
+                false,
+                null);
+
+        addSectionHeader("AI text polish (optional)");
         boolean byokOn = RamblerEnhancementsSettings.readByokCleanupEnabled(this);
         String provider = RamblerEnhancementsSettings.readByokProvider(this);
         String byokModel = RamblerEnhancementsSettings.readByokModel(this);
         String byokEndpoint = RamblerEnhancementsSettings.readByokEndpoint(this);
         boolean hasByokKey = !RamblerEnhancementsSettings.readByokApiKey(this).isEmpty();
         addToggleRow(
-                "Enable post-commit AI cleanup (Zero-ANR)",
-                "Commits offline Bangla output instantly, then refines subtle acoustic slips in-place if cursor hasn't moved. Strictly skipped in password & incognito fields.",
+                "Polish Bangla with AI after typing",
+                "Types offline Bangla immediately, then asks Gemini or OpenAI to fix remaining slips in-place. Skipped in passwords & incognito.",
                 byokOn,
                 checked -> {
                     RamblerEnhancementsSettings.writeByokCleanupEnabled(this, checked);
-                    refreshUi();
-                });
-        addRow(
-                "Cleanup provider",
-                RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
-                        ? "OpenAI-compatible HTTPS API or local loopback GER server (127.0.0.1)"
-                        : "Google Gemini API (Flash-Lite)",
-                RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider) ? "OpenAI / Local" : "Gemini",
-                true,
-                () -> {
-                    String next = RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
-                            ? RamblerByokCleanupEngine.PROVIDER_GEMINI
-                            : RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT;
-                    RamblerEnhancementsSettings.writeByokProvider(this, next);
-                    RamblerEnhancementsSettings.writeByokModel(this, "");
-                    showToast("Cleanup provider: " + next);
-                    refreshUi();
-                });
-        addRow(
-                "Cleanup model",
-                "Model identifier sent to the selected provider.",
-                byokModel,
-                true,
-                () -> showSingleLineInputDialog("Cleanup model", "e.g. gemini-2.5-flash-lite", byokModel, false, val -> {
-                    RamblerEnhancementsSettings.writeByokModel(this, val);
-                    refreshUi();
-                }));
-        if (RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)) {
-            addRow(
-                    "Cleanup endpoint URL",
-                    "HTTPS URL (or http://127.0.0.1 for local Neural GER server).",
-                    byokEndpoint.isEmpty() ? "Default" : byokEndpoint,
-                    true,
-                    () -> showSingleLineInputDialog("Endpoint URL", "https://api.groq.com/openai/v1/chat/completions", byokEndpoint, false, val -> {
-                        if (!val.trim().isEmpty() && !RamblerByokCleanupEngine.isAllowedEndpoint(val.trim())) {
-                            showToast("Only HTTPS or localhost loopback endpoints are allowed.");
-                            return;
-                        }
-                        RamblerEnhancementsSettings.writeByokEndpoint(this, val);
-                        refreshUi();
-                    }));
-        }
-        addRow(
-                "Cleanup API key (CE-only)",
-                "Stored only in Credential-Encrypted storage. Never logged and never exported in backups.",
-                hasByokKey ? "Saved" : "Not set",
-                true,
-                () -> showSingleLineInputDialog("API key (leave blank to clear)", "Paste API key", "", true, val -> {
-                    RamblerEnhancementsSettings.writeByokApiKey(this, val);
-                    showToast(val.trim().isEmpty() ? "API key cleared" : "API key saved (CE-only)");
-                    refreshUi();
-                }));
-
-        addSectionHeader("Tier 4 · Direct Bangladeshi Audio ASR");
-        boolean directOn = RamblerEnhancementsSettings.readDirectAsrEnabled(this);
-        String asrMode = RamblerEnhancementsSettings.readDirectAsrMode(this);
-        String asrModel = RamblerEnhancementsSettings.readDirectAsrModel(this);
-        String asrEndpoint = RamblerEnhancementsSettings.readDirectAsrEndpoint(this);
-        boolean hasAsrKey = !RamblerEnhancementsSettings.readDirectAsrApiKey(this).isEmpty();
-        addToggleRow(
-                "Use Direct BD Audio ASR on Spacebar trigger",
-                "Captures 16 kHz audio directly and routes transcripts through Rambler Bangla's full Tier 1–3A pipeline, bypassing stock Google ASR when enabled.",
-                directOn,
-                checked -> {
-                    RamblerEnhancementsSettings.writeDirectAsrEnabled(this, checked);
-                    refreshUi();
-                });
-        String modeLabel = RamblerDirectAsrEngine.MODE_WHISPER_API.equals(asrMode)
-                ? "Whisper API"
-                : (RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(asrMode)
-                        ? "On-Device Pack"
-                        : "Gemini Audio");
-        addRow(
-                "Direct ASR backend",
-                "Tap to cycle: Gemini Direct Audio -> Whisper Large-v3 API -> On-Device Bangladeshi Pack.",
-                modeLabel,
-                true,
-                () -> {
-                    String next;
-                    if (RamblerDirectAsrEngine.MODE_GEMINI_AUDIO.equals(asrMode)) {
-                        next = RamblerDirectAsrEngine.MODE_WHISPER_API;
-                    } else if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(asrMode)) {
-                        next = RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA;
-                    } else {
-                        next = RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
+                    if (checked && !RamblerEnhancementsSettings.hasUsableByokConfig(this)) {
+                        showToast("Paste an API key below to activate AI polish.");
                     }
-                    RamblerEnhancementsSettings.writeDirectAsrMode(this, next);
-                    RamblerEnhancementsSettings.writeDirectAsrModel(this, "");
-                    showToast("Direct ASR backend: " + next);
                     refreshUi();
                 });
-        if (!RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(asrMode)) {
+        if (byokOn) {
             addRow(
-                    "Direct ASR model",
-                    "Audio transcription model name.",
-                    asrModel,
+                    "AI provider",
+                    RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
+                            ? "OpenAI-compatible HTTPS API or local loopback server (127.0.0.1)"
+                            : "Google Gemini API",
+                    RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider) ? "OpenAI / Local" : "Gemini",
                     true,
-                    () -> showSingleLineInputDialog("Direct ASR model", "e.g. gemini-2.5-flash or whisper-large-v3-turbo", asrModel, false, val -> {
-                        RamblerEnhancementsSettings.writeDirectAsrModel(this, val);
+                    () -> {
+                        String next = RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
+                                ? RamblerByokCleanupEngine.PROVIDER_GEMINI
+                                : RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT;
+                        RamblerEnhancementsSettings.writeByokProvider(this, next);
+                        RamblerEnhancementsSettings.writeByokModel(this, "");
+                        showToast("AI provider: " + next);
+                        refreshUi();
+                    });
+            addRow(
+                    "Model",
+                    "Model name sent to the selected AI provider.",
+                    byokModel,
+                    true,
+                    () -> showSingleLineInputDialog("AI model", "e.g. gemini-2.5-flash-lite", byokModel, false, val -> {
+                        RamblerEnhancementsSettings.writeByokModel(this, val);
                         refreshUi();
                     }));
-            if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(asrMode)) {
+            if (RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)) {
                 addRow(
-                        "Whisper API endpoint",
-                        "HTTPS /v1/audio/transcriptions URL.",
-                        asrEndpoint.isEmpty() ? "Default" : asrEndpoint,
+                        "Endpoint URL",
+                        "HTTPS URL (or http://127.0.0.1 for a local server).",
+                        byokEndpoint.isEmpty() ? "Default" : byokEndpoint,
                         true,
-                        () -> showSingleLineInputDialog("Whisper endpoint URL", RamblerDirectAsrEngine.DEFAULT_WHISPER_ENDPOINT, asrEndpoint, false, val -> {
+                        () -> showSingleLineInputDialog("Endpoint URL", "https://api.groq.com/openai/v1/chat/completions", byokEndpoint, false, val -> {
                             if (!val.trim().isEmpty() && !RamblerByokCleanupEngine.isAllowedEndpoint(val.trim())) {
-                                showToast("Only HTTPS or localhost endpoints are allowed.");
+                                showToast("Only HTTPS or localhost loopback endpoints are allowed.");
                                 return;
                             }
-                            RamblerEnhancementsSettings.writeDirectAsrEndpoint(this, val);
+                            RamblerEnhancementsSettings.writeByokEndpoint(this, val);
                             refreshUi();
                         }));
             }
             addRow(
-                    "Direct ASR API key (CE-only)",
-                    "Defaults to your Gemini key when blank in Gemini Audio mode. Never backed up.",
-                    hasAsrKey ? "Saved" : "Not set",
+                    "API key",
+                    "Saved privately on this device only. Never logged and never exported in backups.",
+                    hasByokKey ? "Saved" : "Not set",
                     true,
-                    () -> showSingleLineInputDialog("Direct ASR API key (blank clears)", "Paste API key", "", true, val -> {
-                        RamblerEnhancementsSettings.writeDirectAsrApiKey(this, val);
-                        showToast(val.trim().isEmpty() ? "Direct ASR API key cleared" : "Direct ASR API key saved (CE-only)");
+                    () -> showSingleLineInputDialog("API key (leave blank to clear)", "Paste API key", "", true, val -> {
+                        RamblerEnhancementsSettings.writeByokApiKey(this, val);
+                        showToast(val.trim().isEmpty() ? "API key cleared" : "API key saved");
                         refreshUi();
                     }));
         }
 
-        addSectionHeader("On-Device Bangladeshi Model Packs");
+        addSectionHeader("Cloud mic on Spacebar hold (optional)");
+        boolean directOn = RamblerEnhancementsSettings.readDirectAsrEnabled(this);
+        String asrMode = RamblerEnhancementsSettings.readDirectAsrMode(this);
+        String asrModel = RamblerEnhancementsSettings.readDirectAsrModel(this);
+        String asrEndpoint = RamblerEnhancementsSettings.readDirectAsrEndpoint(this);
         boolean nativeOk = RamblerDirectAsrModelManager.hasNativeRuntimeSupport(this);
-        addRow(
-                "On-device native runtime",
-                nativeOk
-                        ? "Native Sherpa-ONNX runtime library detected in APK."
-                        : "Compact APK build (no bundled native ONNX .so). Downloadable packs verify SHA-256 into filesDir/rambler-asr-models; Direct Audio API works immediately without native libs.",
-                nativeOk ? "Ready" : "API Ready",
-                false,
-                null);
-        for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerDirectAsrModelManager.getCatalog()) {
-            boolean installed = RamblerDirectAsrModelManager.isPackInstalled(this, pack);
-            String sizeMb = String.format(Locale.US, "%.0f MB", pack.sizeBytes / (1024.0 * 1024.0));
+        addToggleRow(
+                "Use Gemini / Whisper mic on Spacebar hold",
+                "Replaces Gboard / Rambler+ when you long-press Spacebar and sends your voice straight to Gemini or Whisper. Requires an API key.",
+                directOn,
+                checked -> {
+                    RamblerEnhancementsSettings.writeDirectAsrEnabled(this, checked);
+                    if (checked && !RamblerEnhancementsSettings.hasUsableDirectAsrConfig(this)) {
+                        showToast("Paste an API key below — Spacebar hold uses this service while ON.");
+                    }
+                    refreshUi();
+                });
+        if (directOn) {
+            if (!nativeOk && RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(asrMode)) {
+                asrMode = RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
+                RamblerEnhancementsSettings.writeDirectAsrMode(this, asrMode);
+            }
+            boolean hasAsrKey = !RamblerEnhancementsSettings.readDirectAsrApiKey(this).isEmpty();
+            if (!RamblerEnhancementsSettings.hasUsableDirectAsrConfig(this)) {
+                addRow(
+                        "API key required",
+                        "Spacebar hold will not dictate until you paste an API key below (or turn the switch above OFF to use normal Rambler+).",
+                        "Action needed",
+                        false,
+                        null);
+            }
+            final String activeAsrMode = asrMode;
+            String modeLabel = RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeAsrMode)
+                    ? "Whisper API"
+                    : (RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(activeAsrMode)
+                            ? "On-Device Pack"
+                            : "Gemini Audio");
             addRow(
-                    pack.displayName,
-                    pack.description + " (" + sizeMb + ")",
-                    installed ? "Installed" : "Manage",
+                    "Audio service",
+                    nativeOk
+                            ? "Tap to switch: Gemini Audio, Whisper API, or On-Device Pack."
+                            : "Tap to switch between Google Gemini Audio and Whisper API.",
+                    modeLabel,
                     true,
                     () -> {
-                        if (installed) {
-                            showConfirmDialog(
-                                    "Delete model pack?",
-                                    "Remove " + pack.displayName + " from local storage?",
-                                    () -> {
-                                        RamblerDirectAsrModelManager.deletePack(this, pack.id);
-                                        showToast("Deleted " + pack.displayName);
-                                        refreshUi();
-                                    });
-                        } else if (!pack.hasValidSha256()) {
-                            showToast("Model pack release artifact not published yet; use Direct Audio API or publish pack manifest.");
+                        String next;
+                        if (RamblerDirectAsrEngine.MODE_GEMINI_AUDIO.equals(activeAsrMode)) {
+                            next = RamblerDirectAsrEngine.MODE_WHISPER_API;
+                        } else if (nativeOk && RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeAsrMode)) {
+                            next = RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA;
                         } else {
-                            final Context appCtx = getApplicationContext();
-                            final int[] lastBucket = new int[] { -1 };
-                            RamblerDirectAsrModelManager.downloadPackAsync(
-                                    appCtx,
-                                    pack,
-                                    new RamblerDirectAsrModelManager.DownloadCallback() {
-                                        @Override
-                                        public void onProgress(RamblerDirectAsrModelManager.DownloadProgressSnapshot snap) {
-                                            int bucket = snap == null ? -1 : snap.percent / 10;
-                                            if (bucket == lastBucket[0]) {
-                                                return;
-                                            }
-                                            lastBucket[0] = bucket;
-                                            mainHandler.post(() -> {
-                                                if (isFinishing() || isDestroyed()) {
-                                                    return;
-                                                }
-                                                refreshUi();
-                                            });
-                                        }
-
-                                        @Override
-                                        public void onCompleted(
-                                                RamblerDirectAsrModelManager.ModelPackDescriptor p,
-                                                java.io.File dir,
-                                                String sha) {
-                                            RamblerEnhancementsSettings.writeDirectAsrPackId(appCtx, p.id);
-                                            mainHandler.post(() -> {
-                                                if (isFinishing() || isDestroyed()) {
-                                                    return;
-                                                }
-                                                showToast("Installed " + p.displayName);
-                                                refreshUi();
-                                            });
-                                        }
-
-                                        @Override
-                                        public void onError(String packId, String msg) {
-                                            mainHandler.post(() -> {
-                                                if (isFinishing() || isDestroyed()) {
-                                                    return;
-                                                }
-                                                showToast("Download failed: " + msg);
-                                                refreshUi();
-                                            });
-                                        }
-                                    });
-                            showToast("Downloading " + pack.displayName + "…");
+                            next = RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
                         }
+                        RamblerEnhancementsSettings.writeDirectAsrMode(this, next);
+                        RamblerEnhancementsSettings.writeDirectAsrModel(this, "");
+                        showToast("Audio service: " + next);
+                        refreshUi();
                     });
+            if (!RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(activeAsrMode)) {
+                addRow(
+                        "Audio model",
+                        "Model name for voice transcription.",
+                        asrModel,
+                        true,
+                        () -> showSingleLineInputDialog("Audio model", "e.g. gemini-2.5-flash or whisper-large-v3-turbo", asrModel, false, val -> {
+                            RamblerEnhancementsSettings.writeDirectAsrModel(this, val);
+                            refreshUi();
+                        }));
+                if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeAsrMode)) {
+                    addRow(
+                            "Whisper API URL",
+                            "HTTPS /v1/audio/transcriptions URL.",
+                            asrEndpoint.isEmpty() ? "Default" : asrEndpoint,
+                            true,
+                            () -> showSingleLineInputDialog("Whisper endpoint URL", RamblerDirectAsrEngine.DEFAULT_WHISPER_ENDPOINT, asrEndpoint, false, val -> {
+                                if (!val.trim().isEmpty() && !RamblerByokCleanupEngine.isAllowedEndpoint(val.trim())) {
+                                    showToast("Only HTTPS or localhost endpoints are allowed.");
+                                    return;
+                                }
+                                RamblerEnhancementsSettings.writeDirectAsrEndpoint(this, val);
+                                refreshUi();
+                            }));
+                }
+                addRow(
+                        "Audio API key",
+                        "Reuses your Gemini key automatically if left blank in Gemini Audio mode. Never backed up.",
+                        hasAsrKey ? "Saved" : "Not set",
+                        true,
+                        () -> showSingleLineInputDialog("Audio API key (blank clears)", "Paste API key", "", true, val -> {
+                            RamblerEnhancementsSettings.writeDirectAsrApiKey(this, val);
+                            showToast(val.trim().isEmpty() ? "Audio API key cleared" : "Audio API key saved");
+                            refreshUi();
+                        }));
+            }
+        }
+
+        // Only display downloadable on-device packs when at least one published/installed pack or native runtime exists.
+        java.util.List<RamblerDirectAsrModelManager.ModelPackDescriptor> availablePacks =
+                new java.util.ArrayList<RamblerDirectAsrModelManager.ModelPackDescriptor>();
+        for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerDirectAsrModelManager.getCatalog()) {
+            if (RamblerDirectAsrModelManager.isPackInstalled(this, pack)
+                    || (nativeOk && pack.hasValidSha256())) {
+                availablePacks.add(pack);
+            }
+        }
+        if (!availablePacks.isEmpty()) {
+            addSectionHeader("On-device model packs");
+            for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : availablePacks) {
+                boolean installed = RamblerDirectAsrModelManager.isPackInstalled(this, pack);
+                String sizeMb = String.format(Locale.US, "%.0f MB", pack.sizeBytes / (1024.0 * 1024.0));
+                addRow(
+                        pack.displayName,
+                        pack.description + " (" + sizeMb + ")",
+                        installed ? "Installed" : "Download",
+                        true,
+                        () -> {
+                            if (installed) {
+                                showConfirmDialog(
+                                        "Delete model pack?",
+                                        "Remove " + pack.displayName + " from local storage?",
+                                        () -> {
+                                            RamblerDirectAsrModelManager.deletePack(this, pack.id);
+                                            showToast("Deleted " + pack.displayName);
+                                            refreshUi();
+                                        });
+                            } else {
+                                final Context appCtx = getApplicationContext();
+                                final int[] lastBucket = new int[] { -1 };
+                                RamblerDirectAsrModelManager.downloadPackAsync(
+                                        appCtx,
+                                        pack,
+                                        new RamblerDirectAsrModelManager.DownloadCallback() {
+                                            @Override
+                                            public void onProgress(RamblerDirectAsrModelManager.DownloadProgressSnapshot snap) {
+                                                int bucket = snap == null ? -1 : snap.percent / 10;
+                                                if (bucket == lastBucket[0]) {
+                                                    return;
+                                                }
+                                                lastBucket[0] = bucket;
+                                                mainHandler.post(() -> {
+                                                    if (isFinishing() || isDestroyed()) {
+                                                        return;
+                                                    }
+                                                    refreshUi();
+                                                });
+                                            }
+
+                                            @Override
+                                            public void onCompleted(
+                                                    RamblerDirectAsrModelManager.ModelPackDescriptor p,
+                                                    java.io.File dir,
+                                                    String sha) {
+                                                RamblerEnhancementsSettings.writeDirectAsrPackId(appCtx, p.id);
+                                                mainHandler.post(() -> {
+                                                    if (isFinishing() || isDestroyed()) {
+                                                        return;
+                                                    }
+                                                    showToast("Installed " + p.displayName);
+                                                    refreshUi();
+                                                });
+                                            }
+
+                                            @Override
+                                            public void onError(String packId, String msg) {
+                                                mainHandler.post(() -> {
+                                                    if (isFinishing() || isDestroyed()) {
+                                                        return;
+                                                    }
+                                                    showToast("Download failed: " + msg);
+                                                    refreshUi();
+                                                });
+                                            }
+                                        });
+                                showToast("Downloading " + pack.displayName + "…");
+                            }
+                        });
+            }
         }
     }
 
@@ -2310,43 +2341,50 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildVoiceOrbSection() {
         addRow(
-                "How to use Voice Toolbar",
-                "Tap the Voice Toolbar button in Gboard's classic grid menu (or the collapse button on the top bar) to minimize the keyboard into Gboard's built-in toolbar. Drag it to the side edge for vertical mode or bottom/top for horizontal mode, then tap Rambler+ to dictate.",
+                "Experimental Gboard Voice Toolbar",
+                "Off by default. Unlocks Gboard's built-in \"Seamless voice typing\" bar in the quick menu. Note: Gboard's Seamless Voice Typing can launch stock Google voice typing instead of Rambler+, so leave this OFF unless you specifically want it.",
                 null,
                 false,
                 null);
 
-        addSectionHeader("Native Gboard Voice Toolbar");
+        addSectionHeader("Native Gboard Voice Toolbar (Experimental)");
+        boolean nativeToolbarOn = RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this);
         addToggleRow(
                 "Enable Native Voice Toolbar in quick menu",
-                "Unlocks Gboard's built-in horizontal & vertical Voice Toolbar in the classic grid menu and keyboard header, with full Rambler+ dictation.",
-                RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this),
+                "Shows Gboard's built-in Seamless voice typing bar in the quick menu.",
+                nativeToolbarOn,
                 checked -> {
                     RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(this, checked);
+                    if (!checked) {
+                        RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, false);
+                        RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, false);
+                    }
                     RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
                     RamblerFlagRuntime.refreshLiveFlags();
                     refreshUi();
                 });
-        addToggleRow(
-                "Auto-collapse keyboard on first mic tap",
-                "Automatically collapses the keyboard into the Voice Toolbar on your first tap of the mic.",
-                RamblerEnhancementsSettings.readAutoCollapseOnMic(this),
-                checked -> {
-                    RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, checked);
-                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
-                    RamblerFlagRuntime.refreshLiveFlags();
-                    refreshUi();
-                });
-        addToggleRow(
-                "Open directly into Voice Toolbar",
-                "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field.",
-                RamblerEnhancementsSettings.readDirectToVoiceToolbar(this),
-                checked -> {
-                    RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, checked);
-                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
-                    RamblerFlagRuntime.refreshLiveFlags();
-                    refreshUi();
-                });
+        if (nativeToolbarOn) {
+            addToggleRow(
+                    "Auto-collapse keyboard on first mic tap",
+                    "Automatically collapses the keyboard into the Voice Toolbar on your first tap of the mic.",
+                    RamblerEnhancementsSettings.readAutoCollapseOnMic(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, checked);
+                        RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+                        RamblerFlagRuntime.refreshLiveFlags();
+                        refreshUi();
+                    });
+            addToggleRow(
+                    "Open directly into Voice Toolbar",
+                    "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field.",
+                    RamblerEnhancementsSettings.readDirectToVoiceToolbar(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, checked);
+                        RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
+                        RamblerFlagRuntime.refreshLiveFlags();
+                        refreshUi();
+                    });
+        }
     }
 
     private void buildDictationBehaviorSection() {

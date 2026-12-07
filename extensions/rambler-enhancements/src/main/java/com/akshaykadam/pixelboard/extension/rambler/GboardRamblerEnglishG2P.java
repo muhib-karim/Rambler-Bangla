@@ -122,6 +122,32 @@ public final class GboardRamblerEnglishG2P {
     }
 
     /**
+     * Returns true if an unseen lowercase token carries unmistakable English-only Latinate
+     * morphology (e.g. {@code toption}, {@code shoption}, {@code monetization}) that never occurs
+     * in Romanized Bengali, so it routes through English G2P instead of letter-by-letter Banglish.
+     */
+    public static boolean looksLikeEnglishMorphology(String lo) {
+        if (!isAsciiLower(lo) || lo.length() < 6 || isAttestedBanglish(lo)
+                || GboardRamblerSentenceLang.BN_DIGRAPH.matcher(lo).find()) {
+            return false;
+        }
+        return lo.endsWith("tion")
+                || lo.endsWith("tions")
+                || lo.endsWith("sion")
+                || lo.endsWith("sions")
+                || lo.endsWith("cious")
+                || lo.endsWith("tious")
+                || lo.endsWith("ment")
+                || lo.endsWith("ments")
+                || lo.endsWith("ness")
+                || (lo.length() >= 7 && (lo.endsWith("able") || lo.endsWith("ible")))
+                || lo.endsWith("izing")
+                || lo.endsWith("ising")
+                || lo.endsWith("ized")
+                || lo.endsWith("ised");
+    }
+
+    /**
      * Converts an unseen English word (or compound/derived word, or English stem + Bengali case suffix)
      * to natural Bangladeshi Bengali loanword orthography.
      */
@@ -994,6 +1020,13 @@ public final class GboardRamblerEnglishG2P {
                     continue;
                 }
                 if ("NG".equals(p.code)) {
+                    if (srcWord != null && srcWord.endsWith("ngy")
+                            && idx + 2 == m && phones.get(idx + 1).isVowel) {
+                        sb.append("\u0982\u0997"); // ংগ so trailing -y attaches cleanly (thingy -> থিংগি)
+                        prevConsonant = true;
+                        prevVowel = false;
+                        continue;
+                    }
                     sb.append("\u0982"); // ং
                     prevConsonant = false;
                     prevVowel = false;
