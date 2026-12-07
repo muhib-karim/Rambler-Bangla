@@ -341,9 +341,9 @@ public final class RamblerTextPipeline {
         RamblerRulesStore.clearCaches();
         synchronized (RULES_CACHE_LOCK) {
             cachedSendTriggersRaw = null;
-            cachedSendTriggers = Collections.emptyList();
+            cachedSendTriggerPatterns = Collections.emptyList();
             cachedSearchTriggersRaw = null;
-            cachedSearchTriggers = Collections.emptyList();
+            cachedSearchTriggerPatterns = Collections.emptyList();
         }
         synchronized (PATTERN_CACHE_LOCK) {
             PATTERN_CACHE.clear();

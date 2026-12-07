@@ -1056,8 +1056,8 @@ public final class GboardRamblerLoanSpell {
       addAll(s, GboardRamblerSentenceLang.BN_CONTENT);
       addAll(s, GboardRamblerSentenceLang.DEMOTION_EXEMPT);
       addAll(s, GboardRamblerSentenceLang.RETRO);
-      addAll(s, GboardRamblerSentenceLang.H.BANGLA_FUNC);
-      addAll(s, GboardRamblerSentenceLang.H.PROTECT_BN);
+      addAll(s, GboardRamblerSegmentLock.BANGLA_FUNC);
+      addAll(s, GboardRamblerSegmentLock.PROTECT_BN);
     } catch (Throwable e) {
       bumpDiagFailures();
       return null;
