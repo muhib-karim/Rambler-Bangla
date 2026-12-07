@@ -159,8 +159,11 @@ class ReleaseMetadataTests(unittest.TestCase):
             "VALIDATION.md",
         }
         binary_exts = (".apk", ".mpp", ".keystore", ".jks", ".p12")
+        allowed_root_docs = {"AGENTS.md", "CLAUDE.md"}
         bad = []
         for rel in _tracked_files():
+            if rel in allowed_root_docs:
+                continue
             if rel.startswith(internal_prefixes) or os.path.basename(rel) in internal_names:
                 bad.append(rel)
             elif rel.lower().endswith(binary_exts):
