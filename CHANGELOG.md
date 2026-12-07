@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [39.0.1] - 2026-12-07
+
+**Google Native Horizontal & Vertical Floating Voice Toolbar with Exact 1:1 Rambler+ / Normal Voice Selector Parity + Real-Device Dictation & Long-Line Punctuation Fixes.**
+
+### Native Voice Toolbar & Rambler+ Parity
+- **1:1 Selector Parity Across Keyboard & Floating Toolbar (`RamblerVoiceToolbarRuntime.java`, `RamblerDynamicResolver.kt`, `RamblerSharedPatches.kt`, `RamblerDynamicConfig.java`):** Dynamically fingerprints Gboard's `VoiceImeUtils.sendLaunchVoiceEventToInputBundle`, canonical Rambler selector (`pref_key_switch_to_muse`), `AgenticDictationExtension` `-10217` event source guard, non-AL widget idle controller, and `AccessoryInputModeNotification` stack with zero hardcoded obfuscated names.
+  - When **Rambler+** is selected, Google's horizontal & vertical floating Voice Toolbar shows the **Rambler+ icon** and launches **Rambler+** directly (`-10042 → -10217` with Gboard's canonical access-point source marker so `AgenticDictationExtension` accepts it cleanly even under `activation_type = 2L`).
+  - When **Normal Voice** is selected, the toolbar shows the **Normal mic icon** and launches **Normal Google Voice** (`-10042` untouched).
+  - After dictation finishes, both AL (`RamblerUiAlToolbarController`) and non-AL widget controllers cleanly pop `RAMBLER` back to `VOICE`, preserving the user's docked/dragged horizontal or vertical toolbar position and all native Google animations.
+- **Grid (`⊞`) Menu Option Restored by Default + One-Time Upgrade Migration (`RamblerEnhancementsSettings.java`, `RamblerHiddenFlagOverrideRuntime.java`, `RamblerEnhancementsActivity.java`):** Restored `DEFAULT_NATIVE_VOICE_TOOLBAR = true` and `DEFAULT_DIRECT_TO_VOICE_TOOLBAR = true` (keeping `DEFAULT_AUTO_COLLAPSE_ON_MIC = false`) alongside a CE-safe one-time `v39.0.1` upgrade migration (`migrateV3901DefaultsIfNeeded`) so Google's floating horizontal/vertical toolbar option is immediately available in the 4-square grid menu without affecting normal full-keyboard typing when toolbar mode is off.
+
+### Dictation & Punctuation Polish
+- **Mid-Sentence >512-Char Split EOS Fix (`GboardRamblerPunctuation.java`):** Non-final chunks from single-line dictations `>512` chars no longer treat the chunk split boundary as utterance EOS (`allowTerminalPunct = false`, disabling EOS transitions/features and forced terminal `?`), eliminating spurious mid-sentence `।`/`?` insertions while keeping final-chunk terminal punctuation and strict idempotency intact.
+- **Real-Device Pure Bangla & Mixed Dictation Polish (`GboardRamblerBanglaNormalizer.java`, `GboardRamblerSentenceLang.java`, `GboardRamblerScriptFix.java`):** Added zero-FP Pure Bangla normalizer fixes (`ব্যাঙলাউ → বাংলাও`, `ব্যাঙলা → বাংলা`, `পুরত বাংলা/কথা/লেখা → পুরোটা বাংলা/কথা/লেখা`) and Mixed-mode core Bangla vocabulary (`dekha → দেখা`, `jak`/`jakh → যাক`) so Banglish clause openers like `"Dekha jakh English Bangla mix keyboard..."` convert cleanly to `"দেখা যাক English Bangla mix keyboard..."`.
+
 ## [39.0.0] - 2026-12-07
 
 **Google-Grade Hot-Path Performance, 57% Lower Offline ML Heap RAM, Next-Gen Colab GPU Models (`RBLM v5`, `RBLR v2`, True 4-State PyTorch Viterbi `RBPN v2`, Leak-Free Joint CRF `RBCS v2`), Live Hub Settings Search, Clean Architecture & 12,800+ Multi-Tier Verification.**

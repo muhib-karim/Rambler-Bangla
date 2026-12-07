@@ -169,5 +169,27 @@ public final class RamblerV39CompactAndNlpTest {
         assertTrue("Long line >512 chars should be punctuated", !p1.equals(rawLong));
         String p2 = GboardRamblerPunctuation.punctuate(p1, GboardRamblerPunctuation.MODE_SMART);
         assertEquals("Long-line punctuation must be strictly idempotent", p1, p2);
+
+        // Continuous >512-char single sentence with no clause starters around the 420-char split point
+        // must NOT insert spurious mid-sentence terminal '।'/'?' at the chunk split boundary.
+        StringBuilder continuous = new StringBuilder();
+        for (int i = 0; i < 16; i++) {
+            if (i > 0) continuous.append(' ');
+            continuous.append("আজকের বড় মিটিংয়ের নতুন রিপোর্টের বিস্তারিত তথ্য");
+        }
+        continuous.append(" ভালোভাবে আলোচনা করা হয়েছে");
+        String rawCont = continuous.toString();
+        assertTrue(rawCont.length() > 512 && rawCont.length() <= 2048);
+        String pCont = GboardRamblerPunctuation.punctuate(rawCont, GboardRamblerPunctuation.MODE_SMART);
+        assertTrue("Continuous >512-char sentence should still end with dari: " + pCont,
+                pCont.endsWith("।"));
+        // Verify no spurious mid-sentence '।' or '?' was injected near the ~420-char split boundary
+        String beforeLast = pCont.substring(0, pCont.length() - 1);
+        assertFalse("Mid-sentence chunk split must not inject spurious '?': " + pCont,
+                beforeLast.contains("?"));
+        assertFalse("Mid-sentence chunk split must not inject spurious '।': " + pCont,
+                beforeLast.contains("।"));
+        assertEquals("Continuous long-line punctuation must be idempotent",
+                pCont, GboardRamblerPunctuation.punctuate(pCont, GboardRamblerPunctuation.MODE_SMART));
     }
 }

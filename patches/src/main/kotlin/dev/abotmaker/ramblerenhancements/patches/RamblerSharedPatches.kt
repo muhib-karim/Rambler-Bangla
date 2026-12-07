@@ -80,6 +80,8 @@ internal const val AT_MENTION_STRIP_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerAtMentionStripRuntime;"
 internal const val VOICE_ORB_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerVoiceOrbRuntime;"
+internal const val VOICE_TOOLBAR_RUNTIME_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerVoiceToolbarRuntime;"
 internal const val ROW_SWIPE_UNDO_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerRowSwipeRuntime;"
 
@@ -122,6 +124,7 @@ internal class RamblerPatchRunState {
     var nativeAtMentionTargets: NativeAtMentionTargets? = null
     var voiceOrbTargets: VoiceOrbTargets? = null
     var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
+    var voiceToolbarParityTargets: VoiceToolbarParityTargets? = null
     var undoExtensionTargets: UndoExtensionTargets? = null
     var rowSwipeTouchHookInstalled: Boolean = false
     var agenticCtorHooked: Boolean = false
@@ -174,6 +177,15 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 }
             if (toolbarRamblerFix != null) {
                 installNativeVoiceToolbarRamblerFixHook(toolbarRamblerFix)
+            }
+
+            val toolbarParity = state.voiceToolbarParityTargets
+                ?: RamblerDynamicResolver.resolveVoiceToolbarParityTargets(this)?.also {
+                    state.voiceToolbarParityTargets = it
+                }
+            if (toolbarParity != null) {
+                installVoiceToolbarLaunchParityHook(toolbarParity)
+                installWidgetRamblerIdleRestoreHook(toolbarParity)
             }
         }
 
@@ -1052,6 +1064,126 @@ internal fun installNativeVoiceToolbarRamblerFixHook(targets: NativeVoiceToolbar
     )
 }
 
+/**
+ * Redirects {@code VoiceImeUtils.sendLaunchVoiceEventToInputBundle} ({@code -10042}) to Rambler+
+ * ({@code -10217}) with Gboard's canonical access-point event source marker whenever the user has
+ * Rambler+ selected, while leaving {@code -10042} untouched whenever Normal Voice is selected.
+ */
+internal fun installVoiceToolbarLaunchParityHook(targets: VoiceToolbarParityTargets) {
+    val method = targets.launchVoiceMethod
+    val impl = method.implementation
+        ?: throw PatchException("VoiceImeUtils launch method has no implementation")
+    val insns = impl.instructions
+    if (targets.launchConstIndex < 0 ||
+        targets.launchEventMoveResultIndex <= targets.launchConstIndex ||
+        targets.launchEventMoveResultIndex >= insns.size
+    ) {
+        throw PatchException(
+            "Invalid Voice Toolbar launch parity indices: const=${targets.launchConstIndex}, " +
+                "eventMove=${targets.launchEventMoveResultIndex}, size=${insns.size}",
+        )
+    }
+    val keyReg = targets.launchKeyCodeRegister
+    val eventReg = targets.launchEventRegister
+    if (keyReg !in 0..255 || eventReg !in 0..65535) {
+        throw PatchException(
+            "Voice Toolbar launch parity registers out of range: keyReg=v$keyReg, eventReg=v$eventReg",
+        )
+    }
+
+    // Idempotent: skip if already hooked.
+    val alreadyPatched = insns.any { insn ->
+        val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        ref?.definingClass == VOICE_TOOLBAR_RUNTIME_TYPE &&
+            ref.name == "resolveLaunchVoiceKeyCode"
+    }
+    if (alreadyPatched) {
+        return
+    }
+
+    // Insert higher index first so launchConstIndex does not shift.
+    val prepareInvoke = if (eventReg < 16) {
+        "invoke-static {v$eventReg}, $VOICE_TOOLBAR_RUNTIME_TYPE->prepareLaunchEventForRamblerIfNeeded(Ljava/lang/Object;)V"
+    } else {
+        "invoke-static/range {v$eventReg .. v$eventReg}, $VOICE_TOOLBAR_RUNTIME_TYPE->prepareLaunchEventForRamblerIfNeeded(Ljava/lang/Object;)V"
+    }
+    method.addInstructions(targets.launchEventMoveResultIndex + 1, prepareInvoke)
+
+    val resolveInvoke = if (keyReg < 16) {
+        "invoke-static {v$keyReg}, $VOICE_TOOLBAR_RUNTIME_TYPE->resolveLaunchVoiceKeyCode(I)I"
+    } else {
+        "invoke-static/range {v$keyReg .. v$keyReg}, $VOICE_TOOLBAR_RUNTIME_TYPE->resolveLaunchVoiceKeyCode(I)I"
+    }
+    method.addInstructions(
+        targets.launchConstIndex + 1,
+        """
+        $resolveInvoke
+        move-result v$keyReg
+        """.trimIndent(),
+    )
+}
+
+/**
+ * Hooks the non-AL widget Rambler controller's {@code onIdle()} method ({@code Lflw.c()}) so
+ * returning to {@code IDLING} cleanly pops {@code RAMBLER} back to the user's floating
+ * horizontal/vertical {@code VOICE} toolbar instead of leaving the Rambler widget stuck on screen.
+ */
+internal fun installWidgetRamblerIdleRestoreHook(targets: VoiceToolbarParityTargets) {
+    val method = targets.widgetRamblerIdleMethod ?: return
+    val baseType = targets.widgetBaseControllerType
+        ?: throw PatchException("Missing widgetBaseControllerType for widget Rambler idle hook")
+    val stateField = targets.widgetBaseStateField
+        ?: throw PatchException("Missing widgetBaseStateField for widget Rambler idle hook")
+    val stateType = targets.widgetBaseStateType
+        ?: throw PatchException("Missing widgetBaseStateType for widget Rambler idle hook")
+    val impl = method.implementation
+        ?: throw PatchException("Widget Rambler idle method has no implementation")
+    val insns = impl.instructions
+
+    // Idempotent: skip if already hooked.
+    val alreadyPatched = insns.any { insn ->
+        val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        ref?.definingClass == VOICE_TOOLBAR_RUNTIME_TYPE &&
+            ref.name == "capturePreIdleWidgetState"
+    }
+    if (alreadyPatched) {
+        return
+    }
+
+    val thisReg = impl.registerCount - 1
+    if (thisReg !in 1..15) {
+        throw PatchException(
+            "Widget Rambler idle method register layout unsupported (registerCount=${impl.registerCount}, thisReg=v$thisReg)",
+        )
+    }
+
+    val returnIndices = insns.indices.filter { insns[it].opcode == Opcode.RETURN_VOID }
+    if (returnIndices.isEmpty()) {
+        throw PatchException("Widget Rambler idle method has no return-void instruction")
+    }
+
+    // Replace each return-void from highest index down so existing branch labels targeting
+    // return-void stay attached to our restore call and fall through into return-void.
+    for (retIdx in returnIndices.asReversed()) {
+        method.addInstructions(retIdx + 1, "return-void")
+        method.replaceInstruction(
+            retIdx,
+            "invoke-static {}, $VOICE_TOOLBAR_RUNTIME_TYPE->restoreVoiceToolbarAfterRamblerIdle()V",
+        )
+    }
+
+    // Capture pre-idle state at entry before super.onIdle() resets the field to IDLING.
+    method.addInstructions(
+        0,
+        """
+        iget-object v0, v$thisReg, $baseType->$stateField:$stateType
+        invoke-static {v0}, $VOICE_TOOLBAR_RUNTIME_TYPE->capturePreIdleWidgetState(Ljava/lang/Object;)V
+        """.trimIndent(),
+    )
+}
+
 internal fun installLegacyWaveformCloseHook(targets: WaveformTargets) {
     installLegacyWaveformCloseHook(targets.legacyCloseMethod)
 }
@@ -1745,6 +1877,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
 
     // Voice Orb & native Collapsed Voice Toolbar bindings (resolved or 18.5.4 defaults)
     val vo = state.voiceOrbTargets
+    val vt = state.voiceToolbarParityTargets
     putStr("VOICE_ORB_IME_MANAGER_CLASS", vo?.imeManagerClass ?: "pga")
     putStr("VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD", vo?.imeManagerGetInstance ?: "F")
     putStr("VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD", vo?.imeManagerGetCurrent ?: "C")
@@ -1753,9 +1886,22 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("VOICE_ORB_ENABLED_ENTRIES_METHOD", vo?.enabledEntriesMethod ?: "a")
     putStr("VOICE_ORB_SWITCH_SOURCE_CLASS", vo?.switchSourceClass ?: "pfi")
     putStr("VOICE_ORB_SWITCH_SOURCE_FIELD", vo?.switchSourceField ?: "c")
-    putStr("VOICE_ORB_NATIVE_TOOLBAR_CLASS", vo?.nativeToolbarClass ?: "msg")
-    putStr("VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD", vo?.nativeToolbarOpen ?: "p")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_CLASS", vo?.nativeToolbarClass ?: vt?.modeNotificationClass ?: "msg")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD", vo?.nativeToolbarOpen ?: vt?.modeNotificationOpenVoiceMethod ?: "p")
     putStr("VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD", vo?.nativeToolbarClose ?: "k")
+
+    // Native Voice Toolbar Rambler+ parity bindings (resolved or 18.5.4 defaults)
+    putStr("VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS", vt?.ramblerSelectorClass ?: "nca")
+    putStr("VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD", vt?.ramblerSelectorMethod ?: "b")
+    putStr("VOICE_TOOLBAR_EVENT_SOURCE_FIELD", vt?.eventSourceField ?: "l")
+    putStr("VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS", vt?.accessPointSourceClass ?: "mua")
+    putStr("VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD", vt?.accessPointSourceField ?: "a")
+    putStr("VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD", vt?.modeNotificationGetMethod ?: "d")
+    putStr("VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD", vt?.modeNotificationListField ?: "a")
+    putStr("VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD", vt?.modeNotificationIsRamblerMethod ?: "t")
+    putStr("VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD", vt?.modeNotificationEndRamblerMethod ?: "g")
+    putStr("VOICE_TOOLBAR_MODE_ENUM_CLASS", vt?.modeEnumClass ?: "mqz")
+    putStr("VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD", vt?.modeEnumVoiceField ?: "c")
 
     // Native Gboard UndoExtension / UndoStack / UndoRange bindings (resolved or 18.5.4 defaults)
     val undo = state.undoExtensionTargets

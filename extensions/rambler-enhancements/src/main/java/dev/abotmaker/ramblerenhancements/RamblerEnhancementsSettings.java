@@ -167,6 +167,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_direct_asr_api_key_ce";
     public static final String PREF_KEY_V3801_DEFAULTS_MIGRATED =
             "pref_rambler_v3801_defaults_migrated";
+    public static final String PREF_KEY_V3901_DEFAULTS_MIGRATED =
+            "pref_rambler_v3901_defaults_migrated";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -242,9 +244,9 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = false;
     public static final boolean DEFAULT_VOICE_ORB_AUTO_START = true;
     public static final boolean DEFAULT_VOICE_ORB_ACTION_KEYS = true;
-    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = false;
+    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
-    public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
+    public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
     public static final boolean DEFAULT_DIRECT_ASR_ENABLED = false;
     public static final String DEFAULT_DIRECT_ASR_PACK_ID = "sherpa-whisper-small-bn-bd-int8";
@@ -1271,6 +1273,32 @@ public final class RamblerEnhancementsSettings {
         }
         if (ok) {
             writeCredentialBoolean(context, PREF_KEY_V3801_DEFAULTS_MIGRATED, true);
+        }
+        RamblerFlagRuntime.seedApplicationContext(context);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    /**
+     * One-time v39.0.1 upgrade migration (runs only once CE storage is unlocked):
+     * restores Google's native horizontal &amp; vertical floating Voice Toolbar option in the
+     * 4-square grid menu ({@code Seamless voice typing}) now that toolbar launch &amp; icon parity
+     * strictly mirror the user's active Rambler+ vs Normal Voice selection. Auto-collapse on first
+     * mic tap remains untouched (default OFF) so normal full-keyboard typing is unaffected unless
+     * the user enables the toolbar from the grid menu.
+     */
+    public static boolean migrateV3901DefaultsIfNeeded(Context context) {
+        if (context == null || !isCredentialStorageUnlocked(context)) {
+            return false;
+        }
+        if (readCredentialBoolean(context, PREF_KEY_V3901_DEFAULTS_MIGRATED, false)) {
+            return false;
+        }
+        boolean ok = true;
+        ok &= writeCredentialBoolean(context, PREF_KEY_NATIVE_VOICE_TOOLBAR, true);
+        ok &= writeCredentialBoolean(context, PREF_KEY_DIRECT_TO_VOICE_TOOLBAR, true);
+        if (ok) {
+            writeCredentialBoolean(context, PREF_KEY_V3901_DEFAULTS_MIGRATED, true);
         }
         RamblerFlagRuntime.seedApplicationContext(context);
         RamblerFlagRuntime.refreshLiveFlags();

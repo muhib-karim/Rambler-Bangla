@@ -217,6 +217,31 @@ internal data class NativeVoiceToolbarRamblerFixTargets(
     val facilitatorModeField: String,
 )
 
+internal data class VoiceToolbarParityTargets(
+    val launchVoiceMethod: MutableMethod,
+    val launchConstIndex: Int,
+    val launchKeyCodeRegister: Int,
+    val launchEventMoveResultIndex: Int,
+    val launchEventRegister: Int,
+    val ramblerSelectorClass: String,
+    val ramblerSelectorMethod: String,
+    val eventSourceField: String,
+    val accessPointSourceClass: String,
+    val accessPointSourceField: String,
+    val widgetRamblerIdleMethod: MutableMethod?,
+    val widgetBaseControllerType: String?,
+    val widgetBaseStateField: String?,
+    val widgetBaseStateType: String?,
+    val modeNotificationClass: String,
+    val modeNotificationGetMethod: String,
+    val modeNotificationListField: String,
+    val modeNotificationIsRamblerMethod: String,
+    val modeNotificationEndRamblerMethod: String,
+    val modeNotificationOpenVoiceMethod: String,
+    val modeEnumClass: String,
+    val modeEnumVoiceField: String,
+)
+
 internal data class UndoExtensionTargets(
     val undoExtensionClass: MutableClass,
     val undoExtensionCtor: MutableMethod,
@@ -2643,6 +2668,399 @@ internal object RamblerDynamicResolver {
             ramblerEnumField = ramblerEnumField,
             facilitatorType = facilitator.type,
             facilitatorModeField = facilitatorModeField.name,
+        )
+    }
+
+    /**
+     * Dynamically fingerprints Gboard's native Voice Toolbar launch dispatch
+     * ({@code VoiceImeUtils.sendLaunchVoiceEventToInputBundle}), canonical Rambler selector
+     * ({@code pref_key_switch_to_muse}), {@code AgenticDictationExtension} access-point event
+     * source guard ({@code -10217}), non-AL widget Rambler idle controller, and
+     * {@code AccessoryInputModeNotification} mode stack bindings with zero hardcoded obfuscated
+     * names.
+     *
+     * Returns {@code null} when VoiceImeUtils / AccessoryInputModeNotification are absent (e.g.
+     * minimal synthetic test DEXes). Throws [PatchException] if target classes are present in a
+     * real Gboard APK yet a required pattern cannot be matched unambiguously.
+     */
+    fun resolveVoiceToolbarParityTargets(
+        context: BytecodePatchContext,
+    ): VoiceToolbarParityTargets? {
+        val launchCandidates = mutableListOf<Pair<ClassDef, Method>>()
+        val selectorCandidates = mutableListOf<Pair<ClassDef, Method>>()
+        var accessoryModeDef: ClassDef? = null
+        var abstractUiControllerDef: ClassDef? = null
+
+        context.classDefForEach { cls ->
+            for (method in cls.methods) {
+                val isStatic = (method.accessFlags and AccessFlags.STATIC.value) != 0
+                if (isStatic &&
+                    method.returnType == "V" &&
+                    method.parameterTypes.size == 2 &&
+                    method.parameterTypes[0].toString() == STRING_TYPE &&
+                    method.parameterTypes[1].toString() == "Ljava/util/function/Consumer;" &&
+                    method.containsString("dispatching LAUNCH_VOICE_IME, data=%s [RD]")
+                ) {
+                    launchCandidates += cls to method
+                }
+                if (isStatic &&
+                    method.returnType == "Z" &&
+                    method.parameterTypes.size == 1 &&
+                    method.parameterTypes[0].toString() == CONTEXT_TYPE &&
+                    method.containsString("pref_key_switch_to_muse")
+                ) {
+                    selectorCandidates += cls to method
+                }
+                if (accessoryModeDef == null &&
+                    method.name == "getDumpableTag" &&
+                    !isStatic &&
+                    method.parameterTypes.isEmpty() &&
+                    method.returnType == STRING_TYPE &&
+                    method.containsString("AccessoryInputModeNotification")
+                ) {
+                    accessoryModeDef = cls
+                }
+                if (abstractUiControllerDef == null &&
+                    method.name == "<clinit>" &&
+                    method.containsString(
+                        "com/google/android/apps/inputmethod/libs/agenticdictation/ui/impl/AbstractRamblerUiController",
+                    )
+                ) {
+                    abstractUiControllerDef = cls
+                }
+            }
+        }
+
+        if (launchCandidates.isEmpty() || accessoryModeDef == null) {
+            return null
+        }
+
+        val (launchClassDef, launchMethodDef) = launchCandidates.singleOrNull()
+            ?: throw PatchException(
+                "Expected exactly 1 VoiceImeUtils.sendLaunchVoiceEventToInputBundle method, " +
+                    "found ${launchCandidates.size}",
+            )
+        val (selectorClassDef, selectorMethodDef) = selectorCandidates.singleOrNull()
+            ?: throw PatchException(
+                "Expected exactly 1 static Rambler selector method referencing pref_key_switch_to_muse, " +
+                    "found ${selectorCandidates.size}",
+            )
+
+        val launchInsns = launchMethodDef.implementation?.instructions?.toList()
+            ?: throw PatchException("Launch voice method ${launchClassDef.type}->${launchMethodDef.name} has no body")
+        var constIdx = -1
+        var keyCodeReg = -1
+        var eventMoveIdx = -1
+        var eventReg = -1
+        var eventType: String? = null
+        for (i in launchInsns.indices) {
+            val insn = launchInsns[i]
+            if (insn.literalIntValue() == -10042 && insn is OneRegisterInstruction) {
+                val candKeyReg = insn.registerA
+                val searchEnd = minOf(launchInsns.size - 1, i + 4)
+                for (j in (i + 1) until searchEnd) {
+                    val call = launchInsns[j]
+                    if (call.opcode != Opcode.INVOKE_STATIC && call.opcode != Opcode.INVOKE_STATIC_RANGE) {
+                        continue
+                    }
+                    val mRef = (call as? ReferenceInstruction)?.reference as? MethodReference ?: continue
+                    if (mRef.parameterTypes.size == 2 &&
+                        mRef.parameterTypes[0].toString() == "I" &&
+                        mRef.parameterTypes[1].toString() == OBJECT_TYPE &&
+                        mRef.returnType.startsWith("L")
+                    ) {
+                        val moveRes = launchInsns.getOrNull(j + 1)
+                        if (moveRes?.opcode == Opcode.MOVE_RESULT_OBJECT &&
+                            moveRes is OneRegisterInstruction
+                        ) {
+                            constIdx = i
+                            keyCodeReg = candKeyReg
+                            eventMoveIdx = j + 1
+                            eventReg = moveRes.registerA
+                            eventType = mRef.returnType
+                            break
+                        }
+                    }
+                }
+                if (constIdx >= 0) break
+            }
+        }
+        if (constIdx < 0 || eventMoveIdx < 0 || eventType == null) {
+            throw PatchException(
+                "Could not locate -10042 -> Event.create(I, Object) pattern in " +
+                    "${launchClassDef.type}->${launchMethodDef.name}",
+            )
+        }
+
+        // Fingerprint event source field (Lohe->l) and access-point source marker (Lmua->a)
+        // directly from AgenticDictationExtension's unique non-static (Event)Z -10217 handler.
+        val agEventCandidates = mutableListOf<Method>()
+        context.classDefForEach { cls ->
+            for (method in cls.methods) {
+                val isStatic = (method.accessFlags and AccessFlags.STATIC.value) != 0
+                if (!isStatic &&
+                    method.returnType == "Z" &&
+                    method.parameterTypes.size == 1 &&
+                    method.parameterTypes[0].toString() == eventType &&
+                    method.hasInstruction { it.literalIntValue() == -10217 }
+                ) {
+                    agEventCandidates += method
+                }
+            }
+        }
+        val agEventMethod = agEventCandidates.singleOrNull()
+            ?: throw PatchException(
+                "Expected exactly 1 non-static ($eventType)Z -10217 handler for event source fingerprinting, " +
+                    "found ${agEventCandidates.size}",
+            )
+        val agInsns = agEventMethod.implementation?.instructions?.toList()
+            ?: throw PatchException("AgenticDictationExtension event handler has no body")
+        var resolvedEventSourceField: String? = null
+        var resolvedAccessPointSourceClass: String? = null
+        var resolvedAccessPointSourceField: String? = null
+        for (i in agInsns.indices) {
+            if (agInsns[i].literalIntValue() != -10217) continue
+            val windowEnd = minOf(agInsns.size - 5, i + 30)
+            for (j in (i + 1) until windowEnd) {
+                val iget = agInsns[j]
+                if (iget.opcode != Opcode.IGET_OBJECT || iget !is TwoRegisterInstruction) continue
+                val fRef = (iget as? ReferenceInstruction)?.reference as? FieldReference ?: continue
+                if (fRef.definingClass != eventType || fRef.type != OBJECT_TYPE) continue
+                val next1 = agInsns.getOrNull(j + 1)
+                val next2 = agInsns.getOrNull(j + 2)
+                if (next1?.opcode == Opcode.SGET_OBJECT &&
+                    next1 is OneRegisterInstruction &&
+                    next2?.opcode == Opcode.IF_EQ &&
+                    next2 is TwoRegisterInstruction
+                ) {
+                    val sRef = (next1 as? ReferenceInstruction)?.reference as? FieldReference ?: continue
+                    if (sRef.type == OBJECT_TYPE &&
+                        ((next2.registerA == iget.registerA && next2.registerB == next1.registerA) ||
+                            (next2.registerB == iget.registerA && next2.registerA == next1.registerA))
+                    ) {
+                        resolvedEventSourceField = fRef.name
+                        resolvedAccessPointSourceClass = descriptorToJavaName(sRef.definingClass)
+                        resolvedAccessPointSourceField = sRef.name
+                        break
+                    }
+                }
+            }
+            if (resolvedEventSourceField != null) break
+        }
+        val eventSourceField = resolvedEventSourceField
+            ?: throw PatchException("Could not locate event source Object field on $eventType in -10217 handler")
+        val accessPointSourceClass = resolvedAccessPointSourceClass
+            ?: throw PatchException("Could not locate access-point source class in -10217 handler")
+        val accessPointSourceField = resolvedAccessPointSourceField
+            ?: throw PatchException("Could not locate access-point source marker field in -10217 handler")
+
+        // Fingerprint AccessoryInputModeNotification (Lmsg) stack query/end/open bindings.
+        val accessoryMode = accessoryModeDef!!
+        val startModeMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.returnType == "V" &&
+                m.parameterTypes.size == 2 &&
+                m.parameterTypes[0].toString().startsWith("L") &&
+                m.parameterTypes[1].toString() == "Z" &&
+                m.containsString("AccessoryInputModeNotification.notifyStartMode->NotificationCenter.notify")
+        } ?: throw PatchException(
+            "Could not locate AccessoryInputModeNotification.notifyStartMode on ${accessoryMode.type}",
+        )
+        val endModeMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.returnType == "V" &&
+                m.parameterTypes.size == 1 &&
+                m.parameterTypes[0].toString().startsWith("[L") &&
+                m.containsString("AccessoryInputModeNotification.notifyEndMode->NotificationCenter.notify")
+        } ?: throw PatchException(
+            "Could not locate AccessoryInputModeNotification.notifyEndMode on ${accessoryMode.type}",
+        )
+        val modeEnumType = startModeMethod.parameterTypes[0].toString()
+        val modeEnumDef = context.classDefByOrNull(modeEnumType)
+            ?: throw PatchException("Could not resolve mode enum $modeEnumType")
+        val voiceEnumField = findEnumFieldByName(modeEnumDef, "VOICE")
+            ?: throw PatchException("Could not locate VOICE enum field on $modeEnumType")
+        val ramblerEnumField = findEnumFieldByName(modeEnumDef, "RAMBLER")
+            ?: throw PatchException("Could not locate RAMBLER enum field on $modeEnumType")
+
+        val getNotificationMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == accessoryMode.type
+        } ?: throw PatchException(
+            "Could not locate static current-instance getter on ${accessoryMode.type}",
+        )
+        val modesListField = accessoryMode.instanceFields.singleOrNull()
+            ?: throw PatchException(
+                "Expected single mode-stack instance field on ${accessoryMode.type}, " +
+                    "found ${accessoryMode.instanceFields.count()}",
+            )
+
+        fun Method.referencedModeEnumFields(): Set<String> {
+            val fields = linkedSetOf<String>()
+            val body = implementation?.instructions ?: return fields
+            for (ins in body) {
+                if (ins.opcode == Opcode.SGET_OBJECT) {
+                    val fRef = (ins as? ReferenceInstruction)?.reference as? FieldReference
+                    if (fRef?.definingClass == modeEnumType && fRef.type == modeEnumType) {
+                        fields += fRef.name
+                    }
+                }
+            }
+            return fields
+        }
+
+        val isRamblerMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "Z" &&
+                m.referencedModeEnumFields() == setOf(ramblerEnumField)
+        } ?: throw PatchException(
+            "Could not locate isRamblerMode() on ${accessoryMode.type}",
+        )
+        val endRamblerMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "V" &&
+                m.referencedModeEnumFields() == setOf(ramblerEnumField) &&
+                m.hasInstruction { ins ->
+                    (ins.opcode == Opcode.INVOKE_STATIC || ins.opcode == Opcode.INVOKE_STATIC_RANGE) &&
+                        ((ins as? ReferenceInstruction)?.reference as? MethodReference)?.let { ref ->
+                            ref.definingClass == accessoryMode.type && ref.name == endModeMethod.name
+                        } == true
+                }
+        } ?: throw PatchException(
+            "Could not locate endRamblerMode() on ${accessoryMode.type}",
+        )
+        val openVoiceMethod = accessoryMode.methods.singleOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "V" &&
+                m.referencedModeEnumFields() == setOf(voiceEnumField) &&
+                m.hasInstruction { ins ->
+                    (ins.opcode == Opcode.INVOKE_STATIC || ins.opcode == Opcode.INVOKE_STATIC_RANGE) &&
+                        ((ins as? ReferenceInstruction)?.reference as? MethodReference)?.let { ref ->
+                            ref.definingClass == accessoryMode.type && ref.name == startModeMethod.name
+                        } == true
+                }
+        } ?: throw PatchException(
+            "Could not locate startVoiceMode() on ${accessoryMode.type}",
+        )
+
+        // Optional non-AL widget Rambler idle controller (Lflw.c()V extending AbstractRamblerUiController).
+        var widgetIdleMethod: MutableMethod? = null
+        var widgetBaseControllerType: String? = null
+        var widgetBaseStateField: String? = null
+        var widgetBaseStateType: String? = null
+        val baseUiDef = abstractUiControllerDef
+        if (baseUiDef != null) {
+            val stateFieldCandidates = baseUiDef.instanceFields.filter { field ->
+                val fClass = context.classDefByOrNull(field.type)
+                fClass != null &&
+                    fClass.superclass == "Ljava/lang/Enum;" &&
+                    findEnumFieldByName(fClass, "IDLING") != null
+            }
+            val stateField = stateFieldCandidates.singleOrNull()
+                ?: throw PatchException(
+                    "Could not locate unique IDLING state enum field on AbstractRamblerUiController " +
+                        "(${baseUiDef.type}), found ${stateFieldCandidates.size}",
+                )
+            val stateEnumDef = context.classDefByOrNull(stateField.type)
+                ?: throw PatchException("Could not resolve state enum ${stateField.type}")
+            val idlingEnumField = findEnumFieldByName(stateEnumDef, "IDLING")
+                ?: throw PatchException("Could not locate IDLING field on ${stateField.type}")
+
+            val baseIdleMethod = baseUiDef.methods.singleOrNull { m ->
+                (m.accessFlags and (AccessFlags.STATIC.value or AccessFlags.ABSTRACT.value)) == 0 &&
+                    m.parameterTypes.isEmpty() &&
+                    m.returnType == "V" &&
+                    m.hasInstruction { ins ->
+                        ins.opcode == Opcode.SGET_OBJECT &&
+                            ((ins as? ReferenceInstruction)?.reference as? FieldReference)?.let { ref ->
+                                ref.definingClass == stateField.type && ref.name == idlingEnumField
+                            } == true
+                    } &&
+                    m.hasInstruction { ins ->
+                        ins.opcode == Opcode.IPUT_OBJECT &&
+                            ((ins as? ReferenceInstruction)?.reference as? FieldReference)?.let { ref ->
+                                ref.definingClass == baseUiDef.type && ref.name == stateField.name
+                            } == true
+                    }
+            }
+            if (baseIdleMethod != null) {
+                val widgetMatches = mutableListOf<Pair<ClassDef, Method>>()
+                context.classDefForEach { cls ->
+                    if (cls.superclass != baseUiDef.type) return@classDefForEach
+                    for (m in cls.methods) {
+                        if ((m.accessFlags and (AccessFlags.STATIC.value or AccessFlags.ABSTRACT.value)) != 0) {
+                            continue
+                        }
+                        if (m.name == baseIdleMethod.name &&
+                            m.parameterTypes.isEmpty() &&
+                            m.returnType == "V" &&
+                            m.containsString("layout") &&
+                            m.hasInstruction { ins ->
+                                (ins.opcode == Opcode.INVOKE_SUPER || ins.opcode == Opcode.INVOKE_SUPER_RANGE) &&
+                                    ((ins as? ReferenceInstruction)?.reference as? MethodReference)?.let { ref ->
+                                        ref.definingClass == baseUiDef.type && ref.name == baseIdleMethod.name
+                                    } == true
+                            }
+                        ) {
+                            widgetMatches += cls to m
+                        }
+                    }
+                }
+                if (widgetMatches.size > 1) {
+                    throw PatchException(
+                        "Expected at most 1 non-AL widget Rambler idle controller subclassing " +
+                            "${baseUiDef.type}, found ${widgetMatches.size}",
+                    )
+                }
+                if (widgetMatches.size == 1) {
+                    val (wCls, wMethod) = widgetMatches.single()
+                    val mutableWClass = context.mutableClassDefBy(wCls.type)
+                    widgetIdleMethod = mutableWClass.methods.single {
+                        it.name == wMethod.name && it.parameterTypes.isEmpty() && it.returnType == "V"
+                    }
+                    widgetBaseControllerType = baseUiDef.type
+                    widgetBaseStateField = stateField.name
+                    widgetBaseStateType = stateField.type
+                }
+            }
+        }
+
+        val mutableLaunchClass = context.mutableClassDefBy(launchClassDef.type)
+        val mutableLaunchMethod = mutableLaunchClass.methods.single {
+            it.name == launchMethodDef.name &&
+                it.returnType == "V" &&
+                it.parameterTypes.size == 2 &&
+                it.parameterTypes[0].toString() == STRING_TYPE &&
+                it.parameterTypes[1].toString() == "Ljava/util/function/Consumer;"
+        }
+
+        return VoiceToolbarParityTargets(
+            launchVoiceMethod = mutableLaunchMethod,
+            launchConstIndex = constIdx,
+            launchKeyCodeRegister = keyCodeReg,
+            launchEventMoveResultIndex = eventMoveIdx,
+            launchEventRegister = eventReg,
+            ramblerSelectorClass = descriptorToJavaName(selectorClassDef.type),
+            ramblerSelectorMethod = selectorMethodDef.name,
+            eventSourceField = eventSourceField,
+            accessPointSourceClass = accessPointSourceClass,
+            accessPointSourceField = accessPointSourceField,
+            widgetRamblerIdleMethod = widgetIdleMethod,
+            widgetBaseControllerType = widgetBaseControllerType,
+            widgetBaseStateField = widgetBaseStateField,
+            widgetBaseStateType = widgetBaseStateType,
+            modeNotificationClass = descriptorToJavaName(accessoryMode.type),
+            modeNotificationGetMethod = getNotificationMethod.name,
+            modeNotificationListField = modesListField.name,
+            modeNotificationIsRamblerMethod = isRamblerMethod.name,
+            modeNotificationEndRamblerMethod = endRamblerMethod.name,
+            modeNotificationOpenVoiceMethod = openVoiceMethod.name,
+            modeEnumClass = descriptorToJavaName(modeEnumType),
+            modeEnumVoiceField = voiceEnumField,
         )
     }
 

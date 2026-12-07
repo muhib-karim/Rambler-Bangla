@@ -3548,6 +3548,210 @@ class RamblerEnhancementsPatchTest {
         assertFalse("FEATURE_ROW_SWIPE_UNDO must remain false if touch hook was not installed", advertisedUninstalled)
     }
 
+    @Test
+    fun voiceToolbarParityHooksRedirectLaunchRestoreIdleAndRewriteDynamicConfig() {
+        // 1. Launch parity hook on synthetic VoiceImeUtils.sendLaunchVoiceEventToInputBundle (Lkrb.h)
+        val launchMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lkrb;",
+                "h",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Ljava/lang/String;", emptySet(), null),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Ljava/util/function/Consumer;", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.STATIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(7),
+            ),
+        ).apply {
+            app.morphe.patcher.extensions.InstructionExtensions.run {
+                addInstructions(
+                    0,
+                    """
+                    const/16 v0, -10042
+                    invoke-static {v0, v5}, Lohe;->e(ILjava/lang/Object;)Lohe;
+                    move-result-object v5
+                    invoke-interface {v6, v5}, Ljava/util/function/Consumer;->accept(Ljava/lang/Object;)V
+                    return-void
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        // 2. Non-AL widget Rambler idle method (Lflw.c) with branch jumping to return-void
+        val widgetIdleMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lflw;",
+                "c",
+                emptyList(),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(4),
+            ),
+        ).apply {
+            app.morphe.patcher.extensions.InstructionExtensions.run {
+                addInstructionsWithLabels(
+                    0,
+                    """
+                    invoke-super {v3}, Lflb;->c()V
+                    invoke-static {}, Lnca;->c()Z
+                    move-result v0
+                    if-eqz v0, :done
+                    const/4 v1, 0x0
+                    :done
+                    return-void
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val parityTargets = VoiceToolbarParityTargets(
+            launchVoiceMethod = launchMethod,
+            launchConstIndex = 0,
+            launchKeyCodeRegister = 0,
+            launchEventMoveResultIndex = 2,
+            launchEventRegister = 5,
+            ramblerSelectorClass = "altSel",
+            ramblerSelectorMethod = "selM",
+            eventSourceField = "srcF",
+            accessPointSourceClass = "altAp",
+            accessPointSourceField = "apF",
+            widgetRamblerIdleMethod = widgetIdleMethod,
+            widgetBaseControllerType = "Lflb;",
+            widgetBaseStateField = "g",
+            widgetBaseStateType = "Lfkw;",
+            modeNotificationClass = "altMsg",
+            modeNotificationGetMethod = "getM",
+            modeNotificationListField = "listF",
+            modeNotificationIsRamblerMethod = "isR",
+            modeNotificationEndRamblerMethod = "endR",
+            modeNotificationOpenVoiceMethod = "openV",
+            modeEnumClass = "altEnum",
+            modeEnumVoiceField = "vF",
+        )
+
+        // Launch hook installs both resolveLaunchVoiceKeyCode and prepareLaunchEventForRamblerIfNeeded idempotently
+        installVoiceToolbarLaunchParityHook(parityTargets)
+        val launchCountAfterFirst = launchMethod.implementation!!.instructions.size
+        installVoiceToolbarLaunchParityHook(parityTargets)
+        val launchInsns = launchMethod.implementation!!.instructions.toList()
+        assertEquals(launchCountAfterFirst, launchInsns.size)
+        val resolveIdx = launchInsns.indexOfFirst { insn ->
+            ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+                ?.let { it.definingClass == VOICE_TOOLBAR_RUNTIME_TYPE && it.name == "resolveLaunchVoiceKeyCode" } == true
+        }
+        assertEquals(1, resolveIdx)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, launchInsns[2].opcode)
+        val prepareIdx = launchInsns.indexOfFirst { insn ->
+            ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+                ?.let { it.definingClass == VOICE_TOOLBAR_RUNTIME_TYPE && it.name == "prepareLaunchEventForRamblerIfNeeded" } == true
+        }
+        assertEquals(5, prepareIdx)
+
+        // Widget idle hook captures pre-idle state at entry, restores on exit, preserves :done branch, and is idempotent
+        installWidgetRamblerIdleRestoreHook(parityTargets)
+        val idleCountAfterFirst = widgetIdleMethod.implementation!!.instructions.size
+        installWidgetRamblerIdleRestoreHook(parityTargets)
+        val idleInsns = widgetIdleMethod.implementation!!.instructions.toList()
+        assertEquals(idleCountAfterFirst, idleInsns.size)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.IGET_OBJECT, idleInsns[0].opcode)
+        val captureRef = ((idleInsns[1] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+        assertEquals(VOICE_TOOLBAR_RUNTIME_TYPE, captureRef?.definingClass)
+        assertEquals("capturePreIdleWidgetState", captureRef?.name)
+
+        // Verify if-eqz v0, :done now jumps directly onto restoreVoiceToolbarAfterRamblerIdle() (before return-void)
+        val addrByIdx = IntArray(idleInsns.size)
+        var addr = 0
+        for (idx in idleInsns.indices) {
+            addrByIdx[idx] = addr
+            addr += idleInsns[idx].codeUnits
+        }
+        val ifEqzIdx = idleInsns.indexOfFirst { it.opcode == com.android.tools.smali.dexlib2.Opcode.IF_EQZ }
+        assertTrue(ifEqzIdx >= 0)
+        val ifEqzOffset = (idleInsns[ifEqzIdx] as com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction).codeOffset
+        val targetIdx = addrByIdx.indexOf(addrByIdx[ifEqzIdx] + ifEqzOffset)
+        val restoreRef = ((idleInsns[targetIdx] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+        assertEquals(VOICE_TOOLBAR_RUNTIME_TYPE, restoreRef?.definingClass)
+        assertEquals("restoreVoiceToolbarAfterRamblerIdle", restoreRef?.name)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.RETURN_VOID, idleInsns[targetIdx + 1].opcode)
+
+        // Verify rewriteDynamicConfigClinitOnClass writes all 11 VOICE_TOOLBAR_* fields (resolved + 18.5.4 defaults)
+        fun extractConfigStrings(state: RamblerPatchRunState): Map<String, String> {
+            val cfg = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+                com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                    DYNAMIC_CONFIG_TYPE,
+                    com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                    "Ljava/lang/Object;",
+                    emptyList(),
+                    null,
+                    emptySet(),
+                    emptyList(),
+                    emptyList(),
+                ),
+            )
+            rewriteDynamicConfigClinitOnClass(cfg, state)
+            val result = mutableMapOf<String, String>()
+            var last: String? = null
+            for (insn in cfg.methods.single { it.name == "<clinit>" }.implementation!!.instructions) {
+                if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.CONST_STRING) {
+                    last = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.StringReference)?.string
+                } else if (insn.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_OBJECT) {
+                    val fName = ((insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name
+                    if (fName != null && last != null) result[fName] = last
+                }
+            }
+            return result
+        }
+
+        val resolvedStrings = extractConfigStrings(
+            RamblerPatchRunState().apply {
+                selectedFeatures.add(RamblerFeature.VOICE_ORB)
+                voiceToolbarParityTargets = parityTargets
+            },
+        )
+        assertEquals("altSel", resolvedStrings["VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS"])
+        assertEquals("selM", resolvedStrings["VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD"])
+        assertEquals("srcF", resolvedStrings["VOICE_TOOLBAR_EVENT_SOURCE_FIELD"])
+        assertEquals("altAp", resolvedStrings["VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS"])
+        assertEquals("apF", resolvedStrings["VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD"])
+        assertEquals("getM", resolvedStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD"])
+        assertEquals("listF", resolvedStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD"])
+        assertEquals("isR", resolvedStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD"])
+        assertEquals("endR", resolvedStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD"])
+        assertEquals("altEnum", resolvedStrings["VOICE_TOOLBAR_MODE_ENUM_CLASS"])
+        assertEquals("vF", resolvedStrings["VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD"])
+        assertEquals("altMsg", resolvedStrings["VOICE_ORB_NATIVE_TOOLBAR_CLASS"])
+        assertEquals("openV", resolvedStrings["VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD"])
+
+        val defaultStrings = extractConfigStrings(
+            RamblerPatchRunState().apply {
+                selectedFeatures.add(RamblerFeature.VOICE_ORB)
+            },
+        )
+        assertEquals("nca", defaultStrings["VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS"])
+        assertEquals("b", defaultStrings["VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD"])
+        assertEquals("l", defaultStrings["VOICE_TOOLBAR_EVENT_SOURCE_FIELD"])
+        assertEquals("mua", defaultStrings["VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS"])
+        assertEquals("a", defaultStrings["VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD"])
+        assertEquals("d", defaultStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD"])
+        assertEquals("a", defaultStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD"])
+        assertEquals("t", defaultStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD"])
+        assertEquals("g", defaultStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD"])
+        assertEquals("mqz", defaultStrings["VOICE_TOOLBAR_MODE_ENUM_CLASS"])
+        assertEquals("c", defaultStrings["VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD"])
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

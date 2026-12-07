@@ -59,7 +59,8 @@ final class GboardRamblerSentenceLang {
       "choltase", "choltesi", "lagtaso", "lagteso", "lagtase", "lagtesi",
       "bujhsi", "bujhse", "korse", "hoilo", "gese", "paise", "dise", "nise", "bolse", "khaise", "dekhse",
       "partasi", "partesi", "thaktasi", "thaktesi", "likhtasi", "likhtesi", "shuntasi", "shuntesi",
-      "banan", "paishi", "paisi", "asha", "likhchilam", "lokjon", "lokzon", "sab", "jono", "mishaye", "bujhos", "bolleo", "ramlar", "saler", "shaler");
+      "banan", "paishi", "paisi", "asha", "likhchilam", "lokjon", "lokzon", "sab", "jono", "mishaye", "bujhos", "bolleo", "ramlar", "saler", "shaler",
+      "dekha", "jak", "jakh");
   // Short English chat forms: English evidence even though the dictionary does not carry them.
   static final HashSet<String> EN_SLANG = set(
       "lol", "omg", "brb", "btw", "idk", "lmao", "thx", "pls", "plz", "np", "ikr", "tbh", "imo", "asap", "wtf", "ttyl", "gtg",
