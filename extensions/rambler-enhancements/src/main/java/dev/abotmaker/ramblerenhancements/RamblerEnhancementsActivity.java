@@ -488,7 +488,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         super.onCreate(savedInstanceState);
         RamblerFlagRuntime.seedAndRefreshIfNeeded(this);
         RamblerWaveformRuntime.seedApplicationContext(this);
-        if (RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(this)) {
+        boolean migrated3801 = RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(this);
+        boolean migrated3901 = RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(this);
+        if (migrated3801 || migrated3901) {
             RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
             RamblerFlagRuntime.refreshLiveFlags();
         }
@@ -1881,7 +1883,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
             addRow(
                     "Voice Toolbar",
-                    "Experimental Gboard Seamless voice typing bar (off by default)",
+                    "Google's floating horizontal/vertical toolbar in the 4-square grid menu (mirrors Rambler+ or Normal Voice)",
                     badge,
                     true,
                     () -> openSection(SECTION_VOICE_ORB));
@@ -2747,17 +2749,17 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildVoiceOrbSection() {
         addRow(
-                "Experimental Gboard Voice Toolbar",
-                "Off by default. Unlocks Gboard's built-in \"Seamless voice typing\" bar in the quick menu. Note: Gboard's Seamless Voice Typing can launch stock Google voice typing instead of Rambler+, so leave this OFF unless you specifically want it.",
+                "Google Native Voice Toolbar (Rambler+ Parity)",
+                "Shows Google's built-in horizontal & vertical floating toolbar option (\"Seamless voice typing\") inside Gboard's 4-square grid menu so you can dock or drag it anywhere. Automatically shows and launches Rambler+ when Rambler+ is selected, or Normal Voice when normal voice is selected.",
                 null,
                 false,
                 null);
 
-        addSectionHeader("Native Gboard Voice Toolbar (Experimental)");
+        addSectionHeader("Native Gboard Voice Toolbar");
         boolean nativeToolbarOn = RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this);
         addToggleRow(
                 "Enable Native Voice Toolbar in quick menu",
-                "Shows Gboard's built-in Seamless voice typing bar in the quick menu.",
+                "Shows Google's horizontal & vertical floating Voice Toolbar option inside the 4-square grid menu.",
                 nativeToolbarOn,
                 checked -> {
                     RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(this, checked);

@@ -629,6 +629,9 @@ public final class GboardRamblerScriptFix {
         hashMap.put("aschi", "আসছি");
         hashMap.put("porche", "পড়ছে");
         hashMap.put("jabo", "যাব");
+        hashMap.put("jak", "যাক");
+        hashMap.put("jakh", "যাক");
+        hashMap.put("dekha", "দেখা");
         hashMap.put("jawa", "যাওয়া");
         hashMap.put("jawar", "যাওয়ার");
         hashMap.put("jeno", "যেন");

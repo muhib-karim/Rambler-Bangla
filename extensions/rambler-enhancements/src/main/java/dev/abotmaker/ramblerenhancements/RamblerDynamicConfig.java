@@ -148,6 +148,19 @@ public final class RamblerDynamicConfig {
     public static String VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD = "p";
     public static String VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD = "k";
 
+    // Native Voice Toolbar Rambler+ parity bindings (18.5.4 defaults)
+    public static String VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS = "nca";
+    public static String VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD = "b";
+    public static String VOICE_TOOLBAR_EVENT_SOURCE_FIELD = "l";
+    public static String VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS = "mua";
+    public static String VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD = "a";
+    public static String VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD = "d";
+    public static String VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD = "a";
+    public static String VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD = "t";
+    public static String VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD = "g";
+    public static String VOICE_TOOLBAR_MODE_ENUM_CLASS = "mqz";
+    public static String VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD = "c";
+
     // Native Gboard UndoExtension / UndoStack / UndoRange bindings (18.5.4 defaults)
     public static String UNDO_EXTENSION_CLASS = "ryr";
     public static String UNDO_EXTENSION_STACK_FIELD = "c";
