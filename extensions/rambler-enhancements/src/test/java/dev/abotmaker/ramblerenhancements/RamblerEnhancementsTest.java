@@ -2517,7 +2517,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("38.0.1", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("39.0.0", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();

@@ -9,8 +9,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Conflict-free runtime flag controller invoked from Gboard's internal flag resolution method
@@ -97,17 +100,45 @@ public final class RamblerFlagRuntime {
     public static final String ENABLE_GLOBAL_DIRECT_TO_VOICE_TOOLBAR_FLAG =
             "enable_global_direct_to_voice_toolbar";
 
+    private static final int MAX_FLAG_HANDLES_CACHE = 64;
+
     private static final Object FLAG_CACHE_LOCK = new Object();
     private static final WeakHashMap<Object, String> LIVE_TOGGLE_FLAGS =
             new WeakHashMap<Object, String>();
+    private static final ConcurrentHashMap<Class<?>, FlagHandles> HANDLES_CACHE =
+            new ConcurrentHashMap<Class<?>, FlagHandles>();
+    private static final AtomicLong HANDLE_RESOLUTION_COUNT = new AtomicLong(0L);
     private static final AtomicBoolean CONTEXT_HYDRATED = new AtomicBoolean(false);
     private static final AtomicBoolean GBOARD_LISTENER_ATTACHED = new AtomicBoolean(false);
     private static final AtomicBoolean PREF_LISTENER_ATTACHED = new AtomicBoolean(false);
+    private static final AtomicBoolean RAMBLER_PREF_LISTENER_ATTACHED = new AtomicBoolean(false);
+    private static final AtomicBoolean GBOARD_BACKING_LISTENER_ATTACHED = new AtomicBoolean(false);
+    private static final ThreadLocal<Boolean> ATTACHING_LISTENERS = new ThreadLocal<Boolean>();
 
     private static volatile Context applicationContext;
     private static volatile String activePackageName;
-    private static volatile FlagHandles cachedHandles;
+    private static volatile SharedPreferences registeredDefaultPrefs;
+    private static volatile SharedPreferences registeredRamblerPrefs;
+    private static volatile SharedPreferences registeredGboardBackingPrefs;
     private static volatile SharedPreferences.OnSharedPreferenceChangeListener livePrefListener;
+    private static volatile SharedPreferences.OnSharedPreferenceChangeListener ramblerPrefListener;
+    private static volatile SharedPreferences.OnSharedPreferenceChangeListener gboardBackingPrefListener;
+
+    // Listener-invalidated volatile caches for matched runtime toggles/hidden flags.
+    private static final AtomicLong CACHE_GENERATION = new AtomicLong(0L);
+    private static volatile Boolean cachedUseDictionaryWords;
+    private static volatile Boolean cachedAppendOnly;
+    private static volatile Boolean cachedCursorEditing;
+    private static volatile Boolean cachedReselectAfterEdit;
+    private static volatile Boolean cachedAppContext;
+    private static volatile Boolean cachedAutoParallelRetry;
+    private static volatile Integer cachedMaxSessionSeconds;
+    private static volatile Boolean cachedNativeVoiceToolbar;
+    private static volatile Boolean cachedAutoCollapseOnMic;
+    private static volatile Boolean cachedDirectToVoiceToolbar;
+    private static final ConcurrentHashMap<String, Boolean> CACHED_HIDDEN_FLAGS =
+            new ConcurrentHashMap<String, Boolean>();
+
     private static volatile Boolean useDictionaryWordsOverrideForTesting;
     private static volatile Boolean appendOnlyOverrideForTesting;
     private static volatile Boolean cursorEditingOverrideForTesting;
@@ -135,7 +166,11 @@ public final class RamblerFlagRuntime {
         } catch (Throwable ignored) {
             // Keep caller context as fallback.
         }
+        Context previous = applicationContext;
         applicationContext = resolved;
+        if (previous != resolved) {
+            invalidateToggleCache();
+        }
         attachDefaultPrefsListenerIfNeeded(resolved);
     }
 
@@ -159,41 +194,135 @@ public final class RamblerFlagRuntime {
     }
 
     private static void attachDefaultPrefsListenerIfNeeded(Context context) {
-        if (context == null) {
+        if (context == null || Boolean.TRUE.equals(ATTACHING_LISTENERS.get())) {
             return;
         }
-        if (!GBOARD_LISTENER_ATTACHED.get()) {
+        ATTACHING_LISTENERS.set(Boolean.TRUE);
+        try {
+            if (!GBOARD_LISTENER_ATTACHED.get()) {
+                try {
+                    if (RamblerEnhancementsSettings.registerGboardToggleListener(
+                            context, RamblerFlagRuntime::refreshLiveFlags)) {
+                        GBOARD_LISTENER_ATTACHED.set(true);
+                    }
+                } catch (Throwable ignored) {
+                    // Retry once Gboard's Preferences singleton is ready.
+                }
+            }
             try {
-                if (RamblerEnhancementsSettings.registerGboardToggleListener(
-                        context, RamblerFlagRuntime::refreshLiveFlags)) {
-                    GBOARD_LISTENER_ATTACHED.set(true);
+                SharedPreferences defaultPrefs =
+                        RamblerEnhancementsSettings.defaultPreferencesOrNull(context);
+                if (defaultPrefs != null && defaultPrefs != registeredDefaultPrefs) {
+                    synchronized (FLAG_CACHE_LOCK) {
+                        if (defaultPrefs != registeredDefaultPrefs) {
+                            unregisterListenerSafely(registeredDefaultPrefs, livePrefListener);
+                            SharedPreferences.OnSharedPreferenceChangeListener listener =
+                                    (prefs, key) -> {
+                                        invalidateToggleCache();
+                                        if (RamblerEnhancementsSettings.isLiveToggleKey(key)) {
+                                            refreshLiveFlags();
+                                        }
+                                    };
+                            livePrefListener = listener;
+                            registeredDefaultPrefs = defaultPrefs;
+                            defaultPrefs.registerOnSharedPreferenceChangeListener(listener);
+                            PREF_LISTENER_ATTACHED.set(true);
+                            invalidateToggleCache();
+                        }
+                    }
                 }
             } catch (Throwable ignored) {
-                // Retry once Gboard's Preferences singleton is ready.
+                // Best-effort live listener for fallback default SharedPreferences.
             }
+            try {
+                SharedPreferences ramblerPrefs =
+                        RamblerEnhancementsSettings.preferencesOrNull(context);
+                if (ramblerPrefs != null && ramblerPrefs != registeredRamblerPrefs) {
+                    synchronized (FLAG_CACHE_LOCK) {
+                        if (ramblerPrefs != registeredRamblerPrefs) {
+                            unregisterListenerSafely(registeredRamblerPrefs, ramblerPrefListener);
+                            SharedPreferences.OnSharedPreferenceChangeListener listener =
+                                    (prefs, key) -> invalidateToggleCache();
+                            ramblerPrefListener = listener;
+                            registeredRamblerPrefs = ramblerPrefs;
+                            ramblerPrefs.registerOnSharedPreferenceChangeListener(listener);
+                            RAMBLER_PREF_LISTENER_ATTACHED.set(true);
+                            invalidateToggleCache();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Best-effort live listener for Rambler enhancements SharedPreferences.
+            }
+            try {
+                SharedPreferences gboardBacking =
+                        RamblerEnhancementsSettings.gboardBackingPreferencesOrNull(context);
+                if (gboardBacking != null
+                        && gboardBacking != registeredDefaultPrefs
+                        && gboardBacking != registeredRamblerPrefs
+                        && gboardBacking != registeredGboardBackingPrefs) {
+                    synchronized (FLAG_CACHE_LOCK) {
+                        if (gboardBacking != registeredGboardBackingPrefs) {
+                            unregisterListenerSafely(
+                                    registeredGboardBackingPrefs, gboardBackingPrefListener);
+                            SharedPreferences.OnSharedPreferenceChangeListener listener =
+                                    (prefs, key) -> invalidateToggleCache();
+                            gboardBackingPrefListener = listener;
+                            registeredGboardBackingPrefs = gboardBacking;
+                            gboardBacking.registerOnSharedPreferenceChangeListener(listener);
+                            GBOARD_BACKING_LISTENER_ATTACHED.set(true);
+                            invalidateToggleCache();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Best-effort live listener for Gboard backing SharedPreferences.
+            }
+        } finally {
+            ATTACHING_LISTENERS.remove();
         }
-        if (PREF_LISTENER_ATTACHED.get()) {
+    }
+
+    private static void unregisterListenerSafely(
+            SharedPreferences prefs,
+            SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        if (prefs == null || listener == null) {
             return;
         }
         try {
-            SharedPreferences defaultPrefs =
-                    RamblerEnhancementsSettings.defaultPreferencesOrNull(context);
-            if (defaultPrefs == null) {
-                return;
-            }
-            if (!PREF_LISTENER_ATTACHED.compareAndSet(false, true)) {
-                return;
-            }
-            SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> {
-                if (RamblerEnhancementsSettings.isLiveToggleKey(key)) {
-                    refreshLiveFlags();
-                }
-            };
-            livePrefListener = listener;
-            defaultPrefs.registerOnSharedPreferenceChangeListener(listener);
+            prefs.unregisterOnSharedPreferenceChangeListener(listener);
         } catch (Throwable ignored) {
-            // Best-effort live listener for fallback default SharedPreferences.
+            // Never disrupt Gboard or test teardown.
         }
+    }
+
+    static void invalidateToggleCache() {
+        CACHE_GENERATION.incrementAndGet();
+        cachedUseDictionaryWords = null;
+        cachedAppendOnly = null;
+        cachedCursorEditing = null;
+        cachedReselectAfterEdit = null;
+        cachedAppContext = null;
+        cachedAutoParallelRetry = null;
+        cachedMaxSessionSeconds = null;
+        cachedNativeVoiceToolbar = null;
+        cachedAutoCollapseOnMic = null;
+        cachedDirectToVoiceToolbar = null;
+        CACHED_HIDDEN_FLAGS.clear();
+    }
+
+    private static boolean canUseToggleCache(Context ctx) {
+        return ctx != null
+                && PREF_LISTENER_ATTACHED.get()
+                && RAMBLER_PREF_LISTENER_ATTACHED.get();
+    }
+
+    static int cachedHandleCountForTesting() {
+        return HANDLES_CACHE.size();
+    }
+
+    static long handleResolutionCountForTesting() {
+        return HANDLE_RESOLUTION_COUNT.get();
     }
 
     static void setUseDictionaryWordsOverrideForTesting(Boolean enabled) {
@@ -236,6 +365,10 @@ public final class RamblerFlagRuntime {
         directToVoiceToolbarOverrideForTesting = enabled;
     }
 
+    public static void resetForTesting() {
+        clearForTesting();
+    }
+
     static void clearForTesting() {
         useDictionaryWordsOverrideForTesting = null;
         appendOnlyOverrideForTesting = null;
@@ -249,15 +382,27 @@ public final class RamblerFlagRuntime {
         directToVoiceToolbarOverrideForTesting = null;
         activePackageName = null;
         applicationContext = null;
-        cachedHandles = null;
-        livePrefListener = null;
+        synchronized (FLAG_CACHE_LOCK) {
+            unregisterListenerSafely(registeredDefaultPrefs, livePrefListener);
+            unregisterListenerSafely(registeredRamblerPrefs, ramblerPrefListener);
+            unregisterListenerSafely(registeredGboardBackingPrefs, gboardBackingPrefListener);
+            registeredDefaultPrefs = null;
+            registeredRamblerPrefs = null;
+            registeredGboardBackingPrefs = null;
+            livePrefListener = null;
+            ramblerPrefListener = null;
+            gboardBackingPrefListener = null;
+            LIVE_TOGGLE_FLAGS.clear();
+        }
+        HANDLES_CACHE.clear();
+        HANDLE_RESOLUTION_COUNT.set(0L);
+        invalidateToggleCache();
         CONTEXT_HYDRATED.set(false);
         GBOARD_LISTENER_ATTACHED.set(false);
         PREF_LISTENER_ATTACHED.set(false);
+        RAMBLER_PREF_LISTENER_ATTACHED.set(false);
+        GBOARD_BACKING_LISTENER_ATTACHED.set(false);
         RamblerEnhancementsSettings.clearGboardBridgeForTesting();
-        synchronized (FLAG_CACHE_LOCK) {
-            LIVE_TOGGLE_FLAGS.clear();
-        }
     }
 
     public static String getActivePackageName() {
@@ -277,6 +422,7 @@ public final class RamblerFlagRuntime {
         String previous = activePackageName == null ? "" : activePackageName;
         activePackageName = normalized.isEmpty() ? null : normalized;
         if (!normalized.equals(previous)) {
+            invalidateToggleCache();
             refreshLiveFlags();
         }
     }
@@ -289,7 +435,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readUseDictionaryWords(resolveContext());
+        Boolean cached = cachedUseDictionaryWords;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readUseDictionaryWords(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedUseDictionaryWords = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isAppendOnlyEnabled() {
@@ -300,19 +456,31 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
+        Boolean cached = cachedAppendOnly;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
         Context ctx = resolveContext();
         String pkg = activePackageName;
+        boolean value;
         if (ctx != null && pkg != null && !pkg.isEmpty()) {
             RamblerCustomInstructionRules.BehaviorOverrides appOverrides =
                     RamblerCustomInstructionRules.resolveBehaviorOverrides(ctx, pkg);
             if (appOverrides.appendOnly == RamblerCustomInstructionRules.OVERRIDE_ON) {
-                return true;
+                value = true;
+            } else if (appOverrides.appendOnly == RamblerCustomInstructionRules.OVERRIDE_OFF) {
+                value = false;
+            } else {
+                value = RamblerEnhancementsSettings.readAppendOnly(ctx);
             }
-            if (appOverrides.appendOnly == RamblerCustomInstructionRules.OVERRIDE_OFF) {
-                return false;
-            }
+        } else {
+            value = RamblerEnhancementsSettings.readAppendOnly(ctx);
         }
-        return RamblerEnhancementsSettings.readAppendOnly(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedAppendOnly = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isCursorEditingEnabled() {
@@ -323,7 +491,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readCursorEditingEnabled(resolveContext());
+        Boolean cached = cachedCursorEditing;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readCursorEditingEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedCursorEditing = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isReselectAfterEditEnabled() {
@@ -334,7 +512,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readReselectAfterEditEnabled(resolveContext());
+        Boolean cached = cachedReselectAfterEdit;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readReselectAfterEditEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedReselectAfterEdit = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isAppContextEnabled() {
@@ -345,19 +533,31 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
+        Boolean cached = cachedAppContext;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
         Context ctx = resolveContext();
         String pkg = activePackageName;
+        boolean value;
         if (ctx != null && pkg != null && !pkg.isEmpty()) {
             RamblerCustomInstructionRules.BehaviorOverrides appOverrides =
                     RamblerCustomInstructionRules.resolveBehaviorOverrides(ctx, pkg);
             if (appOverrides.appContext == RamblerCustomInstructionRules.OVERRIDE_ON) {
-                return true;
+                value = true;
+            } else if (appOverrides.appContext == RamblerCustomInstructionRules.OVERRIDE_OFF) {
+                value = false;
+            } else {
+                value = RamblerEnhancementsSettings.readAppContextEnabled(ctx);
             }
-            if (appOverrides.appContext == RamblerCustomInstructionRules.OVERRIDE_OFF) {
-                return false;
-            }
+        } else {
+            value = RamblerEnhancementsSettings.readAppContextEnabled(ctx);
         }
-        return RamblerEnhancementsSettings.readAppContextEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedAppContext = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isAutoParallelRetryEnabled() {
@@ -368,7 +568,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readAutoParallelRetryEnabled(resolveContext());
+        Boolean cached = cachedAutoParallelRetry;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readAutoParallelRetryEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedAutoParallelRetry = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static int getMaxSessionDurationSeconds() {
@@ -379,7 +589,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return RamblerEnhancementsSettings.normalizeMaxSessionSeconds(override.intValue());
         }
-        return RamblerEnhancementsSettings.readMaxSessionSeconds(resolveContext());
+        Integer cached = cachedMaxSessionSeconds;
+        if (cached != null) {
+            return cached.intValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        int value = RamblerEnhancementsSettings.readMaxSessionSeconds(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedMaxSessionSeconds = Integer.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isNativeVoiceToolbarEnabled() {
@@ -387,7 +607,17 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(resolveContext());
+        Boolean cached = cachedNativeVoiceToolbar;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedNativeVoiceToolbar = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isAutoCollapseOnMicEnabled() {
@@ -395,8 +625,20 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return isNativeVoiceToolbarEnabled() && override.booleanValue();
         }
-        return isNativeVoiceToolbarEnabled()
-                && RamblerEnhancementsSettings.readAutoCollapseOnMic(resolveContext());
+        if (!isNativeVoiceToolbarEnabled()) {
+            return false;
+        }
+        Boolean cached = cachedAutoCollapseOnMic;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readAutoCollapseOnMic(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedAutoCollapseOnMic = Boolean.valueOf(value);
+        }
+        return value;
     }
 
     public static boolean isDirectToVoiceToolbarEnabled() {
@@ -404,8 +646,34 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return isNativeVoiceToolbarEnabled() && override.booleanValue();
         }
-        return isNativeVoiceToolbarEnabled()
-                && RamblerEnhancementsSettings.readDirectToVoiceToolbar(resolveContext());
+        if (!isNativeVoiceToolbarEnabled()) {
+            return false;
+        }
+        Boolean cached = cachedDirectToVoiceToolbar;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readDirectToVoiceToolbar(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedDirectToVoiceToolbar = Boolean.valueOf(value);
+        }
+        return value;
+    }
+
+    private static boolean readCachedHiddenFlag(String flagName, boolean defaultValue) {
+        Boolean cached = CACHED_HIDDEN_FLAGS.get(flagName);
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerHiddenFlagOverrideRuntime.isEnabled(ctx, flagName, defaultValue);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            CACHED_HIDDEN_FLAGS.put(flagName, Boolean.valueOf(value));
+        }
+        return value;
     }
 
     /**
@@ -458,8 +726,7 @@ public final class RamblerFlagRuntime {
                 }
                 rememberLiveFlag(flagInstance, flagName);
                 if (rawValue instanceof Boolean) {
-                    return Boolean.valueOf(RamblerHiddenFlagOverrideRuntime.isEnabled(
-                            resolveContext(), flagName, true));
+                    return Boolean.valueOf(readCachedHiddenFlag(flagName, true));
                 }
                 return rawValue;
 
@@ -524,8 +791,7 @@ public final class RamblerFlagRuntime {
                 }
                 rememberLiveFlag(flagInstance, flagName);
                 if (rawValue instanceof Boolean) {
-                    return Boolean.valueOf(RamblerHiddenFlagOverrideRuntime.isEnabled(
-                            resolveContext(), flagName, true));
+                    return Boolean.valueOf(readCachedHiddenFlag(flagName, true));
                 }
                 return rawValue;
 
@@ -537,8 +803,7 @@ public final class RamblerFlagRuntime {
                 if (rawValue instanceof Boolean) {
                     // Default OFF so Gboard's fixed canned email provider strip does not override
                     // our personalized @mention strip; opt-in via Hidden Flags Override if wanted.
-                    return Boolean.valueOf(RamblerHiddenFlagOverrideRuntime.isEnabled(
-                            resolveContext(), flagName, false));
+                    return Boolean.valueOf(readCachedHiddenFlag(flagName, false));
                 }
                 return rawValue;
 
@@ -657,6 +922,11 @@ public final class RamblerFlagRuntime {
      * flag-change listeners when a value changed.
      */
     public static void refreshLiveFlags() {
+        invalidateToggleCache();
+        Context ctx = applicationContext;
+        if (ctx != null) {
+            attachDefaultPrefsListenerIfNeeded(ctx);
+        }
         List<Object> flags;
         synchronized (FLAG_CACHE_LOCK) {
             if (LIVE_TOGGLE_FLAGS.isEmpty()) {
@@ -742,7 +1012,7 @@ public final class RamblerFlagRuntime {
         synchronized (FLAG_CACHE_LOCK) {
             LIVE_TOGGLE_FLAGS.put(flagInstance, flagName);
         }
-        if (!PREF_LISTENER_ATTACHED.get()) {
+        if (!PREF_LISTENER_ATTACHED.get() || !RAMBLER_PREF_LISTENER_ATTACHED.get()) {
             attachDefaultPrefsListenerIfNeeded(resolveContext());
         }
     }
@@ -757,12 +1027,21 @@ public final class RamblerFlagRuntime {
     }
 
     private static FlagHandles resolveHandles(Class<?> flagClass) {
-        FlagHandles existing = cachedHandles;
-        if (existing != null && existing.flagClass == flagClass) {
+        if (flagClass == null) {
+            return null;
+        }
+        String nameCfg = RamblerDynamicConfig.FLAG_NAME_FIELD;
+        String recomputeCfg = RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD;
+        String notifyCfg = RamblerDynamicConfig.FLAG_NOTIFY_METHOD;
+        FlagHandles existing = HANDLES_CACHE.get(flagClass);
+        if (existing != null && existing.matchesConfig(nameCfg, recomputeCfg, notifyCfg)) {
             return existing;
         }
-        FlagHandles created = FlagHandles.forClass(flagClass);
-        cachedHandles = created;
+        HANDLE_RESOLUTION_COUNT.incrementAndGet();
+        FlagHandles created = FlagHandles.forClass(flagClass, nameCfg, recomputeCfg, notifyCfg);
+        if (HANDLES_CACHE.size() < MAX_FLAG_HANDLES_CACHE || HANDLES_CACHE.containsKey(flagClass)) {
+            HANDLES_CACHE.put(flagClass, created);
+        }
         return created;
     }
 
@@ -799,6 +1078,9 @@ public final class RamblerFlagRuntime {
     static Context resolveContext() {
         Context cached = applicationContext;
         if (cached != null) {
+            if (!PREF_LISTENER_ATTACHED.get() || !RAMBLER_PREF_LISTENER_ATTACHED.get()) {
+                attachDefaultPrefsListenerIfNeeded(cached);
+            }
             return cached;
         }
         Context resolved = reflectedApplicationContext(
@@ -809,6 +1091,7 @@ public final class RamblerFlagRuntime {
         }
         if (resolved != null) {
             applicationContext = resolved;
+            attachDefaultPrefsListenerIfNeeded(resolved);
         }
         return resolved;
     }
@@ -839,48 +1122,74 @@ public final class RamblerFlagRuntime {
 
     private static final class FlagHandles {
         final Class<?> flagClass;
+        final String nameFieldConfig;
+        final String recomputeMethodConfig;
+        final String notifyMethodConfig;
         final Field nameField;
         final Method recomputeMethod;
         final Method notifyMethod;
 
         private FlagHandles(
                 Class<?> flagClass,
+                String nameFieldConfig,
+                String recomputeMethodConfig,
+                String notifyMethodConfig,
                 Field nameField,
                 Method recomputeMethod,
                 Method notifyMethod) {
             this.flagClass = flagClass;
+            this.nameFieldConfig = nameFieldConfig;
+            this.recomputeMethodConfig = recomputeMethodConfig;
+            this.notifyMethodConfig = notifyMethodConfig;
             this.nameField = nameField;
             this.recomputeMethod = recomputeMethod;
             this.notifyMethod = notifyMethod;
         }
 
-        static FlagHandles forClass(Class<?> cls) {
+        boolean matchesConfig(String nameCfg, String recomputeCfg, String notifyCfg) {
+            return (this.nameFieldConfig == nameCfg || Objects.equals(this.nameFieldConfig, nameCfg))
+                    && (this.recomputeMethodConfig == recomputeCfg
+                            || Objects.equals(this.recomputeMethodConfig, recomputeCfg))
+                    && (this.notifyMethodConfig == notifyCfg
+                            || Objects.equals(this.notifyMethodConfig, notifyCfg));
+        }
+
+        static FlagHandles forClass(
+                Class<?> cls,
+                String nameCfg,
+                String recomputeCfg,
+                String notifyCfg) {
             Field nameField = null;
-            try {
-                if (RamblerDynamicConfig.FLAG_NAME_FIELD != null
-                        && !RamblerDynamicConfig.FLAG_NAME_FIELD.isEmpty()) {
-                    Field f = cls.getDeclaredField(RamblerDynamicConfig.FLAG_NAME_FIELD);
-                    if (f.getType() == String.class) {
-                        f.setAccessible(true);
-                        nameField = f;
+            if (nameCfg != null && !nameCfg.isEmpty()) {
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    try {
+                        Field f = c.getDeclaredField(nameCfg);
+                        if (f.getType() == String.class) {
+                            f.setAccessible(true);
+                            nameField = f;
+                            break;
+                        }
+                    } catch (Throwable ignored) {
+                        // Walk superclass chain or fall back to String-field scan.
                     }
                 }
-            } catch (Throwable ignored) {
-                // Fall back to scanning for the String field.
             }
             if (nameField == null) {
-                for (Field candidate : cls.getDeclaredFields()) {
-                    if (candidate.getType() == String.class) {
-                        candidate.setAccessible(true);
-                        nameField = candidate;
-                        break;
+                for (Class<?> c = cls; c != null && c != Object.class && nameField == null;
+                        c = c.getSuperclass()) {
+                    for (Field candidate : c.getDeclaredFields()) {
+                        if (candidate.getType() == String.class) {
+                            candidate.setAccessible(true);
+                            nameField = candidate;
+                            break;
+                        }
                     }
                 }
             }
 
-            Method recompute = findNoArgMethod(cls, RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD, boolean.class);
-            Method notify = findNoArgMethod(cls, RamblerDynamicConfig.FLAG_NOTIFY_METHOD, void.class);
-            return new FlagHandles(cls, nameField, recompute, notify);
+            Method recompute = findNoArgMethod(cls, recomputeCfg, boolean.class);
+            Method notify = findNoArgMethod(cls, notifyCfg, void.class);
+            return new FlagHandles(cls, nameCfg, recomputeCfg, notifyCfg, nameField, recompute, notify);
         }
 
         private static Method findNoArgMethod(
@@ -888,16 +1197,19 @@ public final class RamblerFlagRuntime {
             if (name == null || name.isEmpty()) {
                 return null;
             }
-            try {
-                Method method = cls.getDeclaredMethod(name);
-                if (method.getReturnType() != expectedReturn) {
-                    return null;
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                try {
+                    Method method = c.getDeclaredMethod(name);
+                    if (method.getReturnType() != expectedReturn) {
+                        return null;
+                    }
+                    method.setAccessible(true);
+                    return method;
+                } catch (Throwable ignored) {
+                    // Continue searching superclass chain.
                 }
-                method.setAccessible(true);
-                return method;
-            } catch (Throwable ignored) {
-                return null;
             }
+            return null;
         }
     }
 }
