@@ -1,16 +1,16 @@
-# Licensing audit (`v37.2.0`)
+# Licensing audit (`v40.0.0`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v37.2.0`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v40.0.0`.
 
 ## Open-source & third-party compliance
 
 | Item | Upstream / Author | License | Compliance status |
 | --- | --- | --- | --- |
 | Rambler Bangla original code (3-mode Bangla/Mixed/English dictation, phonetic & lexicon engine, Pure-Java `RBLM v3` / `RBCS v1` / `RBPN v1` runtimes, Bangla ITN & Spoken Commands, Live Dictation Playground, Personalized Strip 2.0, Insights 2.0, Calculator 2.0 enhancements, reorganized Settings, brand icon, Hide launcher icon, SwiftKey Mode, SHA-256 in-app updater, Clipboard Drag-to-Reorder) | `muhib-karim` & contributors | **GNU GPL v3.0** (`LICENSE`) | Compatible with all GPL-3.0, Apache-2.0, MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD upstreams. |
-| Gboard Patches / GboardWu (46 patches, binding compiler & extension framework) | Jason Wu (`jasonwu1994/Gboard-patches`, `ac288df`, v4.6.0) | **GNU GPL v3.0** + Morphe §7c | Full attribution, snapshot commit, and GPL §5a modification notices in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
-| Gboard Rambler Enhancements (7 patches, dynamic resolver, Settings hub, Dictation Haptics, Auto-Learn) | `@abotmaker` (`abotmaker/gboard-rambler-enhancements`, `e1e7406`, v1.3.8) | **GNU GPL v3.0** | Full attribution, snapshot commit, and GPL §5a modification notices preserved. |
+| Gboard Patches / GboardWu (48 patches, binding compiler & extension framework) | Jason Wu (`jasonwu1994/Gboard-patches`, v4.7.0 + v5.0 Emoji Kitchen Browse) | **GNU GPL v3.0** + Morphe §7c | Full attribution, snapshot commit, and GPL §5a modification notices in `NOTICE`, `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, and `docs/index.html`. |
+| Gboard Rambler Enhancements (7 patches, dynamic resolver, Settings hub, Dictation Sounds/Haptics, Auto-Learn) | `@abotmaker` (`abotmaker/gboard-rambler-enhancements`, v1.3.8–v2.0.0-dev.2) | **GNU GPL v3.0** | Full attribution, snapshot commit, and GPL §5a modification notices preserved. |
 | `nl-morphe-patches` (AMOLED Dark, Rambler Extras, Hidden Flags, cloud activation pattern) | `@johninnld` (`johninnld/nl-morphe-patches`, `f5607c15`) | **GNU GPL v3.0** + Morphe §7c | Full attribution, snapshot commit, docs link, and GPL §5a modification notices preserved. |
-| PixelBoard (legacy 18.3.1 carrier & runtime ABI) | Akshay Kadam (`Akshayykadam/PixelBoard`) | **GNU GPL v3.0** | Full attribution and GPL §5a modification notices preserved. |
+| PixelBoard (legacy 18.3.1 carrier, runtime ABI & v1.4.0 dynamic 18.5.4 patches) | Akshay Kadam (`Akshayykadam/PixelBoard`, v1.4.0) | **GNU GPL v3.0** | Full attribution and GPL §5a modification notices preserved. |
 | Hex by Anomaly (waveform animations) | Christopher Langton (`anomalyco/hex`) | **MIT License** | Verbatim MIT notice in `THIRD-PARTY-NOTICES.md`; credited in `ATTRIBUTION.md` and UI. |
 | QuickJS / QuickJS-NG (`libgboardpatches_quickjs.so`) | Fabrice Bellard, Charlie Gordon & QuickJS-NG contributors | **MIT License** | Verbatim MIT notice in `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`. |
 | Morphe Patcher & CLI (`app.morphe.patches`) | `MorpheApp` (`morphe.software`) | **GNU GPL v3.0** + Section 7c | Verbatim Section 7c Project Name Restriction preserved in `NOTICE`; distinct product name used. |

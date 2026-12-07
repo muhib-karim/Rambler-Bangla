@@ -10,15 +10,16 @@ snapshots and dates are also preserved in [`NOTICE`](NOTICE).
 
 ## 1. Gboard Patches / GboardWu (`jasonwu1994/Gboard-patches`)
 
-Provides the 46 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
-Calculator, Advanced Voice Typing, OCR, Backup & Restore, Package Rename, and Signature Bypass
-Morphe patches, target-binding compiler, and extension framework:
+Provides the 48 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
+Calculator, Advanced Voice Typing, OCR, Backup & Restore, Second Toolbar Row, Snippets & Scripts,
+Hide Long-Press Accents, Package Rename, and Signature Bypass Morphe patches, target-binding
+compiler, and extension framework:
 
 - **Repository:** https://github.com/jasonwu1994/Gboard-patches
 - **Author:** Jason Wu (`@jasonwu1994`)
-- **Upstream Snapshot:** commit `ac288df` (v4.6.0, 2026-12-01)
+- **Upstream Snapshot:** v4.6.0 (`ac288df`) through v4.7.0 + v5.0 Emoji Kitchen Browse (2026-12-07)
 - **License:** **GNU General Public License v3.0** (with Morphe Section 7c notice)
-- **Modifications (2026-11-27 to 2026-12-05, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v37.2.0`),
+- **Modifications (2026-11-27 to 2026-12-07, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v40.0.0`),
   forced `enable_agentic_dictation` unconditionally true in `GboardRamblerStockPolicy`,
   added Rambler battery fix (`isRamblerSelectedForProcess()`), `250 ms` rotation deactivation grace,
   SwiftKey strip Shift session synchronization, and SBG coalescing, reorganized and deduplicated
@@ -39,9 +40,9 @@ settings hub, and dynamic bytecode resolver:
 
 - **Repository:** https://github.com/abotmaker/gboard-rambler-enhancements
 - **Author:** `@abotmaker`
-- **Upstream Snapshot:** commit `e1e7406` (v1.3.8, 2026-11-28)
+- **Upstream Snapshot:** v1.3.8 (`e1e7406`) through v1.3.9–v2.0.0-dev.2 (2026-12-07)
 - **License:** **GNU General Public License v3.0**
-- **Modifications (2026-11-27 to 2026-12-05, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v37.2.0`),
+- **Modifications (2026-11-27 to 2026-12-07, muhib-karim):** Unified into Rambler Bangla (`v30.0.0`–`v40.0.0`),
   extended `RamblerFlagRuntime`, `RamblerTextPipeline`, `RamblerEnhancementsActivity`, and
   `RamblerSharedPatches` with Bengali phonetic/orthography, `RBLM v3` trigram + compound-merge
   Context LM, Pure-Java `RBCS v1` Code-Switch & `RBPN v1` Auto-Punctuation CRFs, Spoken Bangla ITN
@@ -112,7 +113,7 @@ SOFTWARE.
 
 ## 5. QuickJS / QuickJS-NG (`quickjs-ng/quickjs`)
 
-The `Swipeable Custom Top Row` script evaluator bundles a prebuilt native QuickJS-NG runtime
+The `Snippets & Scripts` script evaluator bundles a prebuilt native QuickJS-NG v0.18.0 runtime
 (`extensions/extension/native-payload/arm64-v8a/libgboardpatches_quickjs.so`, inherited from
 `jasonwu1994/Gboard-patches`):
 
@@ -149,13 +150,17 @@ SOFTWARE.
 
 ## 6. PixelBoard (`Akshayykadam/PixelBoard`)
 
-Original patch-layer extension-carrier conventions and 18.3.1 Rambler foundation:
+Original patch-layer extension-carrier conventions, 18.3.1 Rambler foundation, and v1.4.0
+dynamic Gboard 18.5.4 patches (`Unlimited Undo History`, `Unlimited Translate`,
+`Inline Spell Checker Chips`, `TalkBack Features Menu Fix`, `Google Sans Flex`, and
+`Frequent Emojis Restored`):
 
 - **Repository:** https://github.com/Akshayykadam/PixelBoard
 - **Author:** Akshay Kadam (`@Akshayykadam`)
 - **License:** **GNU General Public License v3.0**
-- **Modifications (2026-09 to 2026-11-27, muhib-karim):** Extended with Bengali Unicode script
-  preservation, V29.3+ phonetic & loanword engine, and Morphe 18.5.4 integration.
+- **Modifications (2026-09 to 2026-12-07, muhib-karim):** Extended with Bengali Unicode script
+  preservation, V29.3+ phonetic & loanword engine, Morphe 18.5.4 integration, and v40.0.0
+  zero-hardcoded dynamic 18.5.4 ports of PixelBoard v1.4.0 features.
 
 ---
 

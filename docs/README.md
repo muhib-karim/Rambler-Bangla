@@ -1,6 +1,6 @@
 # Documentation
 
-Index of documentation for **Rambler Bangla (`v37.2.0`, 60-patch Morphe 2.1 suite for Gboard 18.5.4)**. For quick installation and feature highlights, start with the [repository README](../README.md).
+Index of documentation for **Rambler Bangla (`v40.0.0`, 68-patch Morphe 2.6 suite for Gboard 18.5.4)**. For quick installation and feature highlights, start with the [repository README](../README.md).
 
 ## Guides
 
@@ -21,7 +21,7 @@ Index of documentation for **Rambler Bangla (`v37.2.0`, 60-patch Morphe 2.1 suit
 
 ## Elsewhere in the repository
 
-- [patches-bundle.json](../patches-bundle.json) and [patches-list.json](../patches-list.json): Morphe Manager source manifest and 60-patch inventory
+- [patches-bundle.json](../patches-bundle.json) and [patches-list.json](../patches-list.json): Morphe Manager source manifest and 68-patch inventory
 - [CHANGELOG.md](../CHANGELOG.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md), [ATTRIBUTION.md](../ATTRIBUTION.md), [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), [NOTICE](../NOTICE)
 - [data/loanspell/README.md](../data/loanspell/README.md): CMUdict-derived loanword table and generator
 - [tests/v29.3/README.md](../tests/v29.3/README.md): golden corpus and scorer

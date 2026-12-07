@@ -2,6 +2,39 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.0.0] - 2026-12-07
+
+**68-Patch Flagship Suite on Morphe 2.6.0 — Upstream GboardWu v4.7.0 + `abotmaker` v2.0 + `PixelBoard` v1.4.0 + Emoji Kitchen Browse, Upgraded Patches Settings UX, 9 Zero-Alloc Waveform Animations + 280 ms Commit Sweep, Lossless DEX Table Compression & Hot-Path Perf Hardening.**
+
+### Wave 1A — Upstream GboardWu v4.7.0 & Morphe 2.6.0 Compatibility (`#113`)
+- **Second Toolbar Row (`gboardSecondToolbarRowPatch`, 63rd patch):** Persistent second row of Gboard toolbar buttons that stays visible even while typing suggestions appear, paired with Material 3 Expressive `GboardPatchesSliderRowView` layout controls (button alignment, icon size `50–150%`, row height `0–150%`, and interactive drag-to-reorder editor).
+- **Snippets & Scripts Floating Panel (`gboardCustomTopRowSwipePatch`):** Upgraded from legacy Swipeable Custom Top Row to a toolbar floating panel powered by **QuickJS-NG `v0.18.0`** with **32 searchable Host APIs**, **14 built-in script examples**, persistent cross-script storage, and JSON import/export (cleanly migrating legacy slot keys and backup aliases).
+- **Hide Long-Press Accents (`gboardHideLongPressAccentsPatch`, 64th patch):** Hides Latin accented letter variants in long-press popups while preserving digits, symbols, long-press editing shortcuts, and non-Latin/Bangla layouts, with customizable kept letters and 10 language presets.
+- **Clipboard, Direct Boot & Settings Diagnostics Upgrades:** Custom Clipboard Columns (`1–10`), multi-line Settings & Keyboard Preview test input, `GboardUnlockRestart` Direct Boot recovery, and searchable Language Model About / Dictionary Languages / Interactive Diff views.
+- **Morphe Patcher 2.6.0 / Manager 2.10+ Compatibility:** Upgraded `morphe-patcher` `2.1.0 → 2.6.0`, `app.morphe.patches` `2.1.0 → 2.1.2`, `smali` `5a5249e22f`, migrated `Patch<*>` → `Patch`, and applied trailing bare smali label `nop` hardening fixes.
+
+### Wave 1B — `abotmaker` v1.3.9–v2.0, `PixelBoard` v1.4.0 Dynamic Patches & Emoji Kitchen Browse (`#114`)
+- **Procedural Dictation Sounds (`RamblerDictationSounds`):** 5 synthesized 44.1 kHz sound styles (zero audio asset bloat), stock `VoiceSoundManager.playSound` beep suppression, full `onVoiceStop`/`onVoiceError`/`abortVoiceSession` lifecycle hooks, enhanced `Cue.CANCEL`/`Cue.ERROR` + `PRIMITIVE_LOW_TICK` haptics, and Done cues firing even when session stats are disabled.
+- **Strict Name & Word Guard, Dual-Stream Phonetic Arbitration & Per-Language Instructions:** Strict name/word preservation enabled by default; experimental dual-stream phonetic arbitration gated behind an `EXPERIMENTAL` badge (OFF by default); locale-scoped Custom Instructions (`experimental_instructions_per_locale`) with CE storage, `<eop>` sanitization, Bangla (`bn`, `bn-bd`, `bn-in`) quick-pick presets, and full backup/restore support; plus bidirectional **Remember corrected words** sync and `MUSE_STATS` `USER_ADDED` proto hardening.
+- **4 New Zero-Hardcoded PixelBoard 1.4.0 Patches on Gboard 18.5.4 (65th–68th patches):**
+  - **`Unlimited Undo History` (`gboardUnlimitedUndoPatch`):** Live-toggleable `UndoStack.offer` eviction bypass + all 10 verified `18.5.4` Proactive Undo flags.
+  - **`Unlimited Translate` (`gboardUnlimitedTranslatePatch` + `GboardTranslateRuntime`):** Removes `EditTextOnKeyboard` maxLength, raises `0x2000 → 0x7fffffff`, and splits oversized UTF-8/Bangla queries into `<=1400` URL-encoded-byte chunks at paragraph/sentence/word boundaries.
+  - **`Inline Spell Checker Chips` (`gboardSpellCheckerChipsPatch`):** Dynamic API 31+ delegation with register headroom guards and 3 verified `18.5.4` flags.
+  - **`TalkBack Features Menu Fix` (`gboardFeaturesMenuAccessibilityPatch` + `GboardFeaturesMenuAccessibilityRuntime`):** Sets an accessibility pane title and moves TalkBack focus cleanly to the first actionable button when opening Gboard's 4-square features menu.
+- **Emoji Kitchen Browse, Frequent Emojis, Google Sans Flex & Rotation Grace:** Unlocked **Emoji Kitchen Browse** across all languages (`*`), **Frequent Emojis Restored** (native `18.5.4` flag), **Google Sans Flex** typography, and `2500 ms` Rambler rotation grace, wired into Patches settings (`en` + `zh-Hant`), Search Index, and Backup/Restore.
+
+### Wave 2 — Upgraded Patches Settings UI, Live Status Badges & P0 Fixes (`#115`)
+- **Live Status Badges, Named Subsections & 1-Tap App Updates:** Upgraded `Patches` menus with Direct-Boot-safe live status pills (`On`/`Off`, column counts, `Custom`/`Default`, `Auto`/`New`/`Legacy`, `v40.0.0`), organized `Appearance & Theme`, `Layout & Toolbar`, and `Typing Tools & Gestures` into scannable named `SubSection`s, added 1-tap **App Updates** inside **Patches → System & Preferences** (`GboardRamblerUpdatesSettingsFeature`), added a clickable `Rambler Bangla v40.0.0 · GPLv3` footer, and removed dead/empty `GboardMoreSettingsGroupFeature` rows.
+- **Copy, Branding & Search Index Unification:** Prioritized flagship Keyboard groups ahead of experimental opt-in `SwiftKey Mode`, populated all blank `entrySummary` rows in `en` and `zh-Hant`, unified `"Rambler Bangla"` branding across all 12 non-English locales, renamed `"G logo"` → `"Spacebar Logo"`, and deterministically regenerated `GboardSettingsSearchIndexData` (`60` paths, `245` entries).
+
+### Wave 3 — 9 Zero-Alloc Waveform Animations, Commit Sweep, DEX Compression & Bloat/Perf Cleanup (`#116`)
+- **Unified Lazy Waveform Engine (`RamblerWaveformEngine`) & 9 New Zero-Alloc Styles:** Shared across `RamblerWaveformRuntime` and `RamblerWaveformPreviewView` with zero per-frame heap allocations across Android 10–16:
+  - **5 New Listening Styles:** **Liquid Ribbon** (`liquid_ribbon`), **Spectrum Bars** (`spectrum_bars`), **Aurora Wave** (`aurora_wave`), **Voice Filament** (`voice_filament`), and **Particle Stream** (`particle_stream`), alongside **Hex Dot Scope**, **Hex Android Wave**, **Gboard Default**, and **Gboard GLIF Gradient**.
+  - **4 New Standalone Processing Styles:** **Comet Orbit** (`comet_orbit`), **Thinking Wave** (`thinking_wave`), **Harmonic Ripple** (`harmonic_ripple`), and **Prism Shimmer** (`prism_shimmer`), alongside **Flow**, **Pulse**, and **Sweep**.
+  - **280 ms Commit Sweep & Pinned Live Preview:** Smooth completion sweep wired to `RamblerDictationStats` and Gboard's native boolean `SHADER_EXIT_FADE_FIELD` (respecting `ANIMATOR_DURATION_SCALE = 0` reduce-motion and fail-false zero-opacity), plus pinned live `RamblerWaveformPreviewView` above scrolling style cards in `RamblerWaveformDialogs`.
+- **Lossless DEX Table Compression (`-127.6 KB` DEX, `~250 KB` Heap):** Deterministically GZIP+Base64 compressed `GboardRamblerEnglishWords` (`156 KB → 74.6 KB`, exact `20,020` words streamed into `CompactAsciiWordSet`) and `GboardRamblerTier1` (`73.3 KB → 27.3 KB`, exact `2,264` pairs backed by `CompactUtf8Map`).
+- **Dead Asset/Code Removal & Hot-Path Perf Hardening:** Removed dead MP4 raw assets, dead `GboardPatchExtension`, unused drawables/scripts, and retired custom Voice Orb view/hooks (`RamblerVoiceOrbView`, `RamblerVoiceOrbLanguageBridge`, `installVoiceOrbComputeInsetsHook`) while preserving active native Voice Toolbar hooks; eliminated hot-path `SharedPreferences.getAll()` copies, cached reflection/regex/Handler/gradient objects, added monotonic `isUserUnlocked()` latch, and hoisted strip feature gates ahead of Binder IPC.
+
 ## [39.0.1] - 2026-12-07
 
 **Google Native Horizontal & Vertical Floating Voice Toolbar with Exact 1:1 Rambler+ / Normal Voice Selector Parity + Real-Device Dictation & Long-Line Punctuation Fixes.**
