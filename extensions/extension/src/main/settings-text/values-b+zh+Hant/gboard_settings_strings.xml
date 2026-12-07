@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">儲存</string>
     <string name="gboard_patches_dialog_close">關閉</string>
     <string name="gboard_patches_keyboard_preview_action">打開鍵盤</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">鍵盤測試輸入框</string>
     <string name="gboard_patches_dialog_error_positive">請輸入正整數。</string>
     <string name="gboard_patches_dialog_error_save_failed">儲存設定失敗。</string>
@@ -73,19 +73,19 @@
     <string name="gboard_patches_restart_action">重新啟動 Rambler Bangla</string>
     <string name="gboard_patches_restart_failed">無法重新啟動 Rambler Bangla。請重新開啟設定後再試一次。</string>
     <string name="gboard_patches_language_title">Patch 介面語言</string>
-    <string name="gboard_patches_language_summary"></string>
+    <string name="gboard_patches_language_summary">Patch 設定選單與對話框使用的介面語言。</string>
     <string name="gboard_patches_language_system_label">跟隨系統</string>
     <string name="gboard_patches_language_english_label">English</string>
     <string name="gboard_patches_language_traditional_chinese_label">繁體中文</string>
     <string name="gboard_patches_language_system_value">跟隨系統（%1$s）</string>
     <string name="gboard_patches_group_keyboard_appearance_title">外觀與主題</string>
-    <string name="gboard_patches_group_keyboard_appearance_summary">AMOLED 純黑模式、毛玻璃即時模糊、自訂主題、圓角鍵盤、空白鍵圖示與表情符號大小。</string>
+    <string name="gboard_patches_group_keyboard_appearance_summary">AMOLED 純黑、毛玻璃模糊、自訂主題、圓角鍵盤、空白鍵圖示、表情增強與 Google Sans Flex 字體。</string>
     <string name="gboard_patches_group_keyboard_tools_title">輸入工具與手勢</string>
-    <string name="gboard_patches_group_keyboard_tools_summary">常用片段與腳本、游標觸控板、快速插入、震動強度、Shift 刪除、OCR、計算機與無痕模式。</string>
+    <string name="gboard_patches_group_keyboard_tools_summary">常用片段與腳本、無限復原、游標觸控板、快速插入、無限翻譯、拼字建議、OCR 與計算機。</string>
     <string name="gboard_patches_group_ai_voice_title">AI 與語音輸入</string>
     <string name="gboard_patches_group_ai_voice_summary">AI 撰寫工具、進階語音輸入與藍牙麥克風。</string>
     <string name="gboard_patches_group_keyboard_layout_title">版面與工具列</string>
-    <string name="gboard_patches_group_keyboard_layout_summary">工具列數量、選單樣式、分割與無障礙版面、地球鍵延遲與分頁排序。</string>
+    <string name="gboard_patches_group_keyboard_layout_summary">雙層工具列與數量、選單樣式、分割與無障礙版面、隱藏長按重音、地球鍵延遲與分頁排序。</string>
     <string name="gboard_patches_group_keyboard_header_summary"></string>
     <string name="gboard_patches_group_keyboard_empty_title">沒有可用的鍵盤設定</string>
     <string name="gboard_patches_group_keyboard_empty_summary">這個 build 沒有包含任何鍵盤設定功能。</string>
@@ -98,7 +98,7 @@
     <string name="gboard_patches_close_proactive_suggestions_error_summary">關閉建議按鈕設定畫面載入失敗。請重新開啟 Gboard 設定再試一次。</string>
     <string name="gboard_patches_close_proactive_suggestions_section_feature">功能</string>
     <string name="gboard_patches_access_point_count_title">頂端工具列項目數量</string>
-    <string name="gboard_patches_access_point_count_summary"></string>
+    <string name="gboard_patches_access_point_count_summary">自訂 Gboard 頂端工具列顯示的工具圖示數量（3–8）。</string>
     <string name="gboard_patches_access_point_count_error_title">頂端工具列項目數量設定無法使用</string>
     <string name="gboard_patches_access_point_count_error_summary">頂端工具列項目數量設定畫面載入失敗。請重新開啟 Gboard 設定再試一次。</string>
     <string name="gboard_patches_access_point_count_section">行為</string>
@@ -111,7 +111,7 @@
     <string name="gboard_patches_developer_options_title">開發人員選項</string>
     <string name="gboard_patches_developer_options_summary">開啟 開發人員選項 與 Flag 編輯器。</string>
     <string name="gboard_patches_developer_options_package_warning_title">不支援的 Gboard 套件名稱</string>
-    <string name="gboard_patches_developer_options_package_warning_message">目前的 Gboard 套件名稱是 %1$s。Gboard Patches 只支援官方套件名稱 com.google.android.inputmethod.latin，以及 Gboard Patches 的 Package Rename 修補設定的套件名稱；其他工具改過的套件名稱不支援，混用多個來源的 Gboard 可能導致不穩定。</string>
+    <string name="gboard_patches_developer_options_package_warning_message">目前的 Gboard 套件名稱是 %1$s。Rambler Bangla 只支援官方套件名稱 com.google.android.inputmethod.latin，以及其 Package Rename 修補設定的套件名稱；其他工具改過的套件名稱不支援，混用多個來源的 Gboard 可能導致不穩定。</string>
     <string name="gboard_patches_developer_options_try_anyway">嘗試看看</string>
     <string name="gboard_patches_developer_options_launch_failed">無法開啟 %1$s 的開發人員選項。</string>
     <string name="gboard_patches_top_row_title">常用片段與腳本</string>
@@ -481,12 +481,12 @@
     <string name="gboard_patches_long_press_quick_actions_action_redo">重做</string>
     <string name="gboard_patches_advanced_voice_title">進階語音輸入</string>
     <string name="gboard_patches_bluetooth_microphone_title">使用藍芽麥克風</string>
-    <string name="gboard_patches_bluetooth_microphone_summary">語音輸入-&gt;使用藍芽麥克風</string>
+    <string name="gboard_patches_bluetooth_microphone_summary">語音輸入 › 使用藍芽麥克風</string>
     <string name="gboard_patches_bluetooth_microphone_error_title">藍芽麥克風無法使用</string>
     <string name="gboard_patches_bluetooth_microphone_error_summary">藍芽麥克風設定畫面載入失敗。請重新開啟 Gboard 設定再試一次。</string>
     <string name="gboard_patches_bluetooth_microphone_section_behavior">行為</string>
     <string name="gboard_patches_advanced_voice_summary">控制是否強制啟用進階語音輸入。</string>
-    <string name="gboard_patches_advanced_voice_header_summary">語音輸入 -&gt; 進階功能、 加入標點符號</string>
+    <string name="gboard_patches_advanced_voice_header_summary">語音輸入 › 進階功能、加入標點符號</string>
     <string name="gboard_patches_advanced_voice_error_title">進階語音輸入無法使用</string>
     <string name="gboard_patches_advanced_voice_error_summary">進階語音輸入設定畫面載入失敗。請重新開啟 Gboard 設定再試一次。</string>
     <string name="gboard_patches_advanced_voice_enabled_title">啟用進階語音輸入</string>
@@ -600,7 +600,7 @@
     <string name="gboard_patches_accessibility_preview_keyboard">無障礙鍵盤配置</string>
     <string name="gboard_patches_accessibility_preview_setting">顯示無障礙鍵盤配置設定</string>
     <string name="gboard_patches_split_keyboard_preview_layout">分離式鍵盤配置</string>
-    <string name="gboard_patches_spacebar_logo_title">G logo</string>
+    <string name="gboard_patches_spacebar_logo_title">空白鍵圖示</string>
     <string name="gboard_patches_spacebar_logo_summary">在空白鍵顯示圖示並隱藏語言名稱</string>
     <string name="gboard_patches_spacebar_logo_section_appearance">外觀</string>
     <string name="gboard_patches_spacebar_logo_icon_title">空白鍵圖示</string>
@@ -723,7 +723,7 @@
     <string name="gboard_patches_backup_section_patches">Patches 設定</string>
     <string name="gboard_patches_backup_export_title">匯出 Patches 設定</string>
     <string name="gboard_patches_backup_restore_action_title">匯入 Patches 設定</string>
-    <string name="gboard_patches_backup_export_summary">將 Gboard Patches 設定儲存為 JSON（若要包含 Rambler 孟加拉語、建議列、SwiftKey 與 AMOLED 請使用上方一鍵匯出全部）</string>
+    <string name="gboard_patches_backup_export_summary">將 Rambler Bangla 修補設定儲存為 JSON（若要包含 Rambler 孟加拉語、建議列、SwiftKey 與 AMOLED 請使用上方一鍵匯出全部）</string>
     <string name="gboard_patches_backup_import_summary">選擇模組並查看差異後再還原</string>
     <string name="gboard_patches_backup_module_core">Patches 核心設定</string>
     <string name="gboard_patches_backup_module_symbol_recents">自訂符號的最近使用</string>
@@ -905,8 +905,8 @@
     <string name="gboard_edit_ap_label_arrow_down">向下</string>
     <string name="gboard_patches_section_settings">設定</string>
     <plurals name="gboard_patches_restart_action_pending">
-        <item quantity="one">重新啟動 Gboard（有 %1$d 項變更待套用）</item>
-        <item quantity="other">重新啟動 Gboard（有 %1$d 項變更待套用）</item>
+        <item quantity="one">重新啟動 Rambler Bangla（有 %1$d 項變更待套用）</item>
+        <item quantity="other">重新啟動 Rambler Bangla（有 %1$d 項變更待套用）</item>
     </plurals>
     <string name="gboard_patches_preview_row_description">預覽「%1$s」</string>
     <string name="gboard_patches_preview_done">完成</string>
@@ -1419,4 +1419,25 @@
     <string name="gboard_patches_unlimited_translate_summary">移除 Gboard 翻譯輸入長度上限，並自動將長文（含孟加拉文）分段翻譯。</string>
     <string name="gboard_patches_spell_checker_chips_title">行內拼字檢查膠囊</string>
     <string name="gboard_patches_spell_checker_chips_summary">解鎖 Android 12+ 行內拼字建議膠囊與加入辭典提示。</string>
+
+    <!-- Wave 2: Patches menu UX upgrade, subsections, App Updates & non-blank summaries -->
+    <string name="gboard_patches_app_updates_title">應用程式更新</string>
+    <string name="gboard_patches_app_updates_summary">檢查 GitHub 發行版本以取得已簽署的 Rambler Bangla 更新。</string>
+    <string name="gboard_patches_group_ai_voice_empty_title">沒有可用的 AI 與語音設定</string>
+    <string name="gboard_patches_group_ai_voice_empty_summary">這個 build 沒有包含任何 AI 或語音設定功能。</string>
+    <string name="gboard_patches_subgroup_surface_themes">表面與主題</string>
+    <string name="gboard_patches_subgroup_branding_emoji_font">圖示、表情與字體</string>
+    <string name="gboard_patches_subgroup_toolbar_suggestions">工具列與建議</string>
+    <string name="gboard_patches_subgroup_keyboard_layouts">鍵盤版面</string>
+    <string name="gboard_patches_subgroup_keys_regional">按鍵與區域輸入</string>
+    <string name="gboard_patches_subgroup_snippets_gestures">片段、手勢與復原</string>
+    <string name="gboard_patches_subgroup_editing_shortcuts">編輯與捷徑</string>
+    <string name="gboard_patches_subgroup_utilities_feedback">工具、隱私與回饋</string>
+    <string name="gboard_patches_emoji_size_summary">在偏好設定中解鎖 Gboard 表情符號大小滑桿。</string>
+    <string name="gboard_patches_access_points_menu_summary">在經典格狀與新版功能選單樣式之間切換。</string>
+    <string name="gboard_patches_close_proactive_suggestions_summary">顯示快速按鈕以關閉主動建議橫幅。</string>
+    <string name="gboard_patches_split_keyboard_summary">啟用分割鍵盤版面與寬螢幕自動分割選項。</string>
+    <string name="gboard_patches_accessibility_layout_summary">顯示 Gboard 的高可見度無障礙鍵盤版面選項。</string>
+    <string name="gboard_patches_quick_insert_summary">解鎖 Gboard 快速插入列與工具列捷徑。</string>
+    <string name="gboard_flag_store_replacement_summary">匯出或替換原始 Gboard Phenotype .pb 與 .xml 旗標儲存檔。</string>
 </resources>

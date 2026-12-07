@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">Lưu</string>
     <string name="gboard_patches_dialog_close">Đóng</string>
     <string name="gboard_patches_keyboard_preview_action">Mở bàn phím</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">Ô thử nghiệm bàn phím</string>
     <string name="gboard_patches_dialog_error_positive">Vui lòng nhập một số nguyên dương.</string>
     <string name="gboard_patches_dialog_error_save_failed">Không thể lưu cài đặt.</string>

@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">Simpan</string>
     <string name="gboard_patches_dialog_close">Tutup</string>
     <string name="gboard_patches_keyboard_preview_action">Buka keyboard</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">Kolom uji keyboard</string>
     <string name="gboard_patches_dialog_error_positive">Masukkan angka positif.</string>
     <string name="gboard_patches_dialog_error_save_failed">Gagal menyimpan setelan.</string>

@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">저장</string>
     <string name="gboard_patches_dialog_close">닫기</string>
     <string name="gboard_patches_keyboard_preview_action">키보드 열기</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">키보드 테스트 입력란</string>
     <string name="gboard_patches_dialog_error_positive">양의 정수를 입력하세요.</string>
     <string name="gboard_patches_dialog_error_save_failed">설정을 저장하지 못했습니다.</string>

@@ -55,6 +55,14 @@ public final class GboardTranslateAndSpellCheckSettingsFeature
     }
 
     @Override
+    public Boolean isEntryActive(Context context) {
+        return context == null
+                ? null
+                : GboardRamblerKeyboardPrefs.readUnlimitedTranslateEnabled(context)
+                        || GboardRamblerKeyboardPrefs.readSpellCheckerChipsEnabled(context);
+    }
+
+    @Override
     public GboardPatchesSettingsContract.Screen buildScreen(
             GboardPatchesSettingsContract.FeatureHost host) {
         Context ctx = host == null ? textContext : host.getContext();

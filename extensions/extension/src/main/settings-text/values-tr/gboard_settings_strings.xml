@@ -37,7 +37,7 @@
     <string name="gboard_patches_dialog_save">Kaydet</string>
     <string name="gboard_patches_dialog_close">Kapat</string>
     <string name="gboard_patches_keyboard_preview_action">Klavyeyi aç</string>
-    <string name="gboard_patches_keyboard_preview_title">Gboard Patches</string>
+    <string name="gboard_patches_keyboard_preview_title">Rambler Bangla</string>
     <string name="gboard_patches_keyboard_preview_input_accessibility">Klavye test alanı</string>
     <string name="gboard_patches_dialog_error_positive">Pozitif bir sayı girin.</string>
     <string name="gboard_patches_dialog_error_save_failed">Ayar kaydedilemedi.</string>

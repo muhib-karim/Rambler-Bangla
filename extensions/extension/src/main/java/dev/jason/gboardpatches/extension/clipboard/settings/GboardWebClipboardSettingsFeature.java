@@ -85,7 +85,7 @@ public final class GboardWebClipboardSettingsFeature
                 GboardPatchesSettingsContract.StatusTone.WARNING));
         return new GboardPatchesSettingsContract.Screen(
                 entryTitle,
-                "Gboard",
+                "Rambler Bangla",
                 entryTitle,
                 entrySummary,
                 statusBlocks,
