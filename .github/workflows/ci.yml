@@ -123,6 +123,20 @@ jobs:
               }
           }
           EOF
+          # Retry once ONLY on transient Maven Central Robolectric SDK jar download errors
+          # (already-downloaded SDK jars stay cached in ~/.m2/repository); real test failures fail immediately.
+          set +e
           ./gradlew --no-daemon \
             --init-script /tmp/ci-exclude-external-fixtures.gradle \
-            :extensions:extension:testDebugUnitTest
+            :extensions:extension:testDebugUnitTest 2>&1 | tee /tmp/ext-unit.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ] && grep -q 'MavenArtifactFetcher' /tmp/ext-unit.log; then
+            echo "Transient Robolectric MavenArtifactFetcher download failure detected; retrying once..."
+            sleep 5
+            ./gradlew --no-daemon \
+              --init-script /tmp/ci-exclude-external-fixtures.gradle \
+              :extensions:extension:testDebugUnitTest
+          else
+            exit "$rc"
+          fi
