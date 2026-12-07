@@ -1,6 +1,6 @@
 # User guide
 
-Welcome to **Rambler Bangla (`v37.4.0`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
+Welcome to **Rambler Bangla (`v38.0.0`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
 
 ## Contents
 
@@ -19,7 +19,7 @@ Welcome to **Rambler Bangla (`v37.4.0`)** — a Bengali-first voice typing & Gbo
 
 Choose either install path — both install **Rambler Bangla** side-by-side (`com.aidev2024.ramblerbangla`) without replacing stock Gboard:
 
-1. **Direct APK (Fastest):** Download `RamblerBangla-v37.4.0-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
+1. **Direct APK (Fastest):** Download `RamblerBangla-v38.0.0-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
 2. **Self-Patch via Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap [Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard) (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick an official Gboard `18.5.4.993608717-release-arm64-v8a` APK you obtain yourself, select patches, and tap **Patch**.
 
 ---
@@ -45,7 +45,7 @@ How dictation behaves by active keyboard:
 
 ## Reorganized settings map
 
-`v37.4.0` adds **Row 2 & 3 Swipe Undo & Redo** right under **Swipeable Custom Top Row** in **Typing Tools & Gestures** (supporting both **Undo / Redo (Gboard native)** and **Delete word / Restore (Flexboard)** modes, active-row selection for **2nd & 3rd**, **2nd only**, or **3rd only**, opt-in OFF by default, zero restart needed), building on Gboard's built-in horizontal & vertical **Voice Toolbar** (with working **Rambler+** dictation) and the clean **Classic All-in-One Grid** default alongside the zero-overlap menu layout across **Patches**, **Rambler Enhancements**, **Voice typing**, and **About**:
+`v38.0.0` upgrades the on-device ML stack with **`RBLM v4`**, **`RBCS v2`**, **`RBPN v2`**, and always-on **`RBLR v1`** trained on `499,308` real Bangladeshi YouTube/dialect/code-mixed lines, and adds the optional **AI Cleanup & Direct Audio Engine** section inside **Rambler Enhancements** (OFF by default; CE-only API key storage) alongside **Row 2 & 3 Swipe Undo & Redo** under **Typing Tools & Gestures**, Gboard's built-in horizontal & vertical **Voice Toolbar**, and the clean **Classic All-in-One Grid** default:
 
 | Settings path | What's inside |
 | --- | --- |
