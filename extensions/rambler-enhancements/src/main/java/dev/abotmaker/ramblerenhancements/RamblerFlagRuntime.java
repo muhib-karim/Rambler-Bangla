@@ -393,17 +393,19 @@ public final class RamblerFlagRuntime {
     public static boolean isAutoCollapseOnMicEnabled() {
         Boolean override = autoCollapseOnMicOverrideForTesting;
         if (override != null) {
-            return override.booleanValue();
+            return isNativeVoiceToolbarEnabled() && override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readAutoCollapseOnMic(resolveContext());
+        return isNativeVoiceToolbarEnabled()
+                && RamblerEnhancementsSettings.readAutoCollapseOnMic(resolveContext());
     }
 
     public static boolean isDirectToVoiceToolbarEnabled() {
         Boolean override = directToVoiceToolbarOverrideForTesting;
         if (override != null) {
-            return override.booleanValue();
+            return isNativeVoiceToolbarEnabled() && override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readDirectToVoiceToolbar(resolveContext());
+        return isNativeVoiceToolbarEnabled()
+                && RamblerEnhancementsSettings.readDirectToVoiceToolbar(resolveContext());
     }
 
     /**

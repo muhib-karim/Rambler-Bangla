@@ -113,6 +113,7 @@ public final class RamblerHiddenFlagOverrideRuntime {
                     RamblerEnhancementsSettings.DEFAULT_DIRECT_TO_VOICE_TOOLBAR)));
 
     private static final AtomicBoolean BOOTSTRAPPED = new AtomicBoolean(false);
+    private static final AtomicBoolean V3801_POST_UNLOCK_CHECKED = new AtomicBoolean(false);
 
     private RamblerHiddenFlagOverrideRuntime() {
     }
@@ -179,8 +180,8 @@ public final class RamblerHiddenFlagOverrideRuntime {
             return;
         }
         boolean nativeToolbar = RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context);
-        boolean autoCollapse = RamblerEnhancementsSettings.readAutoCollapseOnMic(context);
-        boolean directToToolbar = RamblerEnhancementsSettings.readDirectToVoiceToolbar(context);
+        boolean autoCollapse = nativeToolbar && RamblerEnhancementsSettings.readAutoCollapseOnMic(context);
+        boolean directToToolbar = nativeToolbar && RamblerEnhancementsSettings.readDirectToVoiceToolbar(context);
         for (Entry entry : VOICE_TOOLBAR_ENTRIES) {
             boolean enabled;
             if ("auto_collapse_keyboard_on_first_mic_tap".equals(entry.flagName)) {
@@ -206,6 +207,10 @@ public final class RamblerHiddenFlagOverrideRuntime {
         if (!BOOTSTRAPPED.compareAndSet(false, true)) {
             return;
         }
+        if (RamblerEnhancementsSettings.isCredentialStorageUnlocked(context)) {
+            RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(context);
+            V3801_POST_UNLOCK_CHECKED.set(true);
+        }
         if (applyHidden) {
             for (Entry entry : ENTRIES) {
                 boolean enabled = "agentic_dictation_enable_auto_parallel_retry".equals(entry.flagName)
@@ -216,6 +221,27 @@ public final class RamblerHiddenFlagOverrideRuntime {
         }
         if (applyVoiceToolbar) {
             applyVoiceToolbarOverrides(context);
+        }
+    }
+
+    /**
+     * Completes the one-time v38.0.1 upgrade migration after the user unlocks from Direct Boot
+     * (when {@link #applyAtStartupIfNeeded(Context)} originally ran while CE storage was locked).
+     * O(1) atomic boolean fast-path once verified unlocked.
+     */
+    public static void ensurePostUnlockMigrationIfNeeded(Context context) {
+        if (context == null || V3801_POST_UNLOCK_CHECKED.get()) {
+            return;
+        }
+        if (!RamblerEnhancementsSettings.isCredentialStorageUnlocked(context)) {
+            return;
+        }
+        if (!V3801_POST_UNLOCK_CHECKED.compareAndSet(false, true)) {
+            return;
+        }
+        if (RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(context)) {
+            applyVoiceToolbarOverrides(context);
+            RamblerFlagRuntime.refreshLiveFlags();
         }
     }
 

@@ -51,6 +51,14 @@ final class GboardRamblerSentenceLang {
       "apu", "boro", "choto", "kharap", "mishti", "sokal", "bikel", "raat", "dupur", "shondha", "aste", "ashte", "taratari", "ekhuni",
       "ekdom", "kono", "keu", "amio", "tumio", "sheshe", "prothom", "korsi", "bolsi", "khaisi", "gesi", "hoise", "ashtese", "ashe",
       "jaitesi", "dekhsi", "parsi", "lagse", "kal", "jabe", "jaben", "ashen", "shuno", "shono",
+      "bujhtasi", "bujhtesi", "bujhtase", "bujhtese", "bujhtaso", "bujhteso", "bujhtachi", "bujhtechi",
+      "kortasi", "kortesi", "kortase", "kortese", "kortaso", "kortachi", "kortechi",
+      "jaitasi", "jaitase", "jaitese", "jaitachi", "hoitase", "hoitese", "hoitasi",
+      "astase", "astese", "ashtase", "dekhtasi", "dekhtesi", "dekhtase", "dekhtese",
+      "boltasi", "boltesi", "boltase", "boltese", "khaitasi", "khaitesi",
+      "choltase", "choltesi", "lagtaso", "lagteso", "lagtase", "lagtesi",
+      "bujhsi", "bujhse", "korse", "hoilo", "gese", "paise", "dise", "nise", "bolse", "khaise", "dekhse",
+      "partasi", "partesi", "thaktasi", "thaktesi", "likhtasi", "likhtesi", "shuntasi", "shuntesi",
       "banan", "paishi", "paisi", "asha", "likhchilam", "lokjon", "lokzon", "sab", "jono", "mishaye", "bujhos", "bolleo", "ramlar", "saler", "shaler");
   // Short English chat forms: English evidence even though the dictionary does not carry them.
   static final HashSet<String> EN_SLANG = set(
@@ -82,8 +90,8 @@ final class GboardRamblerSentenceLang {
       "poush", "falgun", "falgoon", "choitro", "choitra", "boisakh", "boishakh", "jyoisth", "joistho", "jyoishtho",
       "asar", "ashar", "shrabon", "srabon", "bhadro", "aswin", "ashwin", "kartik", "agrohayan", "ogrohayon", "magh", "mash");
   static final Pattern BN_SUFFIX = Pattern.compile(
-      "[a-z]{2,}(?:te|ke|er|der|ta|gulo|chi|cho|che|chen|chhi|chho|chhe|bo|ben|lam|len|lo|li|ecchi|ecche|eche|echi|echo|iye|iyeche|ish|tese|tesi|techi|teche)$");
-  static final Pattern BN_DIGRAPH = Pattern.compile("(?:bh|dh|kh|jh|chh)[aeiou]");
+      "[a-z]{2,}(?:te|ke|er|der|ta|gulo|chi|cho|che|chen|chhi|chho|chhe|bo|ben|lam|len|lo|li|ecchi|ecche|eche|echi|echo|iye|iyeche|ish|tese|tesi|techi|teche|tasi|taso|tasen|tachi|tacho|tachen|tisi|tiso|tisen|chhilo|chhilam|chhilen|chhili)$");
+  static final Pattern BN_DIGRAPH = Pattern.compile("(?:bh|dh|kh|jh|chh)(?:[aeiou]|t[aei]|s[aeio]|l[aeio])");
   static final Pattern HASHTAG = Pattern.compile("(?<![A-Za-z0-9_])#[A-Za-z0-9_]+");
 
   /** Reflection handles for the shipped SegmentLock helpers (private there). Loaded inside the try. */
@@ -1165,7 +1173,8 @@ final class GboardRamblerSentenceLang {
       String v = (String) H.SINGLE_VOWEL.invoke(null, t);
       return v != null ? v : t;
     }
-    if (t.equals(t.toUpperCase(Locale.US)) && !lo.equals(t) && t.length() <= 5 && !bnWord(lo)) {
+    if (t.equals(t.toUpperCase(Locale.US)) && !lo.equals(t) && t.length() <= 5
+        && !bnWord(lo) && !GboardRamblerLoanSpell.isNonAcronymAllCapsShort(lo)) {
       String r0 = GboardRamblerTier1.get(lo);
       if (r0 != null) return r0;
       boolean vowel = false;

@@ -210,10 +210,11 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewStarted(Object receiver, EditorInfo info) {
         try {
             Context fieldCtx = receiver instanceof Context ctx ? ctx : null;
+            RamblerHiddenFlagOverrideRuntime.ensurePostUnlockMigrationIfNeeded(fieldCtx);
             RamblerLearnedFixesTracker.onFieldChanged(fieldCtx, info);
             RamblerVoiceOrbRuntime.onInputViewStarted(receiver, info);
             RamblerRowSwipeRuntime.onInputSessionChanged();
-            RamblerTextPipeline.preloadBanglaEnginesAsync();
+            RamblerTextPipeline.scheduleIdleBanglaPreload(fieldCtx);
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
                 return;
             }
@@ -250,6 +251,7 @@ public final class RamblerAtMentionStripRuntime {
             RamblerLearnedFixesTracker.finishTracking();
             RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
+            RamblerTextPipeline.cancelPendingBanglaPreload();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
                 return;
             }

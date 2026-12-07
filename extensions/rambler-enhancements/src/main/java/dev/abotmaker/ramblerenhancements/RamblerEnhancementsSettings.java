@@ -165,6 +165,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_direct_asr_pack_id";
     public static final String PREF_KEY_DIRECT_ASR_API_KEY =
             "pref_rambler_direct_asr_api_key_ce";
+    public static final String PREF_KEY_V3801_DEFAULTS_MIGRATED =
+            "pref_rambler_v3801_defaults_migrated";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -240,7 +242,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = false;
     public static final boolean DEFAULT_VOICE_ORB_AUTO_START = true;
     public static final boolean DEFAULT_VOICE_ORB_ACTION_KEYS = true;
-    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
+    public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = false;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
     public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
@@ -1192,6 +1194,87 @@ public final class RamblerEnhancementsSettings {
     /** Writes the Tier 4 ASR API key strictly to Credential-Encrypted (CE) storage; never backed up. */
     public static boolean writeDirectAsrApiKey(Context context, String apiKey) {
         return writeCredentialString(context, PREF_KEY_DIRECT_ASR_API_KEY, apiKey == null ? "" : apiKey.trim());
+    }
+
+    public static boolean hasUsableByokConfig(Context context) {
+        if (context == null) {
+            return false;
+        }
+        String key = readByokApiKey(context);
+        if (key != null && !key.isEmpty()) {
+            return true;
+        }
+        if (RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(readByokProvider(context))) {
+            return isLoopbackUrl(readByokEndpoint(context));
+        }
+        return false;
+    }
+
+    public static boolean hasUsableDirectAsrConfig(Context context) {
+        if (context == null) {
+            return false;
+        }
+        String mode = readDirectAsrMode(context);
+        if (RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(mode)) {
+            if (!RamblerDirectAsrModelManager.hasNativeRuntimeSupport(context)) {
+                return false;
+            }
+            RamblerDirectAsrModelManager.ModelPackDescriptor pack =
+                    RamblerDirectAsrModelManager.findPackById(readDirectAsrPackId(context));
+            return pack != null && RamblerDirectAsrModelManager.isPackInstalled(context, pack);
+        }
+        String key = readDirectAsrApiKey(context);
+        if (key != null && !key.isEmpty()) {
+            return true;
+        }
+        if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(mode)) {
+            return isLoopbackUrl(readDirectAsrEndpoint(context));
+        }
+        return false;
+    }
+
+    private static boolean isLoopbackUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        String trimmed = rawUrl.trim();
+        return trimmed.toLowerCase(java.util.Locale.US).startsWith("http://")
+                && RamblerByokCleanupEngine.isAllowedEndpoint(trimmed);
+    }
+
+    /**
+     * One-time v38.0.1 upgrade migration (runs only once CE storage is unlocked):
+     * <ul>
+     *   <li>Turns off Gboard's experimental Native Voice Toolbar ("Seamless voice typing")
+     *       flags that were defaulted ON in v37.3.0–v38.0.0.</li>
+     *   <li>Turns off unconfigured optional Cloud AI cleanup / Direct Audio ASR toggles when
+     *       no API key or local runtime is configured, immediately restoring normal Spacebar
+     *       long-press Rambler+ dictation.</li>
+     * </ul>
+     */
+    public static boolean migrateV3801DefaultsIfNeeded(Context context) {
+        if (context == null || !isCredentialStorageUnlocked(context)) {
+            return false;
+        }
+        if (readCredentialBoolean(context, PREF_KEY_V3801_DEFAULTS_MIGRATED, false)) {
+            return false;
+        }
+        boolean ok = true;
+        ok &= writeCredentialBoolean(context, PREF_KEY_NATIVE_VOICE_TOOLBAR, false);
+        ok &= writeCredentialBoolean(context, PREF_KEY_AUTO_COLLAPSE_ON_MIC, false);
+        ok &= writeCredentialBoolean(context, PREF_KEY_DIRECT_TO_VOICE_TOOLBAR, false);
+        if (readByokCleanupEnabled(context) && !hasUsableByokConfig(context)) {
+            ok &= writeByokCleanupEnabled(context, false);
+        }
+        if (readDirectAsrEnabled(context) && !hasUsableDirectAsrConfig(context)) {
+            ok &= writeDirectAsrEnabled(context, false);
+        }
+        if (ok) {
+            writeCredentialBoolean(context, PREF_KEY_V3801_DEFAULTS_MIGRATED, true);
+        }
+        RamblerFlagRuntime.seedApplicationContext(context);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
     }
 
     public static RamblerDirectAsrController.Config buildDirectAsrControllerConfig(Context context) {
