@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v39.0.1 is a unified **GNU GPL v3.0** Morphe patch suite for Gboard 18.5.4+.
+Rambler Bangla v40.0.0 is a unified **GNU GPL v3.0** Morphe 2.6 patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, Apache-2.0,
 MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
@@ -9,13 +9,14 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 
 - **Gboard Patches / GboardWu** by Jason Wu (`@jasonwu1994`) —
   https://github.com/jasonwu1994/Gboard-patches — **GNU GPL v3.0**
-  (snapshot `ac288df`, v4.6.0, 2026-12-01; modified 2026-11-27 to 2026-12-05 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v37.2.0`: Rambler battery, screen-rotation grace, SwiftKey strip Shift session sync, SBG availability caching, reorganized & deduplicated `Patches` settings, and Calculator 2.0 fail-closed password/incognito isolation, `%`/`^`, Bengali numerals, and AMOLED pill theming).
-  All 46 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
-  Calculator, Advanced Voice Typing, OCR, Backup & Restore, Toolbar Editing, Package Rename,
-  and Signature Bypass patches, along with the target-binding compiler and extension framework.
+  (upgraded from v4.6.0 `ac288df` through v4.7.0 + v5.0 Emoji Kitchen Browse, 2026-12-07; modified 2026-11-27 to 2026-12-07 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v40.0.0`: Second Toolbar Row + Material 3 sliders, Snippets & Scripts QuickJS-NG v0.18.0 floating panel, Hide Long-Press Accents, Custom Clipboard Columns 1–10, `GboardUnlockRestart`, Emoji Kitchen Browse (`*`), upgraded `Patches` settings with live status badges, named subsections & 1-tap App Updates, Rambler battery/rotation fixes, SwiftKey strip Shift session sync, SBG availability caching, and Calculator 2.0).
+  All 48 Gboard keyboard, clipboard, theme, Frosted Glass, Web Clipboard, LAN FTP,
+  Calculator, Advanced Voice Typing, OCR, Backup & Restore, Toolbar Editing, Second Toolbar Row,
+  Snippets & Scripts, Hide Long-Press Accents, Package Rename, and Signature Bypass patches, along
+  with the target-binding compiler and extension framework.
 - **Gboard Rambler Enhancements** by `@abotmaker` —
   https://github.com/abotmaker/gboard-rambler-enhancements — **GNU GPL v3.0**
-  (snapshot `e1e7406`, v1.3.8, 2026-11-28; modified 2026-11-27 to 2026-12-05 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v37.2.0`: `RBLM v3` trigram + compound-merge Context LM, Pure-Java `RBCS v1` Code-Switch & `RBPN v1` Auto-Punctuation CRFs, Spoken Bangla ITN & Spoken Edit Commands, Live Dictation Playground, Personalized Strip 2.0 with `#hashtags`/`/snippets`/dynamic macros & tabbed Strip Manager, Fix & Learn 2.0 whole-word boundaries, Insights 2.0 7-day sparklines, Auto-Learn From My Fixes, opt-in Dictation Haptics, Direct-Boot CE-only & ReDoS hardening, 60fps waveform & atomic two-phase clipboard reorder, single-flight SHA-256 OTA, and Settings hub back stack & update banner).
+  (upgraded from v1.3.8 `e1e7406` through v1.3.9–v2.0.0-dev.2, 2026-12-07; modified 2026-11-27 to 2026-12-07 by `muhib-karim` for Rambler Bangla `v30.0.0`–`v40.0.0`: 5 procedural 44.1 kHz Dictation Sounds + Cancel/Error haptics, Strict Name & Word Guard, Dual-Stream Phonetic Arbitration, Per-Language Custom Instructions with Bangla presets, bidirectional Remember Corrected Words + `MUSE_STATS` `USER_ADDED` sync, unified lazy `RamblerWaveformEngine` with 9 new zero-alloc waveform styles + 280 ms Commit Sweep & pinned preview, lossless DEX table compression, `RBLM v5` + `RBLR v2` + true Viterbi `RBPN v2` + leak-free `RBCS v2` in 14.43 MB flat primitive arrays, Live Hub Settings Search, Live Dictation Playground, Personalized Strip 2.0, Fix & Learn 2.0, Insights 2.0, Direct-Boot CE-only & ReDoS hardening, atomic two-phase clipboard reorder, and single-flight SHA-256 OTA).
   All 7 Rambler power-user patches (Hex Waveform Animation, Custom Instructions & Per-App
   Rules, Personal Dictionary `MUSE_STATS`, Contact Names Sync, Cursor-Aware & Append-Only
   Editing, App Context, and Rambler Productivity Tools including Smart Search Bars, Spacebar
@@ -33,9 +34,11 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   Dictionary, Contact Names syncing, Cursor-Aware Editing, and App Context.
 - **PixelBoard** by Akshay Kadam (`@Akshayykadam`) —
   https://github.com/Akshayykadam/PixelBoard — **GNU GPL v3.0**
-  (modified 2026-09 to 2026-11-27 by `muhib-karim`).
-  Original extension-carrier architecture, runtime-ABI conventions, and early 18.3.1 Rambler
-  foundation from which Rambler Bangla V28–V31 evolved.
+  (modified 2026-09 to 2026-12-07 by `muhib-karim`, incorporating v1.4.0 features ported with dynamic 18.5.4 target resolution).
+  Original extension-carrier architecture, runtime-ABI conventions, early 18.3.1 Rambler
+  foundation, and `v40.0.0` dynamic Gboard 18.5.4 ports (`Unlimited Undo History`,
+  `Unlimited Translate` with UTF-8/Bangla chunking, `Inline Spell Checker Chips`,
+  `TalkBack Features Menu Fix`, `Google Sans Flex`, and `Frequent Emojis Restored`).
 
 ## Embedded & Compatible Open-Source Components
 
@@ -45,7 +48,7 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   animations ported to Android Canvas. Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **QuickJS / QuickJS-NG** (Fabrice Bellard, Charlie Gordon, QuickJS-NG contributors) —
   https://github.com/quickjs-ng/quickjs — **MIT License**.
-  Native JavaScript engine (`libgboardpatches_quickjs.so`) used by `Swipeable Custom Top Row`
+  Native JavaScript engine (`libgboardpatches_quickjs.so`, QuickJS-NG v0.18.0) used by `Snippets & Scripts`
   (inherited from `jasonwu1994/Gboard-patches`). Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **Morphe** (`MorpheApp/morphe-patcher`, `MorpheApp/morphe-cli`) —
   https://morphe.software — **GNU GPL v3.0** (with Section 7c Project Name Restriction,

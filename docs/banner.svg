@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v39.0.1 — Native Voice Toolbar Rambler+ Parity, RBLM v5 + RBLR v2 + True Viterbi CRFs, 57% Lower Heap RAM &amp; 62-Patch Morphe Suite for Gboard 18.5.4</title>
-  <desc id="desc">Banner for Rambler Bangla v39.0.1 featuring Google native horizontal &amp; vertical Voice Toolbar with 1:1 Rambler+ / Normal Voice parity, 57% lower offline ML heap RAM (14.43 MB flat arrays), zero-lag keystroke hot path, RBLM v5 (116 BanglaBERT zero-FP confusables), RBLR v2 (16,412 zero-FP loanword repairs), true 4-state PyTorch Viterbi RBPN v2 and leak-free RBCS v2 CRFs, Live Hub Settings Search, Row Swipe Undo &amp; Redo, Personalized Strip 2.0, Calculator 2.0, and 62 Morphe patches for Gboard 18.5.4.</desc>
+  <title id="title">Rambler Bangla v40.0.0 — 68-Patch Morphe 2.6 Flagship Suite, 9 New Waveforms, Second Toolbar Row, QuickJS v0.18 Snippets &amp; Scripts, PixelBoard 1.4.0 &amp; RBLM v5/RBLR v2 for Gboard 18.5.4</title>
+  <desc id="desc">Banner for Rambler Bangla v40.0.0 featuring 68 Morphe 2.6 patches for Gboard 18.5.4, Second Toolbar Row, Snippets &amp; Scripts (QuickJS-NG v0.18.0), Hide Long-Press Accents, Unlimited Undo &amp; Translate, Inline Spell Checker Chips, Emoji Kitchen Browse, 5 procedural Dictation Sounds, 9 new zero-alloc waveform styles + 280 ms Commit Sweep, upgraded Patches UX with live status badges, lossless DEX compression, 57% lower offline ML heap RAM (14.43 MB flat arrays), RBLM v5 (116 BanglaBERT zero-FP confusables), and RBLR v2 (16,412 zero-FP loanword repairs).</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#040B16"/>
@@ -56,7 +56,7 @@
       <rect width="46" height="46" rx="12" fill="url(#iconGrad)" stroke="#3B7BB5" stroke-width="1.2"/>
       <text x="23" y="31" text-anchor="middle" font-family="Noto Sans Bengali, Kohinoor Bangla, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF">র</text>
       <rect x="12" y="36" width="22" height="3.2" rx="1.6" fill="#F6B13E"/>
-      <text x="62" y="20" font-size="13" font-weight="700" fill="#F6B13E" letter-spacing="0.8">v39.0.1  ·  VOICE TOOLBAR RAMBLER+ PARITY · RBLM v5 · 62 PATCHES</text>
+      <text x="62" y="20" font-size="13" font-weight="700" fill="#F6B13E" letter-spacing="0.8">v40.0.0  ·  68 MORPHE 2.6 PATCHES · 9 NEW WAVEFORMS · RBLM v5</text>
       <text x="62" y="40" font-size="13" font-weight="500" fill="#AFC5DF">100% On-Device · Zero Downloads · Gboard 18.5.4 · GPL-3.0</text>
     </g>
 
@@ -74,7 +74,7 @@
       <text x="64" y="318"><tspan fill="#8BE3A8" font-weight="700">150k</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">Lexicon</tspan></text>
       <text x="176" y="318"><tspan fill="#F6B13E" font-weight="700">RBLM v5</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">116 BERT</tspan></text>
       <text x="314" y="318"><tspan fill="#8BE3A8" font-weight="700">RBLR v2</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">16.4k Repair</tspan></text>
-      <text x="466" y="318"><tspan fill="#F2F6FC" font-weight="700">14.4 MB</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">62 Patches</tspan></text>
+      <text x="466" y="318"><tspan fill="#F2F6FC" font-weight="700">14.4 MB</tspan><tspan dx="6" fill="#AFC5DF" font-weight="400">68 Patches</tspan></text>
     </g>
   </g>
 
@@ -96,7 +96,7 @@
     <line x1="0" y1="42" x2="464" y2="42" stroke="#1E3D61" stroke-width="1"/>
     <circle cx="22" cy="21" r="4.5" fill="#8BE3A8"/>
     <text x="36" y="25" font-size="12.5" font-weight="700" fill="#F2F6FC" letter-spacing="0.4">Rambler 3-Mode Bangla Engine</text>
-    <text x="444" y="25" text-anchor="end" font-size="11.5" font-weight="700" fill="#8BE3A8">v39.0.1</text>
+    <text x="444" y="25" text-anchor="end" font-size="11.5" font-weight="700" fill="#8BE3A8">v40.0.0</text>
 
     <!-- Mode 0 block -->
     <text x="22" y="70" font-size="11.5" font-weight="700" fill="#F6B13E" letter-spacing="0.5">MODE 0 · PURE BANGLA (বাংলা)</text>

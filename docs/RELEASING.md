@@ -2,7 +2,7 @@
 
 How a Rambler Bangla release is built, verified, signed, and published.
 
-## Release checklist (`v37.2.0` Morphe Suite)
+## Release checklist (`v40.0.0` Morphe 2.6 Suite)
 
 1. **Bump version & sync metadata:**
    - Update `version` in `gradle.properties`.
@@ -42,7 +42,7 @@ How a Rambler Bangla release is built, verified, signed, and published.
        --tests "dev.jason.gboardpatches.extension.swiftkey.*"
      ```
 
-   - Patch a verified Gboard `18.5.4.993608717-release-arm64-v8a` base APK with `morphe-cli` (`60/60` patches applied cleanly).
+   - Patch a verified Gboard `18.5.4.993608717-release-arm64-v8a` base APK with `morphe-cli` (`68/68` patches applied cleanly).
    - Verify generated `patches-list.json` matches the built patch inventory, check `classes*.dex` for zero duplicate class definitions, and confirm zero personal/private strings in both `.mpp` and DEX outputs.
    - Wait for `.github/workflows/ci.yml` and `.github/workflows/tests.yml` to turn green, then merge the PR.
 4. **Sign & publish the GitHub Release:**
