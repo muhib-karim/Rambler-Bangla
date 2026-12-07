@@ -1393,4 +1393,30 @@
     <string name="gboard_patches_hide_long_press_accents_presets_title">語言範本</string>
     <string name="gboard_patches_hide_long_press_accents_presets_summary">從一或多種常見語言快速帶入保留字母</string>
     <string name="gboard_patches_hide_long_press_accents_presets_apply">套用</string>
+
+    <!-- Wave 1B: Unlimited Undo, Emoji Kitchen & Frequent, Google Sans Flex, Translate & Spell Check -->
+    <string name="gboard_patches_undo_history_section">復原歷史與建議</string>
+    <string name="gboard_patches_unlimited_undo_title">無限復原歷史</string>
+    <string name="gboard_patches_unlimited_undo_summary">移除 Gboard 100 筆與 64 KB 復原上限，讓長段聽寫與編輯都能完整復原。</string>
+    <string name="gboard_patches_proactive_undo_title">主動復原建議列</string>
+    <string name="gboard_patches_proactive_undo_summary">在自動校正或大量刪除後，立即在建議列顯示一鍵復原按鈕。</string>
+    <string name="gboard_patches_emoji_extras_title">Emoji Kitchen 與常用表情</string>
+    <string name="gboard_patches_emoji_extras_summary">跨語言解鎖 Emoji Kitchen 瀏覽，並恢復依使用頻率排序的常用表情分頁。</string>
+    <string name="gboard_patches_emoji_extras_section">表情符號增強</string>
+    <string name="gboard_patches_emoji_kitchen_browse_title">Emoji Kitchen 瀏覽</string>
+    <string name="gboard_patches_emoji_kitchen_browse_summary">為所有語言（含孟加拉語）啟用 Emoji Kitchen 瀏覽與搜尋（重啟 Gboard 生效）。</string>
+    <string name="gboard_patches_frequent_emojis_title">恢復常用表情符號</string>
+    <string name="gboard_patches_frequent_emojis_summary">將第一個表情分頁改為依使用頻率排序，而非僅顯示最近使用。</string>
+    <string name="gboard_patches_google_sans_flex_title">Google Sans Flex 字體</string>
+    <string name="gboard_patches_google_sans_flex_summary">在 Gboard 按鍵與介面啟用 Google Sans Flex 字體。</string>
+    <string name="gboard_patches_google_sans_flex_section">字體排印</string>
+    <string name="gboard_patches_google_sans_flex_enabled_title">啟用 Google Sans Flex</string>
+    <string name="gboard_patches_google_sans_flex_enabled_summary">將鍵盤標籤與介面切換為 Google Sans Flex 字體（重啟 Gboard 生效）。</string>
+    <string name="gboard_patches_translate_spell_title">無限翻譯與拼字建議</string>
+    <string name="gboard_patches_translate_spell_summary">移除翻譯長度限制並自動分段翻譯，同時解鎖 Android 12+ 行內拼字建議膠囊。</string>
+    <string name="gboard_patches_translate_spell_section">文字工具</string>
+    <string name="gboard_patches_unlimited_translate_title">無限長度翻譯</string>
+    <string name="gboard_patches_unlimited_translate_summary">移除 Gboard 翻譯輸入長度上限，並自動將長文（含孟加拉文）分段翻譯。</string>
+    <string name="gboard_patches_spell_checker_chips_title">行內拼字檢查膠囊</string>
+    <string name="gboard_patches_spell_checker_chips_summary">解鎖 Android 12+ 行內拼字建議膠囊與加入辭典提示。</string>
 </resources>

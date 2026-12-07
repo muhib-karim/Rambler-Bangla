@@ -44,7 +44,9 @@ public final class GboardKeyboardAppearanceSettingsGroupFeature
                         new GboardCustomThemeSettingsFeature(context),
                         new GboardRoundedKeyboardSettingsFeature(context),
                         new GboardSpacebarLogoSettingsFeature(context),
-                        new GboardEmojiSizeSettingsFeature(context)));
+                        new GboardEmojiSizeSettingsFeature(context),
+                        new GboardEmojiExtrasSettingsFeature(context),
+                        new GboardGoogleSansSettingsFeature(context)));
     }
 
     @Override

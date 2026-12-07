@@ -119,7 +119,9 @@ public final class GboardSettingsGroupingTest {
                 "new GboardCustomThemeSettingsFeature(context)",
                 "new GboardRoundedKeyboardSettingsFeature(context)",
                 "new GboardSpacebarLogoSettingsFeature(context)",
-                "new GboardEmojiSizeSettingsFeature(context)");
+                "new GboardEmojiSizeSettingsFeature(context)",
+                "new GboardEmojiExtrasSettingsFeature(context)",
+                "new GboardGoogleSansSettingsFeature(context)");
         assertInOrder(aiVoiceGroupSource.substring(aiVoiceGroupSource.indexOf("Arrays.asList(")),
                 "new GboardAiWritingToolsSettingsFeature(context)",
                 "new GboardAdvancedVoiceSettingsFeature(context)",
@@ -134,7 +136,8 @@ public final class GboardSettingsGroupingTest {
                 "new GboardQuickInsertSettingsFeature(context)",
                 "new GboardFloatingWebSearchSettingsFeature(context)",
                 "new GboardCalculatorSettingsFeature(context)",
-                "new GboardSwipeDismissSettingsFeature(context)");
+                "new GboardSwipeDismissSettingsFeature(context)",
+                "new GboardTranslateAndSpellCheckSettingsFeature(context)");
         assertInOrder(layoutGroupSource.substring(layoutGroupSource.indexOf("Arrays.asList(")),
                 "new GboardAccessPointCountSettingsFeature(context)",
                 "new GboardAccessPointsMenuSettingsFeature(context)",

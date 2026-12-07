@@ -27,6 +27,10 @@ public final class RamblerDynamicConfig {
     public static boolean FEATURE_CLIPBOARD_REORDER = false;
     public static boolean FEATURE_VOICE_ORB = false;
     public static boolean FEATURE_ROW_SWIPE_UNDO = false;
+    public static boolean FEATURE_UNLIMITED_UNDO = false;
+    public static boolean FEATURE_UNLIMITED_TRANSLATE = false;
+    public static boolean FEATURE_SPELL_CHECKER_CHIPS = false;
+    public static boolean FEATURE_ACCESSIBILITY_MENU_FIX = false;
 
     // Flag class (oki in Gboard 18.5.4)
     public static String FLAG_NAME_FIELD = "a";
@@ -60,6 +64,7 @@ public final class RamblerDynamicConfig {
     public static String MUSE_STATS_CLASS = "scf";
     public static String MUSE_STATS_DEFAULT_FIELD = "a";
     public static String MUSE_STATS_WORDS_FIELD = "b";
+    public static String MUSE_STATS_EXTRA_DELETE_FIELDS = "";
     public static String MUSE_WORD_CLASS = "sce";
     public static String MUSE_WORD_DEFAULT_FIELD = "a";
     public static String MUSE_WORD_TEXT_FIELD = "b";

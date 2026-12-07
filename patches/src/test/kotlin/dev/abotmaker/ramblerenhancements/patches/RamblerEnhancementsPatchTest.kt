@@ -12,7 +12,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun catalogPublishesEverySingleAppGboardRamblerPatch() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(16, patches.size)
+        assertEquals(20, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
@@ -32,6 +32,10 @@ class RamblerEnhancementsPatchTest {
                 "Rambler Productivity Tools",
                 "Rambler Voice Toolbar",
                 "Row Swipe Undo & Redo",
+                "Unlimited Undo History",
+                "Unlimited Translate",
+                "Inline Spell Checker Chips",
+                "TalkBack Features Menu Fix",
             ),
             names,
         )
@@ -3750,6 +3754,129 @@ class RamblerEnhancementsPatchTest {
         assertEquals("g", defaultStrings["VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD"])
         assertEquals("mqz", defaultStrings["VOICE_TOOLBAR_MODE_ENUM_CLASS"])
         assertEquals("c", defaultStrings["VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD"])
+    }
+
+    @Test
+    fun wave1BFeatureGatesAndVoiceLifecycleExtendedHooksWorkCleanly() {
+        assertTrue(needsHiddenFlagOverrideTargets(setOf(RamblerFeature.PERSONAL_DICTIONARY)))
+        assertTrue(needsHiddenFlagOverrideTargets(setOf(RamblerFeature.CONTACT_NAMES)))
+        assertTrue(needsFlagHook(setOf(RamblerFeature.CONTACT_NAMES)))
+        assertTrue(needsFlagHook(setOf(RamblerFeature.UNLIMITED_UNDO)))
+        assertTrue(needsFlagHook(setOf(RamblerFeature.UNLIMITED_TRANSLATE)))
+        assertTrue(needsFlagHook(setOf(RamblerFeature.SPELL_CHECKER_CHIPS)))
+
+        fun stubVoid(cls: String, name: String, params: List<String>, regs: Int) =
+            app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    cls,
+                    name,
+                    params.map {
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                            it,
+                            emptySet(),
+                            null,
+                        )
+                    },
+                    "V",
+                    com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                    emptySet(),
+                    emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        regs,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
+                                0,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference("anchor"),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        val onStart = stubVoid("Lfhv;", "f", listOf("Lyvx;"), 9)
+        val onListenStop = stubVoid("Lfhv;", "fH", emptyList(), 9)
+        val onVoiceStop = stubVoid("Lfhv;", "g", emptyList(), 9)
+        val onVoiceError = stubVoid("Lfhv;", "h", listOf("I"), 9)
+        val onAbort = stubVoid("Lfhv;", "i", emptyList(), 9)
+        val soundPlay = stubVoid("Lshf;", "c", listOf("I"), 6)
+
+        installVoiceLifecycleStatsHooks(
+            VoiceLifecycleTargets(
+                onVoiceStartMethod = onStart,
+                onListeningStopMethod = onListenStop,
+                onVoiceStopMethod = onVoiceStop,
+                onVoiceStopActiveStringIndex = 0,
+                onVoiceStopAutoRetryStringIndex = null,
+                onVoiceErrorMethod = onVoiceError,
+                onVoiceErrorInactiveStringIndex = 0,
+                onVoiceErrorPendingRetryStringIndex = null,
+                abortVoiceSessionMethod = onAbort,
+                abortVoiceSessionActiveStringIndex = 0,
+                voiceSoundManagerPlayMethod = soundPlay,
+            ),
+        )
+
+        val voiceStopCalls = onVoiceStop.implementation!!.instructions
+            .mapNotNull { (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .map { it.name }
+        assertTrue("onVoiceStop" in voiceStopCalls)
+
+        val errorCalls = onVoiceError.implementation!!.instructions
+            .mapNotNull { (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .map { it.name }
+        assertEquals(listOf("onVoiceErrorBegin", "onVoiceErrorInactive", "onVoiceErrorFinished"), errorCalls)
+
+        val abortCalls = onAbort.implementation!!.instructions
+            .mapNotNull { (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .map { it.name }
+        assertTrue("onVoiceAbort" in abortCalls)
+
+        val soundCalls = soundPlay.implementation!!.instructions
+            .mapNotNull { (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference }
+            .map { it.name }
+        assertTrue("shouldSuppressStockVoiceSound" in soundCalls)
+    }
+
+    @Test
+    fun accessPointsVisibilityHookPassesThisAndVisibilityP2NotChangedViewP1() {
+        val method = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Lcom/google/android/libraries/inputmethod/accesspoint/widget/AccessPointsPanelV2;",
+                "onVisibilityChanged",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Landroid/view/View;", emptySet(), null),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("I", emptySet(), null),
+                ),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PROTECTED.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    3,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        assertTrue(installAccessPointsVisibilityHook(method))
+        val invoke = method.implementation!!.instructions.first()
+            as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+        val ref = invoke.reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals("onAccessPointsPanelVisibilityChanged", ref.name)
+        assertEquals(0, invoke.registerC) // p0 = v0 (this)
+        assertEquals(2, invoke.registerD) // p2 = v2 (visibility), NOT p1 = v1 (changedView)
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

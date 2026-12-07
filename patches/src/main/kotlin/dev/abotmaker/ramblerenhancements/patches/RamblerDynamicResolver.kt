@@ -91,6 +91,7 @@ internal data class MuseStatsTargets(
     val museStatsClass: String,
     val museStatsDefaultField: String,
     val museStatsWordsField: String,
+    val museStatsExtraDeleteFields: String = "",
     val museWordClass: String,
     val museWordDefaultField: String,
     val museWordTextField: String,
@@ -144,6 +145,15 @@ internal data class CommitPipelineTargets(
 internal data class VoiceLifecycleTargets(
     val onVoiceStartMethod: MutableMethod,
     val onListeningStopMethod: MutableMethod,
+    val onVoiceStopMethod: MutableMethod? = null,
+    val onVoiceStopActiveStringIndex: Int? = null,
+    val onVoiceStopAutoRetryStringIndex: Int? = null,
+    val onVoiceErrorMethod: MutableMethod? = null,
+    val onVoiceErrorInactiveStringIndex: Int? = null,
+    val onVoiceErrorPendingRetryStringIndex: Int? = null,
+    val abortVoiceSessionMethod: MutableMethod? = null,
+    val abortVoiceSessionActiveStringIndex: Int? = null,
+    val voiceSoundManagerPlayMethod: MutableMethod? = null,
 )
 
 internal data class AccessPointTargets(
@@ -274,6 +284,8 @@ internal object RamblerDynamicResolver {
         "Lcom/google/android/libraries/inputmethod/module/ModuleManager;"
     private const val USER_FEATURE_CACHE_TYPE =
         "Lcom/google/android/libraries/inputmethod/userfeaturecache/UserFeatureCache;"
+    private const val VOICE_CORRECTION_LIST_FRAGMENT_TYPE =
+        "Lcom/google/android/apps/inputmethod/libs/agenticdictation/settings/VoiceCorrectionListFragment;"
     private const val INPUT_METHOD_SERVICE_TYPE =
         "Landroid/inputmethodservice/InputMethodService;"
     private const val INPUT_METHOD_SERVICE_INSETS_TYPE =
@@ -931,7 +943,10 @@ internal object RamblerDynamicResolver {
         )
     }
 
-    fun resolveVoiceLifecycleTargets(extensionClass: MutableClass): VoiceLifecycleTargets {
+    fun resolveVoiceLifecycleTargets(
+        context: BytecodePatchContext,
+        extensionClass: MutableClass,
+    ): VoiceLifecycleTargets {
         val onVoiceStart = extensionClass.methods.singleOrNull { method ->
             method.returnType == "V" &&
                 method.containsString("onVoiceStart")
@@ -945,10 +960,104 @@ internal object RamblerDynamicResolver {
         } ?: throw PatchException(
             "Could not uniquely locate onListeningStop()V on ${extensionClass.type}",
         )
+
+        val onVoiceStop = extensionClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() &&
+                method.returnType == "V" &&
+                method.containsString("onVoiceStop")
+        }
+        val onVoiceStopInactiveIdx = onVoiceStop?.findStringInstructionIndex(
+            "onVoiceStop called after extension inactivation.",
+        )
+        val onVoiceStopAutoRetryIdx = onVoiceStop?.findStringInstructionIndex(
+            "Auto-retrying session on voice stop",
+        )
+        val onVoiceStopActiveIdx = onVoiceStop?.findStringInstructionIndex(
+            "agentic_dictation_session_limit_reminder",
+        ) ?: onVoiceStop?.findStringInstructionIndexInRange(
+            value = "onVoiceStop",
+            afterExclusive = onVoiceStopInactiveIdx,
+            beforeExclusive = onVoiceStopAutoRetryIdx,
+        )
+
+        val onVoiceError = extensionClass.methods.singleOrNull { method ->
+            method.parameterTypes.size == 1 &&
+                method.returnType == "V" &&
+                method.containsString("onVoiceError")
+        }
+        val onVoiceErrorInactiveIdx = onVoiceError?.findStringInstructionIndex(
+            "onVoiceError called after extension inactivation.",
+        )
+        val onVoiceErrorPendingRetryIdx = onVoiceError?.findStringInstructionIndex(
+            "Pending auto-retry on voice error: %s",
+        )
+
+        val abortVoiceSession = extensionClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() &&
+                method.returnType == "V" &&
+                method.containsString("Aborting Jetson session.")
+        }
+        val abortVoiceSessionActiveIdx = abortVoiceSession?.findStringInstructionIndex(
+            "Aborting Jetson session.",
+        )
+
+        val voiceSoundManagerPlay = resolveVoiceSoundManagerPlayMethod(context)
+
         return VoiceLifecycleTargets(
             onVoiceStartMethod = onVoiceStart,
             onListeningStopMethod = onListeningStop,
+            onVoiceStopMethod = onVoiceStop,
+            onVoiceStopActiveStringIndex = onVoiceStopActiveIdx,
+            onVoiceStopAutoRetryStringIndex = onVoiceStopAutoRetryIdx,
+            onVoiceErrorMethod = onVoiceError,
+            onVoiceErrorInactiveStringIndex = onVoiceErrorInactiveIdx,
+            onVoiceErrorPendingRetryStringIndex = onVoiceErrorPendingRetryIdx,
+            abortVoiceSessionMethod = abortVoiceSession,
+            abortVoiceSessionActiveStringIndex = abortVoiceSessionActiveIdx,
+            voiceSoundManagerPlayMethod = voiceSoundManagerPlay,
         )
+    }
+
+    private fun resolveVoiceSoundManagerPlayMethod(context: BytecodePatchContext): MutableMethod? {
+        var matchedClassType: String? = null
+        context.classDefForEach { cls ->
+            if (matchedClassType != null) return@classDefForEach
+            val strings = cls.collectStrings()
+            if ("com/google/android/libraries/inputmethod/voice/VoiceSoundManager" in strings &&
+                "VoiceSoundManager.java" in strings
+            ) {
+                matchedClassType = cls.type
+            }
+        }
+        val clsType = matchedClassType ?: return null
+        val mutableCls = context.mutableClassDefBy(clsType)
+        return mutableCls.methods.singleOrNull { method ->
+            (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                method.parameterTypes.map { it.toString() } == listOf("I") &&
+                method.returnType == "V" &&
+                (method.containsString("createAndWriteAudioTrack") || method.containsString("playSound"))
+        }
+    }
+
+    private fun MutableMethod.findStringInstructionIndex(value: String): Int? {
+        val insns = implementation?.instructions ?: return null
+        return insns.indices.firstOrNull { idx ->
+            ((insns[idx] as? ReferenceInstruction)?.reference as? StringReference)?.string == value
+        }
+    }
+
+    private fun MutableMethod.findStringInstructionIndexInRange(
+        value: String,
+        afterExclusive: Int?,
+        beforeExclusive: Int?,
+    ): Int? {
+        val insns = implementation?.instructions ?: return null
+        val start = if (afterExclusive != null) afterExclusive + 1 else 0
+        val endExclusive = beforeExclusive ?: insns.size
+        if (start >= endExclusive) return null
+        return (start until endExclusive).firstOrNull { idx ->
+            ((insns[idx] as? ReferenceInstruction)?.reference as? StringReference)?.string == value
+        }
     }
 
     private fun resolveSurroundingTextBeforeAfter(pdxClass: ClassDef): Pair<String, String>? {
@@ -1434,6 +1543,20 @@ internal object RamblerDynamicResolver {
         val wordClass = museWordDef!!
         val listClass = protoListDef!!
 
+        val resolvedBiasingWordsField = resolveMuseStatsBiasingWordsField(
+            context = context,
+            statsClass = statsClass,
+            listType = listClass.type,
+        ) ?: museStatsWordsField!!
+
+        val extraDeleteFields = resolveMuseStatsExtraDeleteFields(
+            context = context,
+            statsClass = statsClass,
+            listType = listClass.type,
+            functionInterfaceType = functionInterfaceType!!,
+            primaryWordsField = resolvedBiasingWordsField,
+        )
+
         val statsDefaultField = statsClass.staticFields.singleOrNull { it.type == statsClass.type }?.name
             ?: throw PatchException("Could not resolve default instance field on ${statsClass.type}")
         val wordDefaultField = wordClass.staticFields.singleOrNull { it.type == wordClass.type }?.name
@@ -1530,7 +1653,8 @@ internal object RamblerDynamicResolver {
             functionInterfaceClass = descriptorToJavaName(functionInterfaceType!!),
             museStatsClass = descriptorToJavaName(statsClass.type),
             museStatsDefaultField = statsDefaultField,
-            museStatsWordsField = museStatsWordsField!!,
+            museStatsWordsField = resolvedBiasingWordsField,
+            museStatsExtraDeleteFields = extraDeleteFields.joinToString(","),
             museWordClass = descriptorToJavaName(wordClass.type),
             museWordDefaultField = wordDefaultField,
             museWordTextField = wordTextField,
@@ -1600,6 +1724,172 @@ internal object RamblerDynamicResolver {
             readStringMethod = readStringMethod,
             writeStringMethod = writeStringMethod,
         )
+    }
+
+    private fun resolveMuseStatsBiasingWordsField(
+        context: BytecodePatchContext,
+        statsClass: ClassDef,
+        listType: String,
+    ): String? {
+        val candidateListFields = statsClass.instanceFields
+            .filter { it.type == listType }
+            .map { it.name }
+            .toSet()
+        if (candidateListFields.size <= 1) {
+            return candidateListFields.firstOrNull()
+        }
+
+        val biasingReaderMarkers = listOf(
+            "Failed to read MuseStats from UFC [NewS3Recognizer]",
+            "Failed to load the personal wordlist [news3]",
+            "Failed to read MuseStats from UFC [JetsonLiteHandler]",
+        )
+        val markerHits = LinkedHashMap<String, String>()
+        context.classDefForEach { cls ->
+            if (markerHits.size == biasingReaderMarkers.size) return@classDefForEach
+            for (method in cls.methods) {
+                val insns = method.implementation?.instructions?.toList() ?: continue
+                val matchedMarker = biasingReaderMarkers.firstOrNull { marker ->
+                    marker !in markerHits && method.containsString(marker)
+                } ?: continue
+                val readField = insns.firstNotNullOfOrNull { insn ->
+                    if (insn.opcode != Opcode.IGET_OBJECT) return@firstNotNullOfOrNull null
+                    val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                        ?: return@firstNotNullOfOrNull null
+                    if (ref.definingClass == statsClass.type &&
+                        ref.type == listType &&
+                        ref.name in candidateListFields
+                    ) {
+                        ref.name
+                    } else {
+                        null
+                    }
+                }
+                if (readField != null) {
+                    markerHits[matchedMarker] = readField
+                }
+            }
+        }
+        for (marker in biasingReaderMarkers) {
+            markerHits[marker]?.let { return it }
+        }
+
+        return findProtoRepeatedFieldByNumber(statsClass, candidateListFields, targetFieldNumber = 3)
+    }
+
+    private fun resolveMuseStatsExtraDeleteFields(
+        context: BytecodePatchContext,
+        statsClass: ClassDef,
+        listType: String,
+        functionInterfaceType: String,
+        primaryWordsField: String,
+    ): List<String> {
+        val candidateListFields = statsClass.instanceFields
+            .filter { it.type == listType }
+            .map { it.name }
+            .toSet()
+        if (candidateListFields.size <= 1) {
+            return emptyList()
+        }
+
+        val discovered = LinkedHashSet<String>()
+        context.classDefForEach { cls ->
+            if (!cls.interfaces.contains(functionInterfaceType)) return@classDefForEach
+            for (method in cls.methods) {
+                val insns = method.implementation?.instructions?.toList() ?: continue
+                val refsFragment = insns.any { insn ->
+                    val ref = (insn as? ReferenceInstruction)?.reference
+                    (ref is FieldReference && ref.definingClass == VOICE_CORRECTION_LIST_FRAGMENT_TYPE) ||
+                        (ref is MethodReference && ref.definingClass == VOICE_CORRECTION_LIST_FRAGMENT_TYPE)
+                }
+                if (!refsFragment) continue
+                val writtenFields = insns.mapNotNull { insn ->
+                    if (insn.opcode != Opcode.IPUT_OBJECT) return@mapNotNull null
+                    val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                        ?: return@mapNotNull null
+                    if (ref.definingClass == statsClass.type &&
+                        ref.type == listType &&
+                        ref.name in candidateListFields
+                    ) {
+                        ref.name
+                    } else {
+                        null
+                    }
+                }.toSet()
+                if (writtenFields.size >= 2 && primaryWordsField in writtenFields) {
+                    writtenFields.filterTo(discovered) { it != primaryWordsField }
+                }
+            }
+        }
+        return discovered.sorted()
+    }
+
+    internal fun findProtoRepeatedFieldByNumber(
+        statsDef: ClassDef,
+        candidateListFields: Set<String>,
+        targetFieldNumber: Int,
+    ): String? {
+        for (method in statsDef.methods) {
+            if (method.parameterTypes.map { it.toString() } != listOf("I", OBJECT_TYPE)) continue
+            val insns = method.implementation?.instructions?.toList() ?: continue
+            val rawInfo = insns.mapNotNull { insn ->
+                ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string
+            }.firstOrNull { str ->
+                str.length >= 12 && str[0].code in 0..0x1f && str.any { it.code == 0x1b }
+            } ?: continue
+            val fieldNamesInOrder = insns.mapNotNull { insn ->
+                ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string
+            }.filter { it in candidateListFields }
+            if (fieldNamesInOrder.isEmpty()) continue
+
+            var pos = 0
+            fun readRawVarint(): Int? {
+                if (pos >= rawInfo.length) return null
+                var value = rawInfo[pos++].code
+                if (value < 0xD800) return value
+                var result = value and 0x1FFF
+                var shift = 13
+                while (pos < rawInfo.length) {
+                    value = rawInfo[pos++].code
+                    if (value < 0xD800) {
+                        return result or (value shl shift)
+                    }
+                    result = result or ((value and 0x1FFF) shl shift)
+                    shift += 13
+                }
+                return null
+            }
+            val header = IntArray(10)
+            var headerOk = true
+            for (h in 0 until 10) {
+                val v = readRawVarint()
+                if (v == null) {
+                    headerOk = false
+                    break
+                }
+                header[h] = v
+            }
+            if (!headerOk) continue
+            val numEntries = header[6]
+            val hasBitsCount = header[3]
+            var repeatedIdx = 0
+            for (entry in 0 until numEntries) {
+                val fieldNum = readRawVarint() ?: break
+                val fieldTypeWithBits = readRawVarint() ?: break
+                val fieldType = fieldTypeWithBits and 0xFF
+                if (hasBitsCount > 0 && fieldType <= 17) {
+                    readRawVarint() ?: break
+                }
+                if (fieldType == 27 || fieldType == 49) {
+                    val name = fieldNamesInOrder.getOrNull(repeatedIdx)
+                    if (fieldNum == targetFieldNumber && name != null) {
+                        return name
+                    }
+                    repeatedIdx++
+                }
+            }
+        }
+        return null
     }
 
     internal fun findEnumFieldForFeatureId(enumDef: ClassDef, featureId: Int): String? {
