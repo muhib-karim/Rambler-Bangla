@@ -36,7 +36,6 @@ public final class RamblerToolbarAccessPoint {
     public static final String TOKEN = "rambler_enhancements";
     public static final String LABEL = "Rambler";
     public static final String VOICE_ORB_TOKEN = "rambler_voice_orb";
-    public static final String VOICE_ORB_LABEL = "Voice Orb";
 
     private static final Map<Object, WeakReference<Context>> CONTROLLERS =
             Collections.synchronizedMap(new WeakHashMap<Object, WeakReference<Context>>());
@@ -158,15 +157,6 @@ public final class RamblerToolbarAccessPoint {
                     createRamblerToolbarIcon(context),
                     LABEL,
                     new OpenRamblerAction(context));
-        }
-        if (includeVoiceOrb) {
-            registerAccessPoint(
-                    handles,
-                    controller,
-                    VOICE_ORB_TOKEN,
-                    createVoiceOrbToolbarIcon(context),
-                    VOICE_ORB_LABEL,
-                    new ToggleVoiceOrbAction(context));
         }
     }
 
@@ -325,65 +315,6 @@ public final class RamblerToolbarAccessPoint {
         }
     }
 
-    /**
-     * Draws a crisp 24dp monochrome circular-orb + mic + sound-wave arcs icon in pure white so
-     * Gboard's toolbar tints it automatically for Light, Dark, and Material You themes.
-     */
-    static Icon createVoiceOrbToolbarIcon(Context context) {
-        try {
-            DisplayMetrics dm = context.getResources().getDisplayMetrics();
-            float density = dm.density > 0f ? dm.density : 2.0f;
-            int sizePx = Math.max(24, Math.round(24f * density));
-            Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
-            bitmap.setDensity(dm.densityDpi);
-
-            Canvas canvas = new Canvas(bitmap);
-            float scale = sizePx / 24.0f;
-            float cx = 12.0f * scale;
-            float cy = 12.0f * scale;
-
-            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-            stroke.setColor(Color.WHITE);
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setStrokeJoin(Paint.Join.ROUND);
-
-            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fill.setColor(Color.WHITE);
-            fill.setStyle(Paint.Style.FILL);
-
-            // Outer circular orb ring
-            stroke.setStrokeWidth(1.65f * scale);
-            canvas.drawCircle(cx, cy, 9.6f * scale, stroke);
-
-            // Subtle left & right concentric sound-wave arcs inside orb
-            stroke.setStrokeWidth(1.35f * scale);
-            RectF waveRect = new RectF(
-                    cx - 6.7f * scale, cy - 6.7f * scale, cx + 6.7f * scale, cy + 6.7f * scale);
-            canvas.drawArc(waveRect, 152f, 56f, false, stroke);
-            canvas.drawArc(waveRect, -28f, 56f, false, stroke);
-
-            // Centered vector mic silhouette
-            RectF micBody = new RectF(
-                    cx - 1.85f * scale, cy - 4.7f * scale, cx + 1.85f * scale, cy + 0.9f * scale);
-            canvas.drawRoundRect(micBody, 1.85f * scale, 1.85f * scale, fill);
-
-            stroke.setStrokeWidth(1.35f * scale);
-            RectF cradle = new RectF(
-                    cx - 3.6f * scale, cy - 3.2f * scale, cx + 3.6f * scale, cy + 2.8f * scale);
-            canvas.drawArc(cradle, 12f, 156f, false, stroke);
-
-            canvas.drawLine(cx, cy + 2.8f * scale, cx, cy + 5.1f * scale, stroke);
-            canvas.drawLine(
-                    cx - 2.0f * scale, cy + 5.1f * scale, cx + 2.0f * scale, cy + 5.1f * scale, stroke);
-
-            return Icon.createWithBitmap(bitmap);
-        } catch (Throwable err) {
-            logWarningSafely("Failed to render Voice Orb toolbar icon", err);
-            return null;
-        }
-    }
-
     static Intent buildLaunchIntent(Context context) {
         Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -407,23 +338,6 @@ public final class RamblerToolbarAccessPoint {
                 context.startActivity(buildLaunchIntent(context));
             } catch (Throwable err) {
                 logWarningSafely("Failed to launch Rambler Enhancements from toolbar", err);
-            }
-        }
-    }
-
-    private static final class ToggleVoiceOrbAction implements Runnable {
-        private final WeakReference<Context> contextRef;
-
-        ToggleVoiceOrbAction(Context context) {
-            this.contextRef = new WeakReference<Context>(context);
-        }
-
-        @Override
-        public void run() {
-            try {
-                RamblerVoiceOrbRuntime.toggleOrbMode(contextRef.get());
-            } catch (Throwable err) {
-                logWarningSafely("Failed to toggle Rambler Voice Orb from toolbar", err);
             }
         }
     }

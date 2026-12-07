@@ -68,11 +68,15 @@ public final class RamblerTextPipeline {
     // Preserves abbreviations like "e.g.", "i.e.", "U.S.", "a.m.", "Mr.", "Dr.", "vs.", "etc."
     private static final Pattern DOTTED_ABBREVIATION =
             Pattern.compile("(?i)(?:^|[\\s(\\[\"'])(?:(?:[a-z]\\.){2,}|(?:mr|mrs|ms|dr|prof|jr|sr|st|vs|etc|fig|no)\\.)$");
+    private static final Pattern WHITESPACE_SPLIT = Pattern.compile("\\s+");
+    private static final Pattern TRIGGER_DELIM_SPLIT = Pattern.compile("[,\\r\\n;]+");
+    private static final Pattern LEADING_TRIGGER_SEP =
+            Pattern.compile("[\\s,;:\\-\\u2014\\uFF0C]+$");
     private static final Object RULES_CACHE_LOCK = new Object();
     private static String cachedSendTriggersRaw;
-    private static List<String> cachedSendTriggers = Collections.emptyList();
+    private static List<Pattern> cachedSendTriggerPatterns = Collections.emptyList();
     private static String cachedSearchTriggersRaw;
-    private static List<String> cachedSearchTriggers = Collections.emptyList();
+    private static List<Pattern> cachedSearchTriggerPatterns = Collections.emptyList();
 
     private static final Object PATTERN_CACHE_LOCK = new Object();
     private static final LinkedHashMap<String, Pattern> PATTERN_CACHE =
@@ -250,6 +254,16 @@ public final class RamblerTextPipeline {
     private static volatile Class<?> cachedImeEntryOwnerClass;
     private static volatile Field cachedImeEntryField;
     private static volatile boolean imeEntryFieldChecked;
+    private static volatile Class<?> cachedLocaleExtClass;
+    private static volatile Method cachedLocaleExtMethod;
+    private static volatile boolean localeExtMethodChecked;
+    private static volatile Class<?> cachedEntryClass;
+    private static volatile Method cachedEntryGMethod;
+    private static volatile Method cachedEntryPMethod;
+    private static volatile Method cachedEntryQMethod;
+    private static volatile Class<?> cachedImeDefClass;
+    private static volatile Field cachedImeDefCField;
+    private static volatile Handler cachedDispatchMainHandler;
     private static volatile Class<?> cachedPcnClass;
     private static volatile Method cachedPcnEditorInfoMethod;
     private static volatile Method cachedPcnPerformActionMethod;
@@ -310,6 +324,16 @@ public final class RamblerTextPipeline {
         cachedImeEntryOwnerClass = null;
         cachedImeEntryField = null;
         imeEntryFieldChecked = false;
+        cachedLocaleExtClass = null;
+        cachedLocaleExtMethod = null;
+        localeExtMethodChecked = false;
+        cachedEntryClass = null;
+        cachedEntryGMethod = null;
+        cachedEntryPMethod = null;
+        cachedEntryQMethod = null;
+        cachedImeDefClass = null;
+        cachedImeDefCField = null;
+        cachedDispatchMainHandler = null;
         cachedPcnClass = null;
         cachedPcnEditorInfoMethod = null;
         cachedPcnPerformActionMethod = null;
@@ -591,7 +615,21 @@ public final class RamblerTextPipeline {
             return null;
         }
         try {
-            Method method = agenticExtension.getClass().getMethod("w");
+            Class<?> cls = agenticExtension.getClass();
+            Method method = cachedLocaleExtMethod;
+            if (cls != cachedLocaleExtClass || !localeExtMethodChecked) {
+                try {
+                    method = cls.getMethod("w");
+                } catch (Throwable ignored) {
+                    method = null;
+                }
+                cachedLocaleExtMethod = method;
+                cachedLocaleExtClass = cls;
+                localeExtMethodChecked = true;
+            }
+            if (method == null) {
+                return null;
+            }
             Object tagObj = method.invoke(agenticExtension);
             if (tagObj != null) {
                 String tag = tagObj.toString();
@@ -621,35 +659,85 @@ public final class RamblerTextPipeline {
             if (entry == null) {
                 return null;
             }
+            Class<?> entryCls = entry.getClass();
+            if (entryCls != cachedEntryClass) {
+                Method g = null;
+                Method p = null;
+                Method q = null;
+                try {
+                    g = entryCls.getMethod("g");
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Method pm = entryCls.getMethod("p");
+                    if (pm.getParameterTypes().length == 0 && pm.getReturnType() == String.class) {
+                        p = pm;
+                    }
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Method qm = entryCls.getMethod("q");
+                    if (qm.getParameterTypes().length == 0 && qm.getReturnType() == String.class) {
+                        q = qm;
+                    }
+                } catch (Throwable ignored) {
+                }
+                cachedEntryGMethod = g;
+                cachedEntryPMethod = p;
+                cachedEntryQMethod = q;
+                cachedEntryClass = entryCls;
+            }
             StringBuilder sb = new StringBuilder();
             // 1. ImeDef.c (stringId) via Lpev.g()
-            try {
-                Method gMethod = entry.getClass().getMethod("g");
-                Object imeDef = gMethod.invoke(entry);
-                if (imeDef != null) {
-                    try {
-                        Field cField = imeDef.getClass().getField("c");
-                        Object stringId = cField.get(imeDef);
-                        if (stringId instanceof String s && !s.trim().isEmpty()) {
-                            sb.append(s.trim());
+            Method gMethod = cachedEntryGMethod;
+            if (gMethod != null) {
+                try {
+                    Object imeDef = gMethod.invoke(entry);
+                    if (imeDef != null) {
+                        Class<?> defCls = imeDef.getClass();
+                        Field cField = cachedImeDefCField;
+                        if (defCls != cachedImeDefClass) {
+                            try {
+                                cField = defCls.getField("c");
+                            } catch (Throwable ignored) {
+                                cField = null;
+                            }
+                            cachedImeDefCField = cField;
+                            cachedImeDefClass = defCls;
                         }
-                    } catch (Throwable ignored) {
+                        if (cField != null) {
+                            Object stringId = cField.get(imeDef);
+                            if (stringId instanceof String s && !s.trim().isEmpty()) {
+                                sb.append(s.trim());
+                            }
+                        }
                     }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
             }
             // 2. Variant string via Lpev.p() and Lpev.q()
-            for (String mName : new String[] { "p", "q" }) {
+            Method pMethod = cachedEntryPMethod;
+            if (pMethod != null) {
                 try {
-                    Method m = entry.getClass().getMethod(mName);
-                    if (m.getParameterTypes().length == 0 && m.getReturnType() == String.class) {
-                        Object val = m.invoke(entry);
-                        if (val instanceof String s && !s.trim().isEmpty()) {
-                            if (sb.length() > 0) {
-                                sb.append('|');
-                            }
-                            sb.append(s.trim());
+                    Object val = pMethod.invoke(entry);
+                    if (val instanceof String s && !s.trim().isEmpty()) {
+                        if (sb.length() > 0) {
+                            sb.append('|');
                         }
+                        sb.append(s.trim());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            Method qMethod = cachedEntryQMethod;
+            if (qMethod != null) {
+                try {
+                    Object val = qMethod.invoke(entry);
+                    if (val instanceof String s && !s.trim().isEmpty()) {
+                        if (sb.length() > 0) {
+                            sb.append('|');
+                        }
+                        sb.append(s.trim());
                     }
                 } catch (Throwable ignored) {
                 }
@@ -709,11 +797,9 @@ public final class RamblerTextPipeline {
             }
             cls = cls.getSuperclass();
         }
-        if (foundField != null) {
-            cachedImeEntryField = foundField;
-            cachedImeEntryOwnerClass = ownerCls;
-            imeEntryFieldChecked = true;
-        }
+        cachedImeEntryField = foundField;
+        cachedImeEntryOwnerClass = ownerCls;
+        imeEntryFieldChecked = true;
         return foundVal;
     }
 
@@ -781,7 +867,9 @@ public final class RamblerTextPipeline {
             // 1. Detect & strip Voice Send / Search suffix triggers BEFORE Bangla script conversion
             //    so English triggers (e.g. "আমি এখন বাসায় যাচ্ছি, hit send.") are matched cleanly
             //    instead of being transliterated into "হিট সেন্ড।".
+            boolean preCheckedDirectAction = false;
             if (productivityOn && ctx != null && !text.isEmpty()) {
+                preCheckedDirectAction = true;
                 ProcessedCommit preDirect = detectAndStripDirectActionSuffix(ctx, text, editorInfo);
                 if (preDirect.imeActionToTrigger != 0) {
                     text = preDirect.text;
@@ -792,6 +880,7 @@ public final class RamblerTextPipeline {
             // 2. Rambler Bangla phonetic & multilingual voice script normalization runs next
             //    so downstream Spoken Commands, Snippets, Find & Replace, history, and stats see
             //    normalized Bengali Unicode.
+            String textBeforeBangla = text;
             boolean banglaEnabled = ctx == null
                     ? GboardRamblerScriptFixSettings.isEnabled()
                     : GboardRamblerScriptFixSettings.isEnabled(ctx);
@@ -805,6 +894,7 @@ public final class RamblerTextPipeline {
                     logWarningSafely("Rambler Bangla processVoice failed; preserving text", banglaErr);
                 }
             }
+            boolean textChangedByBangla = !text.equals(textBeforeBangla);
 
             if (!productivityOn || ctx == null) {
                 if (banglaOn && banglaEnabled && !text.isEmpty()) {
@@ -828,7 +918,14 @@ public final class RamblerTextPipeline {
                     : RamblerFlagRuntime.getActivePackageName();
 
             ProcessedCommit result = transformTextInternal(
-                    ctx, text, editorInfo, packageName, preMatchedAction, banglaOn && banglaEnabled);
+                    ctx,
+                    text,
+                    editorInfo,
+                    packageName,
+                    preMatchedAction,
+                    banglaOn && banglaEnabled,
+                    true,
+                    preCheckedDirectAction && !textChangedByBangla);
 
             RamblerDictationStats.onDictationCommitted(ctx, result.text);
 
@@ -925,7 +1022,7 @@ public final class RamblerTextPipeline {
 
     public static ProcessedCommit transformText(
             Context context, String rawText, EditorInfo editorInfo, String packageName) {
-        return transformTextInternal(context, rawText, editorInfo, packageName, 0, false);
+        return transformTextInternal(context, rawText, editorInfo, packageName, 0, false, false, false);
     }
 
     private static ProcessedCommit transformTextInternal(
@@ -934,11 +1031,13 @@ public final class RamblerTextPipeline {
             EditorInfo editorInfo,
             String packageName,
             int preMatchedAction,
-            boolean runAutoPunct) {
+            boolean runAutoPunct,
+            boolean privacyAlreadyChecked,
+            boolean directActionAlreadyChecked) {
         if (rawText == null || context == null) {
             return new ProcessedCommit(rawText == null ? "" : rawText, preMatchedAction);
         }
-        if (isSensitiveOrIncognitoField(editorInfo)) {
+        if (!privacyAlreadyChecked && isSensitiveOrIncognitoField(editorInfo)) {
             return new ProcessedCommit(rawText, 0);
         }
         String text = rawText;
@@ -946,7 +1045,7 @@ public final class RamblerTextPipeline {
 
         // 1. Hands-free Voice Send / Search suffix detection (if not already stripped pre-voice,
         //    also catches Romanized Bengali triggers converted to "পাঠিয়ে দাও" / "খুঁজে দাও" by voice).
-        if (matchedAction == 0 && !text.isEmpty()) {
+        if (matchedAction == 0 && !directActionAlreadyChecked && !text.isEmpty()) {
             ProcessedCommit direct = detectAndStripDirectActionSuffix(context, text, editorInfo);
             if (direct.imeActionToTrigger != 0) {
                 text = direct.text;
@@ -1036,21 +1135,21 @@ public final class RamblerTextPipeline {
         int supportedAction = supportedDirectAction(editorInfo);
         if (supportedAction == EditorInfo.IME_ACTION_SEND
                 && RamblerEnhancementsSettings.readVoiceSendEnabled(context)) {
-            List<String> triggers = getCachedMergedTriggers(
+            List<Pattern> patterns = getCachedMergedTriggerPatterns(
                     RamblerEnhancementsSettings.readVoiceSendTriggers(context),
                     true,
                     DEFAULT_BANGLA_SEND_TRIGGERS);
-            String stripped = stripMatchingSuffix(text, triggers);
+            String stripped = stripMatchingSuffixCompiled(text, patterns);
             if (stripped != null) {
                 return new ProcessedCommit(stripped, EditorInfo.IME_ACTION_SEND);
             }
         } else if (supportedAction == EditorInfo.IME_ACTION_SEARCH
                 && RamblerEnhancementsSettings.readVoiceSearchEnabled(context)) {
-            List<String> triggers = getCachedMergedTriggers(
+            List<Pattern> patterns = getCachedMergedTriggerPatterns(
                     RamblerEnhancementsSettings.readVoiceSearchTriggers(context),
                     false,
                     DEFAULT_BANGLA_SEARCH_TRIGGERS);
-            String stripped = stripMatchingSuffix(text, triggers);
+            String stripped = stripMatchingSuffixCompiled(text, patterns);
             if (stripped != null) {
                 return new ProcessedCommit(stripped, EditorInfo.IME_ACTION_SEARCH);
             }
@@ -1058,29 +1157,36 @@ public final class RamblerTextPipeline {
         return new ProcessedCommit(text, 0);
     }
 
-    private static List<String> getCachedMergedTriggers(
+    private static List<Pattern> getCachedMergedTriggerPatterns(
             String raw, boolean isSend, List<String> builtinDefaults) {
         String key = raw == null ? "" : raw;
         synchronized (RULES_CACHE_LOCK) {
             if (isSend && key.equals(cachedSendTriggersRaw)) {
-                return cachedSendTriggers;
+                return cachedSendTriggerPatterns;
             }
             if (!isSend && key.equals(cachedSearchTriggersRaw)) {
-                return cachedSearchTriggers;
+                return cachedSearchTriggerPatterns;
             }
         }
-        List<String> merged = Collections.unmodifiableList(
-                mergeTriggersWithDefaults(parseTriggerPhrases(key), builtinDefaults));
+        List<String> merged = mergeTriggersWithDefaults(parseTriggerPhrases(key), builtinDefaults);
+        List<Pattern> compiled = new ArrayList<Pattern>(merged.size());
+        for (String trigger : merged) {
+            Pattern p = buildSuffixTriggerPattern(trigger);
+            if (p != null) {
+                compiled.add(p);
+            }
+        }
+        List<Pattern> immutable = Collections.unmodifiableList(compiled);
         synchronized (RULES_CACHE_LOCK) {
             if (isSend) {
                 cachedSendTriggersRaw = key;
-                cachedSendTriggers = merged;
+                cachedSendTriggerPatterns = immutable;
             } else {
                 cachedSearchTriggersRaw = key;
-                cachedSearchTriggers = merged;
+                cachedSearchTriggerPatterns = immutable;
             }
         }
-        return merged;
+        return immutable;
     }
 
     private static List<String> mergeTriggersWithDefaults(
@@ -1555,9 +1661,9 @@ public final class RamblerTextPipeline {
             return Collections.emptyList();
         }
         LinkedHashSet<String> seen = new LinkedHashSet<String>();
-        String[] parts = raw.split("[,\\r\\n;]+");
+        String[] parts = TRIGGER_DELIM_SPLIT.split(raw);
         for (String part : parts) {
-            String normalized = part.trim().replaceAll("\\s+", " ");
+            String normalized = WHITESPACE_SPLIT.matcher(part.trim()).replaceAll(" ");
             if (!normalized.isEmpty()) {
                 seen.add(normalized);
             }
@@ -1582,6 +1688,46 @@ public final class RamblerTextPipeline {
         return compiled;
     }
 
+    private static Pattern buildSuffixTriggerPattern(String trigger) {
+        if (trigger == null) {
+            return null;
+        }
+        String trimmed = trigger.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        // Allow flexible internal whitespace inside multi-word triggers.
+        String[] words = WHITESPACE_SPLIT.split(trimmed);
+        StringBuilder regex = new StringBuilder("(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u3002\\uFF0C\\uFF01\\uFF1F\\u0964]))");
+        for (int i = 0; i < words.length; i++) {
+            if (i > 0) {
+                regex.append("[\\s\\-]+");
+            }
+            regex.append(Pattern.quote(words[i]));
+        }
+        regex.append("[\\s.!?,;\\u2026\\u3002\\uFF01\\uFF1F\\u0964]*$");
+        return compileCached(regex.toString(), 0);
+    }
+
+    private static String stripMatchingSuffixCompiled(String text, List<Pattern> patterns) {
+        if (text == null || text.trim().isEmpty() || patterns == null || patterns.isEmpty()) {
+            return null;
+        }
+        for (Pattern pattern : patterns) {
+            if (pattern == null) {
+                continue;
+            }
+            Matcher matcher = pattern.matcher(text);
+            if (!matcher.find()) {
+                continue;
+            }
+            int cut = matcher.start();
+            String prefix = text.substring(0, cut);
+            return LEADING_TRIGGER_SEP.matcher(prefix).replaceFirst("");
+        }
+        return null;
+    }
+
     /**
      * If {@code text} ends with any trigger phrase (case-insensitive, with optional trailing
      * punctuation like "." or "!" and a word boundary before the trigger), returns the cleaned
@@ -1593,21 +1739,10 @@ public final class RamblerTextPipeline {
             return null;
         }
         for (String trigger : triggers) {
-            if (trigger == null || trigger.trim().isEmpty()) {
+            Pattern pattern = buildSuffixTriggerPattern(trigger);
+            if (pattern == null) {
                 continue;
             }
-            // Allow flexible internal whitespace inside multi-word triggers.
-            String[] words = trigger.trim().split("\\s+");
-            StringBuilder regex = new StringBuilder("(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u3002\\uFF0C\\uFF01\\uFF1F\\u0964]))");
-            for (int i = 0; i < words.length; i++) {
-                if (i > 0) {
-                    regex.append("[\\s\\-]+");
-                }
-                regex.append(Pattern.quote(words[i]));
-            }
-            regex.append("[\\s.!?,;\\u2026\\u3002\\uFF01\\uFF1F\\u0964]*$");
-
-            Pattern pattern = compileCached(regex.toString(), 0);
             Matcher matcher = pattern.matcher(text);
             if (!matcher.find()) {
                 continue;
@@ -1617,8 +1752,7 @@ public final class RamblerTextPipeline {
             // Strip trailing separators immediately before the spoken trigger (", hit send",
             // " - hit send", "; hit send", whitespace), while keeping sentence punctuation
             // like "Are you free? Hit send" -> "Are you free?".
-            prefix = prefix.replaceAll("[\\s,;:\\-\\u2014\\uFF0C]+$", "");
-            return prefix;
+            return LEADING_TRIGGER_SEP.matcher(prefix).replaceFirst("");
         }
         return null;
     }
@@ -1648,7 +1782,7 @@ public final class RamblerTextPipeline {
                     || RamblerLearnedFixes.isCombiningMark(firstChar)) {
                 regex.append("(?<![\\p{L}\\p{M}\\p{N}_])");
             }
-            String[] words = trigger.split("\\s+");
+            String[] words = WHITESPACE_SPLIT.split(trigger);
             for (int i = 0; i < words.length; i++) {
                 if (i > 0) {
                     regex.append("\\s+");
@@ -1904,7 +2038,13 @@ public final class RamblerTextPipeline {
         }
         Runnable task = () -> invokePerformEditorAction(pcn, imeAction);
         try {
-            new Handler(Looper.getMainLooper()).postDelayed(task, IME_ACTION_POST_DELAY_MS);
+            Looper mainLooper = Looper.getMainLooper();
+            Handler handler = cachedDispatchMainHandler;
+            if (handler == null || handler.getLooper() != mainLooper) {
+                handler = new Handler(mainLooper);
+                cachedDispatchMainHandler = handler;
+            }
+            handler.postDelayed(task, IME_ACTION_POST_DELAY_MS);
         } catch (Throwable ignored) {
             task.run();
         }

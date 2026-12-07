@@ -155,12 +155,6 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_spoken_edit_bangla_aliases";
     public static final String PREF_KEY_BANGLA_ITN_ENABLED =
             "pref_rambler_bangla_itn_enabled";
-    public static final String PREF_KEY_VOICE_ORB_TOOLBAR =
-            "rambler_voice_orb_toolbar_enabled";
-    public static final String PREF_KEY_VOICE_ORB_AUTO_START =
-            "rambler_voice_orb_auto_start";
-    public static final String PREF_KEY_VOICE_ORB_ACTION_KEYS =
-            "rambler_voice_orb_action_keys";
     public static final String PREF_KEY_NATIVE_VOICE_TOOLBAR =
             "rambler_native_voice_toolbar_enabled";
     public static final String PREF_KEY_AUTO_COLLAPSE_ON_MIC =
@@ -207,9 +201,6 @@ public final class RamblerEnhancementsSettings {
             PREF_KEY_RESELECT_AFTER_EDIT,
             PREF_KEY_APP_CONTEXT_ENABLED,
             PREF_KEY_AUTO_PARALLEL_RETRY,
-            PREF_KEY_VOICE_ORB_TOOLBAR,
-            PREF_KEY_VOICE_ORB_AUTO_START,
-            PREF_KEY_VOICE_ORB_ACTION_KEYS,
             PREF_KEY_NATIVE_VOICE_TOOLBAR,
             PREF_KEY_AUTO_COLLAPSE_ON_MIC,
             PREF_KEY_DIRECT_TO_VOICE_TOOLBAR
@@ -290,9 +281,6 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
     public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
     public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
-    public static final boolean DEFAULT_VOICE_ORB_TOOLBAR = false;
-    public static final boolean DEFAULT_VOICE_ORB_AUTO_START = true;
-    public static final boolean DEFAULT_VOICE_ORB_ACTION_KEYS = true;
     public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
     public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = true;
@@ -511,9 +499,6 @@ public final class RamblerEnhancementsSettings {
                 || PREF_KEY_RESELECT_AFTER_EDIT.equals(key)
                 || PREF_KEY_APP_CONTEXT_ENABLED.equals(key)
                 || PREF_KEY_AUTO_PARALLEL_RETRY.equals(key)
-                || PREF_KEY_VOICE_ORB_TOOLBAR.equals(key)
-                || PREF_KEY_VOICE_ORB_AUTO_START.equals(key)
-                || PREF_KEY_VOICE_ORB_ACTION_KEYS.equals(key)
                 || PREF_KEY_NATIVE_VOICE_TOOLBAR.equals(key)
                 || PREF_KEY_AUTO_COLLAPSE_ON_MIC.equals(key)
                 || PREF_KEY_DIRECT_TO_VOICE_TOOLBAR.equals(key);
@@ -587,21 +572,27 @@ public final class RamblerEnhancementsSettings {
             return RAMBLER_AUTO_STOP_OFF;
         }
         try {
-            Object raw = prefs.getAll().get(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS);
+            if (!prefs.contains(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS)) {
+                return RAMBLER_AUTO_STOP_OFF;
+            }
             int seconds;
-            if (raw instanceof Number) {
-                Number number = (Number) raw;
-                long value = number.longValue();
-                if (value != number.doubleValue()
-                        || value < RAMBLER_AUTO_STOP_OFF
-                        || value > MAX_RAMBLER_AUTO_STOP_SECONDS) {
+            try {
+                seconds = prefs.getInt(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS, RAMBLER_AUTO_STOP_OFF);
+            } catch (ClassCastException wrongType) {
+                Object raw = prefs.getAll().get(PREF_KEY_RAMBLER_AUTO_STOP_SECONDS);
+                if (raw instanceof Number number) {
+                    long value = number.longValue();
+                    if (value != number.doubleValue()
+                            || value < RAMBLER_AUTO_STOP_OFF
+                            || value > MAX_RAMBLER_AUTO_STOP_SECONDS) {
+                        return RAMBLER_AUTO_STOP_OFF;
+                    }
+                    seconds = (int) value;
+                } else if (raw instanceof String text) {
+                    seconds = Integer.parseInt(text.trim());
+                } else {
                     return RAMBLER_AUTO_STOP_OFF;
                 }
-                seconds = (int) value;
-            } else if (raw instanceof String) {
-                seconds = Integer.parseInt(((String) raw).trim());
-            } else {
-                return RAMBLER_AUTO_STOP_OFF;
             }
             return isValidRamblerAutoStopSeconds(seconds) ? seconds : RAMBLER_AUTO_STOP_OFF;
         } catch (Throwable ignored) {
@@ -1187,33 +1178,6 @@ public final class RamblerEnhancementsSettings {
         return writeDedicatedBoolean(context, PREF_KEY_TOOLBAR_BUTTON_ENABLED, enabled);
     }
 
-    public static boolean readVoiceOrbToolbarEnabled(Context context) {
-        return readCredentialBoolean(
-                context, PREF_KEY_VOICE_ORB_TOOLBAR, DEFAULT_VOICE_ORB_TOOLBAR);
-    }
-
-    public static void writeVoiceOrbToolbarEnabled(Context context, boolean enabled) {
-        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_TOOLBAR, enabled);
-    }
-
-    public static boolean readVoiceOrbAutoStart(Context context) {
-        return readCredentialBoolean(
-                context, PREF_KEY_VOICE_ORB_AUTO_START, DEFAULT_VOICE_ORB_AUTO_START);
-    }
-
-    public static void writeVoiceOrbAutoStart(Context context, boolean enabled) {
-        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_AUTO_START, enabled);
-    }
-
-    public static boolean readVoiceOrbActionKeys(Context context) {
-        return readCredentialBoolean(
-                context, PREF_KEY_VOICE_ORB_ACTION_KEYS, DEFAULT_VOICE_ORB_ACTION_KEYS);
-    }
-
-    public static void writeVoiceOrbActionKeys(Context context, boolean enabled) {
-        writeCredentialBoolean(context, PREF_KEY_VOICE_ORB_ACTION_KEYS, enabled);
-    }
-
     public static boolean readNativeVoiceToolbarEnabled(Context context) {
         return readCredentialBoolean(
                 context, PREF_KEY_NATIVE_VOICE_TOOLBAR, DEFAULT_NATIVE_VOICE_TOOLBAR);
@@ -1354,16 +1318,6 @@ public final class RamblerEnhancementsSettings {
             return Math.max(500, Math.min(15000, val));
         } catch (Throwable ignored) {
             return RamblerByokCleanupEngine.DEFAULT_READ_TIMEOUT_MS;
-        }
-    }
-
-    public static boolean writeByokTimeoutMs(Context context, int timeoutMs) {
-        int clamped = Math.max(500, Math.min(15000, timeoutMs));
-        try {
-            SharedPreferences prefs = preferencesOrNull(context);
-            return prefs != null && prefs.edit().putInt(PREF_KEY_BYOK_TIMEOUT_MS, clamped).commit();
-        } catch (Throwable ignored) {
-            return false;
         }
     }
 

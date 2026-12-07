@@ -132,7 +132,7 @@ public final class GboardRamblerSegmentLock {
         return true;
     }
 
-    private static boolean nearEnglishED1(java.lang.String str) {
+    static boolean nearEnglishED1(java.lang.String str) {
         if (str.length() >= K_PUNCT && str.length() <= 13 && isAsciiAlpha(str)) {
             java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> edIndex = edIndex();
             char charAt = str.charAt(0);
@@ -165,7 +165,7 @@ public final class GboardRamblerSegmentLock {
         return false;
     }
 
-    private static java.lang.String convertLoan(java.lang.String str, java.lang.String str2) {
+    static java.lang.String convertLoan(java.lang.String str, java.lang.String str2) {
         java.lang.String convertTokenLoan = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.convertTokenLoan(str2, str2);
         if (convertTokenLoan == null) {
             java.lang.String replace = str2.replace("c", "k");
@@ -178,7 +178,7 @@ public final class GboardRamblerSegmentLock {
         return com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.convertTokenLoan(replace2, replace2);
     }
 
-    private static java.lang.String singleVowel(java.lang.String str) {
+    static java.lang.String singleVowel(java.lang.String str) {
         return singleVowel(str, false);
     }
 
@@ -198,7 +198,7 @@ public final class GboardRamblerSegmentLock {
         return null;
     }
 
-    private static boolean englishByInflection(String word) {
+    static boolean englishByInflection(String word) {
         if (word == null || word.length() < 5) {
             return false;
         }

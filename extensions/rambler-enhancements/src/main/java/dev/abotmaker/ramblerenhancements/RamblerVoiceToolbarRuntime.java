@@ -183,11 +183,25 @@ public final class RamblerVoiceToolbarRuntime {
         }
     }
 
+    private static volatile Method cachedOfficialSelectionMethod;
+    private static volatile boolean officialSelectionProbed;
+
     private static Boolean invokeOfficialSelectionFallback() {
         try {
-            ClassLoader loader = RamblerVoiceToolbarRuntime.class.getClassLoader();
-            Class<?> runtimeClass = Class.forName(OFFICIAL_SELECTION_RUNTIME_CLASS, false, loader);
-            Method method = runtimeClass.getMethod("shouldEnableAgenticDictation");
+            Method method = cachedOfficialSelectionMethod;
+            if (method == null && !officialSelectionProbed) {
+                try {
+                    ClassLoader loader = RamblerVoiceToolbarRuntime.class.getClassLoader();
+                    Class<?> runtimeClass = Class.forName(OFFICIAL_SELECTION_RUNTIME_CLASS, false, loader);
+                    method = runtimeClass.getMethod("shouldEnableAgenticDictation");
+                    cachedOfficialSelectionMethod = method;
+                } finally {
+                    officialSelectionProbed = true;
+                }
+            }
+            if (method == null) {
+                return null;
+            }
             Object value = method.invoke(null);
             return value instanceof Boolean ? (Boolean) value : null;
         } catch (Throwable ignored) {

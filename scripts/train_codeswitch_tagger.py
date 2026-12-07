@@ -194,6 +194,18 @@ def load_tier1_banglish() -> dict[str, str]:
         return {}
     src = TIER1_JAVA.read_text(encoding="utf-8")
     out: dict[str, str] = {}
+    gz = re.search(r"GZIP_BASE64_CHUNKS\s*=\s*new\s+String\[\]\s*\{(.*?)\};", src, re.S)
+    if gz:
+        raw = gzip.decompress(base64.b64decode("".join(re.findall(r'"([A-Za-z0-9+/=]+)"', gz.group(1))))).decode("utf-8")
+        for line in raw.splitlines():
+            if "\t" not in line:
+                continue
+            rom_raw, bn_raw = line.split("\t", 1)
+            rom = rom_raw.strip().lower()
+            bn = unicodedata.normalize("NFC", bn_raw.strip())
+            if rom.isalpha() and 2 <= len(rom) <= 20 and bn:
+                out[rom] = bn
+        return out
     for m in re.finditer(r'(?:\\n|")([a-z]+)\\t([^\\n"]+)', src):
         rom = m.group(1).strip().lower()
         bn = unicodedata.normalize("NFC", m.group(2).strip())
@@ -427,6 +439,10 @@ def load_youtube_codemix(
 
 def load_english_words() -> set[str]:
     src = ENG_JAVA.read_text(encoding="utf-8")
+    gz = re.search(r"GZIP_BASE64_CHUNKS\s*=\s*new\s+String\[\]\s*\{(.*?)\};", src, re.S)
+    if gz:
+        raw = gzip.decompress(base64.b64decode("".join(re.findall(r'"([A-Za-z0-9+/=]+)"', gz.group(1))))).decode("ascii")
+        return {w for w in raw.split() if w}
     words = set()
     for m in re.finditer(r'"([a-z][a-z \']*)"', src):
         for w in m.group(1).split():

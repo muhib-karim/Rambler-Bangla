@@ -323,7 +323,7 @@ public final class GboardRamblerBanglaNormalizer {
     };
 
     static {
-        Map<String, String> m = new HashMap<String, String>(256);
+        Map<String, String> m = new HashMap<String, String>(512);
         // শব* -> সব* unambiguous compounds only (standalone "শব" = corpse is preserved and
         // contextually disambiguated against "সব"/"সাব" by GboardRamblerBanglaLM)
         m.put("শবই", "সবই");
@@ -398,7 +398,6 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("শমাজ", "সমাজ");
         m.put("শুন্দর", "সুন্দর");
         m.put("শুন্দরভাবে", "সুন্দরভাবে");
-        m.put("শব্দের", "শব্দের");
 
         // বুয* / বুজ* -> বুঝ* / বোঝ*
         m.put("বুযে", "বুঝে");
@@ -466,11 +465,9 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("কিসু", "কিছু");
         m.put("কিচুই", "কিছুই");
         m.put("কিসুই", "কিছুই");
-        m.put("কিছুটা", "কিছুটা");
         m.put("ইংগলিশ", "ইংলিশ");
         m.put("ইঙ্গিলিশ", "ইংলিশ");
         m.put("ইংলীশ", "ইংলিশ");
-        m.put("ইংলিশে", "ইংলিশে");
         m.put("বাঙ্গলা", "বাংলা");
         m.put("বাংগ্লা", "বাংলা");
         m.put("ব্যাঙলা", "বাংলা");
@@ -660,7 +657,6 @@ public final class GboardRamblerBanglaNormalizer {
         m.put("ফোনেটিকাল", "ফোনেটিক্যাল");
         m.put("ফনেটিক্যাল", "ফোনেটিক্যাল");
         m.put("শরৎে", "শরতে");
-        m.put("শরতে", "শরতে");
         m.put("উপয়ুক্ত", "উপযুক্ত");
         m.put("তপ্তিওন", "টপশন");
         m.put("থিংয়", "থিংগি");

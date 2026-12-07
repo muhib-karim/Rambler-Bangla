@@ -207,6 +207,14 @@ public final class RamblerAtMentionStripRuntime {
 
     // Cached reflection handles (resolved once per Gboard process)
     private static volatile NativeBridgeHandles cachedHandles;
+    private static volatile ClassLoader cachedFailedHandlesLoader;
+    private static volatile String cachedFailedCandidateClass;
+    private static volatile String cachedFailedBuilderClass;
+    private static volatile Method cachedSwiftKeyReadEnabled;
+    private static volatile Method cachedSwiftKeyReadTypingStats;
+    private static volatile Method cachedSwiftKeyReadAutoSpace;
+    private static volatile Method cachedSwiftKeyOnSuggestionAccepted;
+    private static volatile boolean swiftKeyReflectionProbed;
     private static volatile Field cachedEventKeyDataField;
     private static volatile Field cachedKeyDataCodeField;
     private static volatile Field cachedKeyDataPayloadField;
@@ -246,7 +254,9 @@ public final class RamblerAtMentionStripRuntime {
             boolean phoneField = isPhoneInputField(info);
             boolean emailField = !noSuggest && !phoneField && isEmailInputField(info);
             synchronized (LOCK) {
-                activeService = new WeakReference<>(service);
+                if (activeService.get() != service) {
+                    activeService = new WeakReference<>(service);
+                }
                 noLearnSession = noLearn;
                 noSuggestSession = noSuggest;
                 phoneFieldSession = phoneField;
@@ -271,7 +281,6 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewFinished(Object receiver) {
         try {
             RamblerLearnedFixesTracker.finishTracking();
-            RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.cancelPendingBanglaPreload();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) {
@@ -319,7 +328,9 @@ public final class RamblerAtMentionStripRuntime {
             boolean shouldClearStrip = false;
             boolean shouldStop = false;
             synchronized (LOCK) {
-                activeService = new WeakReference<>(service);
+                if (activeService.get() != service) {
+                    activeService = new WeakReference<>(service);
+                }
                 if (!collapsed) {
                     // Guard against Select-All + Delete flushing an aborted pending token.
                     clearPendingLocked();
@@ -394,7 +405,6 @@ public final class RamblerAtMentionStripRuntime {
         } finally {
             RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
-            RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
         }
     }
@@ -412,7 +422,9 @@ public final class RamblerAtMentionStripRuntime {
             InputMethodService service;
             boolean noSuggest;
             synchronized (LOCK) {
-                activeInputBundle = new WeakReference<>(inputBundle);
+                if (activeInputBundle.get() != inputBundle) {
+                    activeInputBundle = new WeakReference<>(inputBundle);
+                }
                 service = activeService.get();
                 noSuggest = noSuggestSession;
             }
@@ -450,13 +462,25 @@ public final class RamblerAtMentionStripRuntime {
             boolean phoneField;
             boolean emailField;
             synchronized (LOCK) {
-                activeInputBundle = new WeakReference<>(inputBundle);
+                if (activeInputBundle.get() != inputBundle) {
+                    activeInputBundle = new WeakReference<>(inputBundle);
+                }
                 service = activeService.get();
                 noSuggest = noSuggestSession;
                 phoneField = phoneFieldSession;
                 emailField = emailFieldSession;
             }
-            if (noSuggest || service == null || !isStripFeatureActive(service)) {
+            if (noSuggest || service == null) {
+                return false;
+            }
+            int caseMode = phoneField
+                    ? RamblerSwiftKeyStripCase.CASE_NONE
+                    : RamblerSwiftKeyStripCase.currentShiftCaseMode();
+            boolean shiftCaseActive = caseMode != RamblerSwiftKeyStripCase.CASE_NONE;
+            boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
+            boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
+            boolean hasMutations = RamblerSwiftKeyStripRecase.hasMutations();
+            if (!shiftCaseActive && !hasMutations && !atMentionsEnabled && !shortcutsActive) {
                 return false;
             }
             InputConnection ic = service.getCurrentInputConnection();
@@ -464,14 +488,8 @@ public final class RamblerAtMentionStripRuntime {
                 return false;
             }
             CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
-            int caseMode = phoneField
-                    ? RamblerSwiftKeyStripCase.CASE_NONE
-                    : RamblerSwiftKeyStripCase.currentShiftCaseMode();
-            boolean shiftCaseActive = caseMode != RamblerSwiftKeyStripCase.CASE_NONE;
-            boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
-            boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
             if (!shiftCaseActive
-                    && !RamblerSwiftKeyStripRecase.hasMutations()
+                    && !hasMutations
                     && !canHaveStripCandidates(
                             service, before, emailField, phoneField,
                             atMentionsEnabled, shortcutsActive)) {
@@ -567,9 +585,10 @@ public final class RamblerAtMentionStripRuntime {
             if (keyDataArray == null || !keyDataArray.getClass().isArray()) {
                 return false;
             }
-            int len = Array.getLength(keyDataArray);
+            Object[] objectArray = keyDataArray instanceof Object[] arr ? arr : null;
+            int len = objectArray != null ? objectArray.length : Array.getLength(keyDataArray);
             for (int i = 0; i < len; i++) {
-                Object keyData = Array.get(keyDataArray, i);
+                Object keyData = objectArray != null ? objectArray[i] : Array.get(keyDataArray, i);
                 if (keyData == null) {
                     continue;
                 }
@@ -809,6 +828,33 @@ public final class RamblerAtMentionStripRuntime {
                 && swiftKeyEnabled && typingStatsEnabled;
     }
 
+    private static void ensureSwiftKeyReflection() {
+        if (swiftKeyReflectionProbed) {
+            return;
+        }
+        try {
+            Class<?> settingsCls = Class.forName(
+                    "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeySettings");
+            cachedSwiftKeyReadEnabled = settingsCls.getMethod("readEnabled", Context.class);
+            cachedSwiftKeyReadTypingStats =
+                    settingsCls.getMethod("readTypingStatsEnabled", Context.class);
+            cachedSwiftKeyReadAutoSpace =
+                    settingsCls.getMethod("readAutoSpaceEnabled", Context.class);
+            try {
+                Class<?> statsCls = Class.forName(
+                        "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyTypingStats");
+                cachedSwiftKeyOnSuggestionAccepted =
+                        statsCls.getMethod("onSuggestionAccepted", Context.class);
+            } catch (Throwable ignored) {
+                // Optional stats helper absent.
+            }
+        } catch (Throwable ignored) {
+            // Extension class optional in minimal builds.
+        } finally {
+            swiftKeyReflectionProbed = true;
+        }
+    }
+
     /** Records a suggestion tap in SwiftKey typing stats when SwiftKey Mode + Typing Stats are active. */
     private static void recordSwiftKeySuggestionAccepted(Context context) {
         if (context == null) {
@@ -824,12 +870,15 @@ public final class RamblerAtMentionStripRuntime {
             return;
         }
         try {
-            Class<?> settingsCls = Class.forName(
-                    "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeySettings");
-            Object enabled = settingsCls.getMethod("readEnabled", Context.class)
-                    .invoke(null, context);
-            Object statsEnabled = settingsCls.getMethod("readTypingStatsEnabled", Context.class)
-                    .invoke(null, context);
+            ensureSwiftKeyReflection();
+            Method readEnabled = cachedSwiftKeyReadEnabled;
+            Method readStats = cachedSwiftKeyReadTypingStats;
+            Method onAccepted = cachedSwiftKeyOnSuggestionAccepted;
+            if (readEnabled == null || readStats == null || onAccepted == null) {
+                return;
+            }
+            Object enabled = readEnabled.invoke(null, context);
+            Object statsEnabled = readStats.invoke(null, context);
             if (!shouldRecordSwiftKeySuggestionStats(
                     noLearn,
                     phoneField,
@@ -838,9 +887,7 @@ public final class RamblerAtMentionStripRuntime {
                     Boolean.TRUE.equals(statsEnabled))) {
                 return;
             }
-            Class<?> statsCls = Class.forName(
-                    "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyTypingStats");
-            statsCls.getMethod("onSuggestionAccepted", Context.class).invoke(null, context);
+            onAccepted.invoke(null, context);
         } catch (Throwable ignored) {
             // Extension class optional in minimal builds.
         }
@@ -852,13 +899,17 @@ public final class RamblerAtMentionStripRuntime {
             if (!(service instanceof Context)) {
                 return true;
             }
-            Class<?> cls = Class.forName(
-                    "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeySettings");
-            Object masterEnabled = cls.getMethod("readEnabled", Context.class).invoke(null, service);
+            ensureSwiftKeyReflection();
+            Method readEnabled = cachedSwiftKeyReadEnabled;
+            Method readAutoSpace = cachedSwiftKeyReadAutoSpace;
+            if (readEnabled == null || readAutoSpace == null) {
+                return true;
+            }
+            Object masterEnabled = readEnabled.invoke(null, service);
             if (!Boolean.TRUE.equals(masterEnabled)) {
                 return true; // SwiftKey Mode OFF -> stock Gboard trailing-space behaviour.
             }
-            Object enabled = cls.getMethod("readAutoSpaceEnabled", Context.class).invoke(null, service);
+            Object enabled = readAutoSpace.invoke(null, service);
             return Boolean.TRUE.equals(enabled);
         } catch (Throwable ignored) {
             return true; // Default to Gboard-matching behaviour.
@@ -2232,11 +2283,16 @@ public final class RamblerAtMentionStripRuntime {
         if (loader == null) {
             return null;
         }
+        String candidateName = RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS;
+        String builderName = RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS;
+        if (loader == cachedFailedHandlesLoader
+                && candidateName != null && candidateName.equals(cachedFailedCandidateClass)
+                && builderName != null && builderName.equals(cachedFailedBuilderClass)) {
+            return null;
+        }
         try {
-            Class<?> candidateClass = Class.forName(
-                    RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS, false, loader);
-            Class<?> builderClass = Class.forName(
-                    RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS, false, loader);
+            Class<?> candidateClass = Class.forName(candidateName, false, loader);
+            Class<?> builderClass = Class.forName(builderName, false, loader);
             Object bundle = null;
             synchronized (LOCK) {
                 bundle = activeInputBundle.get();
@@ -2285,6 +2341,9 @@ public final class RamblerAtMentionStripRuntime {
             }
             return built;
         } catch (Throwable ignored) {
+            cachedFailedHandlesLoader = loader;
+            cachedFailedCandidateClass = candidateName;
+            cachedFailedBuilderClass = builderName;
             return null;
         }
     }

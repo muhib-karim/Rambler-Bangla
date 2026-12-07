@@ -538,11 +538,8 @@ public final class GboardRamblerScriptFix {
         hashMap.put("hocche", "হচ্ছে");
         hashMap.put("hoitesilo", "হচ্ছিল");
         hashMap.put("kortese", "করতেছে");
-        hashMap.put("kortesi", "করতেছি");
-        hashMap.put("boltesi", "বলতেছি");
         hashMap.put("boltese", "বলতেছে");
         hashMap.put("likhtese", "লিখতেছে");
-        hashMap.put("thikmoto", "ঠিকমতো");
         hashMap.put("bananta", "বানানটা");
         hashMap.put("shomoye", "সময়ে");
         hashMap.put("shathe", "সাথে");
@@ -586,7 +583,6 @@ public final class GboardRamblerScriptFix {
         hashMap.put("ashi", "আসি");
         hashMap.put("ashe", "আসে");
         hashMap.put("ashbe", "আসবে");
-        hashMap.put("asben", "আসবেন");
         hashMap.put("asho", "আসো");
         hashMap.put("aslo", "আসলো");
         hashMap.put("asole", "আসলে");
@@ -687,11 +683,8 @@ public final class GboardRamblerScriptFix {
         hashMap.put("abostha", "অবস্থা");
         hashMap.put("obostha", "অবস্থা");
         hashMap.put("ekdam", "একদম");
-        hashMap.put("ekdom", "একদম");
         hashMap.put("beshirbhag", "বেশিরভাগ");
         hashMap.put("beshibhag", "বেশিরভাগ");
-        hashMap.put("purata", "পুরাটা");
-        hashMap.put("purota", "পুরোটা");
         hashMap.put("likhtesi", "লিখতেছি");
         hashMap.put("likhtechi", "লিখতেছি");
         hashMap.put("boltesi", "বলতেছি");
@@ -1462,12 +1455,25 @@ public final class GboardRamblerScriptFix {
         return arrayList;
     }
 
+    private static volatile java.lang.Class<?> cachedPackTagClass;
+    private static volatile java.lang.reflect.Field cachedPackTagField;
+
     private static boolean packTagStartsWith(java.lang.Object obj, java.lang.String str) {
         if (obj == null) {
             return false;
         }
         try {
-            java.lang.Object obj2 = obj.getClass().getField("n").get(obj);
+            java.lang.Class<?> cls = obj.getClass();
+            java.lang.reflect.Field field = cachedPackTagField;
+            if (cachedPackTagClass != cls) {
+                field = cls.getField("n");
+                cachedPackTagField = field;
+                cachedPackTagClass = cls;
+            }
+            if (field == null) {
+                return false;
+            }
+            java.lang.Object obj2 = field.get(obj);
             if (obj2 instanceof java.lang.String) {
                 if (((java.lang.String) obj2).toLowerCase(java.util.Locale.US).startsWith(str)) {
                     return true;
@@ -1619,15 +1625,22 @@ public final class GboardRamblerScriptFix {
     }
 
     private static java.lang.String joinSplitPhrases(java.lang.String str) {
+        java.lang.String lower = str.toLowerCase(java.util.Locale.US);
         for (java.lang.String[] strArr : PHRASE_JOINS) {
-            str = replaceWordIgnoreCase(str, strArr[0], strArr[1]);
+            if (lower.indexOf(strArr[0]) < 0) {
+                continue;
+            }
+            java.lang.String next = replaceWordIgnoreCase(str, lower, strArr[0], strArr[1]);
+            if (next != str) {
+                str = next;
+                lower = str.toLowerCase(java.util.Locale.US);
+            }
         }
         return str;
     }
 
-    private static java.lang.String replaceWordIgnoreCase(java.lang.String str, java.lang.String str2, java.lang.String str3) {
+    private static java.lang.String replaceWordIgnoreCase(java.lang.String str, java.lang.String lowerCase, java.lang.String str2, java.lang.String str3) {
         boolean z;
-        java.lang.String lowerCase = str.toLowerCase();
         int length = str2.length();
         java.lang.StringBuilder sb = null;
         int i = 0;
@@ -1846,42 +1859,51 @@ public final class GboardRamblerScriptFix {
     }
 
     private static java.util.Set<java.lang.String> buildCompactEnglishWordSet() {
-        java.lang.String[] chunks = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.CHUNKS;
+        byte[] gz = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon
+                .decodeBase64Chunks(
+                        com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.GZIP_BASE64_CHUNKS);
         int initBytes = java.lang.Math.max(1024, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.PACKED_BYTES);
         int initWords = java.lang.Math.max(64, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.WORD_COUNT);
         byte[] blob = new byte[initBytes];
         int[] offsets = new int[initWords + 1];
         int blobPos = 0;
         int count = 0;
-        for (int c = 0; c < chunks.length; c++) {
-            java.lang.String chunk = chunks[c];
-            int len = chunk.length();
-            int start = 0;
-            while (start < len) {
-                while (start < len && chunk.charAt(start) == ' ') {
-                    start++;
+        boolean inWord = false;
+        byte[] ioBuf = new byte[16384];
+        try (java.util.zip.GZIPInputStream gis = new java.util.zip.GZIPInputStream(
+                new java.io.ByteArrayInputStream(gz), 16384)) {
+            int n;
+            while ((n = gis.read(ioBuf)) >= 0) {
+                for (int i = 0; i < n; i++) {
+                    byte b = ioBuf[i];
+                    if (b == '\n' || b == '\r' || b == ' ') {
+                        if (inWord) {
+                            count++;
+                            inWord = false;
+                        }
+                    } else {
+                        if (!inWord) {
+                            if (count >= offsets.length - 1) {
+                                offsets = java.util.Arrays.copyOf(offsets, offsets.length * 2);
+                            }
+                            offsets[count] = blobPos;
+                            inWord = true;
+                        }
+                        if (blobPos >= blob.length) {
+                            blob = java.util.Arrays.copyOf(blob, java.lang.Math.max(blob.length * 2, blobPos + 1024));
+                        }
+                        blob[blobPos++] = b;
+                    }
                 }
-                if (start >= len) {
-                    break;
-                }
-                int end = start + 1;
-                while (end < len && chunk.charAt(end) != ' ') {
-                    end++;
-                }
-                int wLen = end - start;
-                if (count >= offsets.length - 1) {
-                    offsets = java.util.Arrays.copyOf(offsets, offsets.length * 2);
-                }
-                if (blobPos + wLen > blob.length) {
-                    blob = java.util.Arrays.copyOf(blob, java.lang.Math.max(blob.length * 2, blobPos + wLen + 1024));
-                }
-                offsets[count] = blobPos;
-                for (int k = start; k < end; k++) {
-                    blob[blobPos++] = (byte) chunk.charAt(k);
-                }
-                count++;
-                start = end + 1;
             }
+        } catch (java.lang.Throwable ignored) {
+            // Preserve decoded prefix on unexpected decompression error.
+        }
+        if (inWord) {
+            count++;
+        }
+        if (count >= offsets.length) {
+            offsets = java.util.Arrays.copyOf(offsets, count + 1);
         }
         offsets[count] = blobPos;
         if (blobPos != blob.length) {
