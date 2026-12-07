@@ -416,6 +416,7 @@ public final class RamblerUiRotationAndDirectBootTest {
         cePrefs.edit()
                 .remove(RamblerEnhancementsSettings.PREF_KEY_V3801_DEFAULTS_MIGRATED)
                 .remove(RamblerEnhancementsSettings.PREF_KEY_V3901_DEFAULTS_MIGRATED)
+                .remove(RamblerEnhancementsSettings.PREF_KEY_V4010_DEFAULTS_MIGRATED)
                 .commit();
 
         // 2. Lock device (Direct Boot before first unlock)
@@ -425,7 +426,7 @@ public final class RamblerUiRotationAndDirectBootTest {
         assertFalse(RamblerEnhancementsSettings.isCredentialStorageUnlocked(app));
         assertNull(RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(app));
 
-        // Startup bootstrap while locked must NOT crash and must defer v38.0.1 & v39.0.1 migrations
+        // Startup bootstrap while locked must NOT crash and must defer v38.0.1 / v39.0.1 / v40.1.0 migrations
         RamblerHiddenFlagOverrideRuntime.applyAtStartupIfNeeded(app);
         assertFalse("Migration must defer while user is locked in Direct Boot",
                 isPostUnlockMigrationChecked());
@@ -433,6 +434,8 @@ public final class RamblerUiRotationAndDirectBootTest {
                 RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(app));
         assertFalse("Direct v39.0.1 migrate call must return false while locked",
                 RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(app));
+        assertFalse("Direct v40.1.0 migrate call must return false while locked",
+                RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(app));
 
         // Calling ensurePostUnlockMigrationIfNeeded while STILL locked must also defer cleanly
         RamblerHiddenFlagOverrideRuntime.ensurePostUnlockMigrationIfNeeded(app);
@@ -450,21 +453,22 @@ public final class RamblerUiRotationAndDirectBootTest {
         assertTrue("Post-unlock migration flag must mark complete after unlock",
                 isPostUnlockMigrationChecked());
 
-        // v38.0.1 cleared unconfigured cloud toggles & auto-collapse; v39.0.1 enabled Native Voice Toolbar
-        assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
+        // v38.0.1 cleared unconfigured cloud toggles & auto-collapse; v40.1.0 disables retired Seamless voice typing
+        assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
         assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(app));
-        assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
+        assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
         assertFalse(RamblerEnhancementsSettings.readByokCleanupEnabled(app));
         assertFalse(RamblerEnhancementsSettings.readDirectAsrEnabled(app));
         // Unrelated user setting preserved
         assertTrue("Unrelated CE preference must remain intact after migration",
                 RamblerEnhancementsSettings.readAppendOnly(app));
 
-        // 4. Subsequent post-unlock calls are strict O(1) no-ops (never overwrite later opt-out)
-        RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(app, false);
+        // 4. Subsequent post-unlock calls are strict O(1) no-ops (never overwrite later changes)
+        RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(app, true);
         RamblerHiddenFlagOverrideRuntime.ensurePostUnlockMigrationIfNeeded(app);
-        assertFalse("Explicit user opt-out after migration must be preserved",
+        assertTrue("Explicit user write after one-time migration must be preserved",
                 RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
+        RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(app, false);
     }
 
     private static void assertSearchContainsSection(String query, String expectedSection) {

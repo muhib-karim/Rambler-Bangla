@@ -331,15 +331,29 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 ?: RamblerDynamicResolver.resolveVoiceOrbTargets(this).also {
                     state.voiceOrbTargets = it
                 }
+            installVoiceOrbComputeInsetsHook(voiceOrb.computeInsetsMethod)
+            voiceOrb.configurationChangedMethod?.let { configChangedMethod ->
+                installVoiceOrbConfigurationChangedHook(configChangedMethod)
+            }
             voiceOrb.accessPointsPanelMeasureMethod?.let { measureMethod ->
                 installAccessPointsPanelCompactHook(measureMethod)
+            }
+            val uiModeSelect = voiceOrb.ramblerUiModeSelectMethod
+            val vkAreaEnumType = voiceOrb.ramblerUiVkAreaEnumType
+            val vkAreaEnumField = voiceOrb.ramblerUiVkAreaEnumField
+            if (uiModeSelect != null && vkAreaEnumType != null && vkAreaEnumField != null) {
+                installFloatingBottomBarSuppressionHook(
+                    uiModeSelect,
+                    vkAreaEnumType,
+                    vkAreaEnumField,
+                )
             }
         }
 
         if (RamblerFeature.AT_MENTION_SUGGESTIONS in state.selectedFeatures) {
             state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
         } else if (needsInputViewLifecycleHooks(state.selectedFeatures)) {
-            installVoiceOrbInputViewLifecycleHooks(this)
+            installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
         }
 
         if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
@@ -689,28 +703,42 @@ internal fun findLeadingInvokeInsertIndex(
 
 internal fun installVoiceOrbInputViewLifecycleHooks(
     context: BytecodePatchContext,
+    voiceOrbTargets: VoiceOrbTargets? = null,
 ) {
-    val inputViewType = "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
-    var resolvedType: String? = null
-    context.classDefForEach { cls ->
-        if (cls.instanceFields.none { it.type == inputViewType }) return@classDefForEach
+    val computeOwnerType = voiceOrbTargets?.computeInsetsMethod?.definingClass
+    val candidateIme = computeOwnerType?.let { type ->
+        val cls = context.mutableClassDefBy(type)
         val hasStart = cls.methods.any {
             it.name == "onStartInputView" &&
                 it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
                 it.returnType == "V"
         }
-        if (hasStart) {
-            if (resolvedType != null) {
-                throw PatchException(
-                    "FAIL-CLOSED: Multiple InputMethodService classes own InputView field: $resolvedType and ${cls.type}",
-                )
-            }
-            resolvedType = cls.type
-        }
+        if (hasStart) cls else null
     }
-    val foundType = resolvedType
-        ?: throw PatchException("FAIL-CLOSED: Could not find InputMethodService class with onStartInputView")
-    installInputViewLifecycleHooksOnClass(context.mutableClassDefBy(foundType))
+    val imeClass = candidateIme ?: run {
+        val inputViewType = "Lcom/google/android/libraries/inputmethod/inputview/InputView;"
+        var resolvedType: String? = null
+        context.classDefForEach { cls ->
+            if (cls.instanceFields.none { it.type == inputViewType }) return@classDefForEach
+            val hasStart = cls.methods.any {
+                it.name == "onStartInputView" &&
+                    it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/inputmethod/EditorInfo;", "Z") &&
+                    it.returnType == "V"
+            }
+            if (hasStart) {
+                if (resolvedType != null) {
+                    throw PatchException(
+                        "FAIL-CLOSED: Multiple InputMethodService classes own InputView field: $resolvedType and ${cls.type}",
+                    )
+                }
+                resolvedType = cls.type
+            }
+        }
+        val foundType = resolvedType
+            ?: throw PatchException("FAIL-CLOSED: Could not find InputMethodService class with onStartInputView")
+        context.mutableClassDefBy(foundType)
+    }
+    installInputViewLifecycleHooksOnClass(imeClass)
 }
 
 internal fun installInputViewLifecycleHooksOnClass(imeClass: MutableClass) {
@@ -948,6 +976,91 @@ internal fun installWaveformAudioFeedHooks(targets: WaveformTargets) {
         )
     }
     installLegacyWaveformCloseHook(targets)
+}
+
+internal fun installVoiceOrbComputeInsetsHook(computeInsetsMethod: MutableMethod) {
+    val impl = computeInsetsMethod.implementation
+        ?: throw PatchException("onComputeInsets has no implementation")
+    if (impl.registerCount < 2) {
+        throw PatchException(
+            "onComputeInsets register count too small (need >= 2 for p0..p1): ${impl.registerCount}",
+        )
+    }
+    if (computeInsetsMethod.hasMethodCall(VOICE_ORB_RUNTIME_TYPE, "adjustComputeInsets")) {
+        return
+    }
+    val returnIndices = impl.instructions.indices.filter {
+        impl.instructions[it].opcode == Opcode.RETURN_VOID
+    }
+    if (returnIndices.isEmpty()) {
+        throw PatchException(
+            "onComputeInsets (${computeInsetsMethod.definingClass}->${computeInsetsMethod.name}) has no return-void",
+        )
+    }
+    val hookInsn = "invoke-static/range {p0 .. p1}, $VOICE_ORB_RUNTIME_TYPE->" +
+        "adjustComputeInsets(Ljava/lang/Object;Landroid/inputmethodservice/InputMethodService\$Insets;)V"
+    // Replace each return-void in place and re-append return-void right after it so every
+    // branch targeting return-void executes adjustComputeInsets(p0, p1) before returning.
+    for (retIdx in returnIndices.asReversed()) {
+        computeInsetsMethod.replaceInstruction(retIdx, hookInsn)
+        computeInsetsMethod.addInstructions(retIdx + 1, "return-void")
+    }
+}
+
+internal fun installVoiceOrbConfigurationChangedHook(configChangedMethod: MutableMethod) {
+    val impl = configChangedMethod.implementation
+        ?: throw PatchException("onConfigurationChanged has no implementation")
+    if (impl.registerCount < 2) {
+        throw PatchException(
+            "onConfigurationChanged register count too small (need >= 2 for p0..p1): ${impl.registerCount}",
+        )
+    }
+    if (configChangedMethod.hasMethodCall(VOICE_ORB_RUNTIME_TYPE, "onConfigurationChanged")) {
+        return
+    }
+    configChangedMethod.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p1}, $VOICE_ORB_RUNTIME_TYPE->" +
+            "onConfigurationChanged(Ljava/lang/Object;Landroid/content/res/Configuration;)V",
+    )
+}
+
+internal fun installFloatingBottomBarSuppressionHook(
+    modeSelectMethod: MutableMethod,
+    vkAreaEnumType: String,
+    vkAreaEnumField: String,
+) {
+    val impl = modeSelectMethod.implementation
+        ?: throw PatchException("DefaultRamblerUiManager mode selector has no implementation")
+    if (impl.registerCount < 1) {
+        throw PatchException(
+            "DefaultRamblerUiManager mode selector register count too small (need >= 1 for v0): ${impl.registerCount}",
+        )
+    }
+    if ((modeSelectMethod.accessFlags and AccessFlags.STATIC.value) == 0 ||
+        modeSelectMethod.parameterTypes.isNotEmpty()
+    ) {
+        throw PatchException(
+            "DefaultRamblerUiManager mode selector must be static 0-arg for safe v0 scratch usage: " +
+                "${modeSelectMethod.definingClass}->${modeSelectMethod.name}",
+        )
+    }
+    if (modeSelectMethod.hasMethodCall(VOICE_ORB_RUNTIME_TYPE, "isFloatingModeActive")) {
+        return
+    }
+    val firstInsn = impl.instructions.firstOrNull()
+        ?: throw PatchException("DefaultRamblerUiManager mode selector has no instructions")
+    modeSelectMethod.addInstructionsWithLabels(
+        0,
+        """
+        invoke-static {}, $VOICE_ORB_RUNTIME_TYPE->isFloatingModeActive()Z
+        move-result v0
+        if-eqz v0, :rambler_stock_ui_area
+        sget-object v0, $vkAreaEnumType->$vkAreaEnumField:$vkAreaEnumType
+        return-object v0
+        """.trimIndent(),
+        ExternalLabel("rambler_stock_ui_area", firstInsn),
+    )
 }
 
 internal fun installAccessPointsPanelCompactHook(onMeasureMethod: MutableMethod) {
@@ -1942,11 +2055,20 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("AT_MENTION_CANDIDATE_CLASS", am?.candidateClass ?: "owu")
     putStr("AT_MENTION_CANDIDATE_BUILDER_CLASS", am?.candidateBuilderClass ?: "owr")
 
-    // Native Collapsed Voice Toolbar bindings (resolved or 18.5.4 defaults)
+    // Floating Voice Toolbar / Voice Orb IME language switching & native toolbar bindings (resolved or 18.5.4 defaults)
     val vo = state.voiceOrbTargets
     val vt = state.voiceToolbarParityTargets
+    putStr("VOICE_ORB_IME_MANAGER_CLASS", vo?.imeManagerClass ?: "pga")
+    putStr("VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD", vo?.imeManagerGetInstance ?: "F")
+    putStr("VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD", vo?.imeManagerGetCurrent ?: "C")
+    putStr("VOICE_ORB_IME_MANAGER_SWITCH_METHOD", vo?.imeManagerSwitch ?: "l")
+    putStr("VOICE_ORB_ENABLED_ENTRIES_CLASS", vo?.enabledEntriesClass ?: "peu")
+    putStr("VOICE_ORB_ENABLED_ENTRIES_METHOD", vo?.enabledEntriesMethod ?: "a")
+    putStr("VOICE_ORB_SWITCH_SOURCE_CLASS", vo?.switchSourceClass ?: "pfi")
+    putStr("VOICE_ORB_SWITCH_SOURCE_FIELD", vo?.switchSourceField ?: "c")
     putStr("VOICE_ORB_NATIVE_TOOLBAR_CLASS", vo?.nativeToolbarClass ?: vt?.modeNotificationClass ?: "msg")
     putStr("VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD", vo?.nativeToolbarOpen ?: vt?.modeNotificationOpenVoiceMethod ?: "p")
+    putStr("VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD", vo?.nativeToolbarClose ?: "k")
 
     // Native Voice Toolbar Rambler+ parity bindings (resolved or 18.5.4 defaults)
     putStr("VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS", vt?.ramblerSelectorClass ?: "nca")

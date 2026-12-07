@@ -30,9 +30,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Focused Robolectric tests for the kept active hooks on {@link RamblerVoiceOrbRuntime}
- * (active {@link InputMethodService} capture and Classic 4-Dots panel compaction) and
- * legacy {@code VOICE_ORB_TOKEN} migration pruning in {@link RamblerToolbarAccessPoint}.
+ * Focused Robolectric tests for {@link RamblerVoiceOrbRuntime} (active {@link InputMethodService}
+ * capture and Classic 4-Dots panel compaction) and the v40.1.0 single {@code "Voice Toolbar"}
+ * access point gating in {@link RamblerToolbarAccessPoint}.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, manifest = Config.NONE)
@@ -115,15 +115,41 @@ public final class RamblerVoiceOrbTest {
     }
 
     @Test
-    public void toolbarCatalogPrunesLegacyVoiceOrbTokenDuringMigration() {
+    public void toolbarCatalogGatesSingleVoiceToolbarAccessPointByFeatureAndSetting() {
         Application app = RuntimeEnvironment.getApplication();
-        assertFalse(RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app));
-        List<String> migrated = RamblerToolbarAccessPoint.updateCatalogTokens(
-                Arrays.asList("clipboard", RamblerToolbarAccessPoint.VOICE_ORB_TOKEN, "settings"),
-                true,
-                false,
-                true);
-        assertFalse(migrated.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
-        assertTrue(migrated.contains(RamblerToolbarAccessPoint.TOKEN));
+        boolean prevFeature = RamblerDynamicConfig.FEATURE_VOICE_ORB;
+        try {
+            RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
+
+            // Enabled when FEATURE_VOICE_ORB and Floating Voice Toolbar toggle are ON
+            RamblerDynamicConfig.FEATURE_VOICE_ORB = true;
+            assertTrue(RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app));
+            List<String> enabled = RamblerToolbarAccessPoint.updateCatalogTokens(
+                    Arrays.asList("clipboard", "settings"),
+                    true,
+                    RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app),
+                    true);
+            assertTrue(enabled.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
+            assertTrue(enabled.contains(RamblerToolbarAccessPoint.TOKEN));
+
+            // Disabling the Floating Voice Toolbar setting prunes VOICE_ORB_TOKEN cleanly
+            RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(app, false);
+            assertFalse(RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app));
+            List<String> pruned = RamblerToolbarAccessPoint.updateCatalogTokens(
+                    enabled,
+                    true,
+                    RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app),
+                    true);
+            assertFalse(pruned.contains(RamblerToolbarAccessPoint.VOICE_ORB_TOKEN));
+            assertTrue(pruned.contains(RamblerToolbarAccessPoint.TOKEN));
+
+            // Patch feature flag OFF also excludes VOICE_ORB_TOKEN
+            RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(app, true);
+            RamblerDynamicConfig.FEATURE_VOICE_ORB = false;
+            assertFalse(RamblerToolbarAccessPoint.shouldIncludeVoiceOrb(app));
+        } finally {
+            RamblerDynamicConfig.FEATURE_VOICE_ORB = prevFeature;
+            RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
+        }
     }
 }

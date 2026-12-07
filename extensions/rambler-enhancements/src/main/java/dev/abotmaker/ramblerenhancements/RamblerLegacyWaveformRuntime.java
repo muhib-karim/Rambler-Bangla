@@ -57,6 +57,7 @@ public final class RamblerLegacyWaveformRuntime {
 
     /** Rambler UI session is starting (controller is about to show the listening UI). */
     public static void onSessionStart() {
+        RamblerVoiceOrbRuntime.onVoiceSessionStart();
         if (!usesLegacyPath()) {
             return;
         }
@@ -79,26 +80,29 @@ public final class RamblerLegacyWaveformRuntime {
 
     /** Patch entry: controller speech-level method. */
     public static void onListeningLevel(Object controller, int level) {
+        RamblerVoiceOrbRuntime.onVoiceSpeechLevel(level);
         if (!usesLegacyPath()) {
             return;
         }
-        onListeningLevel(hostView(controller), level);
+        onListeningLevelLegacy(hostView(controller), level);
     }
 
     /** Patch entry: controller processing method. */
     public static void onProcessing(Object controller) {
+        RamblerVoiceOrbRuntime.onVoiceProcessing();
         if (!usesLegacyPath()) {
             return;
         }
-        onProcessing(hostView(controller));
+        onProcessingLegacy(hostView(controller));
     }
 
     /** Patch entry: controller done/close methods. */
     public static void onStop(Object controller) {
+        RamblerVoiceOrbRuntime.onVoiceStop();
         if (!usesLegacyPath()) {
             return;
         }
-        onStop(hostView(controller));
+        onStopLegacy(hostView(controller));
     }
 
     /** Reads the controller's light-bar host View (resolved at patch time into dynamic config). */
@@ -136,6 +140,11 @@ public final class RamblerLegacyWaveformRuntime {
 
     /** Speech level 0..100 while listening; installs the light bar on first use. */
     public static void onListeningLevel(View view, int level) {
+        RamblerVoiceOrbRuntime.onVoiceSpeechLevel(level);
+        onListeningLevelLegacy(view, level);
+    }
+
+    private static void onListeningLevelLegacy(View view, int level) {
         try {
             if (!usesLegacyPath() || view == null || isViewSessionStopped(view)) {
                 return;
@@ -154,6 +163,11 @@ public final class RamblerLegacyWaveformRuntime {
 
     /** Speech ended and Rambler is transcribing. */
     public static void onProcessing(View view) {
+        RamblerVoiceOrbRuntime.onVoiceProcessing();
+        onProcessingLegacy(view);
+    }
+
+    private static void onProcessingLegacy(View view) {
         try {
             if (!usesLegacyPath() || view == null || isViewSessionStopped(view)) {
                 return;
@@ -169,6 +183,11 @@ public final class RamblerLegacyWaveformRuntime {
 
     /** Session finished or the Rambler UI is closing: restore the view's own background. */
     public static void onStop(View view) {
+        RamblerVoiceOrbRuntime.onVoiceStop();
+        onStopLegacy(view);
+    }
+
+    private static void onStopLegacy(View view) {
         try {
             if (!usesLegacyPath()) {
                 return;

@@ -885,6 +885,11 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
         RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, true);
         RamblerEnhancementsSettings.writeDirectToVoiceToolbar(context, true);
+        RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(context, false);
+        RamblerEnhancementsSettings.writeFloatingToolbarOrientation(
+                context, RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(context, true);
+        RamblerEnhancementsSettings.writeFloatingToolbarAutoStart(context, true);
         RamblerCustomInstructionRules.upsertRule(
                 context,
                 new RamblerCustomInstructionRules.Rule(
@@ -908,6 +913,10 @@ public final class RamblerEnhancementsTest {
         assertTrue(exported.contains("\"nativeVoiceToolbarEnabled\": false"));
         assertTrue(exported.contains("\"autoCollapseOnMic\": true"));
         assertTrue(exported.contains("\"directToVoiceToolbar\": true"));
+        assertTrue(exported.contains("\"floatingVoiceToolbarEnabled\": false"));
+        assertTrue(exported.contains("\"floatingToolbarOrientation\": \"horizontal\""));
+        assertTrue(exported.contains("\"floatingToolbarShrunk\": true"));
+        assertTrue(exported.contains("\"floatingToolbarAutoStart\": true"));
 
         // Wipe everything and re-import!
         RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
@@ -927,9 +936,16 @@ public final class RamblerEnhancementsTest {
         assertEquals(900, RamblerEnhancementsSettings.readMaxSessionSeconds(context));
         assertTrue(RamblerEnhancementsSettings.readVoiceSendEnabled(context));
         assertEquals("fire away", RamblerEnhancementsSettings.readVoiceSendTriggers(context));
+        // Legacy Seamless keys are forced OFF on import (v40.1.0); Floating Voice Toolbar prefs round-trip cleanly.
         assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
-        assertTrue(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
-        assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+        assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
+        assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+        assertFalse(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(context));
+        assertEquals(
+                RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL,
+                RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
+        assertTrue(RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
+        assertTrue(RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
         assertEquals("Default prompt", fakeCustomInstr[0]);
         assertEquals(1, RamblerCustomInstructionRules.readRules(context).size());
         assertEquals(RamblerCustomInstructionRules.OVERRIDE_ON,
@@ -2510,7 +2526,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("40.0.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("40.1.0", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();
@@ -2593,14 +2609,21 @@ public final class RamblerEnhancementsTest {
         Context context = RuntimeEnvironment.getApplication();
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
         try {
-            // 1. Defaults (both normal unlocked context and null context)
-            assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            // 1. Defaults (both normal unlocked context and null context):
+            //    Legacy Seamless voice typing is OFF by default in v40.1.0; Floating Voice Toolbar is ON.
+            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
-            assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertTrue(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(context));
+            assertEquals(RamblerEnhancementsSettings.FLOATING_ORIENTATION_VERTICAL,
+                    RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
+            assertFalse(RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
+            assertFalse(RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
 
-            assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
+            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(null));
-            assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
+            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
+            assertTrue(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(null));
 
             // 2. Active Voice Toolbar keys are registered as live toggle keys
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
@@ -2622,7 +2645,7 @@ public final class RamblerEnhancementsTest {
             assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
                     RamblerEnhancementsActivity.normalizeSection(
                             RamblerEnhancementsActivity.SECTION_VOICE_ORB));
-            assertEquals("Voice Toolbar",
+            assertEquals("Floating Voice Toolbar",
                     RamblerEnhancementsActivity.titleForSection(
                             RamblerEnhancementsActivity.SECTION_VOICE_ORB));
             RamblerEnhancementsActivity.SectionNavigator nav =
@@ -2713,6 +2736,17 @@ public final class RamblerEnhancementsTest {
             RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
             assertFalse(RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(context));
             assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+
+            // 7. One-time v40.1.0 upgrade migration clears legacy Seamless voice typing flags
+            //    for upgrading v40.0.0 users so only the single Floating Voice Toolbar entry remains.
+            RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, true);
+            RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, true);
+            RamblerEnhancementsSettings.writeDirectToVoiceToolbar(context, true);
+            assertTrue(RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(context));
+            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
+            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertFalse(RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(context));
         } finally {
             RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC = prevPhonetic;
             RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT = prevLite;

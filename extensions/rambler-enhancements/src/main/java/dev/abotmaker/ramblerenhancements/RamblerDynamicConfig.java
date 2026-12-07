@@ -140,9 +140,18 @@ public final class RamblerDynamicConfig {
     public static String AT_MENTION_CANDIDATE_CLASS = "owu";
     public static String AT_MENTION_CANDIDATE_BUILDER_CLASS = "owr";
 
-    // Native Voice Toolbar bindings (18.5.4 defaults)
+    // Floating Voice Toolbar / Voice Orb IME language switching & native toolbar bindings (18.5.4 defaults)
+    public static String VOICE_ORB_IME_MANAGER_CLASS = "pga";
+    public static String VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD = "F";
+    public static String VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD = "C";
+    public static String VOICE_ORB_IME_MANAGER_SWITCH_METHOD = "l";
+    public static String VOICE_ORB_ENABLED_ENTRIES_CLASS = "peu";
+    public static String VOICE_ORB_ENABLED_ENTRIES_METHOD = "a";
+    public static String VOICE_ORB_SWITCH_SOURCE_CLASS = "pfi";
+    public static String VOICE_ORB_SWITCH_SOURCE_FIELD = "c";
     public static String VOICE_ORB_NATIVE_TOOLBAR_CLASS = "msg";
     public static String VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD = "p";
+    public static String VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD = "k";
 
     // Native Voice Toolbar Rambler+ parity bindings (18.5.4 defaults)
     public static String VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS = "nca";

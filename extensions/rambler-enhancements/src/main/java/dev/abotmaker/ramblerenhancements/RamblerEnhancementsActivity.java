@@ -360,10 +360,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                     SECTION_WAVEFORM,
                     "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle comet orbit prism shimmer color glow halo listening processing bar"),
             new SettingsSearchEntry(
-                    "Voice Toolbar (Seamless voice typing)",
-                    "Unlock Gboard's Voice Toolbar, auto-collapse on mic tap, and direct voice toolbar mode.",
+                    "Floating Voice Toolbar",
+                    "Movable Horizontal/Vertical pill, shrinkable Circular Rambler+ Orb, GTA 5 hold-wheel for languages & waveform border.",
                     SECTION_VOICE_ORB,
-                    "voice toolbar orb seamless mic auto collapse direct"),
+                    "floating voice toolbar orb radial wheel horizontal vertical shrink drag language waveform border"),
             new SettingsSearchEntry(
                     "Instructions, per-app & language rules",
                     "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.",
@@ -514,7 +514,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerWaveformRuntime.seedApplicationContext(this);
         boolean migrated3801 = RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(this);
         boolean migrated3901 = RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(this);
-        if (migrated3801 || migrated3901) {
+        boolean migrated4010 = RamblerEnhancementsSettings.migrateV4010DefaultsIfNeeded(this);
+        if (migrated3801 || migrated3901 || migrated4010) {
             RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
             RamblerFlagRuntime.refreshLiveFlags();
         }
@@ -1527,7 +1528,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             return "Waveform animation (Hex)";
         }
         if (SECTION_VOICE_ORB.equals(normalized)) {
-            return "Voice Toolbar";
+            return "Floating Voice Toolbar";
         }
         if (SECTION_CUSTOM_INSTRUCTIONS.equals(normalized)) {
             return "Instructions & app rules";
@@ -1890,25 +1891,25 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         if (RamblerDynamicConfig.FEATURE_VOICE_ORB
                 || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-            boolean nativeToolbarOn =
-                    RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this);
-            boolean autoCollapseOn =
-                    RamblerEnhancementsSettings.readAutoCollapseOnMic(this);
-            boolean directOpenOn =
-                    RamblerEnhancementsSettings.readDirectToVoiceToolbar(this);
+            boolean floatingOn =
+                    RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(this);
+            String orientation =
+                    RamblerEnhancementsSettings.readFloatingToolbarOrientation(this);
+            boolean shrunk =
+                    RamblerEnhancementsSettings.readFloatingToolbarShrunk(this);
             String badge;
-            if (!nativeToolbarOn) {
+            if (!floatingOn) {
                 badge = "Off";
-            } else if (directOpenOn) {
-                badge = "Direct";
-            } else if (autoCollapseOn) {
-                badge = "Auto-collapse";
+            } else if (shrunk) {
+                badge = "Orb";
             } else {
-                badge = "On";
+                badge = RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL.equals(orientation)
+                        ? "Horizontal"
+                        : "Vertical";
             }
             addRow(
-                    "Voice Toolbar",
-                    "Google's floating horizontal/vertical toolbar in the 4-square grid menu (mirrors Rambler+ or Normal Voice)",
+                    "Floating Voice Toolbar",
+                    "Movable Horizontal/Vertical toolbar, shrinkable Circular Orb, GTA 5 hold-wheel & perimeter waveform border",
                     badge,
                     true,
                     () -> openSection(SECTION_VOICE_ORB));
@@ -2828,51 +2829,107 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void buildVoiceOrbSection() {
+        addSectionHeader("Floating Voice Toolbar");
+        boolean buttonEnabled =
+                RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(this);
+        addToggleRow(
+                "Show \"Voice Toolbar\" button in quick menu",
+                "Adds a single clean \"Voice Toolbar\" button inside Gboard's 4-square grid menu (pin it to the top strip for 1-tap toggle).",
+                buttonEnabled,
+                checked -> {
+                    RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(this, checked);
+                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+                    if (!checked && RamblerVoiceOrbRuntime.isFloatingModeActive()) {
+                        RamblerVoiceOrbRuntime.exitFloatingMode();
+                    }
+                    refreshUi();
+                });
+
+        String currentOrientation =
+                RamblerEnhancementsSettings.readFloatingToolbarOrientation(this);
+        String orientationLabel = RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL
+                .equals(currentOrientation)
+                ? "Horizontal"
+                : "Vertical";
         addRow(
-                "Google Native Voice Toolbar (Rambler+ Parity)",
-                "Shows Google's built-in horizontal & vertical floating toolbar option (\"Seamless voice typing\") inside Gboard's 4-square grid menu so you can dock or drag it anywhere. Automatically shows and launches Rambler+ when Rambler+ is selected, or Normal Voice when normal voice is selected.",
+                "Default orientation",
+                "Choose whether the full floating toolbar opens Vertical or Horizontal (you can flip live anytime).",
+                orientationLabel,
+                true,
+                () -> showFloatingOrientationDialog(currentOrientation));
+
+        addToggleRow(
+                "Auto-start Rambler+ when opening toolbar",
+                "Starts Rambler+ voice dictation automatically right after opening the Floating Voice Toolbar.",
+                RamblerEnhancementsSettings.readFloatingToolbarAutoStart(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeFloatingToolbarAutoStart(this, checked);
+                    refreshUi();
+                });
+
+        addRow(
+                "Reset saved Toolbar & Orb positions",
+                "Restores default on-screen coordinates for both the floating toolbar and the shrunk circular orb.",
+                "Reset",
+                false,
+                () -> {
+                    RamblerEnhancementsSettings.resetFloatingToolbarPositions(this);
+                    showToast("Floating Toolbar & Orb positions reset.");
+                    refreshUi();
+                });
+
+        addSectionHeader("How it works");
+        addRow(
+                "Drag anywhere without resizing apps",
+                "Grab the handle or drag from anywhere on the pill or circular orb to move it freely across your screen.",
                 null,
                 false,
                 null);
+        addRow(
+                "Flip orientation & shrink to Circular Orb",
+                "Tap the flip button to switch Vertical ↔ Horizontal in place, or tap shrink to collapse into the compact movable Rambler+ Orb.",
+                null,
+                false,
+                null);
+        addRow(
+                "GTA 5 hold-wheel for languages & expand",
+                "Hold the Circular Orb (or toolbar Language button) for 0.2s and slide to pick any enabled Gboard language, expand back to Toolbar (12 o'clock), or return to Full Keyboard (6 o'clock).",
+                null,
+                false,
+                null);
+        addRow(
+                "Animated perimeter waveform border",
+                "Your active Waveform style and colors animate live around the full pill or circular orb border while dictating, processing, and committing text.",
+                null,
+                false,
+                null);
+    }
 
-        addSectionHeader("Native Gboard Voice Toolbar");
-        boolean nativeToolbarOn = RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(this);
-        addToggleRow(
-                "Enable Native Voice Toolbar in quick menu",
-                "Shows Google's horizontal & vertical floating Voice Toolbar option inside the 4-square grid menu.",
-                nativeToolbarOn,
-                checked -> {
-                    RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(this, checked);
-                    if (!checked) {
-                        RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, false);
-                        RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, false);
+    private void showFloatingOrientationDialog(String currentOrientation) {
+        final String[] values = {
+                RamblerEnhancementsSettings.FLOATING_ORIENTATION_VERTICAL,
+                RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL
+        };
+        final String[] items = {
+                "Vertical (Recommended)\nSleek compact side pill that stays out of your way.",
+                "Horizontal\nCompact top/bottom pill with wide thumb controls."
+        };
+        int checkedIndex = RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL
+                .equals(currentOrientation) ? 1 : 0;
+        new AlertDialog.Builder(this)
+                .setTitle("Default orientation")
+                .setSingleChoiceItems(items, checkedIndex, (dialog, which) -> {
+                    if (which >= 0 && which < values.length) {
+                        RamblerEnhancementsSettings.writeFloatingToolbarOrientation(
+                                this, values[which]);
+                        showToast("Default orientation: "
+                                + (which == 1 ? "Horizontal" : "Vertical"));
+                        refreshUi();
                     }
-                    RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
-                    RamblerFlagRuntime.refreshLiveFlags();
-                    refreshUi();
-                });
-        if (nativeToolbarOn) {
-            addToggleRow(
-                    "Auto-collapse keyboard on first mic tap",
-                    "Automatically collapses the keyboard into the Voice Toolbar on your first tap of the mic.",
-                    RamblerEnhancementsSettings.readAutoCollapseOnMic(this),
-                    checked -> {
-                        RamblerEnhancementsSettings.writeAutoCollapseOnMic(this, checked);
-                        RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
-                        RamblerFlagRuntime.refreshLiveFlags();
-                        refreshUi();
-                    });
-            addToggleRow(
-                    "Open directly into Voice Toolbar",
-                    "Opens Gboard directly into the collapsed Voice Toolbar when focusing a text field (activates when Seamless voice typing is turned on from the 4-square grid menu).",
-                    RamblerEnhancementsSettings.readDirectToVoiceToolbar(this),
-                    checked -> {
-                        RamblerEnhancementsSettings.writeDirectToVoiceToolbar(this, checked);
-                        RamblerHiddenFlagOverrideRuntime.applyVoiceToolbarOverrides(this);
-                        RamblerFlagRuntime.refreshLiveFlags();
-                        refreshUi();
-                    });
-        }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void buildDictationBehaviorSection() {
