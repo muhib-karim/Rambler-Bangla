@@ -2,6 +2,31 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [38.0.0] - 2026-12-07
+
+**YouTube & Spoken Bangladeshi ML Engine — All 4 Tiers Shipped in Parallel: Prompt Decoupling, 499k-Line Bangladeshi YouTube/Dialect/Code-Mixed Corpus Retraining (`RBLM v4`, `RBCS v2`, `RBPN v2`, `150,887`-word Lexicon), Always-On Pure-Java `RBLR v1` Loanword Repair (`1,564` Zero-FP Pairs), Plus Opt-In Tier 3B Post-Commit Neural GER / BYOK Cleanup and Tier 4 Direct Bangladeshi Audio ASR.**
+
+### Tier 1 — Pure Bangla Prompt Decoupling, Derivational G2P & Spoken BD Repairs
+- **Decoupled Pure Bangla Prompt (`GboardRamblerLiteScriptRuntime.java`, `RamblerCustomInstructionRules.java`):** Instructs Gboard's on-device LLM to emit clean Latin for English loanwords so Rambler Bangla's deterministic `LoanSpell + CMUdict + EnglishG2P` pipeline renders canonical Bangladeshi Bengali loanwords instead of LLM phonetic guesswork.
+- **Derivational English G2P & Loanword Overhaul (`GboardRamblerEnglishG2P.java`, `GboardRamblerLoanSpell.java`, `GboardRamblerScriptFix.java`):** Added derivational suffix decomposition (`-ly`, `-ous`, `-ive`, `-ity`, `-ist`, `-ize`, `-ise`, `-ful`, `-ally`) with Bengali nukta/conjunct guards, added 40+ curated everyday Bangladeshi loanwords (`প্যারালেল`, `অ্যাগ্রেসিভ`, `অ্যাম্বিশাস`, `মাল্টিপল`, `পাওয়ারফুল`, `অটোনোমাসলি`, `কন্টিনিউয়াসলি`, `ইমপ্লিমেন্টেড`, `রিসোর্সেস`, `ফ্যাক্টরি`, `কোল্যাব`, `সোয়ার্ম`, `বাঞ্চ`, `পডকাস্ট`, `কনভারসেশন`, `ইস্যু`, etc.), fixed `cleanCmuLoanSpelling` (`ম্প্লি`, `ঞ্চ`, `াওয়া`), and routed `hasLoanEntry` / camelCase brands cleanly.
+- **Morphophonemic Latin-Bangla Hyphen Joining & Spoken BD Slips (`GboardRamblerScriptFix.java`, `GboardRamblerBanglaNormalizer.java`, `GboardRamblerBanglaLM.java`):** Automatically joins Pure Bangla Latin-stem + Bengali case suffixes (`YouTube-এর → ইউটিউবের`, `podcast-এ → পডকাস্টে`, `phone-এর → ফোনের`, `issue-টা → ইস্যুটা`) while keeping Bengali-left hyphens (`বাংলা-ইংলিশ`, `অফিস-এ`) and Mixed Mode (`YouTube-এর`) untouched; fixed sentence-final `এখান। → এখন।`, strictly context-gated spoken Bangladeshi verb slips (`পায় না`, `দেয়`, `ফালায়`), blocked `আশি → আসি` flips before numeric units, and protected valid in-vocabulary Bengali words (`আষাঢ়`) from Level-3 skeleton overwrites.
+
+### Tier 2 — Real Bangladeshi YouTube, Regional Dialect & Code-Mixed ML Retraining (Colab GPU)
+- **499,308-Line Authentic Bangladeshi Spoken Corpus:** Harvested `499,308` real Bangladeshi spoken lines from open HuggingFace Bangladeshi YouTube transcripts (`Suprio85/Bangla_speech_corpus-321` full 401 videos + `IntisarUddin/Bengali_Long_form_ASR` 310h), `bengaliAI/Ben-10` (10 BD regional dialects), `fayez94/code-mixed-bangla-english-asr`, `google/svq` `bn_bd`, `maddi99/bengali-subak_ko`, and `OpenSLR-53`.
+- **All 5 On-Device Pure-Java Models Retrained:**
+  - **Bangladeshi Lexicon (`GboardRamblerBanglaLexiconData`):** `150,887` authoritative valid words (`31,853` spoken frequency-ranked with `+3x` Bangladeshi YouTube spoken boost across `162,258` unique BD tokens).
+  - **`RBLM v4` Context LM (`GboardRamblerBanglaLMData`, `1.12 MB` gz):** Trained across `14.68M` valid Bengali tokens (`3.63M` from real BD YouTube/dialects/speech) with `32,768` vocab, `160,000` bigrams, `64,000` skip-bigrams, **`112,603` trigrams**, **`1,808` compound merges**, and `16` `csebuetnlp/banglabert` GPU-calibrated zero-FP confusable edges.
+  - **`RBCS v2` Code-Switch Viterbi CRF (`GboardRamblerCodeSwitchData`, `10.4 KB` gz):** Retrained with `1,132` real Bangladeshi code-mixed sequences (`3.5x` weight) + `70,337` English sentences (`99.88%` dev token accuracy, `0.03%` pure-EN FP).
+  - **`RBPN v2` Auto-Punctuation CRF (`GboardRamblerPunctuationData`, `35.2 KB` gz):** Converged (`max_iter=500`) across `168,065` sequences including punctuated BD YouTube sentences.
+
+### Tier 3A — Always-On Pure-Java `RBLR v1` Loanword Repair (`9.8 KB` Gzip, `<0.05 ms`, `0.00% FP`)
+- **`GboardRamblerLoanRepair.java` + `GboardRamblerLoanRepairData.java` + `scripts/build_bangla_loan_repair.py`:** Offline `RBLR v1` table (`1,564` zero-FP pairs across `388` canonical targets) repairing LLM/ASR-corrupted Bengali-script loanwords (`অ্যাকুরাতে → অ্যাকিউরেট`, `কনভেরসেতিওন → কনভারসেশন`, `ইম্প্রুভে → ইমপ্রুভ`, `পদকুস্ত → পডকাস্ট`, `আউতনমৌসল্য → অটোনোমাসলি`, `পেরালেল → প্যারালেল`, `আগ্রেসিভ → অ্যাগ্রেসিভ`) with safe enclitic-suffix stripping, strict `0.00%` valid-Bengali FP protection, and strict idempotency.
+
+### Tier 3B & Tier 4 — Opt-In Post-Commit Neural GER / BYOK Cleanup & Direct BD Audio ASR (OFF by Default)
+- **Tier 3B (`RamblerByokCleanupEngine.java`):** Opt-in zero-ANR post-commit refinement (Google Gemini Flash-Lite or OpenAI-compatible / localhost loopback Neural GER server) with atomic caret/selection-safe replacement, fail-closed incognito/password/null-editor isolation, CE-only API key storage (never backed up, never logged, single-line password input, control-char header sanitization), and companion Colab GPU `google/byt5-small` Bangla GER training (`-6.33 pts` real BD ASR held-out CER drop).
+- **Tier 4 (`RamblerDirectAsrEngine.java`, `RamblerDirectAsrController.java`, `RamblerDirectAsrModelManager.java`):** Opt-in 16 kHz direct audio capture & Spacebar override (Gemini Direct Audio, Whisper Large-v3 API, or SHA-256-verified on-device pack manager under `filesDir/rambler-asr-models/`), routing transcripts cleanly through Rambler Bangla's full Tier 1–3A pipeline without falling through to stock Google ASR, backed by Colab L4 `whisper-small-bn-bd` LoRA (`-30.11 pts` WER / `-34.52 pts` CER on held-out BD code-mixed speech, `-29.72 pts` WER on SUBAK.KO, `-20.55 pts` CER zero-shot on Ben-10 dialects).
+- **New Hub Screen & V39 Spoken BD Benchmark:** Added **AI Cleanup & Direct Audio Engine** inside **Rambler Enhancements** plus the 120-case `production_benchmark_v39_spoken_bd.jsonl` suite & `RamblerProductionBenchmarkV39Test` (`10/10` gates, `120/120`, `0.00% FP`).
+
 ## [37.4.0] - 2026-12-06
 
 **New 62nd Morphe Patch (`Row Swipe Undo & Redo`): Horizontal Left/Right Swipe Undo, Redo & Optional Flexboard-Style Delete Word on Keyboard Rows 2 & 3 (Closes #93).**

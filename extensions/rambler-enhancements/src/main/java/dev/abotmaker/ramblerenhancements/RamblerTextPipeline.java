@@ -494,6 +494,7 @@ public final class RamblerTextPipeline {
         try {
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon.preload();
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.preload();
+            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanRepair.preload();
             com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLM.preload();
             GboardRamblerScriptFix.preloadDictionary();
             if (!GboardRamblerPunctuation.isLoaded() && PUNCT_PRELOAD_STARTED.compareAndSet(false, true)) {
@@ -698,6 +699,19 @@ public final class RamblerTextPipeline {
      * Always returns a non-null {@link String} (or the original string if unchanged/disabled).
      */
     public static String processCommitText(Object pcn, String rawText) {
+        return processCommitTextInternal(pcn, null, rawText);
+    }
+
+    /**
+     * Package-private entry point for Tier 4 Direct ASR that supplies the validated live
+     * {@link EditorInfo} directly without mutating global {@code activeEditorInfo}.
+     */
+    static String processCommitTextWithEditorInfo(EditorInfo explicitEditorInfo, String rawText) {
+        return processCommitTextInternal(null, explicitEditorInfo, rawText);
+    }
+
+    private static String processCommitTextInternal(
+            Object pcn, EditorInfo explicitEditorInfo, String rawText) {
         boolean productivityOn = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
         boolean banglaOn = RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
         if (rawText == null || (!productivityOn && !banglaOn)) {
@@ -705,11 +719,11 @@ public final class RamblerTextPipeline {
         }
         try {
             Context ctx = RamblerFlagRuntime.resolveContext();
-            EditorInfo editorInfo = resolveEditorInfo(pcn);
+            EditorInfo editorInfo = explicitEditorInfo != null ? explicitEditorInfo : resolveEditorInfo(pcn);
             // Pure-JVM unit tests invoke processCommitText(null, text) with jvmLayoutKind != 0
             // and no Android Context/pcn; on Android/Robolectric, null EditorInfo always fails closed.
-            boolean headlessJvmLayoutTest = (pcn == null && ctx == null && editorInfo == null
-                    && GboardRamblerScriptFix.jvmLayoutKind != 0);
+            boolean headlessJvmLayoutTest = (pcn == null && explicitEditorInfo == null && ctx == null
+                    && editorInfo == null && GboardRamblerScriptFix.jvmLayoutKind != 0);
             boolean sensitiveField = headlessJvmLayoutTest
                     ? isManualIncognitoActive()
                     : isSensitiveOrIncognitoField(editorInfo);
@@ -798,6 +812,22 @@ public final class RamblerTextPipeline {
 
             if (result.imeActionToTrigger != 0 && pcn != null) {
                 dispatchImeAction(pcn, result.imeActionToTrigger);
+            } else if (pcn != null
+                    && result.imeActionToTrigger == 0
+                    && RamblerEnhancementsSettings.readByokCleanupEnabled(ctx)
+                    && result.text != null
+                    && result.text.length() >= 6) {
+                android.inputmethodservice.InputMethodService liveIms =
+                        RamblerVoiceOrbRuntime.getActiveInputMethodService();
+                if (liveIms != null) {
+                    RamblerByokCleanupEngine.schedulePostCommitRefine(
+                            ctx,
+                            liveIms,
+                            editorInfo,
+                            result.text,
+                            GboardRamblerScriptFix.currentLayout3(),
+                            RamblerEnhancementsSettings.buildByokCleanupConfig(ctx));
+                }
             }
             return result.text;
         } catch (Throwable throwable) {

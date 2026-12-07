@@ -139,6 +139,32 @@ public final class RamblerEnhancementsSettings {
             "rambler_auto_collapse_on_mic";
     public static final String PREF_KEY_DIRECT_TO_VOICE_TOOLBAR =
             "rambler_direct_to_voice_toolbar";
+    // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
+    public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
+            "pref_rambler_byok_cleanup_enabled";
+    public static final String PREF_KEY_BYOK_PROVIDER =
+            "pref_rambler_byok_provider";
+    public static final String PREF_KEY_BYOK_MODEL =
+            "pref_rambler_byok_model";
+    public static final String PREF_KEY_BYOK_ENDPOINT =
+            "pref_rambler_byok_endpoint";
+    public static final String PREF_KEY_BYOK_TIMEOUT_MS =
+            "pref_rambler_byok_timeout_ms";
+    public static final String PREF_KEY_BYOK_API_KEY =
+            "pref_rambler_byok_api_key_ce";
+    // Tier 4 — Optional Direct Bangladeshi Audio ASR engine (OFF by default; API key CE-only)
+    public static final String PREF_KEY_DIRECT_ASR_ENABLED =
+            "pref_rambler_direct_asr_enabled";
+    public static final String PREF_KEY_DIRECT_ASR_MODE =
+            "pref_rambler_direct_asr_mode";
+    public static final String PREF_KEY_DIRECT_ASR_MODEL =
+            "pref_rambler_direct_asr_model";
+    public static final String PREF_KEY_DIRECT_ASR_ENDPOINT =
+            "pref_rambler_direct_asr_endpoint";
+    public static final String PREF_KEY_DIRECT_ASR_PACK_ID =
+            "pref_rambler_direct_asr_pack_id";
+    public static final String PREF_KEY_DIRECT_ASR_API_KEY =
+            "pref_rambler_direct_asr_api_key_ce";
     public static final String LAUNCHER_ACTIVITY_CLASS =
             "com.google.android.libraries.inputmethod.launcher.LauncherActivity";
 
@@ -217,6 +243,9 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = true;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
     public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
+    public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
+    public static final boolean DEFAULT_DIRECT_ASR_ENABLED = false;
+    public static final String DEFAULT_DIRECT_ASR_PACK_ID = "sherpa-whisper-small-bn-bd-int8";
 
     private static final ThreadLocal<Boolean> IN_GBOARD_PREFS_LOOKUP = new ThreadLocal<Boolean>();
     private static volatile GboardPrefsBridge cachedGboardBridge;
@@ -998,6 +1027,194 @@ public final class RamblerEnhancementsSettings {
         return saved;
     }
 
+    // -------------------------------------------------------------------------
+    // Tier 3B: Optional Neural GER / BYOK AI Post-Commit Cleanup (API key CE-only)
+    // -------------------------------------------------------------------------
+
+    public static boolean readByokCleanupEnabled(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_BYOK_CLEANUP_ENABLED, DEFAULT_BYOK_CLEANUP_ENABLED);
+    }
+
+    public static boolean writeByokCleanupEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_BYOK_CLEANUP_ENABLED, enabled);
+    }
+
+    public static String readByokProvider(Context context) {
+        String p = readDedicatedString(context, PREF_KEY_BYOK_PROVIDER, RamblerByokCleanupEngine.PROVIDER_GEMINI);
+        return RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(p)
+                ? RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT
+                : RamblerByokCleanupEngine.PROVIDER_GEMINI;
+    }
+
+    public static boolean writeByokProvider(Context context, String provider) {
+        String norm = RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
+                ? RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT
+                : RamblerByokCleanupEngine.PROVIDER_GEMINI;
+        return writeDedicatedString(context, PREF_KEY_BYOK_PROVIDER, norm);
+    }
+
+    public static String readByokModel(Context context) {
+        String fallback = RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(readByokProvider(context))
+                ? RamblerByokCleanupEngine.DEFAULT_OPENAI_COMPAT_MODEL
+                : RamblerByokCleanupEngine.DEFAULT_GEMINI_MODEL;
+        String stored = readDedicatedString(context, PREF_KEY_BYOK_MODEL, "");
+        return stored == null || stored.trim().isEmpty() ? fallback : stored.trim();
+    }
+
+    public static boolean writeByokModel(Context context, String model) {
+        return writeDedicatedString(context, PREF_KEY_BYOK_MODEL, model == null ? "" : model.trim());
+    }
+
+    public static String readByokEndpoint(Context context) {
+        return readDedicatedString(context, PREF_KEY_BYOK_ENDPOINT, "");
+    }
+
+    public static boolean writeByokEndpoint(Context context, String endpoint) {
+        return writeDedicatedString(context, PREF_KEY_BYOK_ENDPOINT, endpoint == null ? "" : endpoint.trim());
+    }
+
+    public static int readByokTimeoutMs(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return RamblerByokCleanupEngine.DEFAULT_READ_TIMEOUT_MS;
+        }
+        try {
+            int val = prefs.getInt(PREF_KEY_BYOK_TIMEOUT_MS, RamblerByokCleanupEngine.DEFAULT_READ_TIMEOUT_MS);
+            return Math.max(500, Math.min(15000, val));
+        } catch (Throwable ignored) {
+            return RamblerByokCleanupEngine.DEFAULT_READ_TIMEOUT_MS;
+        }
+    }
+
+    public static boolean writeByokTimeoutMs(Context context, int timeoutMs) {
+        int clamped = Math.max(500, Math.min(15000, timeoutMs));
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            return prefs != null && prefs.edit().putInt(PREF_KEY_BYOK_TIMEOUT_MS, clamped).commit();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Reads the Tier 3B API key strictly from Credential-Encrypted (CE) storage; never backed up. */
+    public static String readByokApiKey(Context context) {
+        return readCredentialString(context, PREF_KEY_BYOK_API_KEY, "");
+    }
+
+    /** Writes the Tier 3B API key strictly to Credential-Encrypted (CE) storage; never backed up. */
+    public static boolean writeByokApiKey(Context context, String apiKey) {
+        return writeCredentialString(context, PREF_KEY_BYOK_API_KEY, apiKey == null ? "" : apiKey.trim());
+    }
+
+    public static RamblerByokCleanupEngine.Config buildByokCleanupConfig(Context context) {
+        boolean enabled = readByokCleanupEnabled(context);
+        String provider = readByokProvider(context);
+        String apiKey = readByokApiKey(context);
+        String model = readByokModel(context);
+        String endpoint = RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(provider)
+                ? readByokEndpoint(context)
+                : "";
+        int timeoutMs = readByokTimeoutMs(context);
+        return new RamblerByokCleanupEngine.Config(enabled, provider, apiKey, model, endpoint, timeoutMs);
+    }
+
+    // -------------------------------------------------------------------------
+    // Tier 4: Optional Direct Bangladeshi Audio ASR Engine (API key CE-only)
+    // -------------------------------------------------------------------------
+
+    public static boolean readDirectAsrEnabled(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_DIRECT_ASR_ENABLED, DEFAULT_DIRECT_ASR_ENABLED);
+    }
+
+    public static boolean writeDirectAsrEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_DIRECT_ASR_ENABLED, enabled);
+    }
+
+    public static String readDirectAsrMode(Context context) {
+        String mode = readDedicatedString(
+                context, PREF_KEY_DIRECT_ASR_MODE, RamblerDirectAsrEngine.MODE_GEMINI_AUDIO);
+        if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(mode)
+                || RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(mode)) {
+            return mode;
+        }
+        return RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
+    }
+
+    public static boolean writeDirectAsrMode(Context context, String mode) {
+        String norm = (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(mode)
+                || RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(mode))
+                ? mode
+                : RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
+        return writeDedicatedString(context, PREF_KEY_DIRECT_ASR_MODE, norm);
+    }
+
+    public static String readDirectAsrModel(Context context) {
+        String mode = readDirectAsrMode(context);
+        String fallback = RamblerDirectAsrEngine.MODE_WHISPER_API.equals(mode)
+                ? RamblerDirectAsrEngine.DEFAULT_WHISPER_MODEL
+                : RamblerDirectAsrEngine.DEFAULT_GEMINI_AUDIO_MODEL;
+        String stored = readDedicatedString(context, PREF_KEY_DIRECT_ASR_MODEL, "");
+        return stored == null || stored.trim().isEmpty() ? fallback : stored.trim();
+    }
+
+    public static boolean writeDirectAsrModel(Context context, String model) {
+        return writeDedicatedString(context, PREF_KEY_DIRECT_ASR_MODEL, model == null ? "" : model.trim());
+    }
+
+    public static String readDirectAsrEndpoint(Context context) {
+        return readDedicatedString(context, PREF_KEY_DIRECT_ASR_ENDPOINT, "");
+    }
+
+    public static boolean writeDirectAsrEndpoint(Context context, String endpoint) {
+        return writeDedicatedString(context, PREF_KEY_DIRECT_ASR_ENDPOINT, endpoint == null ? "" : endpoint.trim());
+    }
+
+    public static String readDirectAsrPackId(Context context) {
+        String stored = readDedicatedString(context, PREF_KEY_DIRECT_ASR_PACK_ID, DEFAULT_DIRECT_ASR_PACK_ID);
+        return stored == null || stored.trim().isEmpty() ? DEFAULT_DIRECT_ASR_PACK_ID : stored.trim();
+    }
+
+    public static boolean writeDirectAsrPackId(Context context, String packId) {
+        return writeDedicatedString(context, PREF_KEY_DIRECT_ASR_PACK_ID, packId == null ? "" : packId.trim());
+    }
+
+    /** Reads the Tier 4 ASR API key strictly from Credential-Encrypted (CE) storage; never backed up. */
+    public static String readDirectAsrApiKey(Context context) {
+        String key = readCredentialString(context, PREF_KEY_DIRECT_ASR_API_KEY, "");
+        if ((key == null || key.isEmpty())
+                && RamblerDirectAsrEngine.MODE_GEMINI_AUDIO.equals(readDirectAsrMode(context))
+                && RamblerByokCleanupEngine.PROVIDER_GEMINI.equals(readByokProvider(context))) {
+            return readByokApiKey(context);
+        }
+        return key == null ? "" : key;
+    }
+
+    /** Writes the Tier 4 ASR API key strictly to Credential-Encrypted (CE) storage; never backed up. */
+    public static boolean writeDirectAsrApiKey(Context context, String apiKey) {
+        return writeCredentialString(context, PREF_KEY_DIRECT_ASR_API_KEY, apiKey == null ? "" : apiKey.trim());
+    }
+
+    public static RamblerDirectAsrController.Config buildDirectAsrControllerConfig(Context context) {
+        String mode = readDirectAsrMode(context);
+        String apiKey = readDirectAsrApiKey(context);
+        String model = readDirectAsrModel(context);
+        String endpoint = readDirectAsrEndpoint(context);
+        String packId = readDirectAsrPackId(context);
+        RamblerDirectAsrEngine.AsrConfig asrCfg;
+        if (RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(mode)) {
+            asrCfg = RamblerDirectAsrEngine.AsrConfig.forOnDeviceSherpa(packId);
+        } else if (RamblerDirectAsrEngine.MODE_WHISPER_API.equals(mode)) {
+            asrCfg = RamblerDirectAsrEngine.AsrConfig.forWhisperApi(
+                    endpoint, apiKey, model, RamblerDirectAsrEngine.DEFAULT_WHISPER_LANGUAGE, 15000);
+        } else {
+            asrCfg = RamblerDirectAsrEngine.AsrConfig.forGeminiAudio(apiKey, model, 15000);
+        }
+        RamblerByokCleanupEngine.Config byokCfg = readByokCleanupEnabled(context)
+                ? buildByokCleanupConfig(context)
+                : null;
+        return new RamblerDirectAsrController.Config(asrCfg, 60, true, byokCfg);
+    }
+
     public static String normalizeRowSwipeUndoMode(String mode) {
         if (ROW_SWIPE_MODE_DELETE_WORD.equals(mode)) {
             return ROW_SWIPE_MODE_DELETE_WORD;
@@ -1144,6 +1361,32 @@ public final class RamblerEnhancementsSettings {
             return prefs != null && prefs.edit().putBoolean(key, value).commit();
         } catch (Throwable err) {
             logWarningSafely("Failed to persist setting " + key, err);
+            return false;
+        }
+    }
+
+    private static String readCredentialString(Context context, String key, String fallback) {
+        SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+        if (prefs == null) {
+            return fallback;
+        }
+        try {
+            if (!prefs.contains(key)) {
+                return fallback;
+            }
+            String value = prefs.getString(key, fallback);
+            return value == null ? fallback : value;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static boolean writeCredentialString(Context context, String key, String value) {
+        try {
+            SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+            return prefs != null && prefs.edit().putString(key, value == null ? "" : value).commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist credential setting " + key, err);
             return false;
         }
     }
