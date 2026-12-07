@@ -306,6 +306,22 @@ public final class RamblerSpacebarTrigger {
             }
             seedAppContext(ctx);
 
+            // Tier 4: Optional Direct Bangladeshi Audio ASR override (OFF by default).
+            // When explicitly enabled, never silently fall through to stock Google Cloud Rambler
+            // on sensitive/incognito fields, missing mic permission, or an active transcription.
+            if (RamblerEnhancementsSettings.readDirectAsrEnabled(ctx)) {
+                android.inputmethodservice.InputMethodService liveIms =
+                        RamblerVoiceOrbRuntime.getActiveInputMethodService();
+                if (liveIms != null) {
+                    RamblerDirectAsrController.Config directCfg =
+                            RamblerEnhancementsSettings.buildDirectAsrControllerConfig(ctx);
+                    RamblerDirectAsrController.toggleOrStart(ctx, liveIms, directCfg);
+                }
+                pendingHoldRelease = false;
+                holdPointerId = MotionEvent.INVALID_POINTER_ID;
+                return true;
+            }
+
             Object agentic = resolveAgenticExtension(ctx);
             if (agentic == null) {
                 return false;

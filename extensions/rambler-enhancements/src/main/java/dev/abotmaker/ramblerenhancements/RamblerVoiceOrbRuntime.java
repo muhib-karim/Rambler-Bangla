@@ -89,6 +89,11 @@ public final class RamblerVoiceOrbRuntime {
         return latestSpeechLevel;
     }
 
+    /** Returns the currently captured Gboard {@link InputMethodService}, or {@code null}. */
+    public static InputMethodService getActiveInputMethodService() {
+        return activeService.get();
+    }
+
     static RamblerVoiceOrbView getOrbViewForTesting() {
         return orbViewRef.get();
     }

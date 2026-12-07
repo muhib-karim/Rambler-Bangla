@@ -494,8 +494,24 @@ public final class GboardRamblerBanglaLM {
                 || "প্যাকেট".equals(base);
     }
 
+    private static boolean isNumericUnitWord(String w) {
+        return "শতাংশ".equals(w) || "পার্সেন্ট".equals(w) || "টাকা".equals(w)
+                || "বছর".equals(w) || "দিন".equals(w) || "জন".equals(w)
+                || "মিনিট".equals(w) || "ঘণ্টা".equals(w) || "সেকেন্ড".equals(w)
+                || "হাজার".equals(w) || "লাখ".equals(w) || "কোটি".equals(w)
+                || "ডিগ্রি".equals(w) || "কেজি".equals(w) || "গ্রাম".equals(w)
+                || "লিটার".equals(w) || "মিটার".equals(w) || "কিলোমিটার".equals(w)
+                || "মাইল".equals(w) || "ফুট".equals(w) || "ইঞ্চি".equals(w)
+                || "পয়েন্ট".equals(w) || "নম্বর".equals(w) || "মাস".equals(w)
+                || "সপ্তাহ".equals(w) || "পৃষ্ঠা".equals(w) || "ডলার".equals(w)
+                || "ইউরো".equals(w) || "টি".equals(w) || "টা".equals(w) || "খানা".equals(w);
+    }
+
     private static boolean isBlockedContextualFlip(String obs, String cand, String prev, String next) {
         if (("আছি".equals(obs) && "আশি".equals(cand)) || ("আশি".equals(obs) && "আছি".equals(cand))) {
+            return true;
+        }
+        if ("আশি".equals(obs) && "আসি".equals(cand) && isNumericUnitWord(next)) {
             return true;
         }
         if ("আসি".equals(obs) && "আছি".equals(cand)) {
@@ -788,7 +804,8 @@ public final class GboardRamblerBanglaLM {
             if (protectedWords != null && protectedWords.contains(obs)) {
                 continue;
             }
-            if (GboardRamblerLoanSpell.isCuratedLoanOutput(obs)) {
+            if (GboardRamblerLoanSpell.isCuratedLoanOutput(obs)
+                    || GboardRamblerLoanRepair.isCanonicalLoanTarget(obs)) {
                 continue;
             }
             // Do not alter sub-tokens attached to a hyphen (e.g. সাব-কমিটি, বাংলা-ইংলিশ).
@@ -1090,7 +1107,8 @@ public final class GboardRamblerBanglaLM {
                         if (isOrthographyDowngrade(obs, cand) || isBlockedContextualFlip(obs, cand, prev, next)) {
                             continue;
                         }
-                        if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, 2)) {
+                        int maxSkelDist = (obsInVocab && GboardRamblerBanglaLexicon.isValid(obs)) ? 1 : 2;
+                        if (!GboardRamblerBanglaLexicon.editDistanceAtMost(obs, cand, maxSkelDist)) {
                             continue;
                         }
                         boolean prevExpCand = prev != null && findExplicitBigramQ(s, prev, cand) >= 0;
@@ -1110,6 +1128,8 @@ public final class GboardRamblerBanglaLM {
                 }
 
                 // 3. Level-3 dental<->retroflex & hasanta-tolerant skeleton (OOV / ultra-rare only, e.g. গন্তা -> ঘণ্টা)
+                // Never corrupt a valid in-vocabulary authoritative Bengali word (e.g. আষাঢ় -> আসার).
+                if (!(obsInVocab && GboardRamblerBanglaLexicon.isValid(obs))) {
                 String k3 = GboardRamblerBanglaLexicon.skeleton3(obs);
                 int[] ids3 = s.skel3Index.get(k3);
                 if (ids3 != null) {
@@ -1149,6 +1169,7 @@ public final class GboardRamblerBanglaLM {
                             bestTierA = cand;
                         }
                     }
+                }
                 }
             }
         }
@@ -1551,7 +1572,7 @@ public final class GboardRamblerBanglaLM {
                     throw new IllegalStateException("Invalid RBLM header");
                 }
                 int ver = u16(raw, 4);
-                if (ver != 1 && ver != 2 && ver != 3) {
+                if (ver != 1 && ver != 2 && ver != 3 && ver != 4) {
                     throw new IllegalStateException("Unsupported RBLM version: " + ver);
                 }
                 int vc = u16(raw, 6);
@@ -1691,7 +1712,7 @@ public final class GboardRamblerBanglaLM {
     }
 
     private static byte[] gunzipAll(byte[] gz) throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(1_900_000);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(3_200_000);
         byte[] buf = new byte[16384];
         try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(gz))) {
             int n;

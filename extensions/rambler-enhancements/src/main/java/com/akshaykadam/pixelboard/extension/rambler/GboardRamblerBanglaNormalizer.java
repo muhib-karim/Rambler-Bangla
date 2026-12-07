@@ -706,8 +706,13 @@ public final class GboardRamblerBanglaNormalizer {
                     String fixed = lookupSpellingFix(word);
                     if (fixed != null) {
                         word = fixed;
-                    } else if (!morphFixed && !GboardRamblerLoanSpell.isKnownLoanOutput(word)) {
-                        word = GboardRamblerBanglaLexicon.correctWord(word);
+                    } else if (!morphFixed) {
+                        String loanRepaired = GboardRamblerLoanRepair.repairWord(word);
+                        if (loanRepaired != null) {
+                            word = loanRepaired;
+                        } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(word)) {
+                            word = GboardRamblerBanglaLexicon.correctWord(word);
+                        }
                     }
                 }
 
@@ -791,9 +796,13 @@ public final class GboardRamblerBanglaNormalizer {
             }
         }
         // Contextual এখান -> এখন whenever NOT followed by থেকে / পর্যন্ত / হতে / দিয়ে / কার
-        // (bare এখান never stands alone in Bengali; Rambler ASR frequently slips এখন -> এখান).
-        if (out.contains("এখান ")) {
+        // (bare এখান never stands alone in Bengali; Rambler ASR frequently slips এখন -> এখান,
+        // including before sentence-final punctuation like "লিখছি এখান।").
+        if (out.contains("এখান")) {
             out = fixStandaloneEkhanToEkhon(out);
+        }
+        if (out.contains("পে না") || out.contains("ডে") || out.contains("ফলায়")) {
+            out = fixSpokenBdVerbSlips(out);
         }
         if (out.contains("জনি না")) {
             out = fixClauseFinalJoniNa(out);
@@ -971,23 +980,28 @@ public final class GboardRamblerBanglaNormalizer {
             }
             boolean leftBoundary = idx == 0 || !isBengaliWordChar(text.charAt(idx - 1));
             int after = idx + 4;
-            boolean rightSpace = after < n && Character.isWhitespace(text.charAt(after));
-            if (leftBoundary && rightSpace) {
-                int nw = after + 1;
-                while (nw < n && Character.isWhitespace(text.charAt(nw))) {
-                    nw++;
+            boolean rightBoundary = after == n || !isBengaliWordChar(text.charAt(after));
+            if (leftBoundary && rightBoundary) {
+                boolean skipPostposition = false;
+                if (after < n && Character.isWhitespace(text.charAt(after))) {
+                    int nw = after + 1;
+                    while (nw < n && Character.isWhitespace(text.charAt(nw))) {
+                        nw++;
+                    }
+                    int nwEnd = nw;
+                    while (nwEnd < n && isBengaliWordChar(text.charAt(nwEnd))) {
+                        nwEnd++;
+                    }
+                    String nextWord = text.substring(nw, nwEnd);
+                    if ("থেকে".equals(nextWord)
+                            || "পর্যন্ত".equals(nextWord)
+                            || "হতে".equals(nextWord)
+                            || "দিয়ে".equals(nextWord)
+                            || "কার".equals(nextWord)) {
+                        skipPostposition = true;
+                    }
                 }
-                int nwEnd = nw;
-                while (nwEnd < n && isBengaliWordChar(text.charAt(nwEnd))) {
-                    nwEnd++;
-                }
-                String nextWord = text.substring(nw, nwEnd);
-                if (!nextWord.isEmpty()
-                        && !"থেকে".equals(nextWord)
-                        && !"পর্যন্ত".equals(nextWord)
-                        && !"হতে".equals(nextWord)
-                        && !"দিয়ে".equals(nextWord)
-                        && !"কার".equals(nextWord)) {
+                if (!skipPostposition) {
                     sb.append(text, i, idx).append("এখন");
                     i = after;
                     continue;
@@ -1121,6 +1135,177 @@ public final class GboardRamblerBanglaNormalizer {
                     || "এক".equals(word);
         }
         return false;
+    }
+
+    /**
+     * In Pure Bangla mode ({@code banglaOnly == true}), morphophonemically attaches Bengali
+     * case/classifier suffixes onto converted loanwords or valid stems (e.g. {@code ইউটিউব-এর -> ইউটিউবের},
+     * {@code পডকাস্ট-এ -> পডকাস্টে}, {@code ইস্যু-টা -> ইস্যুটা}, {@code ভিডিও-এর -> ভিডিওর}) while
+     * leaving genuine hyphenated compounds ({@code বাংলা-ইংলিশ}, {@code সাব-কমিটি}) untouched.
+     */
+    static String tryJoinBanglaOnlyLoanCaseSuffix(String word, String suffix) {
+        if (word == null || word.length() < 2 || suffix == null || suffix.isEmpty()) {
+            return null;
+        }
+        char last = word.charAt(word.length() - 1);
+        if (last == '\u09cd' || last == '\u0981') {
+            return null;
+        }
+        boolean endsCons = (last >= '\u0995' && last <= '\u09b9')
+                || last == '\u09dc' || last == '\u09dd' || last == '\u09df';
+        boolean endsVowelOrSign = (last >= '\u09be' && last <= '\u09cc')
+                || (last >= '\u0985' && last <= '\u0994')
+                || last == '\u09d7';
+        if ("এর".equals(suffix)) {
+            if (endsCons) {
+                return word + "\u09c7\u09b0"; // ের
+            }
+            if (endsVowelOrSign) {
+                return word + "\u09b0"; // র (ভিডিওর, ডেটার, ইস্যুর)
+            }
+            return null;
+        }
+        if ("এ".equals(suffix)) {
+            if (endsCons) {
+                return word + "\u09c7"; // ে (পডকাস্টে, কোল্যাবে)
+            }
+            return null;
+        }
+        if ("টা".equals(suffix) || "টি".equals(suffix)
+                || "টার".equals(suffix) || "টির".equals(suffix)
+                || "টাকে".equals(suffix) || "টাতে".equals(suffix)
+                || "টায়".equals(suffix) || "টাও".equals(suffix) || "টাই".equals(suffix)
+                || "কে".equals(suffix) || "তে".equals(suffix)
+                || "গুলো".equals(suffix) || "গুলা".equals(suffix)
+                || "গুলোর".equals(suffix) || "গুলোকে".equals(suffix) || "গুলোতে".equals(suffix)) {
+            return word + suffix;
+        }
+        return null;
+    }
+
+    private static final Set<String> PAY_NA_PRECEDERS = buildSet(
+            "জায়গা", "সময়", "সুযোগ", "খুঁজে", "খুজে", "টাকা", "কাজ", "খাবার", "ঘুম",
+            "শান্তি", "খবর", "উত্তর", "রাস্তা", "পথ", "উপায়", "বুঝতে", "খাইতে", "খেতে",
+            "ঘুমাইতে", "ঘুমাতে", "দেখতে", "শুনতে", "যেতে", "যাইতে", "করতে", "বসতে",
+            "থাকতে", "পড়তে", "লিখতে", "বলতে", "আসতে", "চলতে", "দাঁড়াতে", "হাঁটতে",
+            "নিতে", "দিতে", "রাখতে", "খুলতে", "কিছু", "কোনো", "কোন");
+
+    private static final Set<String> DEY_VERB_PRECEDERS = buildSet(
+            "যায়", "খায়", "করে", "বলে", "নেয়", "আসে", "হয়", "চলে", "রাখে", "লিখে",
+            "পড়ে", "দেখে", "শুনে", "বসে", "পাঠিয়ে", "তুলে", "ছেড়ে", "বাদ", "বানিয়ে",
+            "দেখিয়ে", "শুনিয়ে", "বুঝিয়ে", "কিনে", "এনে", "ধরে", "রেখে");
+
+    private static final Set<String> FALAY_PRECEDERS = buildSet(
+            "ঘুমায়", "খায়", "যায়", "দেয়", "করে", "বলে", "কেটে", "মেরে", "ভেঙে",
+            "ছিঁড়ে", "উড়িয়ে", "নষ্ট", "শেষ", "বাদ", "ছেড়ে", "ভুলে", "হয়ে", "নিয়ে");
+
+    /**
+     * Strictly context-gated repair for spoken Bangladeshi acoustic slips:
+     * <ul>
+     *   <li>{@code <verb/noun> পে না} -> {@code পায় না} (never touches payment terms like বিকাশ পে)</li>
+     *   <li>{@code <verb> ডে} -> {@code দেয়} (never touches English loanwords like বার্থডে / টুডে)</li>
+     *   <li>{@code <verb> ফলায়} -> {@code ফালায়} (never touches agricultural ফসল ফলায়)</li>
+     * </ul>
+     */
+    private static String fixSpokenBdVerbSlips(String text) {
+        String out = text;
+        if (out.contains("পে না") && !userDictWords.contains("পে")) {
+            StringBuilder sb = null;
+            int n = out.length();
+            int last = 0;
+            int i = 0;
+            while (i < n) {
+                int idx = out.indexOf("পে না", i);
+                if (idx < 0) {
+                    break;
+                }
+                int end = idx + "পে না".length();
+                boolean leftOk = idx == 0 || !isAnyWordChar(out.charAt(idx - 1));
+                boolean rightOk = end == n || !isAnyWordChar(out.charAt(end));
+                if (leftOk && rightOk) {
+                    String prev = extractPrevWord(out, idx);
+                    if (PAY_NA_PRECEDERS.contains(prev) || (prev.length() >= 4 && prev.endsWith("ইতে"))) {
+                        if (sb == null) {
+                            sb = new StringBuilder(n + 8);
+                        }
+                        sb.append(out, last, idx).append("পায় না");
+                        last = end;
+                        i = end;
+                        continue;
+                    }
+                }
+                i = idx + 1;
+            }
+            if (sb != null) {
+                sb.append(out, last, n);
+                out = sb.toString();
+            }
+        }
+        if (out.contains("ডে") && !userDictWords.contains("ডে")) {
+            StringBuilder sb = null;
+            int n = out.length();
+            int last = 0;
+            int i = 0;
+            while (i < n) {
+                int idx = out.indexOf("ডে", i);
+                if (idx < 0) {
+                    break;
+                }
+                int end = idx + 2;
+                boolean leftOk = idx == 0 || !isAnyWordChar(out.charAt(idx - 1));
+                boolean rightOk = end == n || !isAnyWordChar(out.charAt(end));
+                if (leftOk && rightOk) {
+                    String prev = extractPrevWordCrossingComma(out, idx);
+                    if (DEY_VERB_PRECEDERS.contains(prev)) {
+                        if (sb == null) {
+                            sb = new StringBuilder(n + 8);
+                        }
+                        sb.append(out, last, idx).append("দেয়");
+                        last = end;
+                        i = end;
+                        continue;
+                    }
+                }
+                i = idx + 1;
+            }
+            if (sb != null) {
+                sb.append(out, last, n);
+                out = sb.toString();
+            }
+        }
+        if (out.contains("ফলায়") && !userDictWords.contains("ফলায়")) {
+            StringBuilder sb = null;
+            int n = out.length();
+            int last = 0;
+            int i = 0;
+            while (i < n) {
+                int idx = out.indexOf("ফলায়", i);
+                if (idx < 0) {
+                    break;
+                }
+                int end = idx + "ফলায়".length();
+                boolean leftOk = idx == 0 || !isAnyWordChar(out.charAt(idx - 1));
+                boolean rightOk = end == n || !isAnyWordChar(out.charAt(end));
+                if (leftOk && rightOk) {
+                    String prev = extractPrevWordCrossingComma(out, idx);
+                    if (FALAY_PRECEDERS.contains(prev)) {
+                        if (sb == null) {
+                            sb = new StringBuilder(n + 8);
+                        }
+                        sb.append(out, last, idx).append("ফালায়");
+                        last = end;
+                        i = end;
+                        continue;
+                    }
+                }
+                i = idx + 1;
+            }
+            if (sb != null) {
+                sb.append(out, last, n);
+                out = sb.toString();
+            }
+        }
+        return out;
     }
 
     private static boolean isBengaliWordChar(char c) {
