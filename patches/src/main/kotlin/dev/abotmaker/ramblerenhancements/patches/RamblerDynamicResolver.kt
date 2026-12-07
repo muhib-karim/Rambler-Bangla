@@ -31,6 +31,13 @@ internal data class FlagTargets(
     val insertIndex: Int,
 )
 
+internal data class HiddenFlagOverrideTargets(
+    val factoryClass: String,
+    val priorityClass: String,
+    val writerFactoryMethod: String,
+    val setBoolMethod: String,
+)
+
 internal data class AgenticExtensionTargets(
     val extensionClass: MutableClass,
     val contextConstructor: MutableMethod,
@@ -255,6 +262,8 @@ internal object RamblerDynamicResolver {
         "com/google/android/apps/inputmethod/libs/agenticdictation/extension/AgenticDictationExtension"
     private const val ABSTRACT_UI_CONTROLLER_LOG_TAG =
         "com/google/android/apps/inputmethod/libs/agenticdictation/ui/impl/AbstractRamblerUiController"
+    private const val FLAG_FACTORY_LOG_TAG =
+        "com/google/android/libraries/inputmethod/flag/FlagFactory"
 
     private const val FLOAT_BITS_0_25 = 0x3e800000
     private const val FLOAT_BITS_0_75 = 0x3f400000
@@ -477,6 +486,124 @@ internal object RamblerDynamicResolver {
             }
         }
         return null
+    }
+
+    /**
+     * Dynamically fingerprints Gboard's native OVERRIDE flag-writer pipeline
+     * ({@code FlagFactory.getWriter(FlagPriority.OVERRIDE).setBoolean(String, boolean)} —
+     * {@code okf.g(olk.OVERRIDE) -> okp/okq.e(String, boolean)} in 18.5.4) with zero hardcoded
+     * obfuscated names. Returns {@code null} (fail-closed) when the pattern is missing or ambiguous.
+     */
+    fun resolveHiddenFlagOverrideTargets(
+        context: BytecodePatchContext,
+        flagTargets: FlagTargets? = null,
+    ): HiddenFlagOverrideTargets? {
+        val priorityEnumDef = resolveFlagPriorityEnum(context, flagTargets) ?: return null
+
+        fun findSetBoolMethod(writerType: String): String? {
+            val visited = hashSetOf<String>()
+            val queue = mutableListOf(writerType)
+            val candidates = linkedSetOf<String>()
+            while (queue.isNotEmpty() && visited.size < 16) {
+                val nextType = queue.removeAt(0)
+                if (!visited.add(nextType)) continue
+                val def = context.classDefByOrNull(nextType) ?: continue
+                for (m in def.methods) {
+                    if ((m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                        (m.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                        m.returnType == "V" &&
+                        m.parameterTypes.size == 2 &&
+                        m.parameterTypes[0].toString() == STRING_TYPE &&
+                        m.parameterTypes[1].toString() == "Z"
+                    ) {
+                        candidates += m.name
+                    }
+                }
+                if (candidates.isNotEmpty()) {
+                    return candidates.singleOrNull()
+                }
+                for (iface in def.interfaces) {
+                    if (iface !in visited) queue += iface
+                }
+                val sup = def.superclass
+                if (sup != null && sup != OBJECT_TYPE && sup !in visited) {
+                    queue += sup
+                }
+            }
+            return null
+        }
+
+        val matches = mutableListOf<Triple<ClassDef, String, String>>()
+        context.classDefForEach { cls ->
+            for (m in cls.methods) {
+                if ((m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                    m.parameterTypes.size == 1 &&
+                    m.parameterTypes[0].toString() == priorityEnumDef.type &&
+                    m.returnType.startsWith("L") &&
+                    m.returnType.endsWith(";") &&
+                    m.returnType != priorityEnumDef.type
+                ) {
+                    val setBool = findSetBoolMethod(m.returnType)
+                    if (setBool != null) {
+                        matches += Triple(cls, m.name, setBool)
+                    }
+                }
+            }
+        }
+
+        val winner = when {
+            matches.size == 1 -> matches.single()
+            matches.size > 1 -> matches.filter { (cls, _, _) ->
+                cls.collectStrings().contains(FLAG_FACTORY_LOG_TAG)
+            }.singleOrNull() ?: return null
+            else -> return null
+        }
+
+        return HiddenFlagOverrideTargets(
+            factoryClass = descriptorToJavaName(winner.first.type),
+            priorityClass = descriptorToJavaName(priorityEnumDef.type),
+            writerFactoryMethod = winner.second,
+            setBoolMethod = winner.third,
+        )
+    }
+
+    private fun resolveFlagPriorityEnum(
+        context: BytecodePatchContext,
+        flagTargets: FlagTargets?,
+    ): ClassDef? {
+        if (flagTargets != null) {
+            val fromFlagClass = flagTargets.flagClass.staticFields
+                .asSequence()
+                .map { it.type }
+                .filter { it.startsWith("[L") && it.endsWith(";") }
+                .map { it.substring(1) }
+                .distinct()
+                .mapNotNull { context.classDefByOrNull(it) }
+                .filter { def ->
+                    def.superclass == "Ljava/lang/Enum;" &&
+                        findEnumFieldByName(def, "OVERRIDE") != null
+                }
+                .toList()
+            if (fromFlagClass.size == 1) {
+                return fromFlagClass.single()
+            }
+        }
+
+        val candidates = mutableListOf<ClassDef>()
+        context.classDefForEach { cls ->
+            if (cls.superclass == "Ljava/lang/Enum;" &&
+                cls.methods.any { m ->
+                    m.name == "<clinit>" &&
+                        m.containsString("OVERRIDE") &&
+                        m.containsString("PHENOTYPE") &&
+                        m.containsString("DEFAULT")
+                } &&
+                findEnumFieldByName(cls, "OVERRIDE") != null
+            ) {
+                candidates += cls
+            }
+        }
+        return candidates.singleOrNull()
     }
 
     fun resolveAgenticExtension(context: BytecodePatchContext): AgenticExtensionTargets {

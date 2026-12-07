@@ -1706,9 +1706,9 @@ public final class GboardRamblerScriptFix {
                     Thread.yield();
                     GboardRamblerLoanRepair.loadQuietlyIfNeeded();
                     Thread.yield();
-                    GboardRamblerCodeSwitchModel.preload();
+                    GboardRamblerCodeSwitchModel.loadQuietlyIfNeeded();
                     Thread.yield();
-                    GboardRamblerPunctuation.preload();
+                    GboardRamblerPunctuation.loadQuietlyIfNeeded();
                     Thread.yield();
                     GboardRamblerLoanSpell.loadQuietlyIfNeeded();
                     Thread.yield();
@@ -1756,6 +1756,140 @@ public final class GboardRamblerScriptFix {
         }
     }
 
+    private static final class CompactAsciiWordSet extends java.util.AbstractSet<java.lang.String> {
+        private final byte[] blob;
+        private final int[] offsets;
+        private final int count;
+
+        CompactAsciiWordSet(byte[] blob, int[] offsets, int count) {
+            this.blob = blob;
+            this.offsets = offsets;
+            this.count = count;
+        }
+
+        @Override
+        public int size() {
+            return count;
+        }
+
+        @Override
+        public boolean contains(java.lang.Object o) {
+            if (!(o instanceof java.lang.String)) {
+                return false;
+            }
+            java.lang.String s = (java.lang.String) o;
+            int sLen = s.length();
+            if (sLen == 0) {
+                return false;
+            }
+            int lo = 0;
+            int hi = count - 1;
+            byte[] b = blob;
+            int[] offs = offsets;
+            while (lo <= hi) {
+                int mid = (lo + hi) >>> 1;
+                int start = offs[mid];
+                int len = offs[mid + 1] - start;
+                int min = len < sLen ? len : sLen;
+                int cmp = 0;
+                for (int k = 0; k < min; k++) {
+                    int diff = (b[start + k] & 0xFF) - s.charAt(k);
+                    if (diff != 0) {
+                        cmp = diff;
+                        break;
+                    }
+                }
+                if (cmp == 0) {
+                    cmp = len - sLen;
+                }
+                if (cmp < 0) {
+                    lo = mid + 1;
+                } else if (cmp > 0) {
+                    hi = mid - 1;
+                } else {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public java.util.Iterator<java.lang.String> iterator() {
+            return new java.util.Iterator<java.lang.String>() {
+                private int idx = 0;
+
+                @Override
+                public boolean hasNext() {
+                    return idx < count;
+                }
+
+                @Override
+                public java.lang.String next() {
+                    if (idx >= count) {
+                        throw new java.util.NoSuchElementException();
+                    }
+                    int start = offsets[idx];
+                    int len = offsets[idx + 1] - start;
+                    idx++;
+                    return new java.lang.String(blob, start, len, java.nio.charset.StandardCharsets.US_ASCII);
+                }
+
+                @Override
+                public void remove() {
+                    throw new java.lang.UnsupportedOperationException();
+                }
+            };
+        }
+    }
+
+    private static java.util.Set<java.lang.String> buildCompactEnglishWordSet() {
+        java.lang.String[] chunks = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.CHUNKS;
+        int initBytes = java.lang.Math.max(1024, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.PACKED_BYTES);
+        int initWords = java.lang.Math.max(64, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.WORD_COUNT);
+        byte[] blob = new byte[initBytes];
+        int[] offsets = new int[initWords + 1];
+        int blobPos = 0;
+        int count = 0;
+        for (int c = 0; c < chunks.length; c++) {
+            java.lang.String chunk = chunks[c];
+            int len = chunk.length();
+            int start = 0;
+            while (start < len) {
+                while (start < len && chunk.charAt(start) == ' ') {
+                    start++;
+                }
+                if (start >= len) {
+                    break;
+                }
+                int end = start + 1;
+                while (end < len && chunk.charAt(end) != ' ') {
+                    end++;
+                }
+                int wLen = end - start;
+                if (count >= offsets.length - 1) {
+                    offsets = java.util.Arrays.copyOf(offsets, offsets.length * 2);
+                }
+                if (blobPos + wLen > blob.length) {
+                    blob = java.util.Arrays.copyOf(blob, java.lang.Math.max(blob.length * 2, blobPos + wLen + 1024));
+                }
+                offsets[count] = blobPos;
+                for (int k = start; k < end; k++) {
+                    blob[blobPos++] = (byte) chunk.charAt(k);
+                }
+                count++;
+                start = end + 1;
+            }
+        }
+        offsets[count] = blobPos;
+        if (blobPos != blob.length) {
+            blob = java.util.Arrays.copyOf(blob, blobPos);
+        }
+        if (count + 1 != offsets.length) {
+            offsets = java.util.Arrays.copyOf(offsets, count + 1);
+        }
+        return new CompactAsciiWordSet(blob, offsets, count);
+    }
+
     private static int ensureEnglishDictionaryOnly() {
         java.util.Set<java.lang.String> existing = ENGLISH;
         if (existing != null) {
@@ -1772,22 +1906,7 @@ public final class GboardRamblerScriptFix {
             synchronized (ENGLISH_LOAD_LOCK) {
                 existing = ENGLISH;
                 if (existing == null) {
-                    java.lang.String joined = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerEnglishWords.join();
-                    java.util.HashSet<java.lang.String> built = new java.util.HashSet<>(32768);
-                    int len = joined.length();
-                    int start = 0;
-                    for (int i = 0; i < len; i++) {
-                        if (joined.charAt(i) == ' ') {
-                            if (i > start) {
-                                built.add(joined.substring(start, i));
-                            }
-                            start = i + 1;
-                        }
-                    }
-                    if (start < len) {
-                        built.add(joined.substring(start));
-                    }
-                    java.util.Set<java.lang.String> frozen = java.util.Collections.unmodifiableSet(built);
+                    java.util.Set<java.lang.String> frozen = buildCompactEnglishWordSet();
                     ENGLISH = frozen;
                     existing = frozen;
                 }

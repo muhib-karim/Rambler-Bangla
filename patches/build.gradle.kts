@@ -92,11 +92,16 @@ val gboardWuSyncExtensionTasks = listOf(
     project(":extensions:extension").tasks.named("syncExtension"),
     project(":extensions:calculator").tasks.named("syncExtension"),
 )
+val ramblerSyncExtensionTask =
+    project(":extensions:rambler-enhancements").tasks.named("syncExtension")
 val syncExtensionTasks = gboardWuSyncExtensionTasks + listOf(
-    project(":extensions:rambler-enhancements").tasks.named("syncExtension"),
+    ramblerSyncExtensionTask,
 )
 val runtimeAbiOutputDirectories = gboardWuSyncExtensionTasks.map { task ->
     task.map { it.outputs.files.singleFile }
+}
+val ramblerRuntimeAbiOutputDirectory = ramblerSyncExtensionTask.map { task ->
+    task.outputs.files.singleFile
 }
 val compiledPatchClasses = layout.buildDirectory.dir("classes/kotlin/main")
 
@@ -252,6 +257,8 @@ tasks {
         runtimeAbiOutputDirectories.forEach { directory ->
             inputs.dir(directory).withPathSensitivity(PathSensitivity.RELATIVE)
         }
+        inputs.dir(ramblerRuntimeAbiOutputDirectory)
+            .withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(compiledPatchClasses)
             .withPathSensitivity(PathSensitivity.RELATIVE)
         doFirst {
@@ -261,6 +268,12 @@ tasks {
                 runtimeAbiOutputDirectories.joinToString(File.pathSeparator) { directory ->
                     directory.get().relativeTo(projectDir).invariantSeparatorsPath
                 },
+            )
+            systemProperty(
+                "rambler.runtimeAbiOutputDirectory",
+                ramblerRuntimeAbiOutputDirectory.get()
+                    .relativeTo(projectDir)
+                    .invariantSeparatorsPath,
             )
             systemProperty(
                 "gboard.compiledPatchClasses",
