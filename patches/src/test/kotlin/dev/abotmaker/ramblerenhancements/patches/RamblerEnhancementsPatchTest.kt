@@ -2393,180 +2393,6 @@ class RamblerEnhancementsPatchTest {
     }
 
     @Test
-    fun voiceOrbComputeInsetsHookCoversEveryReturnVoidPreservesBranchesIsIdempotentAndRangeSafe() {
-        val insetsParam = listOf(
-            com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
-                "Landroid/inputmethodservice/InputMethodService\$Insets;",
-                emptySet(),
-                null,
-            ),
-        )
-        // 21 registers (matching Lphr;->onComputeInsets in Gboard 18.5.4: p0=v19, p1=v20)
-        // with two return-void exits and a conditional branch jumping directly to the second return-void.
-        val computeInsets = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
-            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                "Lphr;",
-                "onComputeInsets",
-                insetsParam,
-                "V",
-                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
-                    com.android.tools.smali.dexlib2.AccessFlags.FINAL.value,
-                emptySet(),
-                emptySet(),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                    21,
-                    listOf(
-                        // idx 0, addr 0 (1): const/4 v0, 0
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
-                            com.android.tools.smali.dexlib2.Opcode.CONST_4,
-                            0,
-                            0,
-                        ),
-                        // idx 1, addr 1 (2): if-eqz v0, +3 -> addr 4 (idx 3)
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21t(
-                            com.android.tools.smali.dexlib2.Opcode.IF_EQZ,
-                            0,
-                            3,
-                        ),
-                        // idx 2, addr 3 (1): return-void (first exit)
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                        ),
-                        // idx 3, addr 4 (1): const/4 v1, 1
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
-                            com.android.tools.smali.dexlib2.Opcode.CONST_4,
-                            1,
-                            1,
-                        ),
-                        // idx 4, addr 5 (2): if-eqz v1, +3 -> addr 8 (idx 6, second return-void)
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21t(
-                            com.android.tools.smali.dexlib2.Opcode.IF_EQZ,
-                            1,
-                            3,
-                        ),
-                        // idx 5, addr 7 (1): const/4 v2, 2
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
-                            com.android.tools.smali.dexlib2.Opcode.CONST_4,
-                            2,
-                            2,
-                        ),
-                        // idx 6, addr 8 (1): return-void (second exit, branch target)
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                        ),
-                    ),
-                    emptyList(),
-                    emptyList(),
-                ),
-            ),
-        )
-
-        // Apply twice to verify idempotency.
-        installVoiceOrbComputeInsetsHook(computeInsets)
-        installVoiceOrbComputeInsetsHook(computeInsets)
-
-        val insns = computeInsets.implementation!!.instructions.toList()
-        val hookIndices = insns.indices.filter { idx ->
-            val ref = (insns[idx] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
-            ref?.definingClass == VOICE_ORB_RUNTIME_TYPE && ref.name == "adjustComputeInsets"
-        }
-        assertEquals("Expected exactly 2 adjustComputeInsets hooks (one per return-void)", 2, hookIndices.size)
-        for (hookIdx in hookIndices) {
-            val insn = insns[hookIdx]
-            assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, insn.opcode)
-            val range = insn as com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
-            assertEquals(19, range.startRegister)
-            assertEquals(2, range.registerCount)
-            assertEquals(
-                "Each adjustComputeInsets call must be immediately followed by return-void",
-                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                insns[hookIdx + 1].opcode,
-            )
-        }
-        val secondBranch = insns.filter { it.opcode == com.android.tools.smali.dexlib2.Opcode.IF_EQZ }[1]
-            as com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
-        assertEquals(
-            "Branch targeting return-void must land on adjustComputeInsets, not skip over it",
-            insns[hookIndices[1]].location.codeAddress,
-            secondBranch.target.location.codeAddress,
-        )
-
-        // Verify DEX serialization succeeds with valid instruction-aligned branch targets.
-        val owner = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
-            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-                "Lphr;",
-                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
-                "Landroid/inputmethodservice/InputMethodService;",
-                emptyList(),
-                null,
-                emptySet(),
-                emptyList(),
-                listOf(computeInsets),
-            ),
-        )
-        val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
-            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
-        )
-        pool.internClass(owner)
-        val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
-        pool.writeTo(store)
-        val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
-            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
-            com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
-        )
-        val serializedInsns = dex.classes.single().methods.single().implementation!!.instructions.toList()
-        val validOffsets = mutableSetOf<Int>()
-        var addr = 0
-        val addrByIdx = IntArray(serializedInsns.size)
-        for (idx in serializedInsns.indices) {
-            addrByIdx[idx] = addr
-            validOffsets.add(addr)
-            addr += serializedInsns[idx].codeUnits
-        }
-        for (idx in serializedInsns.indices) {
-            val insn = serializedInsns[idx]
-            if (insn is com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction) {
-                assertTrue("Branch offset must be non-zero", insn.codeOffset != 0)
-                assertTrue(
-                    "Branch target must land on a valid instruction boundary",
-                    (addrByIdx[idx] + insn.codeOffset) in validOffsets,
-                )
-            }
-        }
-
-        // Register-count safety: < 2 registers must fail closed.
-        val tinyMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
-            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                "Lphr;",
-                "onComputeInsets",
-                insetsParam,
-                "V",
-                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
-                emptySet(),
-                emptySet(),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                    1,
-                    listOf(
-                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                        ),
-                    ),
-                    emptyList(),
-                    emptyList(),
-                ),
-            ),
-        )
-        var threwTiny = false
-        try {
-            installVoiceOrbComputeInsetsHook(tinyMethod)
-        } catch (_: app.morphe.patcher.patch.PatchException) {
-            threwTiny = true
-        }
-        assertTrue("onComputeInsets with registerCount < 2 must fail closed", threwTiny)
-    }
-
-    @Test
     fun accessPointsPanelCompactHookPrependsRangeInvokeAtEntryAndIsIdempotent() {
         val intParams = listOf("I", "I").map {
             com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
@@ -3074,52 +2900,20 @@ class RamblerEnhancementsPatchTest {
             return out
         }
 
-        val dummyMethod = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
-            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                "Lphr;",
-                "onComputeInsets",
-                emptyList(),
-                "V",
-                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
-                emptySet(),
-                emptySet(),
-                com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(2),
-            ),
-        )
-
         val resolvedConfig = makeConfigClass()
         val resolvedState = RamblerPatchRunState().apply {
             selectedFeatures.add(RamblerFeature.VOICE_ORB)
             voiceOrbTargets = VoiceOrbTargets(
-                computeInsetsMethod = dummyMethod,
                 accessPointsPanelMeasureMethod = null,
-                imeManagerClass = "aaa",
-                imeManagerGetInstance = "getI",
-                imeManagerGetCurrent = "curE",
-                imeManagerSwitch = "swE",
-                enabledEntriesClass = "bbb",
-                enabledEntriesMethod = "allE",
-                switchSourceClass = "ccc",
-                switchSourceField = "lpF",
                 nativeToolbarClass = "ddd",
                 nativeToolbarOpen = "openV",
-                nativeToolbarClose = "closeV",
             )
         }
         rewriteDynamicConfigClinitOnClass(resolvedConfig, resolvedState)
         assertEquals(true, extractBooleans(resolvedConfig)["FEATURE_VOICE_ORB"])
         val resolvedStrings = extractStrings(resolvedConfig)
-        assertEquals("aaa", resolvedStrings["VOICE_ORB_IME_MANAGER_CLASS"])
-        assertEquals("getI", resolvedStrings["VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD"])
-        assertEquals("curE", resolvedStrings["VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD"])
-        assertEquals("swE", resolvedStrings["VOICE_ORB_IME_MANAGER_SWITCH_METHOD"])
-        assertEquals("bbb", resolvedStrings["VOICE_ORB_ENABLED_ENTRIES_CLASS"])
-        assertEquals("allE", resolvedStrings["VOICE_ORB_ENABLED_ENTRIES_METHOD"])
-        assertEquals("ccc", resolvedStrings["VOICE_ORB_SWITCH_SOURCE_CLASS"])
-        assertEquals("lpF", resolvedStrings["VOICE_ORB_SWITCH_SOURCE_FIELD"])
         assertEquals("ddd", resolvedStrings["VOICE_ORB_NATIVE_TOOLBAR_CLASS"])
         assertEquals("openV", resolvedStrings["VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD"])
-        assertEquals("closeV", resolvedStrings["VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD"])
 
         val defaultConfig = makeConfigClass()
         val defaultState = RamblerPatchRunState().apply {
@@ -3128,17 +2922,8 @@ class RamblerEnhancementsPatchTest {
         rewriteDynamicConfigClinitOnClass(defaultConfig, defaultState)
         assertEquals(false, extractBooleans(defaultConfig)["FEATURE_VOICE_ORB"])
         val defaultStrings = extractStrings(defaultConfig)
-        assertEquals("pga", defaultStrings["VOICE_ORB_IME_MANAGER_CLASS"])
-        assertEquals("F", defaultStrings["VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD"])
-        assertEquals("C", defaultStrings["VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD"])
-        assertEquals("l", defaultStrings["VOICE_ORB_IME_MANAGER_SWITCH_METHOD"])
-        assertEquals("peu", defaultStrings["VOICE_ORB_ENABLED_ENTRIES_CLASS"])
-        assertEquals("a", defaultStrings["VOICE_ORB_ENABLED_ENTRIES_METHOD"])
-        assertEquals("pfi", defaultStrings["VOICE_ORB_SWITCH_SOURCE_CLASS"])
-        assertEquals("c", defaultStrings["VOICE_ORB_SWITCH_SOURCE_FIELD"])
         assertEquals("msg", defaultStrings["VOICE_ORB_NATIVE_TOOLBAR_CLASS"])
         assertEquals("p", defaultStrings["VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD"])
-        assertEquals("k", defaultStrings["VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD"])
     }
 
     @Test

@@ -1056,8 +1056,8 @@ public final class GboardRamblerLoanSpell {
       addAll(s, GboardRamblerSentenceLang.BN_CONTENT);
       addAll(s, GboardRamblerSentenceLang.DEMOTION_EXEMPT);
       addAll(s, GboardRamblerSentenceLang.RETRO);
-      addAll(s, GboardRamblerSentenceLang.H.BANGLA_FUNC);
-      addAll(s, GboardRamblerSentenceLang.H.PROTECT_BN);
+      addAll(s, GboardRamblerSegmentLock.BANGLA_FUNC);
+      addAll(s, GboardRamblerSegmentLock.PROTECT_BN);
     } catch (Throwable e) {
       bumpDiagFailures();
       return null;
@@ -1218,7 +1218,21 @@ public final class GboardRamblerLoanSpell {
       for (int i = 0; i < out.length() && !bn; i++) { char c = out.charAt(i); bn = c >= '\u0980' && c <= '\u09ff'; }
       if (!bn || java.text.Normalizer.isNormalized(out, java.text.Normalizer.Form.NFC)) return out;
       HashSet<String> keep = new HashSet<>();
-      if (in != null) for (String t : in.split("\\s+")) { for (int i = 0; i < t.length(); i++) { char c = t.charAt(i); if (c >= '\u0980' && c <= '\u09ff') { keep.add(t); break; } } }
+      if (in != null) {
+        int inLen = in.length();
+        int idx = 0;
+        while (idx < inLen) {
+          while (idx < inLen && Character.isWhitespace(in.charAt(idx))) idx++;
+          int tokStart = idx;
+          boolean tokHasBn = false;
+          while (idx < inLen && !Character.isWhitespace(in.charAt(idx))) {
+            char c = in.charAt(idx);
+            if (c >= '\u0980' && c <= '\u09ff') tokHasBn = true;
+            idx++;
+          }
+          if (tokHasBn && idx > tokStart) keep.add(in.substring(tokStart, idx));
+        }
+      }
       StringBuilder sb = new StringBuilder(out.length() + 8);
       int i = 0, n = out.length();
       while (i < n) {

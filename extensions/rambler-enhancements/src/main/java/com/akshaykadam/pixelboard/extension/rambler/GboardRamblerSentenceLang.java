@@ -1,7 +1,5 @@
 package com.akshaykadam.pixelboard.extension.rambler;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -95,27 +93,6 @@ final class GboardRamblerSentenceLang {
   static final Pattern BN_DIGRAPH = Pattern.compile("(?:bh|dh|kh|jh|chh)(?:[aeiou]|t[aei]|s[aeio]|l[aeio])");
   static final Pattern HASHTAG = Pattern.compile("(?<![A-Za-z0-9_])#[A-Za-z0-9_]+");
 
-  /** Reflection handles for the shipped SegmentLock helpers (private there). Loaded inside the try. */
-  static final class H {
-    static final Method CONVERT_LOAN = m("convertLoan", String.class, String.class);
-    static final Method SINGLE_VOWEL = m("singleVowel", String.class);
-    static final Method INFLECTION = m("englishByInflection", String.class);
-    static final Method NEAR_ED1 = m("nearEnglishED1", String.class);
-    static final Collection<?> BANGLA_FUNC = (Collection<?>) f("BANGLA_FUNC");
-    static final Collection<?> PROTECT_BN = (Collection<?>) f("PROTECT_BN");
-    static final Collection<?> GARBLE = (Collection<?>) f("GARBLE_ALLOWLIST");
-    static final Pattern HANDLE_SPAN = (Pattern) f("HANDLE_SPAN");
-    static final Pattern TIME_SUFFIX = (Pattern) f("TIME_SUFFIX");
-    static Method m(String n, Class<?>... t) {
-      try { Method x = GboardRamblerSegmentLock.class.getDeclaredMethod(n, t); x.setAccessible(true); return x; }
-      catch (Exception e) { throw new IllegalStateException(n, e); }
-    }
-    static Object f(String n) {
-      try { Field x = GboardRamblerSegmentLock.class.getDeclaredField(n); x.setAccessible(true); return x.get(null); }
-      catch (Exception e) { throw new IllegalStateException(n, e); }
-    }
-  }
-
   static HashSet<String> set(String... a) { return new HashSet<>(Arrays.asList(a)); }
 
   /** Entry from SegmentLock.process (AUTO lane only). Returns null to request the old path. */
@@ -135,8 +112,6 @@ final class GboardRamblerSentenceLang {
 
   static boolean latin(char c) { return GboardRamblerScriptFix.isLatinLetter(c); }
 
-  static boolean bool(Method m, String a) throws Exception { return (Boolean) m.invoke(null, a); }
-
   static String run(String s, StringBuilder tr) {
     try { return run0(s, tr); } catch (RuntimeException e) { throw e; } catch (Exception e) { throw new IllegalStateException(e); }
   }
@@ -147,8 +122,8 @@ final class GboardRamblerSentenceLang {
     boolean[] prot = new boolean[n];
     mark(prot, GboardRamblerScriptFix.URL_SPAN.matcher(s), n);
     mark(prot, GboardRamblerScriptFix.EMAIL_SPAN.matcher(s), n);
-    mark(prot, H.HANDLE_SPAN.matcher(s), n);
-    mark(prot, H.TIME_SUFFIX.matcher(s), n);
+    mark(prot, GboardRamblerSegmentLock.HANDLE_SPAN.matcher(s), n);
+    mark(prot, GboardRamblerSegmentLock.TIME_SUFFIX.matcher(s), n);
     mark(prot, HASHTAG.matcher(s), n);
     mark(prot, GboardRamblerScriptFix.ALPHANUM_CODE_SPAN.matcher(s), n);
     Collection<?> english = GboardRamblerScriptFix.ENGLISH;
@@ -311,7 +286,7 @@ final class GboardRamblerSentenceLang {
       // English possessive "'s" (e.g. "Avon's", "Dhaka's") is never Romanized Banglish.
       if (ap >= 2 && lo.endsWith("'s")) return T_EN;
     }
-    if (bool(H.INFLECTION, lo)) return T_EN;
+    if (GboardRamblerSegmentLock.englishByInflection(lo)) return T_EN;
     if (GboardRamblerLoanSpell.OVERRIDE.containsKey(lo)
         || GboardRamblerLoanSpell.CURATED_BANGLA_LOANS.containsKey(lo)) {
       return T_EN;
@@ -1247,7 +1222,7 @@ final class GboardRamblerSentenceLang {
     if (t.length() == 1) {
       char c = t.charAt(0);
       if (c >= 'A' && c <= 'Z' && c != 'A' && c != 'I' && c != 'O' && c != 'E' && c != 'U') return LETTER[c - 'A'];
-      String v = (String) H.SINGLE_VOWEL.invoke(null, t);
+      String v = GboardRamblerSegmentLock.singleVowel(t);
       return v != null ? v : t;
     }
     if (t.equals(t.toUpperCase(Locale.US)) && !lo.equals(t) && t.length() <= 5
@@ -1265,7 +1240,7 @@ final class GboardRamblerSentenceLang {
         }
         return sb.toString();
       }
-      String v = (String) H.CONVERT_LOAN.invoke(null, lo, lo);  // NASA: read as a word
+      String v = GboardRamblerSegmentLock.convertLoan(lo, lo);  // NASA: read as a word
       return v != null && wellFormed(v) ? v : t;
     }
     if ("ta".equals(lo) && isDemonstrativeTa(prevBn, nextBn, clauseInitial)) {
@@ -1290,9 +1265,9 @@ final class GboardRamblerSentenceLang {
     if (!RETRO.contains(lo) && (bn || !(english.contains(lo) || GboardRamblerScriptFix.hasInternalUpper(t)))) {
       String collBn = GboardRamblerScriptFix.COLLISION_BANGLA.get(lo);
       a = collBn != null ? collBn : GboardRamblerScriptFix.convertToken(lo, lo, prevBn, nextBn);
-      b = (String) H.CONVERT_LOAN.invoke(null, t, lo);
+      b = GboardRamblerSegmentLock.convertLoan(t, lo);
     } else {
-      a = (String) H.CONVERT_LOAN.invoke(null, t, lo);
+      a = GboardRamblerSegmentLock.convertLoan(t, lo);
       b = GboardRamblerScriptFix.convertToken(lo, lo, prevBn, nextBn);
     }
     if (a != null && wellFormed(a)) return a;

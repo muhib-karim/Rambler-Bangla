@@ -39,6 +39,7 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerMuseStatsBridge;",
             "Ldev/abotmaker/ramblerenhancements/RamblerContactsRuntime;",
             "Ldev/abotmaker/ramblerenhancements/RamblerWaveformRuntime;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerWaveformEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerEnhancementsActivity;",
             "Ldev/abotmaker/ramblerenhancements/RamblerPlaygroundSection;",
             "Ldev/abotmaker/ramblerenhancements/RamblerStripMacroResolver;",

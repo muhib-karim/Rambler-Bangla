@@ -882,9 +882,6 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.writeMaxSessionSeconds(context, 900);
         RamblerEnhancementsSettings.writeVoiceSendEnabled(context, true);
         RamblerEnhancementsSettings.writeVoiceSendTriggers(context, "fire away");
-        RamblerEnhancementsSettings.writeVoiceOrbToolbarEnabled(context, false);
-        RamblerEnhancementsSettings.writeVoiceOrbAutoStart(context, false);
-        RamblerEnhancementsSettings.writeVoiceOrbActionKeys(context, false);
         RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
         RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, true);
         RamblerEnhancementsSettings.writeDirectToVoiceToolbar(context, true);
@@ -908,9 +905,6 @@ public final class RamblerEnhancementsTest {
         assertFalse("Private dictation history must not be included in backups",
                 exported.contains("Private secret"));
         assertTrue(exported.contains("\"banglaDigitsEnabled\": false"));
-        assertTrue(exported.contains("\"voiceOrbToolbarEnabled\": false"));
-        assertTrue(exported.contains("\"voiceOrbAutoStart\": false"));
-        assertTrue(exported.contains("\"voiceOrbActionKeys\": false"));
         assertTrue(exported.contains("\"nativeVoiceToolbarEnabled\": false"));
         assertTrue(exported.contains("\"autoCollapseOnMic\": true"));
         assertTrue(exported.contains("\"directToVoiceToolbar\": true"));
@@ -933,9 +927,6 @@ public final class RamblerEnhancementsTest {
         assertEquals(900, RamblerEnhancementsSettings.readMaxSessionSeconds(context));
         assertTrue(RamblerEnhancementsSettings.readVoiceSendEnabled(context));
         assertEquals("fire away", RamblerEnhancementsSettings.readVoiceSendTriggers(context));
-        assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
-        assertFalse(RamblerEnhancementsSettings.readVoiceOrbAutoStart(context));
-        assertFalse(RamblerEnhancementsSettings.readVoiceOrbActionKeys(context));
         assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
         assertTrue(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
         assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
@@ -2603,27 +2594,15 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
         try {
             // 1. Defaults (both normal unlocked context and null context)
-            assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(context));
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(context));
             assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
             assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
 
-            assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(null));
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(null));
-            assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(null));
             assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(null));
             assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
 
-            // 2. All 6 keys are registered as live toggle keys
-            assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
-                    RamblerEnhancementsSettings.PREF_KEY_VOICE_ORB_TOOLBAR));
-            assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
-                    RamblerEnhancementsSettings.PREF_KEY_VOICE_ORB_AUTO_START));
-            assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
-                    RamblerEnhancementsSettings.PREF_KEY_VOICE_ORB_ACTION_KEYS));
+            // 2. Active Voice Toolbar keys are registered as live toggle keys
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
                     RamblerEnhancementsSettings.PREF_KEY_NATIVE_VOICE_TOOLBAR));
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
@@ -2631,14 +2610,12 @@ public final class RamblerEnhancementsTest {
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
                     RamblerEnhancementsSettings.PREF_KEY_DIRECT_TO_VOICE_TOOLBAR));
 
-            // 3. Backwards compatibility: older backup omitting the 6 keys leaves current values intact
-            RamblerEnhancementsSettings.writeVoiceOrbToolbarEnabled(context, false);
+            // 3. Backwards compatibility: older backup omitting these keys leaves current values intact
             RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, true);
             String legacyBackup = "{\"schemaVersion\":1,\"behavior\":{\"stripTrailingPeriod\":true}}";
             RamblerBackupManager.ImportResult legacyRes =
                     RamblerBackupManager.importJson(context, legacyBackup);
             assertTrue(legacyRes.message, legacyRes.success);
-            assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
             assertTrue(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
 
             // 4. SECTION_VOICE_ORB routing, title, and navigation

@@ -425,6 +425,7 @@ public final class RamblerDictationStats {
             logWarningSafely("onVoiceStart stats hook failed", throwable);
         }
         RamblerLearnedFixesTracker.onVoiceStart();
+        RamblerWaveformRuntime.onVoiceStart();
         RamblerDictationHaptics.playListeningCue(true);
         RamblerDictationSounds.playCue(RamblerDictationSounds.Cue.START);
     }
@@ -481,6 +482,7 @@ public final class RamblerDictationStats {
         if (shouldPlayCancelCue) {
             RamblerDictationHaptics.playCancelCue();
         }
+        RamblerWaveformRuntime.onVoiceAbort();
     }
 
     /** Hook called at entry of {@code AgenticDictationExtension.onVoiceError}. */
@@ -540,6 +542,7 @@ public final class RamblerDictationStats {
         }
         if (shouldPlayErrorCue) {
             RamblerDictationHaptics.playErrorCue();
+            RamblerWaveformRuntime.onVoiceAbort();
         }
     }
 
@@ -604,6 +607,7 @@ public final class RamblerDictationStats {
                 consumeSessionTimestamps();
                 return;
             }
+            RamblerWaveformRuntime.onDictationCommitted();
             int words = countWords(trimmed);
             boolean statsEnabled = RamblerEnhancementsSettings.readStatsEnabled(context);
 

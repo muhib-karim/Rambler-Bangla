@@ -89,19 +89,34 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final String[] LISTENING_VALUES = {
             RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
             RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE,
+            RamblerWaveformSettings.LISTENING_LIQUID_RIBBON,
+            RamblerWaveformSettings.LISTENING_SPECTRUM_BARS,
+            RamblerWaveformSettings.LISTENING_AURORA_WAVE,
+            RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
+            RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
     };
     private static final String[] LISTENING_LABELS = {
             "Hex Dot Scope",
             "Hex Android Wave",
+            "Liquid Ribbon",
+            "Spectrum Bars",
+            "Aurora Wave",
+            "Voice Filament",
+            "Particle Stream",
             "Gboard Default",
             "Gboard Default (Gradient)"
     };
     private static final String[] LISTENING_DESCS = {
             "Braided dual-trace dot oscilloscope with phosphor trails (Hex macOS/iOS).",
             "7-row scrolling dot sine wave driven by live speech level (Hex Android).",
-            "Disable Hex animations and use Gboard's stock Rambler light bar.",
+            "Three overlapping translucent harmonic silk ribbons with an incandescent crest.",
+            "Center-mirrored studio EQ capsules with spring-damped peak-hold caps.",
+            "Flowing luminous aurora curtains crowned by a razor-sharp horizon spline.",
+            "Analog CRT phosphor oscilloscope spline with dual fading ghost-echo trails.",
+            "Center-emitting stardust embers with velocity micro-streaks and soft halos.",
+            "Disable custom animations and use Gboard's stock Rambler light bar.",
             "Gboard's stock bar in its four-colour GLIF gradient look, which Gboard itself "
                     + "switches to while it listens."
     };
@@ -109,17 +124,29 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final String[] PROCESSING_VALUES = {
             RamblerWaveformSettings.PROCESSING_FLOW,
             RamblerWaveformSettings.PROCESSING_PULSE,
-            RamblerWaveformSettings.PROCESSING_SWEEP
+            RamblerWaveformSettings.PROCESSING_SWEEP,
+            RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
+            RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
+            RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
+            RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER
     };
     private static final String[] PROCESSING_LABELS = {
             "Flow",
             "Pulse",
-            "Sweep"
+            "Sweep",
+            "Comet Orbit",
+            "Thinking Wave",
+            "Harmonic Ripple",
+            "Prism Shimmer"
     };
     private static final String[] PROCESSING_DESCS = {
             "Braid keeps turning while light flows left to right.",
             "Light rings pulse outward from the center.",
-            "Braid flattens into a line and a light beam sweeps back and forth."
+            "Braid flattens into a line and a light beam sweeps back and forth.",
+            "Three glowing beads glide along a figure-8 Lissajous orbit with comet tails.",
+            "Calm breathing dual silk ribbon with a bright traveling phase crest.",
+            "Symmetrical center-out cosine ripple gliding across rounded studio bars.",
+            "Translucent AI thinking capsule with dual counter-traveling shimmer highlights."
     };
 
     private static final String[] COLOR_VALUES = {
@@ -328,10 +355,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                     SECTION_PLAYGROUND,
                     "playground test live trace debug fix learn simulator"),
             new SettingsSearchEntry(
-                    "Waveform animation (Hex)",
-                    "Hex Dot Scope, Hex Android Wave, listening/processing colors, glow, and dot spacing.",
+                    "Waveform animation (Hex & Studio)",
+                    "Hex Dot Scope, Liquid Ribbon, Spectrum Bars, Aurora Wave, Voice Filament, Particle Stream & 7 processing effects.",
                     SECTION_WAVEFORM,
-                    "waveform hex dot scope android wave color glow halo listening processing bar"),
+                    "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle comet orbit prism shimmer color glow halo listening processing bar"),
             new SettingsSearchEntry(
                     "Voice Toolbar (Seamless voice typing)",
                     "Unlock Gboard's Voice Toolbar, auto-collapse on mic tap, and direct voice toolbar mode.",
@@ -2518,7 +2545,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         addRow(
                 "Listening animation",
-                "Plays while you speak. Choose Hex Dot Scope, Hex Android Wave, or Gboard Default.",
+                "Plays while you speak. Choose from 7 custom waveforms or Gboard Default.",
                 displayListening(snapshot.getListeningStyle()),
                 true,
                 () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
