@@ -23,6 +23,11 @@ local.properties
 *.apks
 
 # Local agent / maintainer workspace notes (never track publicly)
+# Root /AGENTS.md and /CLAUDE.md are tracked coding agreements; nested copies stay ignored.
+AGENTS.md
+CLAUDE.md
+!/AGENTS.md
+!/CLAUDE.md
 HANDOFF.md
 SKILLS_USED.md
 docs/PROJECT_BRAIN.md
