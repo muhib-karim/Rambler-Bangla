@@ -307,7 +307,7 @@ public final class GboardRamblerPunctuation {
         }
 
         if (text.length() <= SINGLE_CHUNK_MAX_CHARS) {
-            return punctuateChunk(s, text, mode);
+            return punctuateChunk(s, text, mode, true);
         }
 
         // Long single-line dictation (> 512 chars, <= 2048 chars): split at safe word/clause boundaries
@@ -319,7 +319,7 @@ public final class GboardRamblerPunctuation {
             int remaining = n - pos;
             if (remaining <= SINGLE_CHUNK_MAX_CHARS) {
                 String chunk = text.substring(pos, n);
-                String pChunk = punctuateChunk(s, chunk, mode);
+                String pChunk = punctuateChunk(s, chunk, mode, true);
                 out.append(pChunk);
                 if (!pChunk.equals(chunk)) {
                     changed = true;
@@ -343,7 +343,9 @@ public final class GboardRamblerPunctuation {
             }
             if (chunkEnd > pos) {
                 String chunk = text.substring(pos, chunkEnd);
-                String pChunk = punctuateChunk(s, chunk, mode);
+                // Non-final chunk: do not treat chunk boundary as utterance EOS so mid-sentence
+                // splits never receive spurious terminal '।' or '?'.
+                String pChunk = punctuateChunk(s, chunk, mode, false);
                 out.append(pChunk);
                 if (!pChunk.equals(chunk)) {
                     changed = true;
@@ -432,7 +434,8 @@ public final class GboardRamblerPunctuation {
         return count;
     }
 
-    private static String punctuateChunk(Snapshot s, String text, String mode) {
+    private static String punctuateChunk(
+            Snapshot s, String text, String mode, boolean allowTerminalPunct) {
         // Split into alternating word & whitespace spans
         ArrayList<String> spans = new ArrayList<>();
         ArrayList<Integer> wordSpanIndices = new ArrayList<>();
@@ -487,9 +490,9 @@ public final class GboardRamblerPunctuation {
         char[] insertAfter = new char[wCount];
         boolean changed;
         if (s.version >= 2 && s.trans != null) {
-            changed = decodeViterbiV2(s, words, vocabIds, dariOnly, insertAfter);
+            changed = decodeViterbiV2(s, words, vocabIds, dariOnly, allowTerminalPunct, insertAfter);
         } else {
-            changed = decodeLogRegV1(s, words, vocabIds, dariOnly, insertAfter);
+            changed = decodeLogRegV1(s, words, vocabIds, dariOnly, allowTerminalPunct, insertAfter);
         }
 
         if (!changed) {
@@ -515,6 +518,7 @@ public final class GboardRamblerPunctuation {
             ArrayList<String> words,
             int[] vocabIds,
             boolean dariOnly,
+            boolean allowTerminalPunct,
             char[] insertAfter) {
         int wCount = words.size();
         boolean changed = false;
@@ -524,11 +528,11 @@ public final class GboardRamblerPunctuation {
 
         for (int idx = 0; idx < wCount; idx++) {
             String w = words.get(idx);
-            boolean isEnd = (idx == wCount - 1);
+            boolean isEnd = allowTerminalPunct && (idx == wCount - 1);
             if (!isPunctuatableToken(w, isEnd)) {
                 continue;
             }
-            scorePosition(s, words, vocabIds, idx, logits);
+            scorePosition(s, words, vocabIds, idx, allowTerminalPunct, logits);
             softmax(logits, probs);
 
             int best = 0;
@@ -562,6 +566,7 @@ public final class GboardRamblerPunctuation {
             ArrayList<String> words,
             int[] vocabIds,
             boolean dariOnly,
+            boolean allowTerminalPunct,
             char[] insertAfter) {
         int wCount = words.size();
         float[][] emit = new float[wCount][NUM_CLASSES];
@@ -572,7 +577,7 @@ public final class GboardRamblerPunctuation {
         boolean hasRawEndComma = false;
         for (int t = 0; t < wCount; t++) {
             String w = words.get(t);
-            boolean isEnd = (t == wCount - 1);
+            boolean isEnd = allowTerminalPunct && (t == wCount - 1);
             if (!isPunctuatableToken(w, isEnd)) {
                 emit[t][0] = 0f;
                 emit[t][1] = NEG_INF;
@@ -580,7 +585,7 @@ public final class GboardRamblerPunctuation {
                 emit[t][3] = NEG_INF;
                 continue;
             }
-            scorePosition(s, words, vocabIds, t, emit[t]);
+            scorePosition(s, words, vocabIds, t, allowTerminalPunct, emit[t]);
             if (isEnd) {
                 // Save unmasked end-comma logit for post-Viterbi softmax parity with Python trainer
                 rawEndComma = emit[t][1];
@@ -628,7 +633,7 @@ public final class GboardRamblerPunctuation {
             }
         }
 
-        // Termination with EOS end transitions
+        // Termination with EOS end transitions (only on final utterance chunk)
         int bestLast = 0;
         float bestFinal = NEG_INF;
         int lastIdx = wCount - 1;
@@ -637,7 +642,7 @@ public final class GboardRamblerPunctuation {
             if (prevDp <= NEG_INF_CHECK) {
                 continue;
             }
-            float score = prevDp + s.endTrans[c];
+            float score = allowTerminalPunct ? (prevDp + s.endTrans[c]) : prevDp;
             if (score > bestFinal) {
                 bestFinal = score;
                 bestLast = c;
@@ -659,7 +664,7 @@ public final class GboardRamblerPunctuation {
         // and no relative/indirect clause marker, ensure terminal "?" is not drowned out by
         // Wikipedia-declarative verb priors (হন/করেন/হয়/যায়/যান).
         boolean forcedTerminalQmark = false;
-        if (!dariOnly && wCount >= 4 && isPunctuatableToken(words.get(lastIdx), true)
+        if (allowTerminalPunct && !dariOnly && wCount >= 4 && isPunctuatableToken(words.get(lastIdx), true)
                 && (states[lastIdx] == 0 || states[lastIdx] == 2)) {
             int qWinStart = Math.max(0, lastIdx - 14);
             boolean hasStrongWh = false;
@@ -695,7 +700,7 @@ public final class GboardRamblerPunctuation {
             if (st == 0) {
                 continue;
             }
-            boolean isEnd = (t == lastIdx);
+            boolean isEnd = allowTerminalPunct && (t == lastIdx);
             if (!isEnd && lastPunctIdx >= 0 && (t - lastPunctIdx) < 2) {
                 continue;
             }
@@ -751,7 +756,12 @@ public final class GboardRamblerPunctuation {
     }
 
     private static void scorePosition(
-            Snapshot s, ArrayList<String> words, int[] vocabIds, int idx, float[] logits) {
+            Snapshot s,
+            ArrayList<String> words,
+            int[] vocabIds,
+            int idx,
+            boolean allowTerminalPunct,
+            float[] logits) {
         int V = s.vocabCount;
         int S = s.suffixBuckets;
         int D = s.numDense;
@@ -816,7 +826,8 @@ public final class GboardRamblerPunctuation {
         }
 
         // Dense structural features (0..23 shared by v1 & v2; 24..31 active in v2 when D >= 32)
-        boolean isEnd = idx == n - 1;
+        boolean isEnd = allowTerminalPunct && (idx == n - 1);
+        int tailAfter = allowTerminalPunct ? (n - 1 - idx) : (n - 1 - idx + 4);
         int winStart = Math.max(0, idx - 12);
         boolean hasWhInWin = false;
         for (int k = winStart; k <= idx; k++) {
@@ -832,8 +843,8 @@ public final class GboardRamblerPunctuation {
         addDense(s, logits, D, 1, idx == 0 ? 1f : 0f);
         addDense(s, logits, D, 2, idx >= 3 ? 1f : 0f);
         addDense(s, logits, D, 3, idx >= 6 ? 1f : 0f);
-        addDense(s, logits, D, 4, (n - 1 - idx) >= 2 ? 1f : 0f);
-        addDense(s, logits, D, 5, (n - 1 - idx) >= 4 ? 1f : 0f);
+        addDense(s, logits, D, 4, tailAfter >= 2 ? 1f : 0f);
+        addDense(s, logits, D, 5, tailAfter >= 4 ? 1f : 0f);
         addDense(s, logits, D, 6, INTERROGATIVES.contains(w) ? 1f : 0f);
         addDense(s, logits, D, 7, (nxt != null && INTERROGATIVES.contains(nxt)) ? 1f : 0f);
         addDense(s, logits, D, 8, (nxt != null && CLAUSE_STARTERS.contains(nxt)) ? 1.5f : 0f);

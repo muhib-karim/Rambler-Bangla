@@ -2517,7 +2517,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("39.0.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("39.0.1", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();
@@ -2604,16 +2604,16 @@ public final class RamblerEnhancementsTest {
             assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(context));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(context));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(context));
-            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
-            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
 
             assertFalse(RamblerEnhancementsSettings.readVoiceOrbToolbarEnabled(null));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbAutoStart(null));
             assertTrue(RamblerEnhancementsSettings.readVoiceOrbActionKeys(null));
-            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
+            assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(null));
-            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
+            assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
 
             // 2. All 6 keys are registered as live toggle keys
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(
@@ -2721,6 +2721,19 @@ public final class RamblerEnhancementsTest {
             assertTrue(RamblerEnhancementsSettings.migrateV3801DefaultsIfNeeded(context));
             assertTrue(RamblerEnhancementsSettings.readByokCleanupEnabled(context));
             assertTrue(RamblerEnhancementsSettings.readDirectAsrEnabled(context));
+
+            // 6. One-time v39.0.1 upgrade migration restores Google's native Voice Toolbar in grid menu
+            //    while keeping auto-collapse OFF, and preserves explicit user opt-out afterwards.
+            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertTrue(RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(context));
+            assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+            assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+            assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
+
+            RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
+            assertFalse(RamblerEnhancementsSettings.migrateV3901DefaultsIfNeeded(context));
+            assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
         } finally {
             RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC = prevPhonetic;
             RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT = prevLite;

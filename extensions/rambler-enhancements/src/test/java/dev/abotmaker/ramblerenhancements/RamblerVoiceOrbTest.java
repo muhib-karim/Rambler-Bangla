@@ -77,6 +77,17 @@ public final class RamblerVoiceOrbTest {
     private String prevNativeToolbarClass;
     private String prevNativeToolbarOpen;
     private String prevNativeToolbarClose;
+    private String prevVtSelectorClass;
+    private String prevVtSelectorMethod;
+    private String prevVtEventSourceField;
+    private String prevVtApSourceClass;
+    private String prevVtApSourceField;
+    private String prevVtNotifGetMethod;
+    private String prevVtNotifListField;
+    private String prevVtNotifIsRambler;
+    private String prevVtNotifEndRambler;
+    private String prevVtModeEnumClass;
+    private String prevVtModeEnumVoiceField;
     private String prevApController;
     private String prevApOrderField;
     private String prevApRegister;
@@ -112,6 +123,17 @@ public final class RamblerVoiceOrbTest {
         prevNativeToolbarClass = RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_CLASS;
         prevNativeToolbarOpen = RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD;
         prevNativeToolbarClose = RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD;
+        prevVtSelectorClass = RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS;
+        prevVtSelectorMethod = RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD;
+        prevVtEventSourceField = RamblerDynamicConfig.VOICE_TOOLBAR_EVENT_SOURCE_FIELD;
+        prevVtApSourceClass = RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS;
+        prevVtApSourceField = RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD;
+        prevVtNotifGetMethod = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD;
+        prevVtNotifListField = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD;
+        prevVtNotifIsRambler = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD;
+        prevVtNotifEndRambler = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD;
+        prevVtModeEnumClass = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_CLASS;
+        prevVtModeEnumVoiceField = RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD;
         prevApController = RamblerDynamicConfig.AP_CONTROLLER_CLASS;
         prevApOrderField = RamblerDynamicConfig.AP_CONTROLLER_ORDER_HELPER_FIELD;
         prevApRegister = RamblerDynamicConfig.AP_CONTROLLER_REGISTER_METHOD;
@@ -139,6 +161,7 @@ public final class RamblerVoiceOrbTest {
     @After
     public void tearDown() {
         RamblerVoiceOrbRuntime.resetForTesting();
+        RamblerVoiceToolbarRuntime.resetForTesting();
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(null);
         RamblerSpacebarTrigger.resetForTesting();
         RamblerToolbarAccessPoint.clearCacheForTesting();
@@ -163,6 +186,17 @@ public final class RamblerVoiceOrbTest {
         RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_CLASS = prevNativeToolbarClass;
         RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD = prevNativeToolbarOpen;
         RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_CLOSE_METHOD = prevNativeToolbarClose;
+        RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS = prevVtSelectorClass;
+        RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD = prevVtSelectorMethod;
+        RamblerDynamicConfig.VOICE_TOOLBAR_EVENT_SOURCE_FIELD = prevVtEventSourceField;
+        RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS = prevVtApSourceClass;
+        RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD = prevVtApSourceField;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD = prevVtNotifGetMethod;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD = prevVtNotifListField;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD = prevVtNotifIsRambler;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD = prevVtNotifEndRambler;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_CLASS = prevVtModeEnumClass;
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD = prevVtModeEnumVoiceField;
         RamblerDynamicConfig.AP_CONTROLLER_CLASS = prevApController;
         RamblerDynamicConfig.AP_CONTROLLER_ORDER_HELPER_FIELD = prevApOrderField;
         RamblerDynamicConfig.AP_CONTROLLER_REGISTER_METHOD = prevApRegister;
@@ -654,31 +688,44 @@ public final class RamblerVoiceOrbTest {
         assertEquals(Long.valueOf(2L), RamblerFlagRuntime.applyFlagByName(
                 null, RamblerFlagRuntime.AD_ACTIVATION_TYPE_FLAG, Long.valueOf(1L)));
 
-        // Native Voice Toolbar defaults: all 7 experimental Seamless Voice Typing flags OFF by default
+        // Native Voice Toolbar v39.0.1 defaults: grid menu option + direct-to-voice-toolbar ON,
+        // auto-collapse on first mic tap OFF (so normal full-keyboard typing stays unaffected).
         FakeLiveFlag directDictFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.CONFIG_GLOBAL_DIRECT_TO_DICTATION_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.CONFIG_GLOBAL_DIRECT_TO_DICTATION_FLAG, Boolean.FALSE);
         FakeLiveFlag showApFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.SHOW_DIRECT_TO_DICTATION_ACCESS_POINT_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.SHOW_DIRECT_TO_DICTATION_ACCESS_POINT_FLAG, Boolean.FALSE);
         FakeLiveFlag widgetFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.ENABLE_VOICE_WIDGET_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.ENABLE_VOICE_WIDGET_FLAG, Boolean.FALSE);
         FakeLiveFlag actionKeyFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.ENABLE_ACTION_KEY_ON_VOICE_TOOLBAR_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.ENABLE_ACTION_KEY_ON_VOICE_TOOLBAR_FLAG, Boolean.FALSE);
         FakeLiveFlag gradientFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.GRADIENT_ANIMATION_ON_COLLAPSE_BUTTON_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.GRADIENT_ANIMATION_ON_COLLAPSE_BUTTON_FLAG, Boolean.FALSE);
         FakeLiveFlag autoCollapseFlag = new FakeLiveFlag(
                 RamblerFlagRuntime.AUTO_COLLAPSE_KEYBOARD_ON_MIC_FLAG, Boolean.TRUE);
         FakeLiveFlag directToolbarFlag = new FakeLiveFlag(
-                RamblerFlagRuntime.ENABLE_GLOBAL_DIRECT_TO_VOICE_TOOLBAR_FLAG, Boolean.TRUE);
+                RamblerFlagRuntime.ENABLE_GLOBAL_DIRECT_TO_VOICE_TOOLBAR_FLAG, Boolean.FALSE);
 
-        assertEquals(Boolean.FALSE, directDictFlag.recomputeAndGet());
-        assertEquals(Boolean.FALSE, showApFlag.recomputeAndGet());
-        assertEquals(Boolean.FALSE, widgetFlag.recomputeAndGet());
-        assertEquals(Boolean.FALSE, actionKeyFlag.recomputeAndGet());
-        assertEquals(Boolean.FALSE, gradientFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, directDictFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, showApFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, widgetFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, actionKeyFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, gradientFlag.recomputeAndGet());
         assertEquals(Boolean.FALSE, autoCollapseFlag.recomputeAndGet());
-        assertEquals(Boolean.FALSE, directToolbarFlag.recomputeAndGet());
+        assertEquals(Boolean.TRUE, directToolbarFlag.recomputeAndGet());
 
         // Live toggling updates cached flags immediately on refreshLiveFlags()
+        RamblerFlagRuntime.setNativeVoiceToolbarOverrideForTesting(Boolean.FALSE);
+        RamblerFlagRuntime.setAutoCollapseOnMicOverrideForTesting(Boolean.TRUE);
+        RamblerFlagRuntime.setDirectToVoiceToolbarOverrideForTesting(Boolean.TRUE);
+        RamblerFlagRuntime.refreshLiveFlags();
+
+        assertEquals(Boolean.FALSE, directDictFlag.currentValue);
+        assertEquals(Boolean.FALSE, widgetFlag.currentValue);
+        assertEquals(Boolean.FALSE, autoCollapseFlag.currentValue);
+        assertEquals(Boolean.FALSE, directToolbarFlag.currentValue);
+        assertTrue(directDictFlag.notifyCount > 0);
+        assertTrue(directToolbarFlag.notifyCount > 0);
+
         RamblerFlagRuntime.setNativeVoiceToolbarOverrideForTesting(Boolean.TRUE);
         RamblerFlagRuntime.setAutoCollapseOnMicOverrideForTesting(Boolean.TRUE);
         RamblerFlagRuntime.setDirectToVoiceToolbarOverrideForTesting(Boolean.TRUE);
@@ -688,8 +735,107 @@ public final class RamblerVoiceOrbTest {
         assertEquals(Boolean.TRUE, widgetFlag.currentValue);
         assertEquals(Boolean.TRUE, autoCollapseFlag.currentValue);
         assertEquals(Boolean.TRUE, directToolbarFlag.currentValue);
-        assertTrue(directDictFlag.notifyCount > 0);
         assertTrue(autoCollapseFlag.notifyCount > 0);
+    }
+
+    @Test
+    public void voiceToolbarRuntimeMirrorsRamblerOrNormalVoiceAndRestoresToolbarOnIdle() {
+        Application app = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.clearForTesting();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerVoiceToolbarRuntime.resetForTesting();
+
+        RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS = FakeRamblerSelector.class.getName();
+        RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_METHOD = "b";
+        RamblerDynamicConfig.VOICE_TOOLBAR_EVENT_SOURCE_FIELD = "l";
+        RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_CLASS = FakeAccessPointSource.class.getName();
+        RamblerDynamicConfig.VOICE_TOOLBAR_ACCESS_POINT_SOURCE_FIELD = "a";
+        RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_CLASS = FakeAccessoryModeNotification.class.getName();
+        RamblerDynamicConfig.VOICE_ORB_NATIVE_TOOLBAR_OPEN_METHOD = "p";
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_GET_METHOD = "d";
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_LIST_FIELD = "a";
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_IS_RAMBLER_METHOD = "t";
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_NOTIFICATION_END_RAMBLER_METHOD = "g";
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_CLASS = FakeAccessoryMode.class.getName();
+        RamblerDynamicConfig.VOICE_TOOLBAR_MODE_ENUM_VOICE_FIELD = "c";
+
+        // 1. Rambler+ selected -> -10042 redirects to -10217 and stamps canonical access-point source
+        FakeRamblerSelector.selected = true;
+        assertEquals(
+                RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_RAMBLER,
+                RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(
+                        RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_VOICE_IME));
+        FakeLaunchEvent ramblerEvent = new FakeLaunchEvent();
+        RamblerVoiceToolbarRuntime.prepareLaunchEventForRamblerIfNeeded(ramblerEvent);
+        assertEquals(FakeAccessPointSource.a, ramblerEvent.l);
+
+        // Consuming pending flag clears it so unrelated events are never stamped
+        FakeLaunchEvent unrelatedEvent = new FakeLaunchEvent();
+        RamblerVoiceToolbarRuntime.prepareLaunchEventForRamblerIfNeeded(unrelatedEvent);
+        assertNull(unrelatedEvent.l);
+
+        // 2. Normal Voice selected -> -10042 stays -10042 and event source stays untouched
+        FakeRamblerSelector.selected = false;
+        assertEquals(
+                RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_VOICE_IME,
+                RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(
+                        RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_VOICE_IME));
+        FakeLaunchEvent normalVoiceEvent = new FakeLaunchEvent();
+        RamblerVoiceToolbarRuntime.prepareLaunchEventForRamblerIfNeeded(normalVoiceEvent);
+        assertNull(normalVoiceEvent.l);
+
+        // 3. Non-launch keycodes always pass through unchanged even when Rambler+ is selected
+        FakeRamblerSelector.selected = true;
+        assertEquals(-10004, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(-10004));
+        assertEquals(67, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(67));
+
+        // 4. Missing selector class fails closed to stock -10042 with zero exceptions
+        RamblerDynamicConfig.VOICE_TOOLBAR_RAMBLER_SELECTOR_CLASS = "non.existent.Selector";
+        assertEquals(
+                RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_VOICE_IME,
+                RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(
+                        RamblerVoiceToolbarRuntime.KEYCODE_LAUNCH_VOICE_IME));
+
+        // 5. Non-AL widget Rambler idle restoration:
+        //    (a) [VOICE, RAMBLER] after LISTENING -> endRambler() only (preserves horizontal/vertical VOICE)
+        FakeAccessoryModeNotification.reset(
+                true, Arrays.asList(FakeAccessoryMode.c, FakeAccessoryMode.d));
+        RamblerVoiceToolbarRuntime.capturePreIdleWidgetState(FakeUiState.LISTENING);
+        RamblerVoiceToolbarRuntime.restoreVoiceToolbarAfterRamblerIdle();
+        assertEquals(0, FakeAccessoryModeNotification.openVoiceCalls);
+        assertEquals(1, FakeAccessoryModeNotification.endRamblerCalls);
+
+        //    (b) [RAMBLER] alone after LISTENING -> openVoice() then endRambler()
+        FakeAccessoryModeNotification.reset(
+                true, Collections.singletonList(FakeAccessoryMode.d));
+        RamblerVoiceToolbarRuntime.capturePreIdleWidgetState(FakeUiState.LISTENING);
+        RamblerVoiceToolbarRuntime.restoreVoiceToolbarAfterRamblerIdle();
+        assertEquals(1, FakeAccessoryModeNotification.openVoiceCalls);
+        assertEquals(1, FakeAccessoryModeNotification.endRamblerCalls);
+
+        //    (c) [PK, RAMBLER] after LISTENING -> endRambler() only (returns to PK toolbar)
+        FakeAccessoryModeNotification.reset(
+                true, Arrays.asList(FakeAccessoryMode.a, FakeAccessoryMode.d));
+        RamblerVoiceToolbarRuntime.capturePreIdleWidgetState(FakeUiState.LISTENING);
+        RamblerVoiceToolbarRuntime.restoreVoiceToolbarAfterRamblerIdle();
+        assertEquals(0, FakeAccessoryModeNotification.openVoiceCalls);
+        assertEquals(1, FakeAccessoryModeNotification.endRamblerCalls);
+
+        //    (d) Already IDLING -> strict no-op
+        FakeAccessoryModeNotification.reset(
+                true, Arrays.asList(FakeAccessoryMode.c, FakeAccessoryMode.d));
+        RamblerVoiceToolbarRuntime.capturePreIdleWidgetState(FakeUiState.IDLING);
+        RamblerVoiceToolbarRuntime.restoreVoiceToolbarAfterRamblerIdle();
+        assertEquals(0, FakeAccessoryModeNotification.openVoiceCalls);
+        assertEquals(0, FakeAccessoryModeNotification.endRamblerCalls);
+
+        //    (e) Not in RAMBLER mode -> strict no-op
+        FakeAccessoryModeNotification.reset(
+                false, Collections.singletonList(FakeAccessoryMode.c));
+        RamblerVoiceToolbarRuntime.capturePreIdleWidgetState(FakeUiState.LISTENING);
+        RamblerVoiceToolbarRuntime.restoreVoiceToolbarAfterRamblerIdle();
+        assertEquals(0, FakeAccessoryModeNotification.openVoiceCalls);
+        assertEquals(0, FakeAccessoryModeNotification.endRamblerCalls);
     }
 
     @Test
@@ -1064,6 +1210,63 @@ public final class RamblerVoiceOrbTest {
         public boolean C() {
             triggerCount++;
             return true;
+        }
+    }
+
+    public static final class FakeRamblerSelector {
+        static boolean selected;
+
+        public static boolean b(Context ctx) {
+            return selected;
+        }
+    }
+
+    public static final class FakeAccessPointSource {
+        public static final Object a = new Object();
+    }
+
+    public static final class FakeLaunchEvent {
+        public Object l;
+    }
+
+    public enum FakeAccessoryMode {
+        a, // PK
+        c, // VOICE
+        d  // RAMBLER
+    }
+
+    public static final class FakeAccessoryModeNotification {
+        public List<FakeAccessoryMode> a;
+        static FakeAccessoryModeNotification current;
+        static boolean isRambler;
+        static int openVoiceCalls;
+        static int endRamblerCalls;
+
+        FakeAccessoryModeNotification(List<FakeAccessoryMode> modes) {
+            this.a = modes;
+        }
+
+        static void reset(boolean ramblerActive, List<FakeAccessoryMode> modes) {
+            isRambler = ramblerActive;
+            current = new FakeAccessoryModeNotification(modes);
+            openVoiceCalls = 0;
+            endRamblerCalls = 0;
+        }
+
+        public static FakeAccessoryModeNotification d() {
+            return current;
+        }
+
+        public static boolean t() {
+            return isRambler;
+        }
+
+        public static void p() {
+            openVoiceCalls++;
+        }
+
+        public static void g() {
+            endRamblerCalls++;
         }
     }
 }
