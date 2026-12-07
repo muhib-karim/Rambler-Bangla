@@ -4,7 +4,7 @@ import app.morphe.patcher.patch.Patch
 import com.google.gson.GsonBuilder
 
 object PatchCatalog {
-    val morpheRegistrations: List<Patch<*>> = listOf(
+    val morpheRegistrations: List<Patch> = listOf(
         ramblerBanglaLiteScriptPatch,
         ramblerBanglaPhoneticEnginePatch,
         gboardAmoledDarkKeyboardPatch,
