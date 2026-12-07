@@ -181,6 +181,7 @@ public final class GboardRamblerScriptFix {
         try {
             GboardRamblerBanglaLexicon.preload();
             GboardRamblerLoanSpell.preload();
+            GboardRamblerLoanRepair.preload();
             GboardRamblerBanglaLM.preload();
         } catch (java.lang.Throwable ignored) {
         }
@@ -210,7 +211,11 @@ public final class GboardRamblerScriptFix {
                 ? java.lang.String.format(java.util.Locale.US, "%,d", banglishLoaded)
                 : "loading…";
 
-        java.lang.String mlPart = "CS-CRF:" + (GboardRamblerCodeSwitchModel.isLoaded() ? "ready" : "lazy")
+        java.lang.String mlPart = "RBLR:"
+                + (GboardRamblerLoanRepair.isLoaded()
+                        ? java.lang.String.format(java.util.Locale.US, "%,d", GboardRamblerLoanRepair.entryCount())
+                        : "lazy")
+                + " · CS-CRF:" + (GboardRamblerCodeSwitchModel.isLoaded() ? "ready" : "lazy")
                 + " · Punct:" + (GboardRamblerPunctuation.isLoaded() ? "ready" : "lazy");
 
         return "Lexicon: " + lexPart
@@ -1263,12 +1268,18 @@ public final class GboardRamblerScriptFix {
                     }
                     if (outTok == null && banglaOnlyLayout) {
                         java.lang.String collBn = COLLISION_BANGLA.get(lo);
+                        boolean knownEnglishOrLoan = ENGLISH.contains(lo)
+                                || com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.hasLoanEntry(lo)
+                                || GboardRamblerEnglishG2P.isEnglishOrInflected(lo, ENGLISH)
+                                || (hasInternalUpper(tok)
+                                        && !EXCEPTIONS.containsKey(lo)
+                                        && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerLoanSpell.banglish(lo) == null);
                         if (collBn != null && ENGLISH.contains(lo) && !FORCE_BANGLA.contains(lo)) {
                             outTok = pickCollisionWord(tokens, kind, i, tok, lo, collBn, prevBn, nextBn);
                             if (outTok != null && !outTok.equals(collBn)) {
                                 wasLoanConverted = true;
                             }
-                        } else if (FORCE_BANGLA.contains(lo) || !ENGLISH.contains(lo)) {
+                        } else if (FORCE_BANGLA.contains(lo) || !knownEnglishOrLoan) {
                             outTok = convertToken(isVoice ? lo : tok, lo, prevBn, nextBn);
                         } else {
                             outTok = convertTokenLoan(tok, lo);
@@ -1293,6 +1304,33 @@ public final class GboardRamblerScriptFix {
                 if (outTok != null) {
                     if (attachNoSpace && sb.length() > 0 && sb.charAt(sb.length() - 1) == ' ') {
                         sb.setLength(sb.length() - 1);
+                    }
+                    // Pure Bangla morphophonemic hyphen join ONLY when the left stem was Latin
+                    // (e.g. YouTube-এর -> ইউটিউবের, podcast-এ -> পডকাস্টে, issue-টা -> ইস্যুটা),
+                    // keeping Bengali-left hyphens like অফিস-e -> অফিস-এ and বাংলা-ইংলিশ untouched.
+                    if (banglaOnlyLayout && !attachNoSpace
+                            && i + 2 < tokens.size()
+                            && isHyphenOrDashToken(tokens.get(i + 1))
+                            && tokens.get(i + 2).length() == 1
+                            && isBnLetterOrSign(tokens.get(i + 2).charAt(0))) {
+                        java.lang.StringBuilder sufSb = new java.lang.StringBuilder();
+                        int j = i + 2;
+                        while (j < tokens.size()
+                                && tokens.get(j).length() == 1
+                                && isBnLetterOrSign(tokens.get(j).charAt(0))) {
+                            sufSb.append(tokens.get(j).charAt(0));
+                            j++;
+                        }
+                        boolean followedByHyphen = j < tokens.size() && isHyphenOrDashToken(tokens.get(j));
+                        if (!followedByHyphen && sufSb.length() > 0) {
+                            java.lang.String morphJoined =
+                                    com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaNormalizer
+                                            .tryJoinBanglaOnlyLoanCaseSuffix(outTok, sufSb.toString());
+                            if (morphJoined != null) {
+                                outTok = morphJoined;
+                                i = j - 1;
+                            }
+                        }
                     }
                     sb.append(outTok);
                     convertedCount++;

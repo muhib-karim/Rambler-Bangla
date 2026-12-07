@@ -591,7 +591,50 @@ public final class GboardRamblerLoanSpell {
       "url", "ইউআরএল",
       "atm", "এটিএম",
       "json", "জেসন",
-      "mastercard", "মাস্টারকার্ড");
+      "mastercard", "মাস্টারকার্ড",
+      // High-frequency modern Bangladeshi English loanword overrides (fixing CMUdict distortions)
+      "parallel", "প্যারালেল",
+      "aggressive", "অ্যাগ্রেসিভ",
+      "ambitious", "অ্যাম্বিশাস",
+      "multiple", "মাল্টিপল",
+      "powerful", "পাওয়ারফুল",
+      "bunch", "বাঞ্চ",
+      "autonomous", "অটোনোমাস",
+      "autonomously", "অটোনোমাসলি",
+      "advanced", "অ্যাডভান্সড",
+      "methods", "মেথডস",
+      "resources", "রিসোর্সেস",
+      "factory", "ফ্যাক্টরি",
+      "review", "রিভিউ",
+      "resume", "রিজিউম",
+      "implemented", "ইমপ্লিমেন্টেড",
+      "issue", "ইস্যু",
+      "issues", "ইস্যুজ",
+      "improve", "ইমপ্রুভ",
+      "improved", "ইমপ্রুভড",
+      "improving", "ইমপ্রুভিং",
+      "videos", "ভিডিওস",
+      "dictate", "ডিক্টেট",
+      "dictating", "ডিক্টেটিং",
+      "dictated", "ডিক্টেটেড",
+      "swarm", "সোয়ার্ম",
+      "swarms", "সোয়ার্মস",
+      "pretty", "প্রিটি",
+      "podcasts", "পডকাস্টস",
+      "conversations", "কনভারসেশনস",
+      "continuously", "কন্টিনিউয়াসলি",
+      "customize", "কাস্টমাইজ",
+      "customized", "কাস্টমাইজড",
+      "critique", "ক্রিটিক",
+      "permission", "পারমিশন",
+      "permissions", "পারমিশনস",
+      "priority", "প্রায়োরিটি",
+      "utilize", "ইউটিলাইজ",
+      "utilized", "ইউটিলাইজড",
+      "gemini", "জেমিনি",
+      "colab", "কোল্যাব",
+      "chatgpt", "চ্যাটজিপিটি",
+      "openai", "ওপেনএআই");
 
   /**
    * English-context loanword overrides for collision words (present in {@code COLLISION_BANGLA})
@@ -691,10 +734,18 @@ public final class GboardRamblerLoanSpell {
   private static volatile Snapshot snapshot;
 
   private static HashSet<String> buildCuratedOutputs() {
-    HashSet<String> set = new HashSet<>(OVERRIDE.size() + CURATED_BANGLA_LOANS.size() + 64);
+    HashSet<String> set = new HashSet<>(OVERRIDE.size() + CURATED_BANGLA_LOANS.size() + 96);
     set.addAll(OVERRIDE.values());
     set.addAll(CURATED_BANGLA_LOANS.values());
     set.addAll(CONTRACTIONS.values());
+    // Protect letter-by-letter Bengali tech acronyms emitted by voice2() from compound splitting.
+    for (String acronym : new String[] {
+        "এমএল", "এআই", "জিপিইউ", "এলএলএম", "এনপিইউ", "টিপিইউ", "সিএডি", "এসএসডি",
+        "এনপিএম", "এডাব্লিউএস", "সিপিইউ", "এপিআই", "এসডিকে", "ওটিএ", "ইউআই", "ইউএক্স",
+        "পিআর", "সিআই", "সিডি", "ডিবি", "ওএস", "আইপি", "র‍্যাম", "রম", "এইচডি"
+    }) {
+      set.add(acronym);
+    }
     return set;
   }
 
@@ -926,6 +977,19 @@ public final class GboardRamblerLoanSpell {
     }
   }
 
+  static boolean hasLoanEntry(String lo) {
+    if (lo == null || lo.length() < 2) return false;
+    if (GboardRamblerScriptFix.EXCEPTIONS.containsKey(lo)
+        || GboardRamblerScriptFix.COLLISION_BANGLA.containsKey(lo)
+        || banglish(lo) != null) {
+      return false;
+    }
+    if (CURATED_BANGLA_LOANS.containsKey(lo) || OVERRIDE.containsKey(lo)) {
+      return true;
+    }
+    return loanTableDirect(lo) != null;
+  }
+
   static String loanTableDirect(String lo) {
     if (lo == null || lo.length() < 2) return null;
     try {
@@ -1039,8 +1103,10 @@ public final class GboardRamblerLoanSpell {
       COLD_WAITED.remove();
       COLD_WAIT_DEADLINE_NS.set(System.nanoTime() + SHARED_COLD_WAIT_BUDGET_NS);
       GboardRamblerBanglaLexicon.resetColdWaitForVoice();
+      GboardRamblerLoanRepair.resetColdWaitForVoice();
       IN_VOICE.set(Boolean.TRUE);
       preload();
+      GboardRamblerLoanRepair.preload();
     } catch (Throwable e) { bumpDiagFailures(); }
   }
 
@@ -1050,6 +1116,7 @@ public final class GboardRamblerLoanSpell {
       COLD_WAITED.remove();
       COLD_WAIT_DEADLINE_NS.remove();
       GboardRamblerBanglaLexicon.resetColdWaitForVoice();
+      GboardRamblerLoanRepair.resetColdWaitForVoice();
     } catch (Throwable e) { bumpDiagFailures(); }
   }
 
@@ -1394,7 +1461,7 @@ public final class GboardRamblerLoanSpell {
     }
     s = s.replace("ক্স্চ", "ক্সচ")
          .replace("ক্স্ট", "ক্সট")
-         .replace("ম্প্লি", "ম্পলি")
+         .replace("ন্চ", "ঞ্চ")
          .replace("ন্জ", "ঞ্জ");
     if (s.endsWith("জজ")) {
       s = s.substring(0, s.length() - 2) + "জেস";
@@ -1440,6 +1507,9 @@ public final class GboardRamblerLoanSpell {
     }
     if (s.contains("আউআ")) {
       s = s.replace("আউআ", "আওয়া");
+    }
+    if (s.contains("াউআ")) {
+      s = s.replace("াউআ", "াওয়া");
     }
     if (lo.endsWith("ire") || lo.endsWith("ires") || lo.endsWith("ired")) {
       s = s.replace("াইআর", "ায়ার").replace("াইর", "ায়ার");
