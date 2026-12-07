@@ -33,6 +33,12 @@ public final class RamblerDynamicConfig {
     public static String FLAG_RECOMPUTE_METHOD = "x";
     public static String FLAG_NOTIFY_METHOD = "t";
 
+    // Hidden flag OVERRIDE layer bindings (okf.g(olk.OVERRIDE) -> okp/okq.e(String, boolean) in 18.5.4)
+    public static String HIDDEN_FLAG_FACTORY_CLASS = "okf";
+    public static String HIDDEN_FLAG_PRIORITY_CLASS = "olk";
+    public static String HIDDEN_FLAG_WRITER_FACTORY_METHOD = "g";
+    public static String HIDDEN_FLAG_SET_BOOL_METHOD = "e";
+
     // Waveform light bar (fkl / fkm in Gboard 18.5.4)
     public static String DRAWABLE_SHADER_FIELD = "e";
     public static String DRAWABLE_CORNER_RADIUS_FIELD = "h";

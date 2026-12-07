@@ -1,6 +1,6 @@
 # User guide
 
-Welcome to **Rambler Bangla (`v38.0.1`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
+Welcome to **Rambler Bangla (`v39.0.0`)** — a Bengali-first voice typing & Gboard power-patch suite built on **Morphe 2.1** for Gboard `18.5.4`.
 
 ## Contents
 
@@ -19,7 +19,7 @@ Welcome to **Rambler Bangla (`v38.0.1`)** — a Bengali-first voice typing & Gbo
 
 Choose either install path — both install **Rambler Bangla** side-by-side (`com.aidev2024.ramblerbangla`) without replacing stock Gboard:
 
-1. **Direct APK (Fastest):** Download `RamblerBangla-v38.0.1-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
+1. **Direct APK (Fastest):** Download `RamblerBangla-v39.0.0-gboard-18.5.4-arm64-v8a.apk` from the [Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) and install it. Signed consistently by the maintainer certificate so future in-app updates under **Settings → About → App updates** verify `SHA256SUMS.txt` and update in-place.
 2. **Self-Patch via Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap [Add Patch Source to Morphe](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard) (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick an official Gboard `18.5.4.993608717-release-arm64-v8a` APK you obtain yourself, select patches, and tap **Patch**.
 
 ---
@@ -45,7 +45,7 @@ How dictation behaves by active keyboard:
 
 ## Reorganized settings map
 
-`v38.0.1` combines zero-jank deferred keyboard startup with the `v38.0.0` on-device ML stack (**`RBLM v4`**, **`RBCS v2`**, **`RBPN v2`**, and always-on **`RBLR v1`** trained on `499,308` real Bangladeshi YouTube/dialect/code-mixed lines), plus a decluttered **Optional Cloud AI (API Key)** screen tucked inside **Rambler Bangla** (OFF by default; CE-only API key storage), **Row 2 & 3 Swipe Undo & Redo** under **Typing Tools & Gestures**, optional experimental **Voice Toolbar** (OFF by default), and the clean **Classic All-in-One Grid** default:
+`v39.0.0` adds **Live Instant Settings Search** atop the Rambler Enhancements hub, cuts offline ML heap RAM by **57%** (`14.43 MB` flat primitive arrays), upgrades to **`RBLM v5`** (`116` BanglaBERT confusables), **`RBLR v2`** (`16,412` loanword repairs), true 4-state PyTorch Viterbi **`RBPN v2`**, and leak-free **`RBCS v2`**, while preserving zero-jank deferred keyboard startup, the decluttered **Optional Cloud AI (API Key)** screen (OFF by default; CE-only key storage), **Row 2 & 3 Swipe Undo & Redo**, optional experimental **Voice Toolbar** (OFF by default), and the clean **Classic All-in-One Grid** default:
 
 | Settings path | What's inside |
 | --- | --- |

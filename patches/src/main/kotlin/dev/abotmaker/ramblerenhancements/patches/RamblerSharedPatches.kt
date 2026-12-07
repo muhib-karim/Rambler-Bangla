@@ -105,6 +105,8 @@ internal enum class RamblerFeature {
 internal class RamblerPatchRunState {
     val selectedFeatures = linkedSetOf<RamblerFeature>()
     var flagTargets: FlagTargets? = null
+    var hiddenFlagOverrideTargets: HiddenFlagOverrideTargets? = null
+    var hiddenFlagOverrideResolutionAttempted: Boolean = false
     var agenticTargets: AgenticExtensionTargets? = null
     var appendSpacingTargets: AppendSpacingTargets? = null
     var waveformTargets: WaveformTargets? = null
@@ -172,6 +174,14 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 }
             if (toolbarRamblerFix != null) {
                 installNativeVoiceToolbarRamblerFixHook(toolbarRamblerFix)
+            }
+        }
+
+        if (needsHiddenFlagOverrideTargets(state.selectedFeatures)) {
+            state.hiddenFlagOverrideResolutionAttempted = true
+            if (state.hiddenFlagOverrideTargets == null) {
+                state.hiddenFlagOverrideTargets =
+                    RamblerDynamicResolver.resolveHiddenFlagOverrideTargets(this, state.flagTargets)
             }
         }
 
@@ -842,6 +852,12 @@ internal fun needsFlagHook(selected: Set<RamblerFeature>): Boolean =
             it == RamblerFeature.AT_MENTION_SUGGESTIONS ||
             it == RamblerFeature.VOICE_ORB
     }
+
+internal fun needsHiddenFlagOverrideTargets(selected: Set<RamblerFeature>): Boolean =
+    RamblerFeature.HIDDEN_FLAGS in selected ||
+        RamblerFeature.RAMBLER_EXTRAS in selected ||
+        RamblerFeature.VOICE_ORB in selected ||
+        RamblerFeature.PRODUCTIVITY_TOOLS in selected
 
 internal fun needsSessionBundleHook(selected: Set<RamblerFeature>): Boolean =
     RamblerFeature.CUSTOM_INSTRUCTIONS in selected ||
@@ -1609,6 +1625,15 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("FLAG_NAME_FIELD", flags?.flagNameField ?: "a")
     putStr("FLAG_RECOMPUTE_METHOD", flags?.recomputeMethod?.name ?: "x")
     putStr("FLAG_NOTIFY_METHOD", flags?.notifyMethod ?: "t")
+
+    // Hidden flag OVERRIDE layer bindings (resolved dynamically; fail-closed empty if resolution
+    // was attempted and pattern was missing; 18.5.4 defaults only when resolution was not run)
+    val hiddenFlags = state.hiddenFlagOverrideTargets
+    val hiddenFallback = !state.hiddenFlagOverrideResolutionAttempted
+    putStr("HIDDEN_FLAG_FACTORY_CLASS", hiddenFlags?.factoryClass ?: if (hiddenFallback) "okf" else "")
+    putStr("HIDDEN_FLAG_PRIORITY_CLASS", hiddenFlags?.priorityClass ?: if (hiddenFallback) "olk" else "")
+    putStr("HIDDEN_FLAG_WRITER_FACTORY_METHOD", hiddenFlags?.writerFactoryMethod ?: if (hiddenFallback) "g" else "")
+    putStr("HIDDEN_FLAG_SET_BOOL_METHOD", hiddenFlags?.setBoolMethod ?: if (hiddenFallback) "e" else "")
 
     // Waveform bindings (resolved or 18.5.4 defaults)
     val wf = state.waveformTargets

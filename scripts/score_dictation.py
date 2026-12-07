@@ -277,6 +277,11 @@ def load_english_lexicon():
     words = set()
     try:
         text = Path(ENGLISH_WORDS_JAVA).read_text(encoding="utf-8")
+        # Support v39+ single-copy CHUNKS array as well as legacy W0..W17 constants.
+        chunks_match = re.search(r"static\s+final\s+String\[\]\s+CHUNKS\s*=\s*new\s+String\[\]\s*\{(.*?)\};", text, re.S)
+        if chunks_match:
+            for literal in re.findall(r'"([^"]*)"', chunks_match.group(1)):
+                words.update(literal.split())
         for literal in re.findall(r'final java\.lang\.String W\d+ = "([^"]*)"', text):
             words.update(literal.split())
     except OSError:

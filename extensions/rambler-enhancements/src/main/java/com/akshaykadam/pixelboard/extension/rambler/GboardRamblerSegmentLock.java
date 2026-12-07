@@ -215,6 +215,17 @@ public final class GboardRamblerSegmentLock {
                 }
             }
         }
+        // English -y -> -i inflections (prettier -> pretty, livelier -> lively, happier -> happy, studied -> study).
+        // Require stem length >= 4 before suffix to avoid short Banglish stems.
+        String[] yToISuffixes = {"ier", "iest", "ied", "ies", "ily", "iness"};
+        for (String suf : yToISuffixes) {
+            if (word.endsWith(suf) && word.length() - suf.length() >= 4) {
+                String stem = word.substring(0, word.length() - suf.length()) + "y";
+                if (GboardRamblerScriptFix.ENGLISH.contains(stem)) {
+                    return true;
+                }
+            }
+        }
         String[] doubleSuf = {"ing", "ed"};
         for (String suf : doubleSuf) {
             if (word.endsWith(suf) && word.length() - suf.length() >= 4) {
