@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.3.0] - 2026-12-08
+
+**Rate-Limit-Proof GitHub Auto-Updater, Low-Latency Bluetooth Earbuds Audio Engine, Ridmik-Style Spacebar Language Swipe & 1-Tap Rambler Custom Instructions.**
+
+### Community Fixes & Requested Features (`#121`, `#122`)
+- **Rate-Limit-Proof GitHub Auto-Updater (Fixes `#121`):** Resolved HTTP `403` update-check errors triggered by GitHub API's 60 req/hr unauthenticated per-IP limit on shared mobile/CGNAT networks. `RamblerAutoUpdater` now sends `If-None-Match` (`ETag` / HTTP `304`) and `X-GitHub-Api-Version: 2022-11-28` headers, tracks `X-RateLimit-Reset` cooldowns, and automatically falls back on `403`/`429`/API failure to the zero-API-quota GitHub Releases redirect (`https://github.com/muhib-karim/Rambler-Bangla/releases/latest`) + `SHA256SUMS.txt` download verification (using zero new hosts and strict tag/filename/SHA-256 validation).
+- **Low-Latency Bluetooth Earbuds Audio Engine (`#122`):** Eliminates the 2–4 second voice-typing stall with Bluetooth earbuds caused by Android A2DP→HFP/SCO profile negotiation and Gboard's 2000 ms timeout / immediate SCO teardown on every utterance (`RamblerBluetoothAudioRuntime` + dynamic `MicrophoneInputStream`, `VoiceInputUtils`, and `AudioFocusHandler` hooks):
+  - **Instant Phone Mic (`phone_mic`, default):** Pins `AudioRecord.setPreferredDevice(TYPE_BUILTIN_MIC)` whenever Bluetooth audio is connected (preserving wired/USB headset mics) and bypasses Gboard's `setCommunicationDevice(bt)` stall for instant `<50 ms` voice start without degrading A2DP playback.
+  - **Fast Earbuds Mic (`earbuds_fast`):** Routes voice through your Bluetooth earbuds mic, tightens Gboard's SCO wait from `2000 ms → 800 ms`, and keeps the SCO link warm across back-to-back utterances for a configurable `15s / 30s / 60s / 120s` grace window (auto-cleared immediately when the keyboard closes).
+  - **Stock Gboard (`stock`):** Preserves stock Gboard Bluetooth behavior untouched.
+  - Configurable under **Patches → AI & Voice Tools → Bluetooth Earbuds Audio** and **Rambler Enhancements → Dictation Behavior → Bluetooth earbuds audio** (included in Backup & Restore).
+- **Ridmik-Style Spacebar Swipe to Switch Language (`#122`):** Swipe left or right directly across the Spacebar (`key_pos_space`) to switch keyboard languages smoothly with subtle haptic feedback — works independently of Row 2/3 Undo, preserves normal Spacebar tap & Spacebar long-press, and supports customizable swipe direction (**Right = next / Left = previous** or **Left = next / Right = previous**) under **Patches → Keyboard → Typing Tools & Gestures → Row Swipe Undo & Redo** and **Rambler Enhancements → Dictation Behavior**.
+- **Gboard 18.8-Style Rambler Custom Instructions Shortcuts, Quick Presets & Fail-Safe Delivery (`#122`):** Exposes a direct **`Custom instructions`** row right inside **Gboard Settings → Voice typing → Rambler+** AND a 1-tap **`Custom Instructions`** card directly in **Patches → Rambler & Voice**, adds **Quick starter presets** (Concise, Professional email, Casual chat, Bullet notes, Technical/code terms) inside Custom Instructions, and adds a credential-storage fallback + unconditional `<custom_instruction>` bundle injection so default instructions always apply reliably on both English and Bangla keyboards.
+
 ## [40.2.0] - 2026-12-07
 
 **Live Keyboard Theme Sync, Contextual Mini Backspace Chip, Live EN & Bangla Voice Commands, GTA 5 Wheel Undo/Send Wedges, Clean Patches Menu Polish & Visual-First Repo Homepage Overhaul.**

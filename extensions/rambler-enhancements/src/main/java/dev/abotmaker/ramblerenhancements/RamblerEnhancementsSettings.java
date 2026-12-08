@@ -127,6 +127,24 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_row_swipe_undo_mode";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS =
             "pref_rambler_row_swipe_undo_rows";
+    // v40.3.0 — Ridmik-style Spacebar swipe language switch, Bluetooth low-latency audio,
+    // rate-limit-proof updater cache & custom instruction credential-storage mirror
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE =
+            "pref_rambler_spacebar_swipe_language";
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION =
+            "pref_rambler_spacebar_swipe_language_direction";
+    public static final String PREF_KEY_BLUETOOTH_AUDIO_MODE =
+            "pref_rambler_bluetooth_audio_mode";
+    public static final String PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC =
+            "pref_rambler_bluetooth_sco_keep_warm_sec";
+    public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK =
+            "pref_rambler_custom_instruction_fallback_ce";
+    public static final String PREF_KEY_UPDATE_API_ETAG =
+            "pref_rambler_update_api_etag";
+    public static final String PREF_KEY_UPDATE_CACHED_JSON =
+            "pref_rambler_update_cached_json";
+    public static final String PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS =
+            "pref_rambler_update_rate_limit_reset_ms";
     public static final String PREF_KEY_HIDE_LAUNCHER_ICON =
             "pref_rambler_hide_launcher_icon";
     public static final String PREF_KEY_AUTO_CHECK_UPDATES =
@@ -293,6 +311,18 @@ public final class RamblerEnhancementsSettings {
     public static final String ROW_SWIPE_ROWS_SECOND_ONLY = "row2";
     public static final String ROW_SWIPE_ROWS_THIRD_ONLY = "row3";
     public static final String DEFAULT_ROW_SWIPE_UNDO_ROWS = ROW_SWIPE_ROWS_BOTH;
+    public static final boolean DEFAULT_SPACEBAR_SWIPE_LANGUAGE = false;
+    public static final String SPACEBAR_SWIPE_DIR_RIGHT_NEXT = "right_next";
+    public static final String SPACEBAR_SWIPE_DIR_LEFT_NEXT = "left_next";
+    public static final String DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION =
+            SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    public static final String BLUETOOTH_AUDIO_MODE_PHONE_MIC = "phone_mic";
+    public static final String BLUETOOTH_AUDIO_MODE_EARBUDS_FAST = "earbuds_fast";
+    public static final String BLUETOOTH_AUDIO_MODE_STOCK = "stock";
+    public static final String DEFAULT_BLUETOOTH_AUDIO_MODE = BLUETOOTH_AUDIO_MODE_PHONE_MIC;
+    public static final int DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC = 30;
+    public static final int MIN_BLUETOOTH_SCO_KEEP_WARM_SEC = 10;
+    public static final int MAX_BLUETOOTH_SCO_KEEP_WARM_SEC = 120;
     public static final boolean DEFAULT_HIDE_LAUNCHER_ICON = false;
     public static final boolean DEFAULT_AUTO_CHECK_UPDATES = true;
     /**
@@ -1859,6 +1889,180 @@ public final class RamblerEnhancementsSettings {
                 context, PREF_KEY_ROW_SWIPE_UNDO_ROWS, normalizeRowSwipeUndoRows(rows));
         RamblerRowSwipeRuntime.invalidateSettingsCache();
         return saved;
+    }
+
+    public static boolean readSpacebarSwipeLanguageEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE, DEFAULT_SPACEBAR_SWIPE_LANGUAGE);
+    }
+
+    public static boolean writeSpacebarSwipeLanguageEnabled(Context context, boolean enabled) {
+        boolean saved = writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE, enabled);
+        RamblerRowSwipeRuntime.invalidateSettingsCache();
+        return saved;
+    }
+
+    public static String normalizeSpacebarSwipeDirection(String raw) {
+        if (SPACEBAR_SWIPE_DIR_LEFT_NEXT.equals(raw)) {
+            return SPACEBAR_SWIPE_DIR_LEFT_NEXT;
+        }
+        return SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    }
+
+    public static String readSpacebarSwipeLanguageDirection(Context context) {
+        return normalizeSpacebarSwipeDirection(readDedicatedString(
+                context,
+                PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION,
+                DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION));
+    }
+
+    public static boolean writeSpacebarSwipeLanguageDirection(Context context, String direction) {
+        boolean saved = writeDedicatedString(
+                context,
+                PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION,
+                normalizeSpacebarSwipeDirection(direction));
+        RamblerRowSwipeRuntime.invalidateSettingsCache();
+        return saved;
+    }
+
+    public static String normalizeBluetoothAudioMode(String raw) {
+        if (BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(raw)) {
+            return BLUETOOTH_AUDIO_MODE_EARBUDS_FAST;
+        }
+        if (BLUETOOTH_AUDIO_MODE_STOCK.equals(raw)) {
+            return BLUETOOTH_AUDIO_MODE_STOCK;
+        }
+        return BLUETOOTH_AUDIO_MODE_PHONE_MIC;
+    }
+
+    public static String readBluetoothAudioMode(Context context) {
+        return normalizeBluetoothAudioMode(readDedicatedString(
+                context, PREF_KEY_BLUETOOTH_AUDIO_MODE, DEFAULT_BLUETOOTH_AUDIO_MODE));
+    }
+
+    public static boolean writeBluetoothAudioMode(Context context, String mode) {
+        String normalized = normalizeBluetoothAudioMode(mode);
+        boolean saved = writeDedicatedString(context, PREF_KEY_BLUETOOTH_AUDIO_MODE, normalized);
+        if (!BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(normalized)) {
+            RamblerBluetoothAudioRuntime.flushPendingClearIfAny();
+        }
+        RamblerFlagRuntime.invalidateToggleCache();
+        RamblerFlagRuntime.refreshLiveFlags();
+        return saved;
+    }
+
+    public static int clampBluetoothScoKeepWarmSec(int seconds) {
+        if (seconds <= 0) {
+            return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+        }
+        return Math.max(
+                MIN_BLUETOOTH_SCO_KEEP_WARM_SEC,
+                Math.min(MAX_BLUETOOTH_SCO_KEEP_WARM_SEC, seconds));
+    }
+
+    public static int readBluetoothScoKeepWarmSec(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null || !prefs.contains(PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC)) {
+            return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+        }
+        try {
+            return clampBluetoothScoKeepWarmSec(
+                    prefs.getInt(PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC,
+                            DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC));
+        } catch (Throwable ignored) {
+            return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+        }
+    }
+
+    public static boolean writeBluetoothScoKeepWarmSec(Context context, int seconds) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            return prefs != null && prefs.edit()
+                    .putInt(PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC,
+                            clampBluetoothScoKeepWarmSec(seconds))
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to save Bluetooth SCO keep-warm seconds", err);
+            return false;
+        }
+    }
+
+    public static String readCustomInstructionFallback(Context context) {
+        SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+        if (prefs == null) {
+            return "";
+        }
+        try {
+            String value = prefs.getString(PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK, "");
+            return value == null ? "" : value.trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    public static boolean writeCustomInstructionFallback(Context context, String value) {
+        SharedPreferences prefs = preferencesCredentialOnlyOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        try {
+            String normalized = value == null ? "" : value.trim();
+            return prefs.edit()
+                    .putString(PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK, normalized)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist custom instruction fallback", err);
+            return false;
+        }
+    }
+
+    public static String readUpdateApiEtag(Context context) {
+        return readDedicatedString(context, PREF_KEY_UPDATE_API_ETAG, "");
+    }
+
+    public static String readUpdateCachedJson(Context context) {
+        return readDedicatedString(context, PREF_KEY_UPDATE_CACHED_JSON, "");
+    }
+
+    public static boolean writeUpdateApiCache(Context context, String etag, String json) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            if (prefs == null) {
+                return false;
+            }
+            return prefs.edit()
+                    .putString(PREF_KEY_UPDATE_API_ETAG, etag == null ? "" : etag.trim())
+                    .putString(PREF_KEY_UPDATE_CACHED_JSON, json == null ? "" : json)
+                    .putLong(PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS, 0L)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist update ETag cache", err);
+            return false;
+        }
+    }
+
+    public static long readUpdateRateLimitResetMs(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return 0L;
+        }
+        try {
+            return prefs.getLong(PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS, 0L);
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    public static boolean writeUpdateRateLimitResetMs(Context context, long resetEpochMs) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            return prefs != null && prefs.edit()
+                    .putLong(PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS, Math.max(0L, resetEpochMs))
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist update rate-limit reset time", err);
+            return false;
+        }
     }
 
     public static boolean readHideLauncherIcon(Context context) {

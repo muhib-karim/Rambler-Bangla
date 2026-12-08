@@ -271,6 +271,27 @@ internal data class UndoExtensionTargets(
     val softKeyboardViewClass: MutableClass,
 )
 
+internal data class BluetoothAudioTargets(
+    val micStreamCtor: MutableMethod?,
+    val micStreamStartRecordingIndex: Int,
+    val micStreamAudioRecordRegister: Int,
+    val voiceInputUtilsClass: MutableClass?,
+    val isBluetoothMicEnabledMethod: MutableMethod?,
+    val audioFocusHandlerClass: MutableClass?,
+    val requestFocusMethod: MutableMethod?,
+    val requestFocusTimeoutConstIndex: Int,
+    val requestFocusTimeoutRegister: Int,
+    val releaseFocusMethod: MutableMethod?,
+    val releaseFocusClearCallIndex: Int,
+    val releaseFocusAudioManagerRegister: Int,
+) {
+    fun hasAnyHook(): Boolean =
+        micStreamCtor != null ||
+            isBluetoothMicEnabledMethod != null ||
+            requestFocusMethod != null ||
+            releaseFocusMethod != null
+}
+
 internal object RamblerDynamicResolver {
     private const val CONTEXT_TYPE = "Landroid/content/Context;"
     private const val INTENT_TYPE = "Landroid/content/Intent;"
@@ -3842,6 +3863,270 @@ internal object RamblerDynamicResolver {
             }
         }
         return null
+    }
+
+    /**
+     * Dynamically fingerprints Gboard's low-latency Bluetooth voice audio targets without hardcoded
+     * obfuscated names:
+     * <ul>
+     *   <li>{@code MicrophoneInputStream.<init>()} ({@code Laaxf;} in 18.5.4) calling
+     *       {@code AudioRecord.startRecording()}.</li>
+     *   <li>{@code VoiceInputUtils.isBluetoothMicEnabled(Context)} ({@code Ltgq.b} in 18.5.4)
+     *       reading {@code enable_use_bluetooth_setting}.</li>
+     *   <li>{@code AudioFocusHandler.requestFocus(Runnable)} &amp; {@code releaseFocus()}
+     *       ({@code Ltfq.d} / {@code Ltfq.a} in 18.5.4) managing {@code setCommunicationDevice}
+     *       with its {@code 2000ms} timeout and immediate {@code clearCommunicationDevice()}.</li>
+     * </ul>
+     */
+    fun resolveBluetoothAudioTargets(context: BytecodePatchContext): BluetoothAudioTargets {
+        var micStreamClassType: String? = null
+        var micStreamStartIdx = -1
+        var micStreamRecReg = -1
+
+        var btFlagOwnerType: String? = null
+        var btFlagFieldName: String? = null
+
+        var voiceUtilsClassType: String? = null
+        var voiceUtilsMethodName: String? = null
+
+        var focusHandlerClassType: String? = null
+        var focusReqMethodName: String? = null
+        var focusReqTimeoutIdx = -1
+        var focusReqTimeoutReg = -1
+        var focusRelMethodName: String? = null
+        var focusRelClearIdx = -1
+        var focusRelAmReg = -1
+
+        // Pass 1: find MicrophoneInputStream, enable_use_bluetooth_setting flag field, and AudioFocusHandler.
+        context.classDefForEach { cls ->
+            // 1. MicrophoneInputStream (extends InputStream, holds AudioRecord, calls startRecording in <init>()V)
+            if (micStreamClassType == null &&
+                cls.superclass == "Ljava/io/InputStream;" &&
+                cls.instanceFields.any { it.type == "Landroid/media/AudioRecord;" }
+            ) {
+                val ctor = cls.methods.firstOrNull { m ->
+                    m.name == "<init>" && m.parameterTypes.isEmpty() && m.returnType == "V"
+                }
+                val insns = ctor?.implementation?.instructions?.toList()
+                if (ctor != null && insns != null &&
+                    (ctor.containsString("couldn't start recording") ||
+                        cls.methods.any { it.containsString("MicrophoneInputStream") })
+                ) {
+                    val startIdx = insns.indexOfFirst { insn ->
+                        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        ref?.definingClass == "Landroid/media/AudioRecord;" &&
+                            ref.name == "startRecording" &&
+                            ref.parameterTypes.isEmpty() &&
+                            ref.returnType == "V"
+                    }
+                    if (startIdx >= 0) {
+                        val reg = extractInvokeArgRegister(insns[startIdx], 0)
+                        if (reg != null) {
+                            micStreamClassType = cls.type
+                            micStreamStartIdx = startIdx
+                            micStreamRecReg = reg
+                        }
+                    }
+                }
+            }
+
+            // 2. Locate enable_use_bluetooth_setting static flag field (Lsgy;->i in 18.5.4)
+            if (btFlagOwnerType == null) {
+                val clinit = cls.methods.firstOrNull { it.name == "<clinit>" }
+                val insns = clinit?.implementation?.instructions?.toList()
+                if (insns != null) {
+                    for (idx in insns.indices) {
+                        val sRef = (insns[idx] as? ReferenceInstruction)?.reference as? StringReference
+                        if (sRef?.string == "enable_use_bluetooth_setting") {
+                            for (j in (idx + 1) until minOf(insns.size, idx + 8)) {
+                                if (insns[j].opcode == Opcode.SPUT_OBJECT) {
+                                    val fRef = (insns[j] as? ReferenceInstruction)?.reference as? FieldReference
+                                    if (fRef != null && fRef.definingClass == cls.type) {
+                                        btFlagOwnerType = cls.type
+                                        btFlagFieldName = fRef.name
+                                        break
+                                    }
+                                }
+                            }
+                            if (btFlagOwnerType != null) break
+                        }
+                    }
+                }
+            }
+
+            // 3. AudioFocusHandler (contains logger path, holds AudioManager)
+            if (focusHandlerClassType == null &&
+                cls.instanceFields.any { it.type == "Landroid/media/AudioManager;" } &&
+                cls.methods.any { it.containsString("com/google/android/libraries/inputmethod/voice/utils/AudioFocusHandler") }
+            ) {
+                focusHandlerClassType = cls.type
+                for (method in cls.methods) {
+                    val insns = method.implementation?.instructions?.toList() ?: continue
+                    val params = method.parameterTypes.map { it.toString() }
+                    if (focusReqMethodName == null &&
+                        (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                        params == listOf("Ljava/lang/Runnable;") &&
+                        method.returnType == "Z" &&
+                        method.containsString("Current device is not the desired bluetooth device. Setting it now.")
+                    ) {
+                        focusReqMethodName = method.name
+                        val markerIdx = insns.indexOfFirst { insn ->
+                            ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string ==
+                                "Current device is not the desired bluetooth device. Setting it now."
+                        }
+                        if (markerIdx >= 0) {
+                            for (i in (markerIdx + 1) until minOf(insns.size, markerIdx + 35)) {
+                                val ref = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+                                if (ref?.definingClass == "Landroid/os/Handler;" &&
+                                    ref.name == "postDelayed" &&
+                                    ref.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Runnable;", "J")
+                                ) {
+                                    val delayArgReg = extractInvokeArgRegister(insns[i], 2)
+                                    for (back in (i - 1) downTo maxOf(markerIdx, i - 8)) {
+                                        val op = insns[back].opcode
+                                        val isWideConst = op == Opcode.CONST_WIDE_16 ||
+                                            op == Opcode.CONST_WIDE_32 ||
+                                            op == Opcode.CONST_WIDE
+                                        val lit = if (isWideConst) insns[back].literalLongValue() else null
+                                        val regA = (insns[back] as? OneRegisterInstruction)?.registerA
+                                        if (lit == 2000L && regA != null &&
+                                            (delayArgReg == null || delayArgReg == regA)
+                                        ) {
+                                            focusReqTimeoutIdx = back
+                                            focusReqTimeoutReg = regA
+                                            break
+                                        }
+                                    }
+                                    if (focusReqTimeoutIdx >= 0) break
+                                }
+                            }
+                        }
+                    } else if (focusRelMethodName == null &&
+                        (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                        params.isEmpty() &&
+                        method.returnType == "V" &&
+                        method.containsString("Clearing communication device.")
+                    ) {
+                        val markerIdx = insns.indexOfFirst { insn ->
+                            ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string ==
+                                "Clearing communication device."
+                        }
+                        if (markerIdx >= 0) {
+                            for (i in (markerIdx + 1) until minOf(insns.size, markerIdx + 12)) {
+                                val ref = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+                                    ?: continue
+                                val isDirectClear = ref.definingClass == "Landroid/media/AudioManager;" &&
+                                    ref.name == "clearCommunicationDevice" &&
+                                    ref.parameterTypes.isEmpty() &&
+                                    ref.returnType == "V"
+                                val isOutlineClear =
+                                    (insns[i].opcode == Opcode.INVOKE_STATIC ||
+                                        insns[i].opcode == Opcode.INVOKE_STATIC_RANGE) &&
+                                        ref.parameterTypes.map { it.toString() } == listOf("Landroid/media/AudioManager;") &&
+                                        ref.returnType == "V" &&
+                                        (ref.definingClass.contains("ExternalSyntheticApiModelOutline") ||
+                                            context.classDefByOrNull(ref.definingClass)?.methods?.any { m ->
+                                                m.name == ref.name &&
+                                                    m.parameterTypes.map { it.toString() } == listOf("Landroid/media/AudioManager;") &&
+                                                    m.hasInstruction { inner ->
+                                                        val innerRef = (inner as? ReferenceInstruction)?.reference as? MethodReference
+                                                        innerRef?.definingClass == "Landroid/media/AudioManager;" &&
+                                                            innerRef.name == "clearCommunicationDevice"
+                                                    }
+                                            } == true)
+                                if (isDirectClear || isOutlineClear) {
+                                    val amReg = extractInvokeArgRegister(insns[i], 0)
+                                    if (amReg != null) {
+                                        focusRelMethodName = method.name
+                                        focusRelClearIdx = i
+                                        focusRelAmReg = amReg
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pass 2: locate VoiceInputUtils.isBluetoothMicEnabled(Context)Z reading btFlagOwnerType->btFlagFieldName.
+        if (btFlagOwnerType != null && btFlagFieldName != null) {
+            context.classDefForEach { cls ->
+                if (voiceUtilsClassType != null) return@classDefForEach
+                if (!cls.methods.any { it.containsString("com/google/android/libraries/inputmethod/voice/utils/VoiceInputUtils") }) {
+                    return@classDefForEach
+                }
+                val target = cls.methods.firstOrNull { m ->
+                    (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                        m.parameterTypes.map { it.toString() } == listOf(CONTEXT_TYPE) &&
+                        m.returnType == "Z" &&
+                        m.hasInstruction { insn ->
+                            val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                            fRef?.definingClass == btFlagOwnerType && fRef.name == btFlagFieldName
+                        }
+                }
+                if (target != null) {
+                    voiceUtilsClassType = cls.type
+                    voiceUtilsMethodName = target.name
+                }
+            }
+        }
+
+        val micCtor = micStreamClassType?.let { type ->
+            context.mutableClassDefBy(type).methods.firstOrNull { m ->
+                m.name == "<init>" && m.parameterTypes.isEmpty() && m.returnType == "V"
+            }
+        }
+        val voiceUtilsClass = voiceUtilsClassType?.let { context.mutableClassDefBy(it) }
+        val voiceUtilsMethod = voiceUtilsClass?.methods?.firstOrNull { m ->
+            m.name == voiceUtilsMethodName &&
+                (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                m.parameterTypes.map { it.toString() } == listOf(CONTEXT_TYPE) &&
+                m.returnType == "Z"
+        }
+        val focusClass = focusHandlerClassType?.let { context.mutableClassDefBy(it) }
+        val focusReqMethod = focusClass?.methods?.firstOrNull { m ->
+            m.name == focusReqMethodName &&
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Runnable;") &&
+                m.returnType == "Z"
+        }
+        val focusRelMethod = focusClass?.methods?.firstOrNull { m ->
+            m.name == focusRelMethodName &&
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "V"
+        }
+
+        return BluetoothAudioTargets(
+            micStreamCtor = micCtor,
+            micStreamStartRecordingIndex = micStreamStartIdx,
+            micStreamAudioRecordRegister = micStreamRecReg,
+            voiceInputUtilsClass = voiceUtilsClass,
+            isBluetoothMicEnabledMethod = voiceUtilsMethod,
+            audioFocusHandlerClass = focusClass,
+            requestFocusMethod = focusReqMethod,
+            requestFocusTimeoutConstIndex = focusReqTimeoutIdx,
+            requestFocusTimeoutRegister = focusReqTimeoutReg,
+            releaseFocusMethod = focusRelMethod,
+            releaseFocusClearCallIndex = focusRelClearIdx,
+            releaseFocusAudioManagerRegister = focusRelAmReg,
+        )
+    }
+
+    private fun extractInvokeArgRegister(insn: Instruction, argIndex: Int): Int? = when (insn) {
+        is FiveRegisterInstruction -> when (argIndex) {
+            0 -> if (insn.registerCount >= 1) insn.registerC else null
+            1 -> if (insn.registerCount >= 2) insn.registerD else null
+            2 -> if (insn.registerCount >= 3) insn.registerE else null
+            3 -> if (insn.registerCount >= 4) insn.registerF else null
+            4 -> if (insn.registerCount >= 5) insn.registerG else null
+            else -> null
+        }
+        is RegisterRangeInstruction ->
+            if (argIndex < insn.registerCount) insn.startRegister + argIndex else null
+        else -> null
     }
 
     private fun descriptorToJavaName(descriptor: String): String {

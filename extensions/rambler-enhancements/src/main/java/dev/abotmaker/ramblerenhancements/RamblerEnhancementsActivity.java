@@ -394,9 +394,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "auto stop silence timeout max duration parallel retry flaky network reliability"),
             new SettingsSearchEntry(
                     "Long-press spacebar for Rambler & Toolbar button",
-                    "Hold spacebar to start Rambler or pin the draggable Rambler toolbar quick-access button.",
+                    "Hold spacebar to start Rambler, Ridmik-style Spacebar swipe to switch language, or pin toolbar button.",
                     SECTION_BEHAVIOR,
-                    "spacebar long press trigger toolbar quick access button"),
+                    "spacebar long press trigger toolbar quick access button ridmik swipe switch change language bangla english layout"),
+            new SettingsSearchEntry(
+                    "Bluetooth earbuds low-latency audio",
+                    "Eliminate 2–4s Bluetooth earbuds voice-typing delay with Instant Phone Mic or Keep-Warm SCO mode.",
+                    SECTION_BEHAVIOR,
+                    "bluetooth earbuds headset airpods galaxy buds delay lag latency sco phone mic keep warm audio"),
             new SettingsSearchEntry(
                     "Rambler UI & live flags",
                     "Toggle live Rambler feature flags and UI extras.",
@@ -2714,6 +2719,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                             refreshUi();
                         }));
 
+        addRow(
+                "Quick starter presets",
+                "Load a ready-made Rambler prompt (concise, professional email, casual chat, bullet notes, or code/tech terms).",
+                "Presets",
+                true,
+                () -> showCustomInstructionPresetsDialog(current));
+
         if (!current.isEmpty() && rules.isEmpty()) {
             addRow(
                     "Use only in selected apps",
@@ -3332,6 +3344,25 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
         }
 
+        addSectionHeader("Bluetooth earbuds audio");
+        String btMode = RamblerEnhancementsSettings.readBluetoothAudioMode(this);
+        addRow(
+                "Bluetooth earbuds mic mode",
+                describeBluetoothAudioMode(btMode),
+                displayBluetoothAudioMode(btMode),
+                true,
+                () -> showBluetoothAudioModeDialog(btMode));
+        if (RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(btMode)) {
+            int keepWarmSec = RamblerEnhancementsSettings.readBluetoothScoKeepWarmSec(this);
+            addRow(
+                    "Keep earbuds mic warm",
+                    "Keeps Bluetooth SCO ready for " + keepWarmSec
+                            + "s between utterances so follow-up mic taps start in 0ms (auto-releases when keyboard closes).",
+                    keepWarmSec + "s",
+                    true,
+                    () -> showBluetoothKeepWarmDialog(keepWarmSec));
+        }
+
         addSectionHeader("Session & reliability");
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             addToggleRow(
@@ -3409,6 +3440,25 @@ public final class RamblerEnhancementsActivity extends Activity {
                     displaySpacebarMode(currentMode),
                     true,
                     () -> showSpacebarModeDialog(currentMode));
+        }
+        boolean spacebarSwipeLangOn =
+                RamblerEnhancementsSettings.readSpacebarSwipeLanguageEnabled(this);
+        addToggleRow(
+                "Swipe Spacebar to switch language (Ridmik style)",
+                "Swipe left or right across the Spacebar to switch keyboard languages (e.g. English ↔ বাংলা ↔ abc→বাং). Replaces Gboard's Spacebar cursor glide while enabled; tap and long-press stay unchanged.",
+                spacebarSwipeLangOn,
+                checked -> {
+                    RamblerEnhancementsSettings.writeSpacebarSwipeLanguageEnabled(this, checked);
+                    refreshUi();
+                });
+        if (spacebarSwipeLangOn) {
+            String dir = RamblerEnhancementsSettings.readSpacebarSwipeLanguageDirection(this);
+            addRow(
+                    "Spacebar swipe direction",
+                    describeSpacebarSwipeDirection(dir),
+                    displaySpacebarSwipeDirection(dir),
+                    true,
+                    () -> showSpacebarSwipeDirectionDialog(dir));
         }
 
         if (RamblerDynamicConfig.FEATURE_HIDDEN_FLAGS || RamblerDynamicConfig.FEATURE_RAMBLER_EXTRAS) {
@@ -5260,6 +5310,187 @@ public final class RamblerEnhancementsActivity extends Activity {
             return "Hands-free toggle: hold spacebar to start, lift your thumb and talk freely; stop via auto-stop, mic, or another long-press.";
         }
         return "Smart hybrid: quick release stays hands-free; keep holding while speaking (>0.6s) and release to stop & transcribe.";
+    }
+
+    private void showCustomInstructionPresetsDialog(String currentInstruction) {
+        final String[] values = {
+                "concise",
+                "email",
+                "casual",
+                "bullets",
+                "tech"
+        };
+        final String[] titles = {
+                "Concise & direct",
+                "Professional email",
+                "Casual chat (WhatsApp / Messenger)",
+                "Structured bullet notes",
+                "Technical & coding terms"
+        };
+        final String[] prompts = {
+                "Remove filler words (um, uh, like) and keep sentences crisp, natural, and direct without changing meaning.",
+                "Format dictated messages in clear, polite professional email prose with clean paragraph breaks and punctuation.",
+                "Keep tone warm, natural, and conversational for chat apps; skip stiff formality and avoid unnecessary trailing periods on short replies.",
+                "When I list multiple items or steps, format them cleanly as concise bullet points.",
+                "Preserve technical terms, library names, camelCase identifiers, CLI flags, and version numbers accurately in English."
+        };
+        showStyledChoiceDialog(
+                "Rambler custom instruction presets",
+                "Pick a starter prompt for Default instruction (you can customize it anytime).",
+                values,
+                titles,
+                prompts,
+                "",
+                true,
+                null,
+                null,
+                chosen -> {
+                    int idx = 0;
+                    for (int i = 0; i < values.length; i++) {
+                        if (values[i].equals(chosen)) {
+                            idx = i;
+                            break;
+                        }
+                    }
+                    String selectedPrompt = prompts[idx];
+                    boolean ok = RamblerMuseStatsBridge.writeCustomInstruction(this, selectedPrompt);
+                    showToast(ok
+                            ? ("Applied preset: " + titles[idx])
+                            : "Could not save custom instructions.");
+                    refreshUi();
+                });
+    }
+
+    private void showBluetoothAudioModeDialog(String currentMode) {
+        final String[] values = {
+                RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_PHONE_MIC,
+                RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST,
+                RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_STOCK
+        };
+        final String[] titles = {
+                "Instant phone mic (0ms delay · Recommended)",
+                "Fast earbuds mic (Keep SCO warm)",
+                "Stock Gboard default"
+        };
+        final String[] descriptions = {
+                "Uses the phone's built-in mic while wearing Bluetooth earbuds — zero 2–4s SCO lag, no cut-off first words, stereo music stays crisp (wired/USB headsets still used automatically).",
+                "Speaks into your Bluetooth earbuds mic with a tighter 800ms timeout and keeps SCO warm between sentences so back-to-back dictations start instantly.",
+                "Leaves Gboard's default Bluetooth audio routing untouched."
+        };
+        showStyledChoiceDialog(
+                "Bluetooth earbuds mic mode",
+                "Fix the 2–4 second delay when voice typing with Bluetooth earbuds.",
+                values,
+                titles,
+                descriptions,
+                currentMode,
+                true,
+                null,
+                null,
+                chosen -> {
+                    RamblerEnhancementsSettings.writeBluetoothAudioMode(this, chosen);
+                    showToast("Bluetooth audio: " + displayBluetoothAudioMode(chosen));
+                    refreshUi();
+                });
+    }
+
+    private void showBluetoothKeepWarmDialog(int currentSec) {
+        final String[] values = {"15", "30", "60", "120"};
+        final String[] titles = {
+                "15 seconds",
+                "30 seconds (Recommended)",
+                "60 seconds",
+                "120 seconds"
+        };
+        final String[] descriptions = {
+                "Quick battery-friendly warm window; stereo audio returns after 15s idle.",
+                "Balanced warm window for multi-sentence dictation; releases immediately when keyboard closes.",
+                "Great for long voice-chat replies with pauses between thoughts.",
+                "Extended hands-free warm window while typing continuously."
+        };
+        showStyledChoiceDialog(
+                "Keep earbuds mic warm",
+                "How long to keep Bluetooth SCO ready between consecutive dictations.",
+                values,
+                titles,
+                descriptions,
+                String.valueOf(currentSec),
+                true,
+                null,
+                null,
+                chosen -> {
+                    try {
+                        int sec = Integer.parseInt(chosen);
+                        RamblerEnhancementsSettings.writeBluetoothScoKeepWarmSec(this, sec);
+                        showToast("Keep-warm window: " + sec + "s");
+                        refreshUi();
+                    } catch (NumberFormatException ignored) {
+                    }
+                });
+    }
+
+    private static String displayBluetoothAudioMode(String mode) {
+        if (RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(mode)) {
+            return "Earbuds fast";
+        }
+        if (RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_STOCK.equals(mode)) {
+            return "Stock";
+        }
+        return "Phone mic (0ms)";
+    }
+
+    private static String describeBluetoothAudioMode(String mode) {
+        if (RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(mode)) {
+            return "Uses Bluetooth earbuds mic with 800ms fast timeout & keep-warm SCO so follow-up dictations start instantly.";
+        }
+        if (RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_STOCK.equals(mode)) {
+            return "Uses Gboard's stock Bluetooth audio behavior without overrides.";
+        }
+        return "Uses the phone's built-in mic while wearing Bluetooth earbuds for 0ms startup lag and uninterrupted stereo audio.";
+    }
+
+    private void showSpacebarSwipeDirectionDialog(String currentDir) {
+        final String[] values = {
+                RamblerEnhancementsSettings.SPACEBAR_SWIPE_DIR_RIGHT_NEXT,
+                RamblerEnhancementsSettings.SPACEBAR_SWIPE_DIR_LEFT_NEXT
+        };
+        final String[] titles = {
+                "Right = Next · Left = Previous (Ridmik default)",
+                "Left = Next · Right = Previous"
+        };
+        final String[] descriptions = {
+                "Swipe right across the Spacebar to advance to the next language; swipe left to go back.",
+                "Swipe left across the Spacebar to advance to the next language; swipe right to go back."
+        };
+        showStyledChoiceDialog(
+                "Spacebar swipe direction",
+                "Choose how horizontal swipes on the Spacebar cycle languages.",
+                values,
+                titles,
+                descriptions,
+                currentDir,
+                true,
+                null,
+                null,
+                chosen -> {
+                    RamblerEnhancementsSettings.writeSpacebarSwipeLanguageDirection(this, chosen);
+                    showToast("Spacebar swipe: " + displaySpacebarSwipeDirection(chosen));
+                    refreshUi();
+                });
+    }
+
+    private static String displaySpacebarSwipeDirection(String dir) {
+        if (RamblerEnhancementsSettings.SPACEBAR_SWIPE_DIR_LEFT_NEXT.equals(dir)) {
+            return "Left → Next";
+        }
+        return "Right → Next";
+    }
+
+    private static String describeSpacebarSwipeDirection(String dir) {
+        if (RamblerEnhancementsSettings.SPACEBAR_SWIPE_DIR_LEFT_NEXT.equals(dir)) {
+            return "Swipe left on Spacebar for next language; swipe right for previous.";
+        }
+        return "Swipe right on Spacebar for next language; swipe left for previous (Ridmik style).";
     }
 
     private void showConfirmDialog(String title, String message, Runnable onConfirm) {

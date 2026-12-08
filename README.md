@@ -1,9 +1,9 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.2.0 — Floating Voice Orb, GTA 5 Radial Wheel, 3-Mode Bangla Voice &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.3.0 — Floating Voice Orb, Low-Latency Bluetooth Voice, Ridmik Spacebar Swipe, 3-Mode Bangla Voice &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
-<h3 align="center">Floating Voice Orb · GTA 5 Radial Wheel · 3-Mode Zero-Hallucination Bangla Voice · 68 Morphe 2.6 Patches for Gboard 18.5.4</h3>
+<h3 align="center">Floating Voice Orb · Low-Latency Bluetooth Voice · Ridmik Spacebar Swipe · 3-Mode Bangla Voice · 68 Morphe 2.6 Patches for Gboard 18.5.4</h3>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.2.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.2.0 Signed APK"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.3.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.3.0 Signed APK"></a>
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Morphe-Add%20Patch%20Source-3B82F6?style=for-the-badge&logo=android&logoColor=white&labelColor=0B192E" alt="Add Patch Source to Morphe"></a>
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><img src="https://img.shields.io/badge/Live%20Site-GitHub%20Pages-34D399?style=for-the-badge&logoColor=071222&labelColor=0B192E" alt="Live Project Site"></a>
 </p>
@@ -31,7 +31,7 @@
 ## Floating Voice Toolbar, Orb & GTA 5 Wheel
 
 <p align="center">
-  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.2.0 — Free-Drag Floating Voice Toolbar, Circular Orb with Mini Backspace Chip, Live Voice Commands, and GTA 5 Hold-and-Slide Radial Wheel" width="100%">
+  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.3.0 — Free-Drag Floating Voice Toolbar, Circular Orb with Mini Backspace Chip, Live Voice Commands, and GTA 5 Hold-and-Slide Radial Wheel" width="100%">
 </p>
 
 - **Free-Drag Floating Toolbar:** Vertical or Horizontal pill with live **Light / Dark / AMOLED** keyboard theme sync, animated perimeter border waveforms, and **zero bottom popup**.
@@ -44,7 +44,7 @@
 ## 3-Keyboard Bangla Dictation
 
 <p align="center">
-  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.2.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 16 Zero-Alloc Waveforms" width="100%">
+  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.3.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 16 Zero-Alloc Waveforms" width="100%">
 </p>
 
 Enable **Rambler+** under **Settings → Voice typing**, then keep just these **3 keyboards** under **Languages** (`Bangla (Latin)` is not needed) — 100% on-device (`<1 ms`), zero API keys, zero extra downloads:
@@ -53,7 +53,7 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 | --- | --- | --- |
 | **`বাংলা (বাংলাদেশ)` · `বাংলা`** | **Pure Bangla** (`০-৯` or `0-9`) | `আজকে ৩টা ৩০ মিনিটে অফিসের মিটিং আছে।` *(150k BD lexicon · `RBLM v5` · `RBLR v2` · ITN · Auto-Punct)* |
 | **`বাংলা (বাংলাদেশ)` · `abc → বাংলা`** | **True Mixed Bangla + English** | `আজকে অফিসের GitHub update test করবো।` *(`RBCS v2` CRF keeps English, brands & acronyms untouched)* |
-| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.2 release today.` *(0.00% Bangla interference)* |
+| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.3 release today.` *(0.00% Bangla interference)* |
 
 ---
 
@@ -61,18 +61,18 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 
 Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`** with its own **`র`** icon:
 
-- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.2.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
-- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.2.0.mpp` with `morphe-cli`)*.
+- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.3.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with rate-limit-proof `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
+- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.3.0.mpp` with `morphe-cli`)*.
 
 ---
 
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.2.0 — 6-pillar visual feature overview" width="100%">
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.3.0 — 6-pillar visual feature overview" width="100%">
 </p>
 
-- **Voice Workspace (`v40.2.0`):** Free-drag Vertical/Horizontal Floating Toolbar, Live Light/Dark/AMOLED keyboard theme sync, `58dp` Circular Orb + mini `⌫` chip, GTA 5 hold wheel (`Expand`, `Keyboard`, Languages, `Undo`, `Send`), and live EN + Bangla voice commands.
+- **Voice Workspace & Bluetooth Low-Latency Audio (`v40.3.0`):** Free-drag Vertical/Horizontal Floating Toolbar, Live Light/Dark/AMOLED theme sync, `58dp` Circular Orb + mini `⌫` chip, GTA 5 hold wheel, live EN + Bangla voice commands, **Instant Phone Mic (`0 ms`) / Fast Earbuds Mic (SCO keep-warm)** Bluetooth audio engine, **Ridmik-style Spacebar language swipe**, and **1-tap Rambler Custom Instructions** with quick starter presets.
 - **3-Mode Offline Bangla ML (`14.43 MB` flat arrays, `<1 ms`):** `150,887`-word BD spoken lexicon, `RBLM v5` (`116` BanglaBERT confusables, `112.6k` trigrams, `1,809` merges), `RBLR v2` (`16,412` loanword repairs), `RBCS v2` & `RBPN v2` Viterbi CRFs, Spoken Bangla ITN, and Live Dictation Playground.
 - **16 Zero-Alloc Waveforms & 5 Dictation Sounds:** 9 Listening + 7 Processing border & bar visualizers (`Hex Dot Scope`, `Aurora Wave`, `Liquid Ribbon`, `Spectrum Bars`, `Comet Orbit`, `Prism Shimmer`, +10 more), `280 ms` Commit Sweep, and 5 procedural `44.1 kHz` dictation sounds.
 - **GboardWu `v4.7.0` + QuickJS `v0.18` + PixelBoard `v1.4.0`:** Second Toolbar Row (Material 3 sliders), Snippets & Scripts (QuickJS-NG `v0.18.0`, 32 APIs), Hide Long-Press Accents, Custom Clipboard Columns (`1–10`) + atomic drag reorder, Unlimited Undo & Translate, Inline Spell Chips, Emoji Kitchen Browse (`*`), and Row Swipe Undo & Redo.
@@ -102,7 +102,7 @@ Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`*
 | **Patches → Keyboard** | **Appearance & Theme** (AMOLED `#000000`, Google Sans Flex, Frosted Glass, Emoji Kitchen), **Layout & Toolbar** (Second Toolbar Row, Access Points), **Typing Tools & Gestures** (Snippets & Scripts QuickJS, Calculator 2.0, Hide Accents, Row Swipe Undo, Unlimited Undo/Translate, Spell Chips), **Personalized Strip 2.0**, and opt-in **SwiftKey Mode** |
 | **Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap Hub launcher), AI & Voice Input, Language Models |
 | **Patches → Clipboard & Sharing** | Atomic drag-to-reorder clips, Custom Columns (`1–10`), Quick-paste chip, Web Clipboard, LAN FTP |
-| **Patches → System & Preferences** | Hide launcher icon, 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, `v40.2.0` footer |
+| **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, `v40.3.0` footer |
 | **Voice typing → Rambler+ → Enhancements** | Floating Voice Toolbar & Orb, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 16 Waveforms & Commit Sweep, 5 Dictation Sounds, Voice Commands & Snippets, Per-Language Instructions, Fix & Learn 2.0, Dictation Insights 2.0 |
 
 ### How it works
@@ -171,10 +171,12 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 ## Roadmap
 
-- **Latest — [`v40.2.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.2.0) (2026-12-07):** **Live Keyboard Theme Sync, Contextual Mini `⌫` Chip, Live EN & Bangla Voice Commands, GTA 5 Wheel Undo/Send Wedges & Visual-First Repo Overhaul** — syncs the Floating Voice Toolbar & Circular Orb live with Light/Dark/AMOLED keyboard themes, pairs a contextual mini `⌫` backspace chip beside the `58dp` orb, adds hands-free EN + Bangla voice editing commands with live confirmation chips, adds optional `↩ Undo` & `➤ Send` GTA 5 radial sectors, refines the Patches menu, and overhauls the homepage with 2× retina product showcases. Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest — [`v40.3.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.3.0) (2026-12-08):** **Rate-Limit-Proof OTA Updater, Low-Latency Bluetooth Earbuds Audio Engine, Ridmik-Style Spacebar Language Swipe & 1-Tap Custom Instructions** — fixes GitHub API HTTP `403` update checks via ETag caching + automatic zero-API-quota Releases/SHA256SUMS fallback (`#121`); eliminates the 2–4 s Bluetooth earbuds voice-typing delay with Instant Phone Mic (`0 ms`, default) & Fast Earbuds Mic (`800 ms` SCO timeout + keep-warm window); adds Ridmik-style Spacebar swipe to switch keyboard languages; and adds direct Gboard 18.8-style Custom Instructions entries & quick starter presets (`#122`). Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 <details>
-<summary><b>Earlier milestones (v40.1.0 → v37.1.0)</b></summary>
+<summary><b>Earlier milestones (v40.2.0 → v37.1.0)</b></summary>
+
+- **[`v40.2.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.2.0):** Live Light/Dark/AMOLED keyboard theme sync for Toolbar & Orb, contextual mini `⌫` backspace chip beside the Orb, live EN & Bangla voice commands with action feedback chips, optional `↩ Undo` & `➤ Send` GTA 5 wheel wedges & visual-first homepage overhaul.
 
 - **[`v40.1.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.1.0):** Free-drag Horizontal/Vertical Floating Voice Toolbar, Shrinkable Circular Rambler+ Orb, GTA 5 Radial Wheel, 16-style Animated Perimeter Waveform Border & zero bottom popup (replaced Seamless voice typing).
 - **[`v40.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.0.0):** 68-patch Morphe 2.6.0 milestone — GboardWu v4.7.0 (Second Toolbar Row, QuickJS v0.18 Snippets & Scripts, Hide Accents, 1–10 Clipboard Cols), `abotmaker` v2.0 (5 procedural Dictation Sounds, Strict Name Guard, Per-Language Instructions), PixelBoard v1.4.0 (Unlimited Undo/Translate, Spell Chips, TalkBack Fix), Emoji Kitchen Browse, 9 new zero-alloc waveforms + 280 ms Commit Sweep & `-127.6 KB` DEX compression.

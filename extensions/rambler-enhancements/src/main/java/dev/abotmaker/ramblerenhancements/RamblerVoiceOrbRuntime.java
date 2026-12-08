@@ -323,6 +323,7 @@ public final class RamblerVoiceOrbRuntime {
      */
     public static void onInputViewStarted(Object receiver, final EditorInfo info) {
         try {
+            RamblerBluetoothAudioRuntime.onInputViewStarted();
             if (receiver instanceof InputMethodService ims) {
                 activeService = new WeakReference<InputMethodService>(ims);
             }
@@ -353,6 +354,7 @@ public final class RamblerVoiceOrbRuntime {
     /** Stops animations, closes any open radial wheel, and resets dictation border when input ends. */
     public static void onInputViewFinished() {
         try {
+            RamblerBluetoothAudioRuntime.onInputViewClosed();
             notifyVoiceCommandEditorChangedSafely(null);
             cancelPendingAutoStart();
             cancelHintDismiss();
@@ -389,6 +391,7 @@ public final class RamblerVoiceOrbRuntime {
     /** Hides the floating overlay and stops all timers/animations when the IME window hides. */
     public static void onInputWindowHidden() {
         try {
+            RamblerBluetoothAudioRuntime.onInputViewClosed();
             notifyVoiceCommandEditorChangedSafely(null);
             cancelPendingAutoStart();
             cancelHintDismiss();

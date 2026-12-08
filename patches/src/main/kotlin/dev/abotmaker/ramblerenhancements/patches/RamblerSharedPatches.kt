@@ -86,6 +86,8 @@ internal const val VOICE_TOOLBAR_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerVoiceToolbarRuntime;"
 internal const val ROW_SWIPE_UNDO_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerRowSwipeRuntime;"
+internal const val BLUETOOTH_AUDIO_RUNTIME_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerBluetoothAudioRuntime;"
 
 internal enum class RamblerFeature {
     WAVEFORM,
@@ -132,6 +134,7 @@ internal class RamblerPatchRunState {
     var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
     var voiceToolbarParityTargets: VoiceToolbarParityTargets? = null
     var undoExtensionTargets: UndoExtensionTargets? = null
+    var bluetoothAudioTargets: BluetoothAudioTargets? = null
     var rowSwipeTouchHookInstalled: Boolean = false
     var agenticCtorHooked: Boolean = false
 }
@@ -356,22 +359,47 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
         }
 
-        if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
+        if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures ||
+            RamblerFeature.VOICE_ORB in state.selectedFeatures ||
+            RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures
+        ) {
             val softKeyboardDef = classDefByOrNull(
                 "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;",
-            ) ?: throw PatchException(
-                "FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.",
             )
-            val softKeyboardClass = mutableClassDefBy(softKeyboardDef.type)
-            installRowSwipeTouchHook(softKeyboardClass)
-            state.rowSwipeTouchHookInstalled = true
+            if (softKeyboardDef != null) {
+                val softKeyboardClass = mutableClassDefBy(softKeyboardDef.type)
+                installRowSwipeTouchHook(softKeyboardClass)
+                state.rowSwipeTouchHookInstalled = true
+            } else if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
+                throw PatchException(
+                    "FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.",
+                )
+            }
 
-            val undoTargets = state.undoExtensionTargets
-                ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also {
-                    state.undoExtensionTargets = it
+            if (RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures) {
+                val undoTargets = state.undoExtensionTargets
+                    ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also {
+                        state.undoExtensionTargets = it
+                    }
+                if (undoTargets != null) {
+                    installRowSwipeUndoExtensionHook(undoTargets)
                 }
-            if (undoTargets != null) {
-                installRowSwipeUndoExtensionHook(undoTargets)
+            }
+        }
+
+        if (RamblerFeature.VOICE_ORB in state.selectedFeatures ||
+            RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
+            RamblerFeature.BANGLA_PHONETIC in state.selectedFeatures ||
+            RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures ||
+            RamblerFeature.BANGLA_LITE_SCRIPT in state.selectedFeatures ||
+            RamblerFeature.RAMBLER_EXTRAS in state.selectedFeatures
+        ) {
+            val btTargets = state.bluetoothAudioTargets
+                ?: RamblerDynamicResolver.resolveBluetoothAudioTargets(this).also {
+                    state.bluetoothAudioTargets = it
+                }
+            if (btTargets.hasAnyHook()) {
+                installBluetoothAudioHooks(btTargets)
             }
         }
 
@@ -1774,6 +1802,160 @@ internal fun installSpacebarTriggerHooks(
     }
 }
 
+internal fun installBluetoothAudioHooks(targets: BluetoothAudioTargets) {
+    // 1. Pin AudioRecord preferred input device before startRecording() in MicrophoneInputStream.<init>().
+    val micCtor = targets.micStreamCtor
+    if (micCtor != null &&
+        targets.micStreamStartRecordingIndex >= 0 &&
+        targets.micStreamAudioRecordRegister >= 0 &&
+        !micCtor.hasMethodCall(BLUETOOTH_AUDIO_RUNTIME_TYPE, "configureAudioRecordBeforeStart")
+    ) {
+        val reg = targets.micStreamAudioRecordRegister
+        // Replace startRecording() in-place and re-append it right after so any branch/try label
+        // anchored at startRecording() executes configureAudioRecordBeforeStart first.
+        micCtor.replaceInstruction(
+            targets.micStreamStartRecordingIndex,
+            "invoke-static/range {v$reg .. v$reg}, $BLUETOOTH_AUDIO_RUNTIME_TYPE->configureAudioRecordBeforeStart(Landroid/media/AudioRecord;)V",
+        )
+        micCtor.addInstructions(
+            targets.micStreamStartRecordingIndex + 1,
+            "invoke-virtual/range {v$reg .. v$reg}, Landroid/media/AudioRecord;->startRecording()V",
+        )
+    }
+
+    // 2. Wrap VoiceInputUtils.isBluetoothMicEnabled(Context)Z without shifting instructions.
+    val utilsClass = targets.voiceInputUtilsClass
+    val utilsMethod = targets.isBluetoothMicEnabledMethod
+    val utilsImpl = utilsMethod?.implementation
+    val stockBtHelperName = "morpheRamblerStockUseBtMic"
+    if (utilsClass != null && utilsMethod != null && utilsImpl != null &&
+        utilsClass.methods.none { it.name == stockBtHelperName }
+    ) {
+        val params = listOf(
+            ImmutableMethodParameter("Landroid/content/Context;", emptySet(), null),
+        )
+        val origName = utilsMethod.name
+        val origAccess = utilsMethod.accessFlags
+        val origAnnotations = utilsMethod.annotations
+        val origHidden = utilsMethod.hiddenApiRestrictions
+
+        utilsClass.methods.remove(utilsMethod)
+        val renamed = ImmutableMethod(
+            utilsClass.type,
+            stockBtHelperName,
+            params,
+            "Z",
+            AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
+            emptySet(),
+            emptySet(),
+            utilsImpl,
+        ).toMutable()
+        utilsClass.methods.add(renamed)
+
+        val wrapper = ImmutableMethod(
+            utilsClass.type,
+            origName,
+            params,
+            "Z",
+            origAccess,
+            origAnnotations,
+            origHidden,
+            MutableMethodImplementation(2),
+        ).toMutable()
+        wrapper.addInstructions(
+            0,
+            """
+            invoke-static {p0}, ${utilsClass.type}->$stockBtHelperName(Landroid/content/Context;)Z
+            move-result v0
+            invoke-static {p0, v0}, $BLUETOOTH_AUDIO_RUNTIME_TYPE->overrideUseBluetoothMic(Landroid/content/Context;Z)Z
+            move-result v0
+            return v0
+            """.trimIndent(),
+        )
+        utilsClass.methods.add(wrapper)
+    }
+
+    // 3. AudioFocusHandler.requestFocus(Runnable)Z: tighten 2000ms SCO wait & cancel pending keep-warm clear.
+    val focusClass = targets.audioFocusHandlerClass
+    val reqMethod = targets.requestFocusMethod
+    val reqImpl = reqMethod?.implementation
+    val stockReqHelperName = "morpheRamblerStockRequestFocus"
+    if (focusClass != null && reqMethod != null && reqImpl != null &&
+        focusClass.methods.none { it.name == stockReqHelperName }
+    ) {
+        if (targets.requestFocusTimeoutConstIndex >= 0 &&
+            targets.requestFocusTimeoutRegister >= 0 &&
+            !reqMethod.hasMethodCall(BLUETOOTH_AUDIO_RUNTIME_TYPE, "resolveScoTimeoutMs")
+        ) {
+            val reg = targets.requestFocusTimeoutRegister
+            reqMethod.addInstructions(
+                targets.requestFocusTimeoutConstIndex + 1,
+                """
+                invoke-static/range {v$reg .. v${reg + 1}}, $BLUETOOTH_AUDIO_RUNTIME_TYPE->resolveScoTimeoutMs(J)J
+                move-result-wide v$reg
+                """.trimIndent(),
+            )
+        }
+
+        val reqParams = listOf(
+            ImmutableMethodParameter("Ljava/lang/Runnable;", emptySet(), null),
+        )
+        val origName = reqMethod.name
+        val origAccess = reqMethod.accessFlags
+        val origAnnotations = reqMethod.annotations
+        val origHidden = reqMethod.hiddenApiRestrictions
+        val updatedImpl = reqMethod.implementation!!
+
+        focusClass.methods.remove(reqMethod)
+        val renamedReq = ImmutableMethod(
+            focusClass.type,
+            stockReqHelperName,
+            reqParams,
+            "Z",
+            AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+            emptySet(),
+            emptySet(),
+            updatedImpl,
+        ).toMutable()
+        focusClass.methods.add(renamedReq)
+
+        val reqWrapper = ImmutableMethod(
+            focusClass.type,
+            origName,
+            reqParams,
+            "Z",
+            origAccess,
+            origAnnotations,
+            origHidden,
+            MutableMethodImplementation(3),
+        ).toMutable()
+        reqWrapper.addInstructions(
+            0,
+            """
+            invoke-static {}, $BLUETOOTH_AUDIO_RUNTIME_TYPE->onAudioFocusRequested()V
+            invoke-direct {p0, p1}, ${focusClass.type}->$stockReqHelperName(Ljava/lang/Runnable;)Z
+            move-result v0
+            return v0
+            """.trimIndent(),
+        )
+        focusClass.methods.add(reqWrapper)
+    }
+
+    // 4. AudioFocusHandler.releaseFocus()V: defer clearCommunicationDevice() in earbuds_fast keep-warm mode.
+    val relMethod = targets.releaseFocusMethod
+    if (relMethod != null &&
+        targets.releaseFocusClearCallIndex >= 0 &&
+        targets.releaseFocusAudioManagerRegister >= 0 &&
+        !relMethod.hasMethodCall(BLUETOOTH_AUDIO_RUNTIME_TYPE, "handleClearCommunicationDevice")
+    ) {
+        val amReg = targets.releaseFocusAudioManagerRegister
+        relMethod.replaceInstruction(
+            targets.releaseFocusClearCallIndex,
+            "invoke-static/range {v$amReg .. v$amReg}, $BLUETOOTH_AUDIO_RUNTIME_TYPE->handleClearCommunicationDevice(Landroid/media/AudioManager;)V",
+        )
+    }
+}
+
 internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
     installRowSwipeUndoExtensionHook(targets)
     installRowSwipeTouchHook(targets.softKeyboardViewClass)
@@ -2243,7 +2425,10 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             "values" to listOf(
                 "rambler_enhancements_entry_title" to "Rambler Enhancements",
                 "rambler_enhancements_entry_summary" to
-                    "Bangla engine, Playground, waveforms, instructions, dictation behavior, voice actions, dictionary & stats",
+                    "Bangla engine, Playground, waveforms, instructions, dictation behavior, Bluetooth audio, voice actions & stats",
+                "rambler_custom_instructions_entry_title" to "Custom instructions",
+                "rambler_custom_instructions_entry_summary" to
+                    "Default prompt, quick presets, per-app rules & per-language rules for Rambler",
             ),
             "values-zh-rTW" to zhHantSettingsStrings(),
             "values-b+zh+Hant" to zhHantSettingsStrings(),
@@ -2396,7 +2581,9 @@ internal val gboardFeaturesMenuAccessibilityResourcePatch = ramblerFeatureSelect
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
     "rambler_enhancements_entry_title" to "Rambler 增強功能",
-    "rambler_enhancements_entry_summary" to "孟加拉語引擎、即時測試場、聲波動畫、自訂指示、聽寫行為、語音動作、語音辭典與統計",
+    "rambler_enhancements_entry_summary" to "孟加拉語引擎、即時測試場、聲波動畫、自訂指示、聽寫行為、藍牙低延遲、語音動作與統計",
+    "rambler_custom_instructions_entry_title" to "自訂指示",
+    "rambler_custom_instructions_entry_summary" to "Rambler 預設提示詞、快捷範本、依應用程式與依語言規則",
 )
 
 internal fun injectExhaustiveJetsonVoicePreferences(
@@ -2432,6 +2619,27 @@ internal fun injectExhaustiveJetsonVoicePreferences(
     val category = screenDoc.createElement(categoryTag).apply {
         setAndroidAttr("key", categoryKey)
         setAndroidAttr("title", "@string/rambler_enhancements_entry_title")
+    }
+    if (RamblerFeature.CUSTOM_INSTRUCTIONS in selected) {
+        val ciKey = "rambler_enh_custom_instructions_entry"
+        if (!screenDoc.hasPreferenceKey(ciKey)) {
+            val ciPref = screenDoc.createElement("Preference").apply {
+                setAndroidAttr("key", ciKey)
+                setAndroidAttr("persistent", "false")
+                setAndroidAttr("title", "@string/rambler_custom_instructions_entry_title")
+                setAndroidAttr("summary", "@string/rambler_custom_instructions_entry_summary")
+            }
+            val ciIntent = screenDoc.createElement("intent").apply {
+                setAndroidAttr("action", OPEN_SETTINGS_ACTION)
+            }
+            val sectionExtra = screenDoc.createElement("extra").apply {
+                setAndroidAttr("name", "section")
+                setAndroidAttr("value", "custom_instructions")
+            }
+            ciIntent.appendChild(sectionExtra)
+            ciPref.appendChild(ciIntent)
+            category.appendChild(ciPref)
+        }
     }
     category.appendChild(hubPref)
     root.appendChild(category)

@@ -25,6 +25,16 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ENABLED = "pref_rambler_row_swipe_undo_enabled";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_MODE = "pref_rambler_row_swipe_undo_mode";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS = "pref_rambler_row_swipe_undo_rows";
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE =
+            "pref_rambler_spacebar_swipe_language";
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION =
+            "pref_rambler_spacebar_swipe_language_direction";
+    public static final String PREF_KEY_BLUETOOTH_AUDIO_MODE =
+            "pref_rambler_bluetooth_audio_mode";
+    public static final String PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC =
+            "pref_rambler_bluetooth_sco_keep_warm_sec";
+    public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK =
+            "pref_rambler_custom_instruction_fallback_ce";
     public static final String PREF_KEY_UNLIMITED_UNDO_ENABLED =
             "pref_rambler_unlimited_undo_enabled";
     public static final String PREF_KEY_PROACTIVE_UNDO_ENABLED =
@@ -74,6 +84,16 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String ROW_SWIPE_ROWS_SECOND_ONLY = "row2";
     public static final String ROW_SWIPE_ROWS_THIRD_ONLY = "row3";
     public static final String DEFAULT_ROW_SWIPE_UNDO_ROWS = ROW_SWIPE_ROWS_BOTH;
+    public static final boolean DEFAULT_SPACEBAR_SWIPE_LANGUAGE = false;
+    public static final String SPACEBAR_SWIPE_DIR_RIGHT_NEXT = "right_next";
+    public static final String SPACEBAR_SWIPE_DIR_LEFT_NEXT = "left_next";
+    public static final String DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION =
+            SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    public static final String BLUETOOTH_AUDIO_MODE_PHONE_MIC = "phone_mic";
+    public static final String BLUETOOTH_AUDIO_MODE_EARBUDS_FAST = "earbuds_fast";
+    public static final String BLUETOOTH_AUDIO_MODE_STOCK = "stock";
+    public static final String DEFAULT_BLUETOOTH_AUDIO_MODE = BLUETOOTH_AUDIO_MODE_PHONE_MIC;
+    public static final int DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC = 30;
     public static final boolean DEFAULT_UNLIMITED_UNDO_ENABLED = true;
     public static final boolean DEFAULT_PROACTIVE_UNDO_ENABLED = false;
     public static final boolean DEFAULT_FREQUENT_EMOJIS_ENABLED = false;
@@ -111,6 +131,10 @@ public final class GboardRamblerKeyboardPrefs {
             "dev.abotmaker.ramblerenhancements.RamblerFlagRuntime";
     private static final String ROW_SWIPE_RUNTIME_CLASS =
             "dev.abotmaker.ramblerenhancements.RamblerRowSwipeRuntime";
+    private static final String BLUETOOTH_AUDIO_RUNTIME_CLASS =
+            "dev.abotmaker.ramblerenhancements.RamblerBluetoothAudioRuntime";
+    private static final String MUSE_STATS_BRIDGE_CLASS =
+            "dev.abotmaker.ramblerenhancements.RamblerMuseStatsBridge";
 
     private GboardRamblerKeyboardPrefs() {
     }
@@ -184,6 +208,10 @@ public final class GboardRamblerKeyboardPrefs {
 
     public static boolean isWaveformFeatureAvailable() {
         return readDynamicConfigFlag("FEATURE_WAVEFORM", true);
+    }
+
+    public static boolean isCustomInstructionsAvailable() {
+        return readDynamicConfigFlag("FEATURE_CUSTOM_INSTRUCTIONS", true);
     }
 
     public static boolean isRamblerEnhancementsAvailable() {
@@ -311,6 +339,128 @@ public final class GboardRamblerKeyboardPrefs {
         boolean saved = writeString(context, PREF_KEY_ROW_SWIPE_UNDO_ROWS, normalized);
         invalidateRowSwipeCacheSafely();
         return saved;
+    }
+
+    public static boolean readSpacebarSwipeLanguageEnabled(Context context) {
+        return readBoolean(
+                context, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE, DEFAULT_SPACEBAR_SWIPE_LANGUAGE);
+    }
+
+    public static boolean writeSpacebarSwipeLanguageEnabled(Context context, boolean enabled) {
+        boolean saved = writeBoolean(context, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE, enabled);
+        invalidateRowSwipeCacheSafely();
+        return saved;
+    }
+
+    public static String readSpacebarSwipeLanguageDirection(Context context) {
+        String raw = readString(
+                context,
+                PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION,
+                DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION);
+        return SPACEBAR_SWIPE_DIR_LEFT_NEXT.equals(raw)
+                ? SPACEBAR_SWIPE_DIR_LEFT_NEXT
+                : SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    }
+
+    public static boolean writeSpacebarSwipeLanguageDirection(Context context, String direction) {
+        String normalized = SPACEBAR_SWIPE_DIR_LEFT_NEXT.equals(direction)
+                ? SPACEBAR_SWIPE_DIR_LEFT_NEXT
+                : SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+        boolean saved = writeString(
+                context, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION, normalized);
+        invalidateRowSwipeCacheSafely();
+        return saved;
+    }
+
+    public static String readBluetoothAudioMode(Context context) {
+        String raw = readString(
+                context, PREF_KEY_BLUETOOTH_AUDIO_MODE, DEFAULT_BLUETOOTH_AUDIO_MODE);
+        if (BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(raw)) {
+            return BLUETOOTH_AUDIO_MODE_EARBUDS_FAST;
+        }
+        if (BLUETOOTH_AUDIO_MODE_STOCK.equals(raw)) {
+            return BLUETOOTH_AUDIO_MODE_STOCK;
+        }
+        return BLUETOOTH_AUDIO_MODE_PHONE_MIC;
+    }
+
+    public static boolean writeBluetoothAudioMode(Context context, String mode) {
+        String normalized;
+        if (BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(mode)) {
+            normalized = BLUETOOTH_AUDIO_MODE_EARBUDS_FAST;
+        } else if (BLUETOOTH_AUDIO_MODE_STOCK.equals(mode)) {
+            normalized = BLUETOOTH_AUDIO_MODE_STOCK;
+        } else {
+            normalized = BLUETOOTH_AUDIO_MODE_PHONE_MIC;
+        }
+        boolean saved = writeString(context, PREF_KEY_BLUETOOTH_AUDIO_MODE, normalized);
+        if (!BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(normalized)) {
+            flushBluetoothClearSafely();
+        }
+        refreshRamblerLiveFlagsSafely();
+        return saved;
+    }
+
+    public static int readBluetoothScoKeepWarmSec(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null || !prefs.contains(PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC)) {
+            return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+        }
+        try {
+            int val = prefs.getInt(
+                    PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC, DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC);
+            if (val <= 0) {
+                return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+            }
+            return Math.max(10, Math.min(120, val));
+        } catch (Throwable ignored) {
+            return DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC;
+        }
+    }
+
+    public static boolean writeBluetoothScoKeepWarmSec(Context context, int seconds) {
+        int clamped = seconds <= 0 ? DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC
+                : Math.max(10, Math.min(120, seconds));
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            return prefs != null && prefs.edit()
+                    .putInt(PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC, clamped)
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist Bluetooth SCO keep-warm seconds", err);
+            return false;
+        }
+    }
+
+    public static String readBluetoothAudioBadge(Context context) {
+        String mode = readBluetoothAudioMode(context);
+        if (BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(mode)) {
+            return "Earbuds";
+        }
+        if (BLUETOOTH_AUDIO_MODE_STOCK.equals(mode)) {
+            return "Stock";
+        }
+        return "0ms";
+    }
+
+    public static String readCustomInstructionsBadge(Context context) {
+        if (context != null) {
+            try {
+                Class<?> bridge = Class.forName(MUSE_STATS_BRIDGE_CLASS);
+                java.lang.reflect.Method m =
+                        bridge.getMethod("readCustomInstruction", Context.class);
+                Object res = m.invoke(null, context);
+                if (res instanceof String && !((String) res).trim().isEmpty()) {
+                    return "Active";
+                }
+            } catch (Throwable ignored) {
+            }
+            String fallback = readString(context, PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK, "");
+            if (fallback != null && !fallback.trim().isEmpty()) {
+                return "Active";
+            }
+        }
+        return "Prompts";
     }
 
     public static boolean readUnlimitedUndoEnabled(Context context) {
@@ -612,6 +762,15 @@ public final class GboardRamblerKeyboardPrefs {
         try {
             Class<?> runtimeClass = Class.forName(ROW_SWIPE_RUNTIME_CLASS);
             java.lang.reflect.Method method = runtimeClass.getMethod("invalidateSettingsCache");
+            method.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void flushBluetoothClearSafely() {
+        try {
+            Class<?> runtimeClass = Class.forName(BLUETOOTH_AUDIO_RUNTIME_CLASS);
+            java.lang.reflect.Method method = runtimeClass.getMethod("flushPendingClearIfAny");
             method.invoke(null);
         } catch (Throwable ignored) {
         }

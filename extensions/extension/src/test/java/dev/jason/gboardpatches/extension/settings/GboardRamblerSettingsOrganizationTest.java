@@ -28,7 +28,9 @@ import java.util.Set;
 import dev.jason.gboardpatches.extension.developeroptions.GboardDeveloperOptionsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardAmoledDarkKeyboardSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardAtMentionSettingsFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardBluetoothAudioLatencySettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardFloatingVoiceToolbarSettingsFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardRamblerCustomInstructionsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardHelpFeedbackSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardAppearanceSettingsGroupFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardToolsSettingsGroupFeature;
@@ -174,7 +176,7 @@ public final class GboardRamblerSettingsOrganizationTest {
                         host,
                         GboardPatchesSettingsFeatureRegistry.allFeatures(app),
                         "muhib-karim",
-                        "40.2.0",
+                        "40.3.0",
                         () -> {
                         },
                         () -> {
@@ -193,6 +195,7 @@ public final class GboardRamblerSettingsOrganizationTest {
         Assert.assertEquals(
                 "Floating Voice Toolbar & Orb", voiceRows.get(1).getTitle().toString());
         Assert.assertEquals("Waveform & Orb Animations", voiceRows.get(2).getTitle().toString());
+        Assert.assertEquals("Custom Instructions", voiceRows.get(3).getTitle().toString());
 
         List<GboardPatchesSettingsContract.Row> systemRows = sections.get(3).getItems();
         GboardPatchesSettingsContract.NavigationRow helpRow = null;
@@ -258,6 +261,32 @@ public final class GboardRamblerSettingsOrganizationTest {
         Assert.assertTrue(
                 "Non-Activity context must include FLAG_ACTIVITY_NEW_TASK",
                 (started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+    }
+
+    @Test
+    public void customInstructionsCardOpensDirectlyAndBluetoothLatencyPersists() {
+        GboardRamblerCustomInstructionsSettingsFeature ci =
+                new GboardRamblerCustomInstructionsSettingsFeature(app);
+        Assert.assertTrue(ci.isAvailable(app));
+        Assert.assertEquals("Prompts", ci.getEntryBadge(app));
+
+        GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
+        ci.openRootEntry(host);
+        Intent started = Shadows.shadowOf(app).getNextStartedActivity();
+        Assert.assertNotNull(started);
+        Assert.assertEquals(
+                GboardRamblerCustomInstructionsSettingsFeature.SECTION_CUSTOM_INSTRUCTIONS,
+                started.getStringExtra(GboardRamblerKeyboardPrefs.EXTRA_RAMBLER_SECTION));
+
+        GboardBluetoothAudioLatencySettingsFeature bt =
+                new GboardBluetoothAudioLatencySettingsFeature(app);
+        Assert.assertTrue(bt.isAvailable(app));
+        Assert.assertEquals("0ms", bt.getEntryBadge(app));
+        GboardRamblerKeyboardPrefs.writeBluetoothAudioMode(
+                app, GboardRamblerKeyboardPrefs.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST);
+        Assert.assertEquals("Earbuds", bt.getEntryBadge(app));
+        GboardRamblerKeyboardPrefs.writeBluetoothScoKeepWarmSec(app, 60);
+        Assert.assertEquals(60, GboardRamblerKeyboardPrefs.readBluetoothScoKeepWarmSec(app));
     }
 
     @Test
