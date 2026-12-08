@@ -299,8 +299,8 @@ public final class RamblerIssueFixesV403Test {
         spacebar.setId(spaceId);
         RamblerRowSwipeRuntime.seedKeyNameForTesting(spaceId, "key_pos_space");
         keyboard.addView(spacebar);
-        spacebar.layout(150, 400, 750, 520);
         keyboard.layout(0, 0, 900, 540);
+        spacebar.layout(150, 400, 750, 520);
 
         // 1. Swipe right on Spacebar -> EN -> বাংলা
         assertEquals("en-US", langBackend.getActiveLanguage(app).languageTag);
