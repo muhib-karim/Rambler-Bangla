@@ -292,6 +292,11 @@ internal data class BluetoothAudioTargets(
             releaseFocusMethod != null
 }
 
+internal data class PerAppAutocorrectTargets(
+    val latinImeClass: MutableClass,
+    val shouldAutoCorrectMethod: MutableMethod,
+)
+
 internal object RamblerDynamicResolver {
     private const val CONTEXT_TYPE = "Landroid/content/Context;"
     private const val INTENT_TYPE = "Landroid/content/Intent;"
@@ -4112,6 +4117,103 @@ internal object RamblerDynamicResolver {
             releaseFocusMethod = focusRelMethod,
             releaseFocusClearCallIndex = focusRelClearIdx,
             releaseFocusAudioManagerRegister = focusRelAmReg,
+        )
+    }
+
+    /**
+     * Resolves {@code LatinIme}'s central auto-correction eligibility method
+     * ({@code LatinIme.y(EditorInfo, ypu)Z} in Gboard 18.5.4) without hardcoded obfuscated names.
+     *
+     * <p>Primary anchor: inside {@code LatinIme}, locates the decoder runtime-params builder
+     * containing the unobfuscated log tag {@code "updateEnableInlineSuggestionsOnDecoderSideFlags"}
+     * and extracts its {@code invoke-virtual} call to {@code LatinIme.<m>(EditorInfo, <enum>)Z}.
+     * Structural fallback: locates a non-static {@code LatinIme.<m>(EditorInfo, L...;)Z} invoked
+     * by a 1-arg {@code (EditorInfo)Z} delegate method and calling a {@code (IZ)Z} prefs getter.</p>
+     */
+    fun resolvePerAppAutocorrectTargets(context: BytecodePatchContext): PerAppAutocorrectTargets? {
+        val latinImeType = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
+        val latinImeDef = context.classDefByOrNull(latinImeType) ?: return null
+
+        var targetName: String? = null
+        var targetParams: List<String>? = null
+
+        // Primary anchor: decoder config builder logging "updateEnableInlineSuggestionsOnDecoderSideFlags"
+        val builderMethod = latinImeDef.methods.firstOrNull {
+            it.containsString("updateEnableInlineSuggestionsOnDecoderSideFlags")
+        }
+        if (builderMethod != null) {
+            val insns = builderMethod.implementation?.instructions?.toList() ?: emptyList()
+            var seenAnchor = false
+            for (insn in insns) {
+                val strRef = (insn as? ReferenceInstruction)?.reference as? StringReference
+                if (strRef?.string == "updateEnableInlineSuggestionsOnDecoderSideFlags") {
+                    seenAnchor = true
+                    continue
+                }
+                if (!seenAnchor) continue
+                val mRef = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ?: continue
+                val params = mRef.parameterTypes.map { it.toString() }
+                if (mRef.definingClass == latinImeType &&
+                    mRef.returnType == "Z" &&
+                    params.size == 2 &&
+                    params[0] == EDITOR_INFO_TYPE &&
+                    params[1].startsWith("L")
+                ) {
+                    targetName = mRef.name
+                    targetParams = params
+                    break
+                }
+            }
+        }
+
+        // Structural fallback: (EditorInfo)Z delegate invoking LatinIme.<m>(EditorInfo, L...;)Z
+        if (targetName == null || targetParams == null) {
+            val candidates = latinImeDef.methods.filter { m ->
+                val params = m.parameterTypes.map { it.toString() }
+                (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                    m.returnType == "Z" &&
+                    params.size == 2 &&
+                    params[0] == EDITOR_INFO_TYPE &&
+                    params[1].startsWith("L") &&
+                    m.hasInstruction { insn ->
+                        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        ref != null && ref.returnType == "Z" &&
+                            ref.parameterTypes.map { it.toString() } == listOf("I", "Z")
+                    }
+            }
+            val delegated = candidates.firstOrNull { cand ->
+                val candParams = cand.parameterTypes.map { it.toString() }
+                latinImeDef.methods.any { caller ->
+                    caller.returnType == "Z" &&
+                        caller.parameterTypes.map { it.toString() } == listOf(EDITOR_INFO_TYPE) &&
+                        caller.hasInstruction { insn ->
+                            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                            ref != null && ref.definingClass == latinImeType &&
+                                ref.name == cand.name &&
+                                ref.parameterTypes.map { it.toString() } == candParams
+                        }
+                }
+            }
+            if (delegated != null) {
+                targetName = delegated.name
+                targetParams = delegated.parameterTypes.map { it.toString() }
+            }
+        }
+
+        val resolvedName = targetName ?: return null
+        val resolvedParams = targetParams ?: return null
+        val mutableClass = context.mutableClassDefBy(latinImeType)
+        val mutableMethod = mutableClass.methods.firstOrNull { m ->
+            (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.name == resolvedName &&
+                m.returnType == "Z" &&
+                m.parameterTypes.map { it.toString() } == resolvedParams
+        } ?: return null
+
+        return PerAppAutocorrectTargets(
+            latinImeClass = mutableClass,
+            shouldAutoCorrectMethod = mutableMethod,
         )
     }
 

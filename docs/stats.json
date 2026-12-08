@@ -1,0 +1,60 @@
+{
+  "repo": "muhib-karim/Rambler-Bangla",
+  "generated_at": "2026-12-08T22:35:50Z",
+  "stars": 10,
+  "forks": 0,
+  "published_releases": 59,
+  "total_downloads": 8416,
+  "mpp_downloads": 7847,
+  "apk_downloads": 383,
+  "other_downloads": 186,
+  "latest_tag": "v40.3.0",
+  "latest_downloads": 40,
+  "issues_closed": 7,
+  "issues_open": 0,
+  "issues_total": 7,
+  "issue_resolution_pct": 100,
+  "patch_count": 68,
+  "recent_releases": [
+    {
+      "tag": "v37.4.0",
+      "date": "2026-12-06",
+      "downloads": 57
+    },
+    {
+      "tag": "v38.0.0",
+      "date": "2026-12-07",
+      "downloads": 138
+    },
+    {
+      "tag": "v38.0.1",
+      "date": "2026-12-07",
+      "downloads": 196
+    },
+    {
+      "tag": "v39.0.0",
+      "date": "2026-12-07",
+      "downloads": 138
+    },
+    {
+      "tag": "v40.0.0",
+      "date": "2026-12-07",
+      "downloads": 234
+    },
+    {
+      "tag": "v40.1.0",
+      "date": "2026-12-07",
+      "downloads": 643
+    },
+    {
+      "tag": "v40.2.0",
+      "date": "2026-12-08",
+      "downloads": 74
+    },
+    {
+      "tag": "v40.3.0",
+      "date": "2026-12-08",
+      "downloads": 40
+    }
+  ]
+}

@@ -2,6 +2,26 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.4.0] - 2026-12-08
+
+**Per-App Autocorrect Disable (+ Opt-In Automation Intents), Unlimited Clipboard Character Limit, Upstream `abotmaker v2.0.0` & Portrait Split-Keyboard Fixes, Live Repo Traction Dashboard & Structured Issue Forms.**
+
+### New Features & Typing Power Tools
+- **Per-App Autocorrect Disable (`RamblerPerAppAutocorrectRuntime` + `LatinIme` dynamic hook):** Disable Gboard's automatic word replacement inside selected apps (ideal for Banglish/bilingual chats like WhatsApp, Messenger, Telegram, Discord, and terminals like Termux) while keeping the suggestion strip, swipe typing, and Rambler Bangla dictation completely intact.
+  - Supports **Disable in selected apps (Blacklist)**, **Only allow in selected apps (Whitelist)**, and **Force OFF in all apps**, with a 1-tap multi-select picker for 14 popular chat/dev apps plus custom package entry under **Patches → Keyboard → Typing Tools & Gestures → Per-App Autocorrect Disable** (fully backed up & restored in `RamblerBackupManager`).
+  - **Opt-In Automation Intents (Tasker / MacroDroid / Termux, OFF by default):** When explicitly enabled, responds to `dev.abotmaker.ramblerenhancements.SET_AUTOCORRECT` broadcasts (`enabled` boolean, `mode` `off|per_app|allow_only|stock`, `disable_package`, `enable_package`) using a dynamically registered receiver with zero manifest exposure when disabled.
+- **Unlimited Clipboard Character Limit (`GboardClipboardContentLimit*`):** Adds a 1-tap **`Unlimited (No limit)`** option plus quick presets (`Unlimited`, `20,000 Default`, `100,000 Large`, `Custom`) inside **Patches → Clipboard & Sharing → Clipboard Custom Character Limit**, setting `text_clip_item_char_limit` to `Integer.MAX_VALUE` so long text pastes are never truncated.
+- **Smart Cursor After Edit (`jetson_position_cursor_after_last_diff`):** Completes full `abotmaker v2.0.0` parity under **Rambler Enhancements → Dictation Behavior** (default ON, persisted in Backup & Restore), keeping the cursor right after modified words following mid-text voice edits.
+
+### Upstream Bugfixes & Quality Hardening
+- **Fix Stock Mic Beep When Dictation Sounds Are Off (`RamblerDictationSounds`):** Made `RamblerDictationSounds` `public` so Gboard's default-package `VoiceSoundManager` hook never throws `IllegalAccessError` when custom dictation sounds are turned off (`abotmaker` Issue `#3` / `b74a81c`), clarified the toggle description, and strengthened `RamblerDexAbiVerificationTest` to enforce `public` class visibility for EVERY Smali-hooked runtime class.
+- **Multilingual Trailing Period Stripping (`RamblerTextPipeline`):** Extended `stripTrailingPeriod` to strip CJK full stops (`。`, `．`, `｡`) and Arabic/Urdu full stops (`۔`) alongside ASCII `.` and Bengali/Devanagari danda (`।`), while preserving ellipses, repeated/double-dari marks, and ASCII abbreviations (`abotmaker c436eea`).
+- **Fix Phone Portrait Auto-Split Regression (`GboardSplitKeyboardRuntime`):** Backported upstream `Gboard-patches` (`bcf770e`) `ThreadLocal` guard so Auto Split evaluates Gboard's native screen-width eligibility (preventing accidental portrait splits on phones while keeping manual Split admitted).
+
+### Live GitHub Popularity Stats & Community Polish
+- **Live Traction Badges & Auto-Updated Stats Dashboard (`docs/stats-card.svg`, `.github/workflows/update-stats.yml`):** Added real-time Shields.io popularity badges (Total Downloads, Latest Downloads, Stars, Issues Resolved, Last Commit) and a daily/release-triggered GitHub Action generating a theme-matched, zero-tracker traction & release-momentum SVG card for both `README.md` and GitHub Pages (`docs/index.html`).
+- **Structured YAML GitHub Issue Forms:** Upgraded `.github/ISSUE_TEMPLATE/` to structured forms (`bug_report.yml`, `feature_request.yml`, and dedicated `bangla_voice_report.yml` for Bangla/Mixed dictation error reports).
+
 ## [40.3.0] - 2026-12-08
 
 **Rate-Limit-Proof GitHub Auto-Updater, Low-Latency Bluetooth Earbuds Audio Engine, Ridmik-Style Spacebar Language Swipe & 1-Tap Rambler Custom Instructions.**

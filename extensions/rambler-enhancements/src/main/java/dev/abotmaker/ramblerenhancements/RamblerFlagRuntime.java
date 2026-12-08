@@ -152,6 +152,8 @@ public final class RamblerFlagRuntime {
     public static final String SELECTED_TEXT_ONLY_FLAG =
             "jetson_send_only_selected_text_if_present";
     public static final String RESELECT_AFTER_EDIT_FLAG = "jetson_reselect_after_edit";
+    public static final String POSITION_CURSOR_AFTER_LAST_DIFF_FLAG =
+            "jetson_position_cursor_after_last_diff";
     public static final String SURROUNDING_TEXT_LIMIT_FLAG =
             "jetson_surrounding_text_length_limit";
 
@@ -220,6 +222,7 @@ public final class RamblerFlagRuntime {
     private static volatile Boolean cachedAppendOnly;
     private static volatile Boolean cachedCursorEditing;
     private static volatile Boolean cachedReselectAfterEdit;
+    private static volatile Boolean cachedSmartCursorAfterEdit;
     private static volatile Boolean cachedAppContext;
     private static volatile Boolean cachedAutoParallelRetry;
     private static volatile Integer cachedMaxSessionSeconds;
@@ -243,6 +246,7 @@ public final class RamblerFlagRuntime {
     private static volatile Boolean appendOnlyOverrideForTesting;
     private static volatile Boolean cursorEditingOverrideForTesting;
     private static volatile Boolean reselectAfterEditOverrideForTesting;
+    private static volatile Boolean smartCursorAfterEditOverrideForTesting;
     private static volatile Boolean appContextOverrideForTesting;
     private static volatile Boolean autoParallelRetryOverrideForTesting;
     private static volatile Integer maxSessionSecondsOverrideForTesting;
@@ -444,6 +448,7 @@ public final class RamblerFlagRuntime {
         cachedAppendOnly = null;
         cachedCursorEditing = null;
         cachedReselectAfterEdit = null;
+        cachedSmartCursorAfterEdit = null;
         cachedAppContext = null;
         cachedAutoParallelRetry = null;
         cachedMaxSessionSeconds = null;
@@ -491,6 +496,10 @@ public final class RamblerFlagRuntime {
 
     static void setReselectAfterEditOverrideForTesting(Boolean enabled) {
         reselectAfterEditOverrideForTesting = enabled;
+    }
+
+    static void setSmartCursorAfterEditOverrideForTesting(Boolean enabled) {
+        smartCursorAfterEditOverrideForTesting = enabled;
     }
 
     static void setAppContextOverrideForTesting(Boolean enabled) {
@@ -570,6 +579,7 @@ public final class RamblerFlagRuntime {
         appendOnlyOverrideForTesting = null;
         cursorEditingOverrideForTesting = null;
         reselectAfterEditOverrideForTesting = null;
+        smartCursorAfterEditOverrideForTesting = null;
         appContextOverrideForTesting = null;
         autoParallelRetryOverrideForTesting = null;
         maxSessionSecondsOverrideForTesting = null;
@@ -733,6 +743,27 @@ public final class RamblerFlagRuntime {
         boolean value = RamblerEnhancementsSettings.readReselectAfterEditEnabled(ctx);
         if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
             cachedReselectAfterEdit = Boolean.valueOf(value);
+        }
+        return value;
+    }
+
+    public static boolean isSmartCursorAfterEditEnabled() {
+        if (!RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
+            return false;
+        }
+        Boolean override = smartCursorAfterEditOverrideForTesting;
+        if (override != null) {
+            return override.booleanValue();
+        }
+        Boolean cached = cachedSmartCursorAfterEdit;
+        if (cached != null) {
+            return cached.booleanValue();
+        }
+        long gen = CACHE_GENERATION.get();
+        Context ctx = resolveContext();
+        boolean value = RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(ctx);
+        if (canUseToggleCache(ctx) && CACHE_GENERATION.get() == gen) {
+            cachedSmartCursorAfterEdit = Boolean.valueOf(value);
         }
         return value;
     }
@@ -1485,6 +1516,18 @@ public final class RamblerFlagRuntime {
                 if (rawValue instanceof Boolean) {
                     return Boolean.valueOf(
                             isReselectAfterEditEnabled()
+                                    && (isCursorEditingEnabled() || isAppendOnlyEnabled()));
+                }
+                return rawValue;
+
+            case POSITION_CURSOR_AFTER_LAST_DIFF_FLAG:
+                if (!RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
+                    return rawValue;
+                }
+                rememberLiveFlag(flagInstance, flagName);
+                if (rawValue instanceof Boolean) {
+                    return Boolean.valueOf(
+                            isSmartCursorAfterEditEnabled()
                                     && (isCursorEditingEnabled() || isAppendOnlyEnabled()));
                 }
                 return rawValue;

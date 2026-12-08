@@ -139,6 +139,7 @@ public final class GboardSettingsGroupingTest {
                 "new GboardEditingAccessPointsSettingsFeature(context)",
                 "new GboardShiftDeleteSettingsFeature(context)",
                 "new GboardTranslateAndSpellCheckSettingsFeature(context)",
+                "new GboardPerAppAutocorrectSettingsFeature(context)",
                 "new GboardManualIncognitoSettingsFeature(context)",
                 "new GboardOcrSettingsFeature(context)",
                 "new GboardQuickInsertSettingsFeature(context)",

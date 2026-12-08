@@ -3266,6 +3266,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                         RamblerEnhancementsSettings.writeReselectAfterEditEnabled(this, checked);
                         refreshUi();
                     });
+            addToggleRow(
+                    "Smart cursor after edit",
+                    "Place the cursor right after edited words following mid-text voice edits instead of jumping to the end (active on Gboard 18.8+ builds).",
+                    RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(this, checked);
+                        refreshUi();
+                    });
         }
         if (RamblerDynamicConfig.FEATURE_APP_CONTEXT) {
             addToggleRow(
@@ -3306,7 +3314,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(this);
             addToggleRow(
                     "Dictation sounds",
-                    "Play subtle, procedural Start & Commit cues and suppress Gboard's stock voice beep.",
+                    "Replace Gboard's stock mic beep with custom Start & Commit cues (turn off to keep Gboard's original sound; silent on stop or empty results).",
                     soundsOn,
                     checked -> {
                         RamblerEnhancementsSettings.writeDictationSoundsEnabled(this, checked);

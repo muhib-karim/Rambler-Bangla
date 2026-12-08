@@ -51,6 +51,16 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_cursor_editing_enabled";
     public static final String PREF_KEY_RESELECT_AFTER_EDIT =
             "pref_rambler_reselect_after_edit";
+    public static final String PREF_KEY_SMART_CURSOR_AFTER_EDIT =
+            "pref_rambler_smart_cursor_after_edit";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_ENABLED =
+            "pref_rambler_per_app_autocorrect_enabled";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_MODE =
+            "pref_rambler_per_app_autocorrect_mode";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES =
+            "pref_rambler_per_app_autocorrect_packages";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED =
+            "pref_rambler_per_app_autocorrect_intents_enabled";
     public static final String PREF_KEY_STRICT_BIASING_GUARD =
             "pref_rambler_strict_biasing_guard";
     public static final String PREF_KEY_DUAL_STREAM_ARBITRATION =
@@ -245,6 +255,7 @@ public final class RamblerEnhancementsSettings {
             PREF_KEY_APPEND_ONLY,
             PREF_KEY_CURSOR_EDITING_ENABLED,
             PREF_KEY_RESELECT_AFTER_EDIT,
+            PREF_KEY_SMART_CURSOR_AFTER_EDIT,
             PREF_KEY_APP_CONTEXT_ENABLED,
             PREF_KEY_AUTO_PARALLEL_RETRY,
             PREF_KEY_NATIVE_VOICE_TOOLBAR,
@@ -256,6 +267,14 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_APPEND_ONLY = false;
     public static final boolean DEFAULT_CURSOR_EDITING_ENABLED = true;
     public static final boolean DEFAULT_RESELECT_AFTER_EDIT = false;
+    public static final boolean DEFAULT_SMART_CURSOR_AFTER_EDIT = true;
+    public static final boolean DEFAULT_PER_APP_AUTOCORRECT_ENABLED = false;
+    public static final String AUTOCORRECT_MODE_DISABLE_SELECTED = "disable_selected";
+    public static final String AUTOCORRECT_MODE_ALLOW_ONLY = "allow_only";
+    public static final String AUTOCORRECT_MODE_FORCE_OFF = "force_off";
+    public static final String DEFAULT_PER_APP_AUTOCORRECT_MODE =
+            AUTOCORRECT_MODE_DISABLE_SELECTED;
+    public static final boolean DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED = false;
     public static final boolean DEFAULT_APP_CONTEXT_ENABLED = true;
     public static final boolean DEFAULT_AUTO_PARALLEL_RETRY = false;
     public static final int DEFAULT_MAX_SESSION_SECONDS = 0; // 0 = Gboard stock default
@@ -572,6 +591,7 @@ public final class RamblerEnhancementsSettings {
                 || PREF_KEY_APPEND_ONLY.equals(key)
                 || PREF_KEY_CURSOR_EDITING_ENABLED.equals(key)
                 || PREF_KEY_RESELECT_AFTER_EDIT.equals(key)
+                || PREF_KEY_SMART_CURSOR_AFTER_EDIT.equals(key)
                 || PREF_KEY_APP_CONTEXT_ENABLED.equals(key)
                 || PREF_KEY_AUTO_PARALLEL_RETRY.equals(key)
                 || PREF_KEY_NATIVE_VOICE_TOOLBAR.equals(key)
@@ -596,6 +616,11 @@ public final class RamblerEnhancementsSettings {
     public static boolean readReselectAfterEditEnabled(Context context) {
         return readLiveBoolean(
                 context, PREF_KEY_RESELECT_AFTER_EDIT, DEFAULT_RESELECT_AFTER_EDIT);
+    }
+
+    public static boolean readSmartCursorAfterEditEnabled(Context context) {
+        return readLiveBoolean(
+                context, PREF_KEY_SMART_CURSOR_AFTER_EDIT, DEFAULT_SMART_CURSOR_AFTER_EDIT);
     }
 
     public static boolean readAppContextEnabled(Context context) {
@@ -1107,6 +1132,13 @@ public final class RamblerEnhancementsSettings {
     public static boolean writeReselectAfterEditEnabled(Context context, boolean enabled) {
         RamblerFlagRuntime.seedApplicationContext(context);
         boolean ok = writeLiveBoolean(context, PREF_KEY_RESELECT_AFTER_EDIT, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeSmartCursorAfterEditEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeLiveBoolean(context, PREF_KEY_SMART_CURSOR_AFTER_EDIT, enabled);
         RamblerFlagRuntime.refreshLiveFlags();
         return ok;
     }
@@ -2014,6 +2046,68 @@ public final class RamblerEnhancementsSettings {
             logWarningSafely("Failed to persist custom instruction fallback", err);
             return false;
         }
+    }
+
+    public static boolean readPerAppAutocorrectEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_ENABLED, DEFAULT_PER_APP_AUTOCORRECT_ENABLED);
+    }
+
+    public static boolean writePerAppAutocorrectEnabled(Context context, boolean enabled) {
+        boolean saved = writeDedicatedBoolean(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_ENABLED, enabled);
+        RamblerPerAppAutocorrectRuntime.invalidateCache();
+        return saved;
+    }
+
+    public static String normalizePerAppAutocorrectMode(String raw) {
+        if (AUTOCORRECT_MODE_ALLOW_ONLY.equals(raw)) {
+            return AUTOCORRECT_MODE_ALLOW_ONLY;
+        }
+        if (AUTOCORRECT_MODE_FORCE_OFF.equals(raw)) {
+            return AUTOCORRECT_MODE_FORCE_OFF;
+        }
+        return AUTOCORRECT_MODE_DISABLE_SELECTED;
+    }
+
+    public static String readPerAppAutocorrectMode(Context context) {
+        return normalizePerAppAutocorrectMode(readDedicatedString(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_MODE, DEFAULT_PER_APP_AUTOCORRECT_MODE));
+    }
+
+    public static boolean writePerAppAutocorrectMode(Context context, String mode) {
+        boolean saved = writeDedicatedString(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_MODE, normalizePerAppAutocorrectMode(mode));
+        RamblerPerAppAutocorrectRuntime.invalidateCache();
+        return saved;
+    }
+
+    public static String readPerAppAutocorrectPackages(Context context) {
+        return readDedicatedString(context, PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES, "");
+    }
+
+    public static boolean writePerAppAutocorrectPackages(Context context, String serialized) {
+        String normalized = RamblerPerAppAutocorrectRuntime.serializePackageSet(
+                RamblerPerAppAutocorrectRuntime.parsePackageSet(serialized));
+        boolean saved = writeDedicatedString(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES, normalized);
+        RamblerPerAppAutocorrectRuntime.invalidateCache();
+        return saved;
+    }
+
+    public static boolean readPerAppAutocorrectIntentsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED,
+                DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED);
+    }
+
+    public static boolean writePerAppAutocorrectIntentsEnabled(Context context, boolean enabled) {
+        boolean saved = writeDedicatedBoolean(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED, enabled);
+        RamblerPerAppAutocorrectRuntime.invalidateCache();
+        RamblerPerAppAutocorrectRuntime.syncAutomationReceiver(context);
+        return saved;
     }
 
     public static String readUpdateApiEtag(Context context) {

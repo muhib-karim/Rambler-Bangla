@@ -577,6 +577,37 @@ public final class GboardRamblerSettingsOrganizationTest {
                 GboardRamblerKeyboardPrefs.readRowSwipeUndoRows(app));
     }
 
+    @Test
+    public void perAppAutocorrectFeatureLivesUnderKeyboardToolsAndPersistsSettings() {
+        Application app = RuntimeEnvironment.getApplication();
+        GboardKeyboardToolsSettingsGroupFeature tools =
+                new GboardKeyboardToolsSettingsGroupFeature(app);
+        dev.jason.gboardpatches.extension.keyboard.GboardPerAppAutocorrectSettingsFeature feature =
+                findFirst(
+                        tools.getNavigationChildren(),
+                        dev.jason.gboardpatches.extension.keyboard.GboardPerAppAutocorrectSettingsFeature.class);
+        Assert.assertNotNull(
+                "Per-App Autocorrect Disable must be inside Typing Tools & Gestures",
+                feature);
+        Assert.assertNull(feature.getEntryBadge(app));
+        Assert.assertEquals(Boolean.FALSE, feature.isEntryActive(app));
+
+        GboardRamblerKeyboardPrefs.writePerAppAutocorrectEnabled(app, true);
+        GboardRamblerKeyboardPrefs.writePerAppAutocorrectPackages(
+                app, new java.util.LinkedHashSet<String>(
+                        java.util.Arrays.asList("com.whatsapp", "com.termux")));
+        Assert.assertEquals("2 apps", feature.getEntryBadge(app));
+        Assert.assertEquals(Boolean.TRUE, feature.isEntryActive(app));
+
+        GboardRamblerKeyboardPrefs.writePerAppAutocorrectMode(
+                app, GboardRamblerKeyboardPrefs.AUTOCORRECT_MODE_FORCE_OFF);
+        Assert.assertEquals("All OFF", feature.getEntryBadge(app));
+
+        GboardPatchesSettingsContract.Screen screen =
+                feature.buildScreen(new GboardPatchesSettingsTestHost(app));
+        Assert.assertEquals(3, screen.getSections().size());
+    }
+
     private static void collectUniqueFeatureClasses(
             List<GboardPatchesSettingsContract.Feature> features,
             Set<String> seenClasses) {
