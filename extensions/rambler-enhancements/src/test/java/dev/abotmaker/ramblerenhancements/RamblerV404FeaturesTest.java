@@ -16,6 +16,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -28,6 +29,7 @@ import java.lang.reflect.Modifier;
  * 4) Per-App Autocorrect Disable & opt-in Tasker/MacroDroid automation intents.
  */
 @RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33)
 public final class RamblerV404FeaturesTest {
     private Application app;
 
@@ -234,6 +236,23 @@ public final class RamblerV404FeaturesTest {
         Intent restoreStock = new Intent(RamblerPerAppAutocorrectRuntime.ACTION_SET_AUTOCORRECT);
         restoreStock.putExtra(RamblerPerAppAutocorrectRuntime.EXTRA_ENABLED, true);
         assertTrue(RamblerPerAppAutocorrectRuntime.handleAutomationIntent(app, restoreStock));
+        assertFalse(RamblerEnhancementsSettings.readPerAppAutocorrectEnabled(app));
+
+        // String extras from adb/Tasker ("false" / "true") parse strictly; invalid extras are ignored.
+        Intent strFalse = new Intent(RamblerPerAppAutocorrectRuntime.ACTION_SET_AUTOCORRECT);
+        strFalse.putExtra(RamblerPerAppAutocorrectRuntime.EXTRA_ENABLED, "false");
+        assertTrue(RamblerPerAppAutocorrectRuntime.handleAutomationIntent(app, strFalse));
+        assertTrue(RamblerPerAppAutocorrectRuntime.shouldDisableAutocorrect(app, gmail));
+
+        Intent bogus = new Intent(RamblerPerAppAutocorrectRuntime.ACTION_SET_AUTOCORRECT);
+        bogus.putExtra(RamblerPerAppAutocorrectRuntime.EXTRA_ENABLED, "not-a-bool");
+        assertFalse(RamblerPerAppAutocorrectRuntime.handleAutomationIntent(app, bogus));
+        // Must NOT have inverted state to ON.
+        assertTrue(RamblerPerAppAutocorrectRuntime.shouldDisableAutocorrect(app, gmail));
+
+        Intent strTrue = new Intent(RamblerPerAppAutocorrectRuntime.ACTION_SET_AUTOCORRECT);
+        strTrue.putExtra(RamblerPerAppAutocorrectRuntime.EXTRA_ENABLED, "true");
+        assertTrue(RamblerPerAppAutocorrectRuntime.handleAutomationIntent(app, strTrue));
         assertFalse(RamblerEnhancementsSettings.readPerAppAutocorrectEnabled(app));
     }
 

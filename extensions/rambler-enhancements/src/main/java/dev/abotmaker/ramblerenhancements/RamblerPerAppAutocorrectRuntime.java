@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 
@@ -18,6 +19,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 /**
@@ -60,6 +62,7 @@ public final class RamblerPerAppAutocorrectRuntime {
     }
 
     private static final Object RECEIVER_LOCK = new Object();
+    private static final AtomicLong CACHE_GENERATION = new AtomicLong(0L);
     private static volatile PolicySnapshot cachedPolicy;
     private static volatile BroadcastReceiver registeredReceiver;
     private static volatile Context registeredReceiverContext;
@@ -110,6 +113,7 @@ public final class RamblerPerAppAutocorrectRuntime {
     }
 
     public static void invalidateCache() {
+        CACHE_GENERATION.incrementAndGet();
         cachedPolicy = null;
     }
 
@@ -122,6 +126,7 @@ public final class RamblerPerAppAutocorrectRuntime {
     }
 
     public static void resetForTesting() {
+        CACHE_GENERATION.incrementAndGet();
         cachedPolicy = null;
         unregisterAutomationReceiverSafely();
     }
@@ -219,15 +224,17 @@ public final class RamblerPerAppAutocorrectRuntime {
                     mutated = true;
                 }
             } else if (intent.hasExtra(EXTRA_ENABLED)) {
-                boolean autocorrectEnabled = intent.getBooleanExtra(EXTRA_ENABLED, true);
-                if (!autocorrectEnabled) {
-                    RamblerEnhancementsSettings.writePerAppAutocorrectEnabled(context, true);
-                    RamblerEnhancementsSettings.writePerAppAutocorrectMode(
-                            context, RamblerEnhancementsSettings.AUTOCORRECT_MODE_FORCE_OFF);
-                } else {
-                    RamblerEnhancementsSettings.writePerAppAutocorrectEnabled(context, false);
+                Boolean parsedEnabled = readStrictBooleanExtra(intent, EXTRA_ENABLED);
+                if (parsedEnabled != null) {
+                    if (!parsedEnabled.booleanValue()) {
+                        RamblerEnhancementsSettings.writePerAppAutocorrectEnabled(context, true);
+                        RamblerEnhancementsSettings.writePerAppAutocorrectMode(
+                                context, RamblerEnhancementsSettings.AUTOCORRECT_MODE_FORCE_OFF);
+                    } else {
+                        RamblerEnhancementsSettings.writePerAppAutocorrectEnabled(context, false);
+                    }
+                    mutated = true;
                 }
-                mutated = true;
             }
 
             String addPkg = normalizePackageName(intent.getStringExtra(EXTRA_DISABLE_PACKAGE));
@@ -262,11 +269,34 @@ public final class RamblerPerAppAutocorrectRuntime {
         }
     }
 
+    private static Boolean readStrictBooleanExtra(Intent intent, String key) {
+        Bundle extras = intent.getExtras();
+        if (extras == null || !extras.containsKey(key)) {
+            return null;
+        }
+        @SuppressWarnings("deprecation")
+        Object raw = extras.get(key);
+        if (raw instanceof Boolean) {
+            return (Boolean) raw;
+        }
+        if (raw instanceof String) {
+            String s = ((String) raw).trim().toLowerCase(Locale.ROOT);
+            if ("true".equals(s)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equals(s)) {
+                return Boolean.FALSE;
+            }
+        }
+        return null;
+    }
+
     private static PolicySnapshot getOrLoadPolicy(Context context) {
         PolicySnapshot snap = cachedPolicy;
         if (snap != null) {
             return snap;
         }
+        long gen = CACHE_GENERATION.get();
         boolean enabled = RamblerEnhancementsSettings.readPerAppAutocorrectEnabled(context);
         String mode = RamblerEnhancementsSettings.readPerAppAutocorrectMode(context);
         Set<String> pkgs = parsePackageSet(
@@ -274,7 +304,11 @@ public final class RamblerPerAppAutocorrectRuntime {
         boolean intentsEnabled =
                 RamblerEnhancementsSettings.readPerAppAutocorrectIntentsEnabled(context);
         PolicySnapshot loaded = new PolicySnapshot(enabled, mode, pkgs, intentsEnabled);
-        cachedPolicy = loaded;
+        // Never cache Direct Boot (locked CE) reads or stale snapshots raced by invalidateCache().
+        if (RamblerEnhancementsSettings.isCredentialStorageUnlocked(context)
+                && CACHE_GENERATION.get() == gen) {
+            cachedPolicy = loaded;
+        }
         return loaded;
     }
 

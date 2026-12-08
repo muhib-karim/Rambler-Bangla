@@ -3268,7 +3268,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     });
             addToggleRow(
                     "Smart cursor after edit",
-                    "Place the cursor right after the edited words following mid-text voice edits instead of jumping to the end.",
+                    "Place the cursor right after edited words following mid-text voice edits instead of jumping to the end (active on Gboard 18.8+ builds).",
                     RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(this),
                     checked -> {
                         RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(this, checked);

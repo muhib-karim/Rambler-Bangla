@@ -1988,6 +1988,7 @@ internal fun installPerAppAutocorrectHooks(targets: PerAppAutocorrectTargets) {
     val origReturnType = stockMethod.returnType
     val origAccessFlags = stockMethod.accessFlags
     val origAnnotations = stockMethod.annotations.toSet()
+    val origHiddenApiRestrictions = stockMethod.hiddenApiRestrictions.toSet()
     val origImpl = stockMethod.implementation ?: return
 
     val paramDescriptor = origParamTypes.joinToString("")
@@ -2011,10 +2012,10 @@ internal fun installPerAppAutocorrectHooks(targets: PerAppAutocorrectTargets) {
         origReturnType,
         origAccessFlags,
         origAnnotations,
-        emptySet(),
+        origHiddenApiRestrictions,
         MutableMethodImplementation(4),
     ).toMutable()
-    wrapper.addInstructions(
+    wrapper.addInstructionsWithLabels(
         0,
         """
         invoke-static {p1}, $PER_APP_AUTOCORRECT_RUNTIME_TYPE->shouldDisableAutocorrect(Landroid/view/inputmethod/EditorInfo;)Z

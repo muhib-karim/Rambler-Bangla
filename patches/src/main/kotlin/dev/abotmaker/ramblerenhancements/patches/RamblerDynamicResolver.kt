@@ -4205,7 +4205,8 @@ internal object RamblerDynamicResolver {
         val resolvedParams = targetParams ?: return null
         val mutableClass = context.mutableClassDefBy(latinImeType)
         val mutableMethod = mutableClass.methods.firstOrNull { m ->
-            m.name == resolvedName &&
+            (m.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                m.name == resolvedName &&
                 m.returnType == "Z" &&
                 m.parameterTypes.map { it.toString() } == resolvedParams
         } ?: return null
