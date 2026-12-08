@@ -236,6 +236,7 @@ public final class RamblerHiddenFlagOverrideRuntime {
             }
             applyOverride(entry.flagName, enabled);
         }
+        RamblerFlagRuntime.invalidateToggleCache();
     }
 
     /** Called once when Gboard initializes context; idempotent and fail-safe. */

@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.2.0] - 2026-12-07
+
+**Live Keyboard Theme Sync, Contextual Mini Backspace Chip, Live EN & Bangla Voice Commands, GTA 5 Wheel Undo/Send Wedges, Clean Patches Menu Polish & Visual-First Repo Homepage Overhaul.**
+
+### Floating Voice Toolbar, Circular Orb & GTA 5 Wheel Polish
+- **Live Keyboard Theme Sync (`Light`, `Dark`, `AMOLED`):** Floating Voice Toolbar and Shrunk Circular Rambler+ Orb automatically mirror Gboard's active Light, Dark, or AMOLED `#000000` palette and accent colors with crisp vector contrast.
+- **Contextual Mini `⌫` Backspace Chip Beside Orb:** A sleek floating mini backspace chip pairs cleanly right beside the `58dp` Circular Rambler+ Orb (tap or hold-repeat to delete without expanding the full toolbar or opening the full keyboard).
+- **Live EN & Bangla Voice Commands + Action Feedback Chip:** Real hands-free spoken editing commands (`"delete last word"`, `"undo"`, `"clear"`, `"send"`, `"পাঠিয়ে দাও"`, `"নতুন লাইন"`, `"শেষ শব্দ মুছো"`) execute directly with instant live confirmation chips (`↩ Undid`, `➤ Sent`) while keeping prose-determiner guards active.
+- **Optional `↩ Undo` & `➤ Send` GTA 5 Radial Wheel Wedges:** Press-and-hold the Circular Orb (`220 ms`) to slide smoothly across **12h Expand Toolbar**, **6h Full Keyboard**, enabled languages (`EN`, `বাংলা`, `abc→বাং`), and optional quick-action **`↩ Undo`** & **`➤ Send`** radial sectors.
+- **Clean Patches Menu & Visual-First Showcase Overhaul:** Refined Patches menu clarity and overhauled the GitHub homepage (`README.md`) and GitHub Pages site (`docs/index.html`) with gallery-grade 2× retina product visuals (`docs/assets/hero-banner.png`, `docs/assets/orb-toolbar-showcase.png`, `docs/assets/bangla-modes-waveforms.png`) and streamlined, scannable copy.
+
 ## [40.1.0] - 2026-12-07
 
 **Movable Floating Voice Toolbar & Shrinkable Circular Rambler+ Orb — Free-Drag Anywhere, Horizontal & Vertical Layouts, Animated Perimeter Waveform Border (All 16 Styles + 280 ms Commit Sweep), GTA 5-Style Hold Radial Wheel, Zero Bottom Popup & Seamless Voice Removal.**

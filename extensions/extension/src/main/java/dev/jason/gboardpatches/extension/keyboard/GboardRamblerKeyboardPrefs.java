@@ -10,6 +10,7 @@ import android.util.Log;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Locale;
 
 /**
  * Direct-Boot-safe bridge to Rambler Bangla's shared keyboard/clipboard/launcher preferences
@@ -18,6 +19,7 @@ import java.lang.reflect.Modifier;
 public final class GboardRamblerKeyboardPrefs {
     private static final String TAG = "GboardPatches";
     public static final String PREF_FILE = "rambler_enhancements_prefs";
+    public static final String WAVEFORM_PREF_FILE = "rambler_waveform_prefs";
     public static final String PREF_KEY_AMOLED_DARK_KEYBOARD = "pref_rambler_amoled_dark_keyboard";
     public static final String PREF_KEY_CLIPBOARD_DRAG_REORDER = "pref_rambler_clipboard_drag_reorder";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ENABLED = "pref_rambler_row_swipe_undo_enabled";
@@ -41,6 +43,13 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String PREF_KEY_AT_MENTIONS_ENABLED = "pref_rambler_at_mentions_enabled";
     public static final String PREF_KEY_HASHTAGS_ENABLED = "pref_rambler_hashtags_enabled";
     public static final String PREF_KEY_STRIP_MACROS_ENABLED = "pref_rambler_strip_macros_enabled";
+    public static final String PREF_KEY_FLOATING_VOICE_TOOLBAR_ENABLED =
+            "pref_rambler_floating_voice_toolbar_enabled";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_ORIENTATION =
+            "pref_rambler_floating_toolbar_orientation";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_SHRUNK =
+            "pref_rambler_floating_toolbar_shrunk";
+    public static final String PREF_KEY_WAVEFORM_LISTENING_STYLE = "listening_style";
     public static final String PREF_PREFIX_HIDDEN_FLAG = "pref_rambler_hidden_flag_";
     public static final String ACTION_OPEN_RAMBLER_SETTINGS =
             "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS";
@@ -76,6 +85,21 @@ public final class GboardRamblerKeyboardPrefs {
     public static final boolean DEFAULT_AT_MENTIONS_ENABLED = true;
     public static final boolean DEFAULT_HASHTAGS_ENABLED = true;
     public static final boolean DEFAULT_STRIP_MACROS_ENABLED = true;
+    public static final boolean DEFAULT_FLOATING_VOICE_TOOLBAR_ENABLED = true;
+    public static final String FLOATING_ORIENTATION_VERTICAL = "vertical";
+    public static final String FLOATING_ORIENTATION_HORIZONTAL = "horizontal";
+    public static final String DEFAULT_FLOATING_TOOLBAR_ORIENTATION = FLOATING_ORIENTATION_VERTICAL;
+    public static final boolean DEFAULT_FLOATING_TOOLBAR_SHRUNK = false;
+    public static final String WAVEFORM_LISTENING_HEX_DOT_SCOPE = "hex_dot_scope";
+    public static final String WAVEFORM_LISTENING_HEX_ANDROID_WAVE = "hex_android_wave";
+    public static final String WAVEFORM_LISTENING_LIQUID_RIBBON = "liquid_ribbon";
+    public static final String WAVEFORM_LISTENING_SPECTRUM_BARS = "spectrum_bars";
+    public static final String WAVEFORM_LISTENING_AURORA_WAVE = "aurora_wave";
+    public static final String WAVEFORM_LISTENING_VOICE_FILAMENT = "voice_filament";
+    public static final String WAVEFORM_LISTENING_PARTICLE_STREAM = "particle_stream";
+    public static final String WAVEFORM_LISTENING_STOCK = "stock";
+    public static final String WAVEFORM_LISTENING_STOCK_GRADIENT = "stock_gradient";
+    public static final String DEFAULT_WAVEFORM_LISTENING_STYLE = WAVEFORM_LISTENING_HEX_DOT_SCOPE;
 
     private static final String DYNAMIC_CONFIG_CLASS =
             "dev.abotmaker.ramblerenhancements.RamblerDynamicConfig";
@@ -92,22 +116,30 @@ public final class GboardRamblerKeyboardPrefs {
     }
 
     public static SharedPreferences preferencesOrNull(Context context) {
-        if (context == null) {
+        return sharedPreferencesOrNull(context, PREF_FILE);
+    }
+
+    public static SharedPreferences waveformPreferencesOrNull(Context context) {
+        return sharedPreferencesOrNull(context, WAVEFORM_PREF_FILE);
+    }
+
+    private static SharedPreferences sharedPreferencesOrNull(Context context, String prefFile) {
+        if (context == null || prefFile == null || prefFile.isEmpty()) {
             return null;
         }
         Context app = context.getApplicationContext();
         Context base = app != null ? app : context;
         try {
-            return base.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+            return base.getSharedPreferences(prefFile, Context.MODE_PRIVATE);
         } catch (IllegalStateException directBootLocked) {
             try {
                 return base.createDeviceProtectedStorageContext()
-                        .getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+                        .getSharedPreferences(prefFile, Context.MODE_PRIVATE);
             } catch (Throwable ignored) {
                 return null;
             }
         } catch (Throwable throwable) {
-            logWarningSafely("Failed to open Rambler keyboard preferences", throwable);
+            logWarningSafely("Failed to open Rambler preferences: " + prefFile, throwable);
             return null;
         }
     }
@@ -143,6 +175,15 @@ public final class GboardRamblerKeyboardPrefs {
     public static boolean isHiddenFlagsAvailable() {
         return readDynamicConfigFlag("FEATURE_HIDDEN_FLAGS", true)
                 || readDynamicConfigFlag("FEATURE_RAMBLER_EXTRAS", true);
+    }
+
+    public static boolean isVoiceOrbFeatureAvailable() {
+        return readDynamicConfigFlag("FEATURE_VOICE_ORB", true)
+                || readDynamicConfigFlag("FEATURE_PRODUCTIVITY_TOOLS", true);
+    }
+
+    public static boolean isWaveformFeatureAvailable() {
+        return readDynamicConfigFlag("FEATURE_WAVEFORM", true);
     }
 
     public static boolean isRamblerEnhancementsAvailable() {
@@ -373,6 +414,94 @@ public final class GboardRamblerKeyboardPrefs {
         boolean saved = writeBoolean(context, PREF_KEY_STRIP_MACROS_ENABLED, enabled);
         refreshRamblerLiveFlagsSafely();
         return saved;
+    }
+
+    public static boolean readFloatingVoiceToolbarEnabled(Context context) {
+        return readBoolean(
+                context,
+                PREF_KEY_FLOATING_VOICE_TOOLBAR_ENABLED,
+                DEFAULT_FLOATING_VOICE_TOOLBAR_ENABLED);
+    }
+
+    public static boolean readFloatingToolbarShrunk(Context context) {
+        return readBoolean(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_SHRUNK,
+                DEFAULT_FLOATING_TOOLBAR_SHRUNK);
+    }
+
+    public static String readFloatingToolbarOrientation(Context context) {
+        String raw = readString(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_ORIENTATION,
+                DEFAULT_FLOATING_TOOLBAR_ORIENTATION);
+        if (raw != null && FLOATING_ORIENTATION_HORIZONTAL.equalsIgnoreCase(raw.trim())) {
+            return FLOATING_ORIENTATION_HORIZONTAL;
+        }
+        return FLOATING_ORIENTATION_VERTICAL;
+    }
+
+    public static String readFloatingVoiceToolbarBadge(Context context) {
+        if (!readFloatingVoiceToolbarEnabled(context)) {
+            return "Off";
+        }
+        if (readFloatingToolbarShrunk(context)) {
+            return "Orb";
+        }
+        return FLOATING_ORIENTATION_HORIZONTAL.equals(readFloatingToolbarOrientation(context))
+                ? "Horizontal"
+                : "Vertical";
+    }
+
+    public static String readWaveformListeningStyle(Context context) {
+        SharedPreferences prefs = waveformPreferencesOrNull(context);
+        if (prefs == null || !prefs.contains(PREF_KEY_WAVEFORM_LISTENING_STYLE)) {
+            return DEFAULT_WAVEFORM_LISTENING_STYLE;
+        }
+        String raw = null;
+        try {
+            raw = prefs.getString(PREF_KEY_WAVEFORM_LISTENING_STYLE, null);
+        } catch (ClassCastException wrongType) {
+            try {
+                Object value = prefs.getAll().get(PREF_KEY_WAVEFORM_LISTENING_STYLE);
+                if (value instanceof String) {
+                    raw = (String) value;
+                }
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
+        if (raw == null) {
+            return DEFAULT_WAVEFORM_LISTENING_STYLE;
+        }
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+        return trimmed.isEmpty() ? DEFAULT_WAVEFORM_LISTENING_STYLE : trimmed;
+    }
+
+    public static String readWaveformBadge(Context context) {
+        String style = readWaveformListeningStyle(context);
+        switch (style) {
+            case WAVEFORM_LISTENING_HEX_DOT_SCOPE:
+                return "Hex Dot";
+            case WAVEFORM_LISTENING_HEX_ANDROID_WAVE:
+                return "Hex Wave";
+            case WAVEFORM_LISTENING_LIQUID_RIBBON:
+                return "Liquid";
+            case WAVEFORM_LISTENING_SPECTRUM_BARS:
+                return "Spectrum";
+            case WAVEFORM_LISTENING_AURORA_WAVE:
+                return "Aurora";
+            case WAVEFORM_LISTENING_VOICE_FILAMENT:
+                return "Filament";
+            case WAVEFORM_LISTENING_PARTICLE_STREAM:
+                return "Particles";
+            case WAVEFORM_LISTENING_STOCK:
+                return "Stock";
+            case WAVEFORM_LISTENING_STOCK_GRADIENT:
+                return "Gradient";
+            default:
+                return "Custom";
+        }
     }
 
     public static int readAtMentionCount(Context context) {

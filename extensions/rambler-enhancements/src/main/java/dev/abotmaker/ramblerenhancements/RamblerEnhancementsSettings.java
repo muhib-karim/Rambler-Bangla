@@ -180,6 +180,13 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_floating_orb_y_frac";
     public static final String PREF_KEY_FLOATING_ORB_HINT_SHOWN =
             "pref_rambler_floating_orb_hint_shown";
+    // v40.2.0 — Orb backspace chip, radial wheel quick actions & live voice commands
+    public static final String PREF_KEY_ORB_BACKSPACE_CHIP_MODE =
+            "pref_rambler_orb_backspace_chip_mode";
+    public static final String PREF_KEY_RADIAL_WHEEL_QUICK_ACTIONS =
+            "pref_rambler_radial_wheel_quick_actions";
+    public static final String PREF_KEY_VOICE_CONTROL_COMMANDS =
+            "pref_rambler_voice_control_commands";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -316,6 +323,12 @@ public final class RamblerEnhancementsSettings {
     public static final float DEFAULT_FLOATING_ORB_X_FRAC = -1f;
     public static final float DEFAULT_FLOATING_ORB_Y_FRAC = -1f;
     public static final boolean DEFAULT_FLOATING_ORB_HINT_SHOWN = false;
+    public static final String ORB_BACKSPACE_CHIP_AUTO = "auto";
+    public static final String ORB_BACKSPACE_CHIP_ALWAYS = "always";
+    public static final String ORB_BACKSPACE_CHIP_OFF = "off";
+    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_AUTO;
+    public static final boolean DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS = false;
+    public static final boolean DEFAULT_VOICE_CONTROL_COMMANDS = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
     public static final boolean DEFAULT_DIRECT_ASR_ENABLED = false;
     public static final String DEFAULT_DIRECT_ASR_PACK_ID = "sherpa-whisper-small-bn-bd-int8";
@@ -1376,6 +1389,52 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeFloatingOrbHintShown(Context context, boolean shown) {
         return writeDedicatedBoolean(context, PREF_KEY_FLOATING_ORB_HINT_SHOWN, shown);
+    }
+
+    public static String normalizeOrbBackspaceChipMode(String mode) {
+        if (mode == null) {
+            return DEFAULT_ORB_BACKSPACE_CHIP_MODE;
+        }
+        String trimmed = mode.trim();
+        if (ORB_BACKSPACE_CHIP_ALWAYS.equalsIgnoreCase(trimmed)) {
+            return ORB_BACKSPACE_CHIP_ALWAYS;
+        }
+        if (ORB_BACKSPACE_CHIP_OFF.equalsIgnoreCase(trimmed)) {
+            return ORB_BACKSPACE_CHIP_OFF;
+        }
+        return ORB_BACKSPACE_CHIP_AUTO;
+    }
+
+    public static String readOrbBackspaceChipMode(Context context) {
+        return normalizeOrbBackspaceChipMode(readDedicatedString(
+                context, PREF_KEY_ORB_BACKSPACE_CHIP_MODE, DEFAULT_ORB_BACKSPACE_CHIP_MODE));
+    }
+
+    public static boolean writeOrbBackspaceChipMode(Context context, String mode) {
+        return writeDedicatedString(
+                context, PREF_KEY_ORB_BACKSPACE_CHIP_MODE, normalizeOrbBackspaceChipMode(mode));
+    }
+
+    public static boolean readRadialWheelQuickActionsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_RADIAL_WHEEL_QUICK_ACTIONS,
+                DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS);
+    }
+
+    public static boolean writeRadialWheelQuickActionsEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_RADIAL_WHEEL_QUICK_ACTIONS, enabled);
+    }
+
+    public static boolean readVoiceControlCommandsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_VOICE_CONTROL_COMMANDS,
+                DEFAULT_VOICE_CONTROL_COMMANDS);
+    }
+
+    public static boolean writeVoiceControlCommandsEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_VOICE_CONTROL_COMMANDS, enabled);
     }
 
     public static boolean resetFloatingToolbarPositions(Context context) {

@@ -882,7 +882,8 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.writeMaxSessionSeconds(context, 900);
         RamblerEnhancementsSettings.writeVoiceSendEnabled(context, true);
         RamblerEnhancementsSettings.writeVoiceSendTriggers(context, "fire away");
-        RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, false);
+        RamblerEnhancementsSettings.writeVoiceControlCommandsEnabled(context, false);
+        RamblerEnhancementsSettings.writeNativeVoiceToolbarEnabled(context, true);
         RamblerEnhancementsSettings.writeAutoCollapseOnMic(context, true);
         RamblerEnhancementsSettings.writeDirectToVoiceToolbar(context, true);
         RamblerEnhancementsSettings.writeFloatingVoiceToolbarEnabled(context, false);
@@ -890,6 +891,16 @@ public final class RamblerEnhancementsTest {
                 context, RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL);
         RamblerEnhancementsSettings.writeFloatingToolbarShrunk(context, true);
         RamblerEnhancementsSettings.writeFloatingToolbarAutoStart(context, true);
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                context, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS);
+        RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(context, true);
+        RamblerWaveformSettings.writeOrbBorderFollowsWaveform(context, false);
+        RamblerWaveformSettings.writeOrbListeningStyle(
+                context, RamblerWaveformSettings.LISTENING_AURORA_WAVE);
+        RamblerWaveformSettings.writeOrbProcessingStyle(
+                context, RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER);
+        RamblerWaveformSettings.writeOrbListeningCustomColor(context, "#34D399");
+        RamblerWaveformSettings.writeOrbProcessingCustomColor(context, "#A78BFA");
         RamblerCustomInstructionRules.upsertRule(
                 context,
                 new RamblerCustomInstructionRules.Rule(
@@ -910,13 +921,19 @@ public final class RamblerEnhancementsTest {
         assertFalse("Private dictation history must not be included in backups",
                 exported.contains("Private secret"));
         assertTrue(exported.contains("\"banglaDigitsEnabled\": false"));
-        assertTrue(exported.contains("\"nativeVoiceToolbarEnabled\": false"));
+        assertTrue(exported.contains("\"nativeVoiceToolbarEnabled\": true"));
         assertTrue(exported.contains("\"autoCollapseOnMic\": true"));
         assertTrue(exported.contains("\"directToVoiceToolbar\": true"));
         assertTrue(exported.contains("\"floatingVoiceToolbarEnabled\": false"));
         assertTrue(exported.contains("\"floatingToolbarOrientation\": \"horizontal\""));
         assertTrue(exported.contains("\"floatingToolbarShrunk\": true"));
         assertTrue(exported.contains("\"floatingToolbarAutoStart\": true"));
+        assertTrue(exported.contains("\"orbBackspaceChipMode\": \"always\""));
+        assertTrue(exported.contains("\"radialWheelQuickActionsEnabled\": true"));
+        assertTrue(exported.contains("\"voiceControlCommandsEnabled\": false"));
+        assertTrue(exported.contains("\"orbBorderFollowsWaveform\": false"));
+        assertTrue(exported.contains("\"orbListeningStyle\": \"aurora_wave\""));
+        assertTrue(exported.contains("\"orbProcessingStyle\": \"prism_shimmer\""));
 
         // Wipe everything and re-import!
         RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
@@ -936,16 +953,29 @@ public final class RamblerEnhancementsTest {
         assertEquals(900, RamblerEnhancementsSettings.readMaxSessionSeconds(context));
         assertTrue(RamblerEnhancementsSettings.readVoiceSendEnabled(context));
         assertEquals("fire away", RamblerEnhancementsSettings.readVoiceSendTriggers(context));
-        // Legacy Seamless keys are forced OFF on import (v40.1.0); Floating Voice Toolbar prefs round-trip cleanly.
-        assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
-        assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
-        assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
+        assertFalse(RamblerEnhancementsSettings.readVoiceControlCommandsEnabled(context));
+        // Optional Google Seamless voice typing & v40.2.0 Floating Toolbar / Orb prefs round-trip cleanly.
+        assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(context));
+        assertTrue(RamblerEnhancementsSettings.readAutoCollapseOnMic(context));
+        assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(context));
         assertFalse(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(context));
         assertEquals(
                 RamblerEnhancementsSettings.FLOATING_ORIENTATION_HORIZONTAL,
                 RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
         assertTrue(RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
         assertTrue(RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
+        assertEquals(
+                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+                RamblerEnhancementsSettings.readOrbBackspaceChipMode(context));
+        assertTrue(RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
+        assertFalse(RamblerWaveformSettings.readOrbBorderFollowsWaveform(context));
+        RamblerWaveformSettings.SettingsSnapshot restoredOrb =
+                RamblerWaveformSettings.orbBorderSnapshot(context);
+        assertEquals(RamblerWaveformSettings.LISTENING_AURORA_WAVE, restoredOrb.getListeningStyle());
+        assertEquals(
+                RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER, restoredOrb.getProcessingStyle());
+        assertEquals("#34D399", restoredOrb.getListeningColorValue());
+        assertEquals("#A78BFA", restoredOrb.getProcessingColorValue());
         assertEquals("Default prompt", fakeCustomInstr[0]);
         assertEquals(1, RamblerCustomInstructionRules.readRules(context).size());
         assertEquals(RamblerCustomInstructionRules.OVERRIDE_ON,
@@ -2526,7 +2556,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("40.1.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("40.2.0", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();
@@ -2619,11 +2649,72 @@ public final class RamblerEnhancementsTest {
                     RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
             assertFalse(RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
             assertFalse(RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
+            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                    RamblerEnhancementsSettings.readOrbBackspaceChipMode(context));
+            assertFalse(RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
+            assertTrue(RamblerEnhancementsSettings.readVoiceControlCommandsEnabled(context));
 
             assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(null));
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(null));
             assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
             assertTrue(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(null));
+            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                    RamblerEnhancementsSettings.readOrbBackspaceChipMode(null));
+            assertFalse(RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(null));
+            assertTrue(RamblerEnhancementsSettings.readVoiceControlCommandsEnabled(null));
+
+            // 1b. Independent Orb & Toolbar perimeter waveform settings
+            RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
+            assertTrue(RamblerWaveformSettings.readOrbBorderFollowsWaveform(context));
+            assertTrue(RamblerWaveformSettings.writeListeningStyle(
+                    context, RamblerWaveformSettings.LISTENING_LIQUID_RIBBON));
+            assertTrue(RamblerWaveformSettings.writeTuning(
+                    context, RamblerWaveformSettings.GLOW_LOOK_IOS_HALO, 2.8f, 1.6f, 1.4f));
+            assertEquals(
+                    RamblerWaveformSettings.LISTENING_LIQUID_RIBBON,
+                    RamblerWaveformSettings.orbBorderSnapshot(context).getListeningStyle());
+
+            // Switching match OFF exposes independent Orb snapshot with unified tuning
+            assertTrue(RamblerWaveformSettings.writeOrbBorderFollowsWaveform(context, false));
+            RamblerWaveformSettings.SettingsSnapshot orbDefaultCustom =
+                    RamblerWaveformSettings.orbBorderSnapshot(context);
+            assertEquals(
+                    RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+                    orbDefaultCustom.getListeningStyle());
+            assertEquals(
+                    RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
+                    orbDefaultCustom.getProcessingStyle());
+            assertEquals(RamblerWaveformSettings.GLOW_LOOK_IOS_HALO, orbDefaultCustom.getGlowLook());
+            assertEquals(2.8f, orbDefaultCustom.getDotSpacingDp(), 0.01f);
+            assertEquals(1.6f, orbDefaultCustom.getGlowIntensity(), 0.01f);
+            assertEquals(1.4f, orbDefaultCustom.getVoiceResponse(), 0.01f);
+
+            assertTrue(RamblerWaveformSettings.writeOrbListeningStyle(
+                    context, RamblerWaveformSettings.LISTENING_PARTICLE_STREAM));
+            assertTrue(RamblerWaveformSettings.writeOrbProcessingStyle(
+                    context, RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE));
+            assertTrue(RamblerWaveformSettings.writeOrbListeningColor(
+                    context, RamblerWaveformSettings.PRESET_CORAL));
+            assertTrue(RamblerWaveformSettings.writeOrbProcessingCustomColor(context, "112233"));
+            SharedPreferences wPrefs = RamblerWaveformSettings.preferencesOrNull(context);
+            assertEquals(
+                    RamblerWaveformSettings.PRESET_CORAL,
+                    RamblerWaveformSettings.readOrbListeningColorSelection(wPrefs));
+            assertEquals(
+                    RamblerWaveformSettings.COLOR_SELECTION_CUSTOM,
+                    RamblerWaveformSettings.readOrbProcessingColorSelection(wPrefs));
+            assertEquals("#112233", RamblerWaveformSettings.readOrbProcessingCustomColor(wPrefs));
+            RamblerWaveformSettings.SettingsSnapshot orbCustomized =
+                    RamblerWaveformSettings.orbBorderSnapshot(context);
+            assertEquals(
+                    RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+                    orbCustomized.getListeningStyle());
+            assertEquals(
+                    RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
+                    orbCustomized.getProcessingStyle());
+            assertEquals(RamblerWaveformSettings.PRESET_CORAL, orbCustomized.getListeningColorValue());
+            assertEquals("#112233", orbCustomized.getProcessingColorValue());
+            RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
 
             // 2. Active Voice Toolbar keys are registered as live toggle keys
             assertTrue(RamblerEnhancementsSettings.isLiveToggleKey(

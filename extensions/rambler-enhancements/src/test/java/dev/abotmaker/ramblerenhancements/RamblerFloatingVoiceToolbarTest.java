@@ -13,9 +13,15 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.SystemClock;
 import android.os.UserManager;
@@ -29,6 +35,8 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -91,6 +99,7 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         clearAllPrefs();
         RamblerVoiceOrbRuntime.resetForTesting();
+        RamblerVoiceCommandRuntime.resetForTesting();
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(null);
         RamblerHiddenFlagOverrideRuntime.resetForTesting();
         RamblerLegacyWaveformRuntime.clearForTesting();
@@ -102,6 +111,7 @@ public final class RamblerFloatingVoiceToolbarTest {
     @After
     public void tearDown() {
         RamblerVoiceOrbRuntime.resetForTesting();
+        RamblerVoiceCommandRuntime.resetForTesting();
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(null);
         RamblerHiddenFlagOverrideRuntime.resetForTesting();
         RamblerLegacyWaveformRuntime.clearForTesting();
@@ -857,14 +867,28 @@ public final class RamblerFloatingVoiceToolbarTest {
     }
 
     @Test
-    public void importingLegacyV4000BackupNeverResurrectsSeamlessVoiceTyping() throws Exception {
-        // Pre-set Seamless OFF (v40.1.0 default)
+    public void importingBackupRestoresOptionalSeamlessSettingsAndLeavesOmittedFalse() throws Exception {
+        // Pre-set Seamless OFF (default)
         assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
         assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(app));
         assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
 
-        // Legacy v40.0.0 backup with all 3 Seamless keys set true
-        String v4000Backup = "{"
+        // Backup omitting Seamless keys leaves all three OFF
+        String omittedBackup = "{"
+                + "\"schemaVersion\":1,"
+                + "\"behavior\":{"
+                + "  \"stripTrailingPeriod\":true"
+                + "}}";
+        RamblerBackupManager.ImportResult resOmitted =
+                RamblerBackupManager.importJson(app, omittedBackup);
+        assertTrue(resOmitted.message, resOmitted.success);
+        assertFalse(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
+        assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(app));
+        assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
+        assertTrue(RamblerEnhancementsSettings.readStripTrailingPeriod(app));
+
+        // Backup explicitly opting into Google's built-in Seamless voice typing restores cleanly
+        String optInBackup = "{"
                 + "\"schemaVersion\":1,"
                 + "\"behavior\":{"
                 + "  \"nativeVoiceToolbarEnabled\":true,"
@@ -872,17 +896,547 @@ public final class RamblerFloatingVoiceToolbarTest {
                 + "  \"directToVoiceToolbar\":true,"
                 + "  \"stripTrailingPeriod\":true"
                 + "}}";
-        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, v4000Backup);
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, optInBackup);
         assertTrue(res.message, res.success);
 
-        assertFalse("Importing v40.0.0 backup must NEVER re-enable nativeVoiceToolbarEnabled",
-                RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
-        assertFalse("Importing v40.0.0 backup must NEVER re-enable autoCollapseOnMic",
-                RamblerEnhancementsSettings.readAutoCollapseOnMic(app));
-        assertFalse("Importing v40.0.0 backup must NEVER re-enable directToVoiceToolbar",
-                RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
-        assertTrue("Other valid backup settings must still import normally",
-                RamblerEnhancementsSettings.readStripTrailingPeriod(app));
+        assertTrue(RamblerEnhancementsSettings.readNativeVoiceToolbarEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readAutoCollapseOnMic(app));
+        assertTrue(RamblerEnhancementsSettings.readDirectToVoiceToolbar(app));
+        assertTrue(RamblerEnhancementsSettings.readStripTrailingPeriod(app));
+    }
+
+    // ---- 8. v40.2 Live Keyboard Theme Sync, Contextual Backspace Chip, Quick Actions, Preview ----
+
+    @Test
+    public void keyboardThemeSamplerSyncsLightDarkColoredAmoledAndTransparentFallback() {
+        // 1. Light Gboard theme on Dark OS (even with AMOLED pref enabled -> stays crisp Light!)
+        RamblerEnhancementsSettings.writeAmoledDarkKeyboardEnabled(app, true);
+        Context darkOsCtx = createUiModeContext(Configuration.UI_MODE_NIGHT_YES);
+
+        FrameLayout lightKeyboard = new FrameLayout(darkOsCtx);
+        lightKeyboard.setBackground(new ColorDrawable(0xFFECEFF1));
+        TextView lightKey = new TextView(darkOsCtx);
+        lightKey.setBackground(new ColorDrawable(0xFFFFFFFF));
+        lightKey.setTextColor(0xFF202124);
+        lightKeyboard.addView(lightKey, new FrameLayout.LayoutParams(90, 120));
+        View blueActionKey = new View(darkOsCtx);
+        GradientDrawable actionBg = new GradientDrawable();
+        actionBg.setColor(0xFF1A73E8);
+        blueActionKey.setBackground(actionBg);
+        lightKeyboard.addView(blueActionKey, new FrameLayout.LayoutParams(120, 120));
+        layoutViewHierarchy(lightKeyboard, 1080, 600);
+
+        RamblerKeyboardThemeSampler.KeyboardPalette lightPal =
+                RamblerKeyboardThemeSampler.sampleFromInputView(darkOsCtx, lightKeyboard);
+        assertFalse("Light Gboard on Dark OS must produce light palette", lightPal.dark);
+        assertFalse("Light Gboard must NOT activate AMOLED black override", lightPal.amoled);
+        assertEquals(0xFFECEFF1, lightPal.surface);
+        assertEquals(0xFFFFFFFF, lightPal.surfaceElevated);
+        assertEquals(0xFF202124, lightPal.foreground);
+        assertEquals(0xFF1A73E8, lightPal.accent);
+        assertTrue(RamblerKeyboardThemeSampler.contrastRatio(lightPal.foreground, lightPal.surface) >= 4.5);
+        assertTrue(RamblerKeyboardThemeSampler.contrastRatio(lightPal.onAccent, lightPal.accent) >= 4.5);
+        assertTrue(RamblerKeyboardThemeSampler.contrastRatio(lightPal.badgeFg, lightPal.badgeBg) >= 4.5);
+
+        // 2. Dark Gboard theme (wrapped in LayerDrawable + InsetDrawable + GradientDrawable) on Light OS
+        RamblerEnhancementsSettings.writeAmoledDarkKeyboardEnabled(app, false);
+        Context lightOsCtx = createUiModeContext(Configuration.UI_MODE_NIGHT_NO);
+
+        FrameLayout darkKeyboard = new FrameLayout(lightOsCtx);
+        GradientDrawable darkGrad = new GradientDrawable();
+        darkGrad.setColor(0xFF1E2025);
+        InsetDrawable wrappedDark = new InsetDrawable(darkGrad, 0);
+        LayerDrawable layeredDark = new LayerDrawable(new Drawable[] {
+                new ColorDrawable(0x00000000), wrappedDark
+        });
+        LinearLayout darkBody = new LinearLayout(lightOsCtx);
+        darkBody.setBackground(layeredDark);
+        TextView darkKey = new TextView(lightOsCtx);
+        darkKey.setBackground(new ColorDrawable(0xFF32353D));
+        darkKey.setTextColor(0xFFE8EAED);
+        darkBody.addView(darkKey, new LinearLayout.LayoutParams(90, 120));
+        darkKeyboard.addView(darkBody, new FrameLayout.LayoutParams(1080, 560));
+        layoutViewHierarchy(darkKeyboard, 1080, 600);
+
+        RamblerKeyboardThemeSampler.KeyboardPalette darkPal =
+                RamblerKeyboardThemeSampler.sampleFromInputView(lightOsCtx, darkKeyboard);
+        assertTrue("Dark Gboard on Light OS must produce dark palette", darkPal.dark);
+        assertFalse(darkPal.amoled);
+        assertEquals(0xFF1E2025, darkPal.surface);
+        assertEquals(0xFF32353D, darkPal.surfaceElevated);
+        assertEquals(0xFFE8EAED, darkPal.foreground);
+
+        // 3. AMOLED Dark Keyboard override forces pure #000000 surface on dark keyboard
+        RamblerEnhancementsSettings.writeAmoledDarkKeyboardEnabled(app, true);
+        RamblerKeyboardThemeSampler.KeyboardPalette amoledPal =
+                RamblerKeyboardThemeSampler.sampleFromInputView(lightOsCtx, darkKeyboard);
+        assertTrue(amoledPal.dark);
+        assertTrue(amoledPal.amoled);
+        assertEquals(Color.BLACK, amoledPal.surface);
+        assertTrue(RamblerKeyboardThemeSampler.contrastRatio(amoledPal.foreground, amoledPal.surface) >= 4.5);
+        RamblerEnhancementsSettings.writeAmoledDarkKeyboardEnabled(app, false);
+
+        // 4. Colored custom theme with bright yellow accent + low-contrast text enforces readable contrast
+        FrameLayout coloredKeyboard = new FrameLayout(lightOsCtx);
+        GradientDrawable tealBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xFF0D3B49, 0xFF0A2E39});
+        coloredKeyboard.setBackground(tealBg);
+        TextView lowContrastKey = new TextView(lightOsCtx);
+        lowContrastKey.setBackground(new ColorDrawable(0xFF165566));
+        lowContrastKey.setTextColor(0xFF103F4E); // Deliberately unreadable on #0D3B49
+        coloredKeyboard.addView(lowContrastKey, new FrameLayout.LayoutParams(90, 120));
+        View yellowAction = new View(lightOsCtx);
+        yellowAction.setBackground(new ColorDrawable(0xFFFFEB3B));
+        coloredKeyboard.addView(yellowAction, new FrameLayout.LayoutParams(110, 120));
+        layoutViewHierarchy(coloredKeyboard, 1080, 600);
+
+        RamblerKeyboardThemeSampler.KeyboardPalette coloredPal =
+                RamblerKeyboardThemeSampler.sampleFromInputView(lightOsCtx, coloredKeyboard);
+        assertTrue(coloredPal.dark);
+        assertEquals(0xFF0D3B49, coloredPal.surface);
+        assertEquals(0xFFFFEB3B, coloredPal.accent);
+        assertTrue("Unreadable text must be upgraded to >= 4.5:1 contrast",
+                RamblerKeyboardThemeSampler.contrastRatio(coloredPal.foreground, coloredPal.surface) >= 4.5);
+        assertTrue("onAccent against bright yellow must be dark high-contrast ink",
+                RamblerKeyboardThemeSampler.contrastRatio(coloredPal.onAccent, coloredPal.accent) >= 4.5);
+        assertTrue(RamblerKeyboardThemeSampler.isDarkColor(coloredPal.onAccent));
+
+        // 5. Frosted Glass / transparent drawable (alpha < 64) falls back to OS night mode
+        FrameLayout frostedKeyboard = new FrameLayout(lightOsCtx);
+        frostedKeyboard.setBackground(new ColorDrawable(0x28000000)); // alpha = 40 < 64
+        layoutViewHierarchy(frostedKeyboard, 1080, 600);
+        RamblerKeyboardThemeSampler.KeyboardPalette frostedOnLight =
+                RamblerKeyboardThemeSampler.sampleFromInputView(lightOsCtx, frostedKeyboard);
+        assertFalse("Transparent surface on Light OS must fall back to light", frostedOnLight.dark);
+
+        RamblerKeyboardThemeSampler.KeyboardPalette frostedOnDark =
+                RamblerKeyboardThemeSampler.sampleFromInputView(darkOsCtx, frostedKeyboard);
+        assertTrue("Transparent surface on Dark OS must fall back to dark", frostedOnDark.dark);
+
+        // 6. Live runtime samples primary InputView BEFORE hiding it in enterFloatingMode
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.primaryInputView.setBackground(new ColorDrawable(0xFF0D3B49));
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        RamblerKeyboardThemeSampler.KeyboardPalette livePal =
+                RamblerVoiceOrbRuntime.getActiveKeyboardPaletteForTesting();
+        assertNotNull(livePal);
+        assertEquals(0xFF0D3B49, livePal.surface);
+        assertEquals(livePal, RamblerVoiceOrbRuntime.getToolbarViewForTesting().getKeyboardPaletteForTesting());
+        assertEquals(livePal, RamblerVoiceOrbRuntime.getRadialWheelViewForTesting().getKeyboardPaletteForTesting());
+    }
+
+    @Test
+    public void orbContextualBackspaceChipAutoAlwaysOffModesTapHoldAndTouchableRegionUnion() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+
+        // Place Circular Orb on the RIGHT edge of screen
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.96f, 0.50f);
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        View chip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        assertNotNull(orb);
+        assertNotNull(chip);
+
+        // Auto mode: hidden while Orb is idle
+        assertEquals("Auto mode must hide backspace chip while Orb is idle",
+                View.GONE, chip.getVisibility());
+
+        // Dictation commit -> pops in on INWARD (LEFT) side of right-docked Orb!
+        RamblerVoiceOrbRuntime.onDictationCommitted();
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        assertEquals("Auto mode must show backspace chip after dictation commit",
+                View.VISIBLE, chip.getVisibility());
+        FrameLayout.LayoutParams orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        FrameLayout.LayoutParams chipLp = (FrameLayout.LayoutParams) chip.getLayoutParams();
+        assertTrue("Right-side Orb must dock backspace chip on its LEFT (inward) side",
+                chipLp.leftMargin + chip.getWidth() <= orbLp.leftMargin + 4);
+
+        // TOUCHABLE_INSETS_REGION MUST include BOTH Orb AND visible backspace chip via Region.Op.UNION!
+        InputMethodService.Insets insetsWithChip = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsWithChip);
+        List<Rect> touchRectsWithChip = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals("Touchable region must union exactly Orb + visible backspace chip",
+                2, touchRectsWithChip.size());
+        assertTrue("Touchable region must contain Orb center",
+                anyRectContains(touchRectsWithChip,
+                        orb.getLeft() + orb.getWidth() / 2, orb.getTop() + orb.getHeight() / 2));
+        assertTrue("Touchable region must contain visible backspace chip center",
+                anyRectContains(touchRectsWithChip,
+                        chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
+        assertFalse("Unrelated app pixels must remain pass-through",
+                anyRectContains(touchRectsWithChip, 40, 40));
+
+        // Render chip on Canvas cleanly
+        Bitmap chipBmp = Bitmap.createBitmap(
+                Math.max(1, chip.getWidth()), Math.max(1, chip.getHeight()), Bitmap.Config.ARGB_8888);
+        chip.draw(new Canvas(chipBmp));
+
+        // Single tap deletes 1 char AND resets 7,000ms auto-hide timer
+        ShadowLooper.idleMainLooper(5000L, TimeUnit.MILLISECONDS);
+        assertEquals(View.VISIBLE, chip.getVisibility());
+        long t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(chip, t, t, MotionEvent.ACTION_DOWN, chip.getWidth() * 0.5f, chip.getHeight() * 0.5f);
+        dispatchLocalTouch(chip, t, t + 30L, MotionEvent.ACTION_UP, chip.getWidth() * 0.5f, chip.getHeight() * 0.5f);
+        assertEquals(1, ime.ic.deleteCount);
+
+        // 5,000ms after tap (10,000ms after commit) -> still visible because tap reset timer!
+        ShadowLooper.idleMainLooper(5000L, TimeUnit.MILLISECONDS);
+        assertEquals("Tap on backspace chip must reset 7s auto-hide timer",
+                View.VISIBLE, chip.getVisibility());
+
+        // Hold repeat (340ms initial + 60ms interval) -> multiple deletions, resets timer on release
+        int beforeHold = ime.ic.deleteCount;
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(chip, t, t, MotionEvent.ACTION_DOWN, chip.getWidth() * 0.5f, chip.getHeight() * 0.5f);
+        ShadowLooper.idleMainLooper(560L, TimeUnit.MILLISECONDS); // 340ms + ~3x 60ms repeats
+        dispatchLocalTouch(chip, t, t + 570L, MotionEvent.ACTION_UP, chip.getWidth() * 0.5f, chip.getHeight() * 0.5f);
+        assertTrue("Press-and-hold on backspace chip must repeat delete (got " + (ime.ic.deleteCount - beforeHold) + ")",
+                ime.ic.deleteCount - beforeHold >= 3);
+
+        // Advancing past 7,000ms with no interaction -> auto-tucks away cleanly!
+        ShadowLooper.idleMainLooper(7200L, TimeUnit.MILLISECONDS);
+        assertEquals("Auto mode chip must hide after 7,000ms idle",
+                View.GONE, chip.getVisibility());
+
+        InputMethodService.Insets insetsAfterHide = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsAfterHide);
+        List<Rect> touchRectsAfterHide = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals("After auto-hide only Orb rect should remain touchable",
+                1, touchRectsAfterHide.size());
+        assertFalse("Hidden backspace chip area must pass through to underlying app",
+                anyRectContains(touchRectsAfterHide,
+                        chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
+
+        // Always mode: stays visible immediately and docks RIGHT when Orb is on left edge!
+        RamblerVoiceOrbRuntime.exitFloatingMode();
+        ShadowLooper.idleMainLooper();
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS);
+        RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.04f, 0.50f);
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        chip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        assertEquals("Always mode must show backspace chip immediately",
+                View.VISIBLE, chip.getVisibility());
+        orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        chipLp = (FrameLayout.LayoutParams) chip.getLayoutParams();
+        assertTrue("Left-side Orb must dock backspace chip on its RIGHT (inward) side",
+                chipLp.leftMargin >= orbLp.leftMargin + orb.getWidth() - 4);
+
+        // Off mode: never shown even right after dictation commit
+        RamblerVoiceOrbRuntime.exitFloatingMode();
+        ShadowLooper.idleMainLooper();
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF);
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        RamblerVoiceOrbRuntime.onDictationCommitted();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Off mode must never show backspace chip",
+                View.GONE, RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting().getVisibility());
+    }
+
+    @Test
+    public void radialWheelQuickActionsLayoutFull360CoverageAndRuntimeUndoSendExecution() {
+        float deadzone = 40f;
+        float probeDist = 120f;
+
+        for (int langCount = 0; langCount <= 6; langCount++) {
+            List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs = createSampleLanguages(langCount);
+
+            // Standard mode (includeQuickActions = false) stays completely unchanged
+            List<RamblerRadialWheelView.Sector> standard =
+                    RamblerRadialWheelView.buildSectors(RamblerRadialWheelView.MODE_ORB_WHEEL, langs, false);
+            assertEquals(langCount + 2, standard.size());
+            for (RamblerRadialWheelView.Sector s : standard) {
+                assertNotEquals(RamblerRadialWheelView.ACTION_UNDO_LAST, s.type);
+                assertNotEquals(RamblerRadialWheelView.ACTION_SEND_ENTER, s.type);
+            }
+
+            // Quick Actions mode (includeQuickActions = true): Expand 12h, Keyboard 6h, Undo lower-left, Send lower-right
+            List<RamblerRadialWheelView.Sector> qa =
+                    RamblerRadialWheelView.buildSectors(RamblerRadialWheelView.MODE_ORB_WHEEL, langs, true);
+            assertEquals("Expected langCount + 4 sectors for N=" + langCount, langCount + 4, qa.size());
+
+            assertEquals(-1, RamblerRadialWheelView.computeSectorIndex(0f, 0f, deadzone, qa));
+            int topIdx = RamblerRadialWheelView.computeSectorIndex(0f, -probeDist, deadzone, qa);
+            assertEquals(RamblerRadialWheelView.ACTION_EXPAND_TOOLBAR, qa.get(topIdx).type);
+            int botIdx = RamblerRadialWheelView.computeSectorIndex(0f, probeDist, deadzone, qa);
+            assertEquals(RamblerRadialWheelView.ACTION_FULL_KEYBOARD, qa.get(botIdx).type);
+
+            int undoCount = 0;
+            int sendCount = 0;
+            int langHits = 0;
+            float totalSweep = 0f;
+            for (int i = 0; i < qa.size(); i++) {
+                RamblerRadialWheelView.Sector s = qa.get(i);
+                totalSweep += s.sweepDeg;
+                double rad = Math.toRadians(s.midDeg);
+                float px = (float) (Math.cos(rad) * probeDist);
+                float py = (float) (Math.sin(rad) * probeDist);
+                assertEquals("Sector " + i + " mid-angle must hit itself (N=" + langCount + ")",
+                        i, RamblerRadialWheelView.computeSectorIndex(px, py, deadzone, qa));
+                if (s.type == RamblerRadialWheelView.ACTION_UNDO_LAST) {
+                    undoCount++;
+                    assertTrue("Undo must sit on left/lower-left arc (midDeg=" + s.midDeg + ")",
+                            s.midDeg >= 90f && s.midDeg <= 270f);
+                } else if (s.type == RamblerRadialWheelView.ACTION_SEND_ENTER) {
+                    sendCount++;
+                    assertTrue("Send must sit on right/lower-right arc (midDeg=" + s.midDeg + ")",
+                            s.midDeg <= 90f || s.midDeg >= 270f);
+                } else if (s.type == RamblerRadialWheelView.TYPE_LANGUAGE) {
+                    langHits++;
+                }
+            }
+            assertEquals(1, undoCount);
+            assertEquals(1, sendCount);
+            assertEquals(langCount, langHits);
+            assertEquals("Full 360 degree coverage required for N=" + langCount, 360f, totalSweep, 0.05f);
+
+            // Verify every single integer degree 0..359 hits exactly 1 sector with zero gaps/overlaps
+            for (int deg = 0; deg < 360; deg++) {
+                double rad = Math.toRadians(deg + 0.37);
+                float px = (float) (Math.cos(rad) * probeDist);
+                float py = (float) (Math.sin(rad) * probeDist);
+                assertTrue("Degree " + deg + " must hit a sector for N=" + langCount,
+                        RamblerRadialWheelView.computeSectorIndex(px, py, deadzone, qa) >= 0);
+            }
+        }
+
+        // Verify exact 8-arg open(mode, anchorX, anchorY, pointerX, pointerY, langs, activeLangId, true) + Canvas render
+        RamblerRadialWheelView wheelView = new RamblerRadialWheelView(app);
+        wheelView.layout(0, 0, 1080, 2400);
+        assertTrue(wheelView.open(
+                RamblerRadialWheelView.MODE_ORB_WHEEL,
+                540f, 1200f, 540f, 1200f,
+                createSampleLanguages(3),
+                "\u09ac\u09be\u0982\u09b2\u09be",
+                true));
+        assertEquals(7, wheelView.getSectorsForTesting().size());
+        Bitmap wheelBmp = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888);
+        wheelView.draw(new Canvas(wheelBmp));
+
+        // End-to-end runtime quick actions in RamblerVoiceOrbRuntime
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(app, true);
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.ic.committedTextBuffer.append("Hello world");
+        RamblerVoiceCommandRuntime.recordDictationCommit(ime.editorInfo, "Hello world");
+
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        RamblerRadialWheelView runtimeWheel = RamblerVoiceOrbRuntime.getRadialWheelViewForTesting();
+        assertNotNull(orb);
+        assertNotNull(runtimeWheel);
+
+        // Hold 220ms -> slide onto ACTION_UNDO_LAST -> undoes last dictation & shows feedback pill!
+        long t = SystemClock.uptimeMillis();
+        float cx = orb.getWidth() * 0.5f;
+        float cy = orb.getHeight() * 0.5f;
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
+        ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
+        assertTrue(RamblerVoiceOrbRuntime.isRadialWheelOpen());
+
+        RamblerRadialWheelView.Sector undoSector = findSectorByType(
+                runtimeWheel.getSectorsForTesting(), RamblerRadialWheelView.ACTION_UNDO_LAST);
+        assertNotNull("Wheel must include ACTION_UNDO_LAST when quick actions enabled", undoSector);
+        slideAndReleaseOnSector(orb, runtimeWheel, undoSector, t, cx, cy);
+        ShadowLooper.idleMainLooper();
+
+        assertEquals("Undo quick action must delete last committed dictation",
+                "", ime.ic.committedTextBuffer.toString());
+        TextView feedbackPill = RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting();
+        assertNotNull(feedbackPill);
+        assertEquals("\u21a9 Undid", feedbackPill.getText().toString());
+
+        // Hold 220ms -> slide onto ACTION_SEND_ENTER -> performs IME_ACTION_SEND & shows Sent pill!
+        t += 500L;
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
+        ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
+        RamblerRadialWheelView.Sector sendSector = findSectorByType(
+                runtimeWheel.getSectorsForTesting(), RamblerRadialWheelView.ACTION_SEND_ENTER);
+        assertNotNull("Wheel must include ACTION_SEND_ENTER when quick actions enabled", sendSector);
+        slideAndReleaseOnSector(orb, runtimeWheel, sendSector, t, cx, cy);
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(EditorInfo.IME_ACTION_SEND, ime.ic.lastEditorAction);
+        feedbackPill = RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting();
+        assertNotNull(feedbackPill);
+        assertEquals("\u27a4 Sent", feedbackPill.getText().toString());
+    }
+
+    @Test
+    public void commandFeedbackPillAndVoiceCommandControlBridgesWorkEndToEnd() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        TestImeHarness ime = createImeHarness(1080, 2400);
+
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        // 1. Voice-command language switching bridge ("bn", "mixed", "en")
+        assertTrue(RamblerVoiceOrbRuntime.switchLanguageByQuery(app, "bn"));
+        ShadowLooper.idleMainLooper();
+        assertEquals("\u09ac\u09be\u0982\u09b2\u09be", langBackend.active.badge);
+        assertEquals("\u09ac\u09be\u0982\u09b2\u09be",
+                RamblerVoiceOrbRuntime.getToolbarViewForTesting().getActiveLanguageBadge());
+
+        assertTrue(RamblerVoiceOrbRuntime.switchLanguageByQuery(app, "mixed"));
+        ShadowLooper.idleMainLooper();
+        assertEquals("abc\u2192\u09ac\u09be\u0982", langBackend.active.badge);
+
+        assertTrue(RamblerVoiceOrbRuntime.switchLanguageByQuery(app, "english"));
+        ShadowLooper.idleMainLooper();
+        assertEquals("US", langBackend.active.badge);
+
+        // 2. shrinkToOrb() and expandFromOrb() bridges
+        assertFalse(RamblerVoiceOrbRuntime.isShrunkOrbMode());
+        RamblerVoiceOrbRuntime.shrinkToOrb();
+        ShadowLooper.idleMainLooper();
+        assertTrue(RamblerVoiceOrbRuntime.isShrunkOrbMode());
+
+        RamblerVoiceOrbRuntime.expandFromOrb();
+        ShadowLooper.idleMainLooper();
+        assertFalse(RamblerVoiceOrbRuntime.isShrunkOrbMode());
+
+        // 3. showCommandFeedbackPill with undoAction -> tappable once + Region.Op.UNION + auto-dismiss
+        AtomicInteger undoCalls = new AtomicInteger(0);
+        RamblerVoiceOrbRuntime.showCommandFeedbackPill("Cleared text", new Runnable() {
+            @Override
+            public void run() {
+                undoCalls.incrementAndGet();
+            }
+        });
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        TextView pill = RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting();
+        assertNotNull(pill);
+        assertTrue(pill.getText().toString().contains("Cleared text"));
+        assertTrue(pill.getText().toString().contains("Undo"));
+
+        InputMethodService.Insets pillInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, pillInsets);
+        List<Rect> pillTouchRects = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertTrue("Touchable region must include feedback pill center via Region.Op.UNION",
+                anyRectContains(pillTouchRects,
+                        pill.getLeft() + pill.getWidth() / 2, pill.getTop() + pill.getHeight() / 2));
+
+        // Double click invokes undoAction strictly once and dismisses pill
+        pill.performClick();
+        pill.performClick();
+        assertEquals(1, undoCalls.get());
+        assertNull(RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting());
+
+        // Pill without undoAction auto-dismisses after 2,600ms
+        RamblerVoiceOrbRuntime.showCommandFeedbackPill("New line", null);
+        ShadowLooper.idleMainLooper();
+        assertNotNull(RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting());
+        ShadowLooper.idleMainLooper(2800L, TimeUnit.MILLISECONDS);
+        assertNull(RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting());
+    }
+
+    @Test
+    public void borderWaveformPreviewViewDrawsListeningProcessingAndCommitSweepCleanly() {
+        RamblerBorderWaveformPreviewView preview = new RamblerBorderWaveformPreviewView(app);
+        int w = 720;
+        int h = 184;
+        preview.measure(
+                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        preview.layout(0, 0, w, h);
+
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+
+        String[] listeningStyles = {
+                RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+                RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE,
+                RamblerWaveformSettings.LISTENING_LIQUID_RIBBON,
+                RamblerWaveformSettings.LISTENING_SPECTRUM_BARS,
+                RamblerWaveformSettings.LISTENING_AURORA_WAVE,
+                RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
+                RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+                RamblerWaveformSettings.LISTENING_STOCK,
+                RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
+        };
+        for (String style : listeningStyles) {
+            RamblerWaveformSettings.SettingsSnapshot snap =
+                    RamblerWaveformSettings.defaultSnapshot().withListeningStyle(style);
+            preview.setPreviewState(snap, RamblerBorderWaveformRenderer.STAGE_LISTENING);
+            assertEquals(RamblerBorderWaveformRenderer.STAGE_LISTENING, preview.getPreviewStageForTesting());
+            preview.draw(canvas);
+            preview.draw(canvas);
+        }
+
+        String[] processingStyles = {
+                RamblerWaveformSettings.PROCESSING_FLOW,
+                RamblerWaveformSettings.PROCESSING_PULSE,
+                RamblerWaveformSettings.PROCESSING_SWEEP,
+                RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
+                RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
+                RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
+                RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER
+        };
+        for (String style : processingStyles) {
+            RamblerWaveformSettings.SettingsSnapshot snap =
+                    RamblerWaveformSettings.defaultSnapshot().withProcessingStyle(style);
+            preview.setPreviewState(snap, RamblerBorderWaveformRenderer.STAGE_PROCESSING);
+            assertEquals(RamblerBorderWaveformRenderer.STAGE_PROCESSING, preview.getPreviewStageForTesting());
+            preview.draw(canvas);
+        }
+
+        // Trigger celebratory 280ms Commit Sweep on both Orb & Horizontal Pill
+        preview.triggerCommitSweep();
+        preview.draw(canvas);
+        preview.draw(canvas);
+
+        // Compact narrow layout + AMOLED mode also renders cleanly
+        RamblerEnhancementsSettings.writeAmoledDarkKeyboardEnabled(app, true);
+        preview.measure(
+                View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY));
+        preview.layout(0, 0, 440, 160);
+        preview.draw(new Canvas(Bitmap.createBitmap(440, 160, Bitmap.Config.ARGB_8888)));
+
+        // Verify independent custom Orb border settings work cleanly on RamblerFloatingVoiceToolbarView
+        RamblerWaveformSettings.writeOrbBorderFollowsWaveform(app, false);
+        RamblerWaveformSettings.writeOrbListeningStyle(app, RamblerWaveformSettings.LISTENING_AURORA_WAVE);
+        assertEquals(RamblerWaveformSettings.LISTENING_AURORA_WAVE,
+                RamblerWaveformSettings.orbBorderSnapshot(app).getListeningStyle());
+        RamblerFloatingVoiceToolbarView orbView = new RamblerFloatingVoiceToolbarView(app);
+        orbView.setMode(true, true);
+        orbView.measure(
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST));
+        orbView.layout(0, 0, orbView.getMeasuredWidth(), orbView.getMeasuredHeight());
+        orbView.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_LISTENING);
+        orbView.setSpeechLevel(65);
+        orbView.draw(new Canvas(Bitmap.createBitmap(
+                Math.max(1, orbView.getWidth()), Math.max(1, orbView.getHeight()), Bitmap.Config.ARGB_8888)));
     }
 
     // ---- Test Fixtures & Helpers ----
@@ -1009,10 +1563,64 @@ public final class RamblerFloatingVoiceToolbarTest {
         }
     }
 
+    private static boolean anyRectContains(List<Rect> rects, int x, int y) {
+        if (rects == null) {
+            return false;
+        }
+        for (int i = 0; i < rects.size(); i++) {
+            if (rects.get(i).contains(x, y)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Context createUiModeContext(int nightModeFlag) {
+        Configuration cfg = new Configuration(app.getResources().getConfiguration());
+        cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | nightModeFlag;
+        return app.createConfigurationContext(cfg);
+    }
+
+    private static void layoutViewHierarchy(View root, int width, int height) {
+        root.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+    }
+
+    private static RamblerRadialWheelView.Sector findSectorByType(
+            List<RamblerRadialWheelView.Sector> sectors, int type) {
+        for (RamblerRadialWheelView.Sector s : sectors) {
+            if (s != null && s.type == type) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    private static void slideAndReleaseOnSector(
+            RamblerFloatingVoiceToolbarView orb,
+            RamblerRadialWheelView wheel,
+            RamblerRadialWheelView.Sector sector,
+            long downTime,
+            float cx,
+            float cy) {
+        double rad = Math.toRadians(sector.midDeg);
+        float targetOverlayX = wheel.getWheelCenterX()
+                + (float) (Math.cos(rad) * wheel.getEffectiveOuterRadiusPx() * 0.72f);
+        float targetOverlayY = wheel.getWheelCenterY()
+                + (float) (Math.sin(rad) * wheel.getEffectiveOuterRadiusPx() * 0.72f);
+        float moveLocalX = cx + (targetOverlayX - (orb.getLeft() + cx));
+        float moveLocalY = cy + (targetOverlayY - (orb.getTop() + cy));
+        dispatchLocalTouch(orb, downTime, downTime + 260L, MotionEvent.ACTION_MOVE, moveLocalX, moveLocalY);
+        dispatchLocalTouch(orb, downTime, downTime + 290L, MotionEvent.ACTION_UP, moveLocalX, moveLocalY);
+    }
+
     private static final class RecordingInputConnection extends BaseInputConnection {
         int deleteCount = 0;
         int lastEditorAction = EditorInfo.IME_ACTION_NONE;
         boolean enterKeySent = false;
+        final StringBuilder committedTextBuffer = new StringBuilder();
 
         RecordingInputConnection(View targetView) {
             super(targetView, false);
@@ -1024,8 +1632,34 @@ public final class RamblerFloatingVoiceToolbarTest {
         }
 
         @Override
+        public CharSequence getTextBeforeCursor(int n, int flags) {
+            if (n <= 0 || committedTextBuffer.length() == 0) {
+                return "";
+            }
+            int start = Math.max(0, committedTextBuffer.length() - n);
+            return committedTextBuffer.substring(start);
+        }
+
+        @Override
+        public boolean commitText(CharSequence text, int newCursorPosition) {
+            if (text != null) {
+                committedTextBuffer.append(text);
+            }
+            return true;
+        }
+
+        @Override
+        public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
+            return deleteSurroundingText(beforeLength, afterLength);
+        }
+
+        @Override
         public boolean deleteSurroundingText(int beforeLength, int afterLength) {
             deleteCount += beforeLength;
+            if (beforeLength > 0 && committedTextBuffer.length() > 0) {
+                int remove = Math.min(beforeLength, committedTextBuffer.length());
+                committedTextBuffer.delete(committedTextBuffer.length() - remove, committedTextBuffer.length());
+            }
             return true;
         }
 

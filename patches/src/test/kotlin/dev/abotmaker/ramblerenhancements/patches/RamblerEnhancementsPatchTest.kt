@@ -102,15 +102,15 @@ class RamblerEnhancementsPatchTest {
         injectExhaustiveJetsonVoicePreferences(screen, allFeatures)
         injectExhaustiveJetsonVoicePreferences(screen, allFeatures)
 
-        // Single crisp Rambler Enhancements category sits above Help & feedback with zero Hub duplicates.
+        // Dead Google Play Services Help & feedback preference + its empty trailing category are
+        // stripped cleanly; single crisp Rambler Enhancements category remains with zero duplicates.
         val topChildren = screen.documentElement.childElements()
-        assertEquals(3, topChildren.size)
+        assertEquals(2, topChildren.size)
         assertEquals("rambler_dictionary", topChildren[0].androidAttr("key"))
         assertEquals("rambler_enh_cat_enhancements", topChildren[1].androidAttr("key"))
-        assertEquals(
-            "pref_key_jetson_feedback",
-            topChildren[2].childElements("Preference").single().androidAttr("key"),
-        )
+        val remainingKeys = (0 until screen.getElementsByTagName("*").length)
+            .mapNotNull { (screen.getElementsByTagName("*").item(it) as? org.w3c.dom.Element)?.androidAttr("key") }
+        assertTrue("pref_key_jetson_feedback must be stripped", "pref_key_jetson_feedback" !in remainingKeys)
         assertEquals(0, screen.getElementsByTagName("EditTextPreference").length)
         assertEquals(0, screen.getElementsByTagName("SwitchPreferenceCompat").length)
         val injectedPrefs = topChildren[1].childElements("Preference")
@@ -123,7 +123,31 @@ class RamblerEnhancementsPatchTest {
         assertEquals(OPEN_SETTINGS_ACTION, hubIntent.androidAttr("action"))
         assertEquals(0, hubIntent.childElements("extra").size)
 
-        // Partial selection without Bangla or Custom Instructions injects only the single Hub entry.
+        // Mixed category containing a real preference + feedback keeps the real preference and
+        // strips only the dead feedback preference.
+        val mixedCategoryScreen = parseXml(
+            """
+            <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+                <androidx.preference.PreferenceCategory android:key="cat_voice_misc">
+                    <Preference android:key="pref_key_voice_haptic_feedback" />
+                    <Preference android:key="pref_key_jetson_feedback" />
+                    <Preference android:key="pref_key_help_and_feedback" />
+                </androidx.preference.PreferenceCategory>
+            </PreferenceScreen>
+            """.trimIndent(),
+        )
+        injectExhaustiveJetsonVoicePreferences(mixedCategoryScreen, allFeatures)
+        val mixedTop = mixedCategoryScreen.documentElement.childElements()
+        assertEquals(2, mixedTop.size)
+        assertEquals("cat_voice_misc", mixedTop[0].androidAttr("key"))
+        assertEquals(
+            listOf("pref_key_voice_haptic_feedback"),
+            mixedTop[0].childElements("Preference").map { it.androidAttr("key") },
+        )
+        assertEquals("rambler_enh_cat_enhancements", mixedTop[1].androidAttr("key"))
+
+        // Partial selection without Bangla or Custom Instructions injects only the single Hub entry
+        // and still strips the dead feedback category cleanly.
         val waveformOnlyScreen = parseXml(
             """
             <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
@@ -136,7 +160,8 @@ class RamblerEnhancementsPatchTest {
         injectExhaustiveJetsonVoicePreferences(waveformOnlyScreen, setOf(RamblerFeature.WAVEFORM))
         assertEquals(0, waveformOnlyScreen.getElementsByTagName("EditTextPreference").length)
         assertEquals(0, waveformOnlyScreen.getElementsByTagName("SwitchPreferenceCompat").length)
-        val waveformCat = waveformOnlyScreen.documentElement.childElements().first()
+        assertEquals(1, waveformOnlyScreen.documentElement.childElements().size)
+        val waveformCat = waveformOnlyScreen.documentElement.childElements().single()
         assertEquals("rambler_enh_cat_enhancements", waveformCat.androidAttr("key"))
         assertEquals(
             listOf("rambler_enh_hub_entry"),
@@ -155,9 +180,10 @@ class RamblerEnhancementsPatchTest {
             """.trimIndent(),
         )
         injectExhaustiveJetsonVoicePreferences(amoledOnlyScreen, setOf(RamblerFeature.AMOLED_DARK_KEYBOARD))
+        assertEquals(1, amoledOnlyScreen.documentElement.childElements().size)
         assertEquals(
             listOf("rambler_enh_hub_entry"),
-            amoledOnlyScreen.documentElement.childElements().first()
+            amoledOnlyScreen.documentElement.childElements().single()
                 .childElements("Preference")
                 .map { it.androidAttr("key") },
         )
