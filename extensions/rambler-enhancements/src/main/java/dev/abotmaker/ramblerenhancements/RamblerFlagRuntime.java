@@ -130,6 +130,10 @@ public final class RamblerFlagRuntime {
     public static final String GOOGLE_SANS_FLEX_FLAG = "google_sans_flex";
     public static final String PLATFORM_GOOGLE_SANS_FLEX_FLAG = "platform_google_sans_flex";
 
+    // Bluetooth earbuds low-latency mic routing flag (verified in 18.5.4)
+    public static final String ENABLE_USE_BLUETOOTH_SETTING_FLAG =
+            "enable_use_bluetooth_setting";
+
     private static final int WIRE_VARINT = 0;
     private static final int WIRE_FIXED64 = 1;
     private static final int WIRE_LENGTH = 2;
@@ -1435,6 +1439,14 @@ public final class RamblerFlagRuntime {
             case PLATFORM_GOOGLE_SANS_FLEX_FLAG:
                 rememberLiveFlag(flagInstance, flagName);
                 if (rawValue instanceof Boolean && isGoogleSansFlexEnabled()) {
+                    return Boolean.TRUE;
+                }
+                return rawValue;
+
+            case ENABLE_USE_BLUETOOTH_SETTING_FLAG:
+                rememberLiveFlag(flagInstance, flagName);
+                if (rawValue instanceof Boolean
+                        && RamblerBluetoothAudioRuntime.isEarbudsFastMode(resolveContext())) {
                     return Boolean.TRUE;
                 }
                 return rawValue;

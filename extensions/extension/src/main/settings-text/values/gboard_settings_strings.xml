@@ -1452,4 +1452,27 @@
     <string name="gboard_patches_help_feedback_title">Help &amp; feedback</string>
     <string name="gboard_patches_help_feedback_summary">Report an issue or request a feature on GitHub.</string>
     <string name="gboard_patches_help_feedback_unavailable_toast">No browser found to open GitHub Issues.</string>
+
+    <!-- v40.3: Custom Instructions card, Ridmik Spacebar language swipe & Bluetooth earbuds low-latency audio -->
+    <string name="gboard_patches_custom_instructions_title">Custom Instructions</string>
+    <string name="gboard_patches_custom_instructions_summary">Default Rambler prompt, quick presets, per-app &amp; per-language rules.</string>
+    <string name="gboard_patches_spacebar_swipe_lang_section">Spacebar language swipe (Ridmik style)</string>
+    <string name="gboard_patches_spacebar_swipe_lang_enabled_title">Swipe Spacebar to switch language</string>
+    <string name="gboard_patches_spacebar_swipe_lang_enabled_summary">Swipe left or right across the Spacebar to switch keyboard languages (replaces Spacebar cursor slide while enabled).</string>
+    <string name="gboard_patches_spacebar_swipe_lang_dir_title">Spacebar swipe direction</string>
+    <string name="gboard_patches_spacebar_swipe_lang_dir_summary">Choose which swipe direction advances to the next keyboard language.</string>
+    <string name="gboard_patches_spacebar_swipe_lang_dir_right_next">Right = Next · Left = Previous</string>
+    <string name="gboard_patches_spacebar_swipe_lang_dir_left_next">Left = Next · Right = Previous</string>
+    <string name="gboard_patches_bt_audio_latency_title">Bluetooth Earbuds Audio</string>
+    <string name="gboard_patches_bt_audio_latency_summary">Fix 2–4s Bluetooth earbuds voice-typing delay (0ms Phone Mic or Keep-Warm SCO).</string>
+    <string name="gboard_patches_bt_audio_section">Bluetooth earbuds voice routing</string>
+    <string name="gboard_patches_bt_audio_mode_title">Earbuds voice-typing mode</string>
+    <string name="gboard_patches_bt_audio_mode_summary">Avoid slow A2DP-to-SCO switching delay when wearing Bluetooth earbuds.</string>
+    <string name="gboard_patches_bt_audio_mode_phone_mic">Instant phone mic (0ms delay)</string>
+    <string name="gboard_patches_bt_audio_mode_earbuds_fast">Fast earbuds mic (Keep SCO warm)</string>
+    <string name="gboard_patches_bt_audio_mode_stock">Stock Gboard default</string>
+    <string name="gboard_patches_bt_audio_keep_warm_title">Keep earbuds mic warm</string>
+    <string name="gboard_patches_bt_audio_keep_warm_summary">Seconds to keep Bluetooth SCO ready between consecutive dictations (auto-clears when keyboard closes).</string>
+    <string name="gboard_patches_bt_audio_note_title">Eliminate Bluetooth earbuds delay</string>
+    <string name="gboard_patches_bt_audio_note_summary">Instant phone mic keeps earbuds in crisp stereo A2DP with 0ms dictation start. Fast earbuds mic uses your earbuds mic with an 800ms timeout and keep-warm SCO between sentences.</string>
 </resources>

@@ -19,6 +19,7 @@ import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardAppearanceSettin
 import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardLayoutSettingsGroupFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardToolsSettingsGroupFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardLauncherIconSettingsFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardRamblerCustomInstructionsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardRamblerEnhancementsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardRamblerUpdatesSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardWaveformAnimationSettingsFeature;
@@ -49,6 +50,7 @@ public final class GboardPatchesSettingsFeatureRegistry {
                 new GboardRamblerEnhancementsSettingsFeature(context),
                 new GboardFloatingVoiceToolbarSettingsFeature(context),
                 new GboardWaveformAnimationSettingsFeature(context),
+                new GboardRamblerCustomInstructionsSettingsFeature(context),
                 new GboardAiVoiceSettingsGroupFeature(context),
                 new GboardLanguageModelSettingsFeature(context),
                 // Keyboard

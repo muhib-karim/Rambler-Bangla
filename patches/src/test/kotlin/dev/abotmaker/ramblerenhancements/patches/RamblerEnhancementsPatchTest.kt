@@ -115,11 +115,15 @@ class RamblerEnhancementsPatchTest {
         assertEquals(0, screen.getElementsByTagName("SwitchPreferenceCompat").length)
         val injectedPrefs = topChildren[1].childElements("Preference")
         assertEquals(
-            listOf("rambler_enh_hub_entry"),
+            listOf("rambler_enh_custom_instructions_entry", "rambler_enh_hub_entry"),
             injectedPrefs.map { it.androidAttr("key") },
         )
-        assertEquals(0, screen.getElementsByTagName("extra").length)
-        val hubIntent = injectedPrefs.single().childElements("intent").single()
+        val ciIntent = injectedPrefs[0].childElements("intent").single()
+        assertEquals(OPEN_SETTINGS_ACTION, ciIntent.androidAttr("action"))
+        val ciExtra = ciIntent.childElements("extra").single()
+        assertEquals("section", ciExtra.androidAttr("name"))
+        assertEquals("custom_instructions", ciExtra.androidAttr("value"))
+        val hubIntent = injectedPrefs[1].childElements("intent").single()
         assertEquals(OPEN_SETTINGS_ACTION, hubIntent.androidAttr("action"))
         assertEquals(0, hubIntent.childElements("extra").size)
 
@@ -4659,6 +4663,241 @@ class RamblerEnhancementsPatchTest {
         assertTrue("Expected isUnlimitedTranslateEnabled guard", "isUnlimitedTranslateEnabled" in calledMethods)
         assertTrue("Expected TextView.setFilters clear", "setFilters" in calledMethods)
         assertFalse("Hook should be idempotent", installTranslateKeyboardFilterHook(method))
+    }
+
+    @Test
+    fun bluetoothAudioHooksPatchAllFourTargetsIdempotently() {
+        val startRecordingRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Landroid/media/AudioRecord;",
+            "startRecording",
+            emptyList(),
+            "V",
+        )
+        val postDelayedRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Landroid/os/Handler;",
+            "postDelayed",
+            listOf("Ljava/lang/Runnable;", "J"),
+            "Z",
+        )
+        val clearCommOutlineRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Lps\$\$ExternalSyntheticApiModelOutline6;",
+            "m",
+            listOf("Landroid/media/AudioManager;"),
+            "V",
+        )
+
+        val micCtor = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                "Laaxf;",
+                "<init>",
+                emptyList(),
+                "V",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value,
+                emptySet(),
+                emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    4,
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                            com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL,
+                            1,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            startRecordingRef,
+                        ),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        val isBtMicMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Ltgq;",
+            "b",
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                    "Landroid/content/Context;",
+                    emptySet(),
+                    null,
+                ),
+            ),
+            "Z",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                com.android.tools.smali.dexlib2.AccessFlags.STATIC.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                2,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                        com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                        0,
+                        0,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN,
+                        0,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val voiceUtilsClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Ltgq;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                    com.android.tools.smali.dexlib2.AccessFlags.FINAL.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(isBtMicMethod),
+            ),
+        )
+
+        val requestFocusMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Ltfq;",
+            "d",
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                    "Ljava/lang/Runnable;",
+                    emptySet(),
+                    null,
+                ),
+            ),
+            "Z",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                12,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21s(
+                        com.android.tools.smali.dexlib2.Opcode.CONST_WIDE_16,
+                        8,
+                        2000,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL,
+                        4,
+                        2,
+                        3,
+                        8,
+                        9,
+                        0,
+                        postDelayedRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                        com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                        0,
+                        1,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN,
+                        0,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val releaseFocusMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Ltfq;",
+            "a",
+            emptyList(),
+            "V",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                4,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC,
+                        1,
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        clearCommOutlineRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val focusClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Ltfq;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(requestFocusMethod, releaseFocusMethod),
+            ),
+        )
+
+        val targets = BluetoothAudioTargets(
+            micStreamCtor = micCtor,
+            micStreamStartRecordingIndex = 0,
+            micStreamAudioRecordRegister = 1,
+            voiceInputUtilsClass = voiceUtilsClass,
+            isBluetoothMicEnabledMethod = voiceUtilsClass.methods.single { it.name == "b" },
+            audioFocusHandlerClass = focusClass,
+            requestFocusMethod = focusClass.methods.single { it.name == "d" },
+            requestFocusTimeoutConstIndex = 0,
+            requestFocusTimeoutRegister = 8,
+            releaseFocusMethod = focusClass.methods.single { it.name == "a" },
+            releaseFocusClearCallIndex = 0,
+            releaseFocusAudioManagerRegister = 1,
+        )
+        assertTrue(targets.hasAnyHook())
+
+        installBluetoothAudioHooks(targets)
+        // Second call must be strictly idempotent.
+        installBluetoothAudioHooks(targets)
+
+        fun calledNames(m: com.android.tools.smali.dexlib2.iface.Method): List<String> =
+            m.implementation!!.instructions.mapNotNull {
+                ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name
+            }
+
+        assertEquals(listOf("configureAudioRecordBeforeStart", "startRecording"), calledNames(micCtor))
+        assertEquals(1, voiceUtilsClass.methods.count { it.name == "morpheRamblerStockUseBtMic" })
+        assertEquals(
+            listOf("morpheRamblerStockUseBtMic", "overrideUseBluetoothMic"),
+            calledNames(voiceUtilsClass.methods.single { it.name == "b" }),
+        )
+        assertEquals(1, focusClass.methods.count { it.name == "morpheRamblerStockRequestFocus" })
+        assertEquals(
+            listOf("onAudioFocusRequested", "morpheRamblerStockRequestFocus"),
+            calledNames(focusClass.methods.single { it.name == "d" }),
+        )
+        assertEquals(
+            listOf("resolveScoTimeoutMs", "postDelayed"),
+            calledNames(focusClass.methods.single { it.name == "morpheRamblerStockRequestFocus" }),
+        )
+        assertEquals(
+            listOf("handleClearCommunicationDevice"),
+            calledNames(focusClass.methods.single { it.name == "a" }),
+        )
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

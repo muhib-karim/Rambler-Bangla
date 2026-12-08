@@ -165,6 +165,14 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(context));
             behavior.put("spacebarLongPressMode",
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
+            behavior.put("spacebarSwipeLanguageEnabled",
+                    RamblerEnhancementsSettings.readSpacebarSwipeLanguageEnabled(context));
+            behavior.put("spacebarSwipeLanguageDirection",
+                    RamblerEnhancementsSettings.readSpacebarSwipeLanguageDirection(context));
+            behavior.put("bluetoothAudioMode",
+                    RamblerEnhancementsSettings.readBluetoothAudioMode(context));
+            behavior.put("bluetoothScoKeepWarmSec",
+                    RamblerEnhancementsSettings.readBluetoothScoKeepWarmSec(context));
             behavior.put("dictationHapticsEnabled",
                     RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
             behavior.put("dictationSoundsEnabled",
@@ -606,6 +614,34 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "spacebarLongPressMode",
                                     RamblerEnhancementsSettings.DEFAULT_SPACEBAR_LONG_PRESS_MODE));
+                }
+                if (behavior.has("spacebarSwipeLanguageEnabled")) {
+                    RamblerEnhancementsSettings.writeSpacebarSwipeLanguageEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "spacebarSwipeLanguageEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_SPACEBAR_SWIPE_LANGUAGE));
+                }
+                if (behavior.has("spacebarSwipeLanguageDirection")) {
+                    RamblerEnhancementsSettings.writeSpacebarSwipeLanguageDirection(
+                            context,
+                            behavior.optString(
+                                    "spacebarSwipeLanguageDirection",
+                                    RamblerEnhancementsSettings.DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION));
+                }
+                if (behavior.has("bluetoothAudioMode")) {
+                    RamblerEnhancementsSettings.writeBluetoothAudioMode(
+                            context,
+                            behavior.optString(
+                                    "bluetoothAudioMode",
+                                    RamblerEnhancementsSettings.DEFAULT_BLUETOOTH_AUDIO_MODE));
+                }
+                if (behavior.has("bluetoothScoKeepWarmSec")) {
+                    RamblerEnhancementsSettings.writeBluetoothScoKeepWarmSec(
+                            context,
+                            behavior.optInt(
+                                    "bluetoothScoKeepWarmSec",
+                                    RamblerEnhancementsSettings.DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC));
                 }
                 if (behavior.has("dictationHapticsEnabled")) {
                     RamblerEnhancementsSettings.writeDictationHapticsEnabled(
