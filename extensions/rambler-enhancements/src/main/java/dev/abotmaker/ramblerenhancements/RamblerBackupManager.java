@@ -143,6 +143,16 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readCursorEditingEnabled(context));
             behavior.put("reselectAfterEdit",
                     RamblerEnhancementsSettings.readReselectAfterEditEnabled(context));
+            behavior.put("smartCursorAfterEdit",
+                    RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(context));
+            behavior.put("perAppAutocorrectEnabled",
+                    RamblerEnhancementsSettings.readPerAppAutocorrectEnabled(context));
+            behavior.put("perAppAutocorrectMode",
+                    RamblerEnhancementsSettings.readPerAppAutocorrectMode(context));
+            behavior.put("perAppAutocorrectPackages",
+                    RamblerEnhancementsSettings.readPerAppAutocorrectPackages(context));
+            behavior.put("perAppAutocorrectIntentsEnabled",
+                    RamblerEnhancementsSettings.readPerAppAutocorrectIntentsEnabled(context));
             behavior.put("appContextEnabled",
                     RamblerEnhancementsSettings.readAppContextEnabled(context));
             behavior.put("autoParallelRetry",
@@ -555,6 +565,30 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.writeReselectAfterEditEnabled(
                             context, behavior.optBoolean("reselectAfterEdit",
                                     RamblerEnhancementsSettings.DEFAULT_RESELECT_AFTER_EDIT));
+                }
+                if (behavior.has("smartCursorAfterEdit")) {
+                    RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(
+                            context, behavior.optBoolean("smartCursorAfterEdit",
+                                    RamblerEnhancementsSettings.DEFAULT_SMART_CURSOR_AFTER_EDIT));
+                }
+                if (behavior.has("perAppAutocorrectEnabled")) {
+                    RamblerEnhancementsSettings.writePerAppAutocorrectEnabled(
+                            context, behavior.optBoolean("perAppAutocorrectEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_PER_APP_AUTOCORRECT_ENABLED));
+                }
+                if (behavior.has("perAppAutocorrectMode")) {
+                    RamblerEnhancementsSettings.writePerAppAutocorrectMode(
+                            context, behavior.optString("perAppAutocorrectMode",
+                                    RamblerEnhancementsSettings.DEFAULT_PER_APP_AUTOCORRECT_MODE));
+                }
+                if (behavior.has("perAppAutocorrectPackages")) {
+                    RamblerEnhancementsSettings.writePerAppAutocorrectPackages(
+                            context, behavior.optString("perAppAutocorrectPackages", ""));
+                }
+                if (behavior.has("perAppAutocorrectIntentsEnabled")) {
+                    RamblerEnhancementsSettings.writePerAppAutocorrectIntentsEnabled(
+                            context, behavior.optBoolean("perAppAutocorrectIntentsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED));
                 }
                 if (behavior.has("appContextEnabled")) {
                     RamblerEnhancementsSettings.writeAppContextEnabled(

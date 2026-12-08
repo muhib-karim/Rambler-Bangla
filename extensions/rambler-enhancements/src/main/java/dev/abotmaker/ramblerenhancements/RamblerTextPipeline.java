@@ -1948,9 +1948,12 @@ public final class RamblerTextPipeline {
     }
 
     /**
-     * Strips a single trailing sentence-ending ASCII period (".") or Bengali dari ("\u0964") while
-     * preserving ellipses ("..."), abbreviations ("e.g.", "U.S.", "Dr.", "etc."), standalone dari
-     * marks, and any trailing whitespace outside the sentence.
+     * Strips a single trailing sentence-ending period ({@code .}, Bengali/Devanagari danda
+     * {@code ।}, CJK {@code 。} / {@code ．} / {@code ｡}, or Urdu full stop {@code ۔}) while
+     * preserving ellipses ({@code "..."} / {@code "…"} / {@code "……"}), repeated or standalone
+     * period marks ({@code ".."}, {@code "。。"}, {@code "।।"}, {@code "."}, {@code "।"}),
+     * ASCII dotted abbreviations ({@code "e.g."}, {@code "U.S."}, {@code "Dr."}, {@code "etc."}),
+     * and any trailing whitespace outside the sentence.
      */
     public static String stripTrailingPeriod(String text) {
         if (text == null || text.isEmpty()) {
@@ -1964,24 +1967,31 @@ public final class RamblerTextPipeline {
             return text;
         }
         char last = text.charAt(end - 1);
-        if (last == '\u0964') {
-            if (end == 1 || text.charAt(end - 2) == '\u0964' || text.charAt(end - 2) == '\u0965') {
-                return text;
-            }
-            return text.substring(0, end - 1) + text.substring(end);
-        }
-        if (last != '.') {
+        if (!isTrailingPeriodChar(last)) {
             return text;
         }
-        // Preserve ellipses (".." or "...") and standalone "."
-        if (end == 1 || text.charAt(end - 2) == '.') {
+        // Preserve ellipses ("..", "...", "。。", "।।", double danda "॥") and standalone marks
+        if (end == 1) {
+            return text;
+        }
+        char prev = text.charAt(end - 2);
+        if (isTrailingPeriodChar(prev) || (last == '\u0964' && prev == '\u0965')) {
             return text;
         }
         String core = text.substring(0, end);
-        if (DOTTED_ABBREVIATION.matcher(core).find()) {
+        if (last == '.' && DOTTED_ABBREVIATION.matcher(core).find()) {
             return text;
         }
         return core.substring(0, end - 1) + text.substring(end);
+    }
+
+    private static boolean isTrailingPeriodChar(char ch) {
+        return ch == '.'
+                || ch == '\u3002' // Ideographic full stop (Chinese / Japanese: 。)
+                || ch == '\uFF0E' // Fullwidth full stop (．)
+                || ch == '\uFF61' // Halfwidth ideographic full stop (｡)
+                || ch == '\u0964' // Bengali / Devanagari danda (।)
+                || ch == '\u06D4'; // Arabic / Urdu full stop (۔)
     }
 
     // ---- Snippets persistence (CE-only; never written to DE storage) ----

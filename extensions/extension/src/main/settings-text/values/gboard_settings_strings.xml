@@ -307,9 +307,13 @@
     <string name="gboard_patches_preview_sensitive_content_enabled_caption">Enabled: original text</string>
     <string name="gboard_patches_preview_sensitive_content_disabled_caption">Disabled: dots</string>
     <string name="gboard_patches_clipboard_content_limit_title">Clipboard Custom Character Limit</string>
-    <string name="gboard_patches_clipboard_content_limit_summary">Customize the maximum character count for each text clipboard item. Official default: 20000</string>
+    <string name="gboard_patches_clipboard_content_limit_summary">Customize or remove the maximum character count for each text clipboard item. Official default: 20,000</string>
     <string name="gboard_patches_clipboard_content_limit_dialog_title">Clipboard Custom Character Limit</string>
     <string name="gboard_patches_clipboard_content_limit_dialog_hint">Maximum characters</string>
+    <string name="gboard_patches_clipboard_content_limit_unlimited">Unlimited</string>
+    <string name="gboard_patches_clipboard_content_limit_option_unlimited">Unlimited (No limit)</string>
+    <string name="gboard_patches_clipboard_content_limit_option_default">20,000 (Default)</string>
+    <string name="gboard_patches_clipboard_content_limit_option_large">100,000 (Large)</string>
     <string name="gboard_patches_pref_show_expiry_countdown">Show expiry countdown</string>
     <string name="gboard_patches_pref_show_expiry_countdown_summary">Shows the remaining retention time above each clipboard item.</string>
     <string name="gboard_patches_pref_show_creation_time">Show creation time</string>
@@ -1475,4 +1479,33 @@
     <string name="gboard_patches_bt_audio_keep_warm_summary">Seconds to keep Bluetooth SCO ready between consecutive dictations (auto-clears when keyboard closes).</string>
     <string name="gboard_patches_bt_audio_note_title">Eliminate Bluetooth earbuds delay</string>
     <string name="gboard_patches_bt_audio_note_summary">Instant phone mic keeps earbuds in crisp stereo A2DP with 0ms dictation start. Fast earbuds mic uses your earbuds mic with an 800ms timeout and keep-warm SCO between sentences.</string>
+
+    <!-- v40.4: Per-App Autocorrect Disable & opt-in automation intents -->
+    <string name="gboard_patches_per_app_autocorrect_title">Per-App Autocorrect Disable</string>
+    <string name="gboard_patches_per_app_autocorrect_summary">Disable Gboard autocorrect in chosen apps (Banglish chats, terminals) while keeping suggestions and voice typing active.</string>
+    <string name="gboard_patches_per_app_autocorrect_note_title">Keep predictions, stop unwanted autocorrections</string>
+    <string name="gboard_patches_per_app_autocorrect_note_summary">Turns off automatic word replacement inside selected apps without hiding the suggestion strip or affecting Rambler Bangla voice typing.</string>
+    <string name="gboard_patches_per_app_autocorrect_section_behavior">Autocorrect override</string>
+    <string name="gboard_patches_per_app_autocorrect_section_apps">Selected apps</string>
+    <string name="gboard_patches_per_app_autocorrect_section_automation">Automation (Tasker / MacroDroid)</string>
+    <string name="gboard_patches_per_app_autocorrect_enabled_title">Enable per-app autocorrect override</string>
+    <string name="gboard_patches_per_app_autocorrect_enabled_summary">Apply your per-app or global autocorrect disable policy automatically whenever the keyboard opens.</string>
+    <string name="gboard_patches_per_app_autocorrect_mode_title">Override mode</string>
+    <string name="gboard_patches_per_app_autocorrect_mode_summary">Choose whether selected apps disable autocorrect, allow it exclusively, or turn it off everywhere.</string>
+    <string name="gboard_patches_per_app_autocorrect_mode_disable_selected">Disable in selected apps</string>
+    <string name="gboard_patches_per_app_autocorrect_mode_allow_only">Only allow in selected apps</string>
+    <string name="gboard_patches_per_app_autocorrect_mode_force_off">Force OFF in all apps</string>
+    <string name="gboard_patches_per_app_autocorrect_apps_title">Choose apps</string>
+    <string name="gboard_patches_per_app_autocorrect_apps_summary">Pick common messaging and developer apps (WhatsApp, Messenger, Telegram, Termux, Discord, etc.).</string>
+    <string name="gboard_patches_per_app_autocorrect_apps_none">None</string>
+    <string name="gboard_patches_per_app_autocorrect_save">Save</string>
+    <string name="gboard_patches_per_app_autocorrect_add_pkg_title">Add custom app package</string>
+    <string name="gboard_patches_per_app_autocorrect_add_pkg_summary">Enter one or more Android package names (e.g. com.whatsapp, com.termux).</string>
+    <string name="gboard_patches_per_app_autocorrect_add_pkg_hint">com.example.app</string>
+    <string name="gboard_patches_per_app_autocorrect_invalid_pkg_toast">Enter a valid Android package name (e.g. com.termux).</string>
+    <string name="gboard_patches_per_app_autocorrect_clear_title">Clear selected apps</string>
+    <string name="gboard_patches_per_app_autocorrect_clear_summary">Remove all apps from the per-app autocorrect list.</string>
+    <string name="gboard_patches_per_app_autocorrect_cleared_toast">Cleared selected apps.</string>
+    <string name="gboard_patches_per_app_autocorrect_intents_title">Allow automation intents</string>
+    <string name="gboard_patches_per_app_autocorrect_intents_summary">Opt-in broadcast control for Tasker/MacroDroid: action dev.abotmaker.ramblerenhancements.SET_AUTOCORRECT with extra enabled (bool) or mode (off|per_app|allow_only|stock).</string>
 </resources>

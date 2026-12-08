@@ -70,4 +70,23 @@ public final class GboardClipboardContentLimitSettingsTest {
         Assert.assertEquals(20_000,
                 GboardClipboardContentLimitSettings.readMaxCharacters(preferences));
     }
+
+    @Test
+    public void unlimitedModeRemovesCharacterCapAndWritingCustomRestoresBoundedLimit() {
+        Assert.assertFalse(GboardClipboardContentLimitSettings.readUnlimited(preferences));
+        Assert.assertTrue(GboardClipboardContentLimitSettings.writeUnlimited(context, true));
+        Assert.assertTrue(GboardClipboardContentLimitSettings.readUnlimited(preferences));
+        Assert.assertEquals(
+                Long.valueOf(Integer.MAX_VALUE),
+                GboardClipboardContentLimitRuntime.applyOverriddenFlagValue(
+                        "text_clip_item_char_limit", Long.valueOf(20_000L), preferences));
+
+        // Writing a bounded custom limit turns unlimited mode back off cleanly.
+        Assert.assertTrue(GboardClipboardContentLimitSettings.writeMaxCharacters(context, 100_000));
+        Assert.assertFalse(GboardClipboardContentLimitSettings.readUnlimited(preferences));
+        Assert.assertEquals(
+                Long.valueOf(100_000L),
+                GboardClipboardContentLimitRuntime.applyOverriddenFlagValue(
+                        "text_clip_item_char_limit", Long.valueOf(20_000L), preferences));
+    }
 }

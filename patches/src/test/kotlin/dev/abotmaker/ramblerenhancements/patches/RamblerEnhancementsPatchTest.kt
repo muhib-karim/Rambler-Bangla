@@ -4900,6 +4900,81 @@ class RamblerEnhancementsPatchTest {
         )
     }
 
+    @Test
+    fun perAppAutocorrectHookWrapsLatinImeIdempotently() {
+        val latinImeType = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
+        val params = listOf(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                "Landroid/view/inputmethod/EditorInfo;",
+                emptySet(),
+                null,
+            ),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                "Lypu;",
+                emptySet(),
+                null,
+            ),
+        )
+        val stockImpl = com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+            4,
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                    com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                    0,
+                    1,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                    com.android.tools.smali.dexlib2.Opcode.RETURN,
+                    0,
+                ),
+            ),
+            emptyList(),
+            emptyList(),
+        )
+        val latinImeClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                latinImeType,
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                        latinImeType,
+                        "y",
+                        params,
+                        "Z",
+                        com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                        emptySet(),
+                        emptySet(),
+                        stockImpl,
+                    ),
+                ),
+            ),
+        )
+
+        val targets = PerAppAutocorrectTargets(
+            latinImeClass = latinImeClass,
+            shouldAutoCorrectMethod = latinImeClass.methods.single { it.name == "y" },
+        )
+        installPerAppAutocorrectHooks(targets)
+        // Second call must be strictly idempotent.
+        installPerAppAutocorrectHooks(targets)
+
+        assertEquals(1, latinImeClass.methods.count { it.name == "morpheRamblerStockShouldAutoCorrect" })
+        val wrapper = latinImeClass.methods.single { it.name == "y" }
+        val called = wrapper.implementation!!.instructions.mapNotNull {
+            ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name
+        }
+        assertEquals(
+            listOf("shouldDisableAutocorrect", "morpheRamblerStockShouldAutoCorrect"),
+            called,
+        )
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

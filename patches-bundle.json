@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-08T21:48:07",
-  "description": "Rambler Bangla v40.3.0 — Rate-Limit-Proof OTA Updater, Low-Latency Bluetooth Earbuds Audio Engine, Ridmik-Style Spacebar Language Swipe & 1-Tap Rambler Custom Instructions on the 68-Patch Morphe 2.6.0 Suite: fixes GitHub API HTTP 403 update check errors on shared mobile/CGNAT IPs via ETag caching + automatic zero-API-quota web/SHA256SUMS.txt fallback; eliminates the 2–4s Bluetooth earbuds voice-typing delay with Instant Phone Mic (0ms, default) & Fast Earbuds Mic (800ms SCO timeout + configurable keep-warm window, auto-cleared on keyboard close); adds Ridmik-style Spacebar swipe to switch keyboard languages with customizable direction; exposes Gboard 18.8-style Custom Instructions right inside Voice typing → Rambler+ and Patches → Rambler & Voice with quick starter presets and fail-safe CE fallback; plus the full Floating Voice Toolbar, Circular Orb, GTA 5 Wheel, Live Voice Commands, 3-Mode Bangla ML engine, and 68 Morphe 2.6 patches.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.3.0/patches-40.3.0.mpp",
+  "created_at": "2026-12-08T22:30:00",
+  "description": "Rambler Bangla v40.4.0 — Per-App Autocorrect Disable (+ Opt-In Tasker Intents), Unlimited Clipboard Character Limit, Upstream v2.0.0 & Portrait Split-Keyboard Fixes, and Auto-Updated GitHub Traction Dashboard on the 68-Patch Morphe 2.6.0 Suite: disable Gboard autocorrect per app (Blacklist / Whitelist / Force OFF + optional Tasker/MacroDroid broadcast control) while keeping suggestions and voice typing intact; 1-tap Unlimited Clipboard character limit mode; fixes RamblerDictationSounds cross-package IllegalAccessError so turning off custom cues preserves stock Gboard beep; adds multilingual CJK/Urdu/Bengali trailing period stripping & Smart Cursor After Edit; fixes phone portrait Auto-Split regression; plus Low-Latency Bluetooth Voice, Ridmik Spacebar Swipe, Floating Voice Orb, 3-Mode Bangla ML & 68 Morphe 2.6 patches.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.4.0/patches-40.4.0.mpp",
   "signature_download_url": "",
-  "version": "40.3.0"
+  "version": "40.4.0"
 }

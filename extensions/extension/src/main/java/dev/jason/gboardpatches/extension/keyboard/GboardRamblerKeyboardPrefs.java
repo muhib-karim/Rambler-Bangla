@@ -35,6 +35,14 @@ public final class GboardRamblerKeyboardPrefs {
             "pref_rambler_bluetooth_sco_keep_warm_sec";
     public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK =
             "pref_rambler_custom_instruction_fallback_ce";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_ENABLED =
+            "pref_rambler_per_app_autocorrect_enabled";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_MODE =
+            "pref_rambler_per_app_autocorrect_mode";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES =
+            "pref_rambler_per_app_autocorrect_packages";
+    public static final String PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED =
+            "pref_rambler_per_app_autocorrect_intents_enabled";
     public static final String PREF_KEY_UNLIMITED_UNDO_ENABLED =
             "pref_rambler_unlimited_undo_enabled";
     public static final String PREF_KEY_PROACTIVE_UNDO_ENABLED =
@@ -94,6 +102,12 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String BLUETOOTH_AUDIO_MODE_STOCK = "stock";
     public static final String DEFAULT_BLUETOOTH_AUDIO_MODE = BLUETOOTH_AUDIO_MODE_PHONE_MIC;
     public static final int DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC = 30;
+    public static final boolean DEFAULT_PER_APP_AUTOCORRECT_ENABLED = false;
+    public static final String AUTOCORRECT_MODE_DISABLE_SELECTED = "disable_selected";
+    public static final String AUTOCORRECT_MODE_ALLOW_ONLY = "allow_only";
+    public static final String AUTOCORRECT_MODE_FORCE_OFF = "force_off";
+    public static final String DEFAULT_PER_APP_AUTOCORRECT_MODE = AUTOCORRECT_MODE_DISABLE_SELECTED;
+    public static final boolean DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED = false;
     public static final boolean DEFAULT_UNLIMITED_UNDO_ENABLED = true;
     public static final boolean DEFAULT_PROACTIVE_UNDO_ENABLED = false;
     public static final boolean DEFAULT_FREQUENT_EMOJIS_ENABLED = false;
@@ -135,6 +149,10 @@ public final class GboardRamblerKeyboardPrefs {
             "dev.abotmaker.ramblerenhancements.RamblerBluetoothAudioRuntime";
     private static final String MUSE_STATS_BRIDGE_CLASS =
             "dev.abotmaker.ramblerenhancements.RamblerMuseStatsBridge";
+    private static final String PER_APP_AUTOCORRECT_RUNTIME_CLASS =
+            "dev.abotmaker.ramblerenhancements.RamblerPerAppAutocorrectRuntime";
+    private static final java.util.regex.Pattern VALID_PACKAGE_NAME =
+            java.util.regex.Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$");
 
     private GboardRamblerKeyboardPrefs() {
     }
@@ -212,6 +230,10 @@ public final class GboardRamblerKeyboardPrefs {
 
     public static boolean isCustomInstructionsAvailable() {
         return readDynamicConfigFlag("FEATURE_CUSTOM_INSTRUCTIONS", true);
+    }
+
+    public static boolean isPerAppAutocorrectAvailable() {
+        return readDynamicConfigFlag("FEATURE_PER_APP_AUTOCORRECT", true);
     }
 
     public static boolean isRamblerEnhancementsAvailable() {
@@ -461,6 +483,109 @@ public final class GboardRamblerKeyboardPrefs {
             }
         }
         return "Prompts";
+    }
+
+    public static boolean readPerAppAutocorrectEnabled(Context context) {
+        return readBoolean(
+                context,
+                PREF_KEY_PER_APP_AUTOCORRECT_ENABLED,
+                DEFAULT_PER_APP_AUTOCORRECT_ENABLED);
+    }
+
+    public static boolean writePerAppAutocorrectEnabled(Context context, boolean enabled) {
+        boolean saved = writeBoolean(context, PREF_KEY_PER_APP_AUTOCORRECT_ENABLED, enabled);
+        invalidatePerAppAutocorrectCacheSafely();
+        return saved;
+    }
+
+    public static String readPerAppAutocorrectMode(Context context) {
+        String raw = readString(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_MODE, DEFAULT_PER_APP_AUTOCORRECT_MODE);
+        if (AUTOCORRECT_MODE_ALLOW_ONLY.equals(raw)) {
+            return AUTOCORRECT_MODE_ALLOW_ONLY;
+        }
+        if (AUTOCORRECT_MODE_FORCE_OFF.equals(raw)) {
+            return AUTOCORRECT_MODE_FORCE_OFF;
+        }
+        return AUTOCORRECT_MODE_DISABLE_SELECTED;
+    }
+
+    public static boolean writePerAppAutocorrectMode(Context context, String mode) {
+        String normalized;
+        if (AUTOCORRECT_MODE_ALLOW_ONLY.equals(mode)) {
+            normalized = AUTOCORRECT_MODE_ALLOW_ONLY;
+        } else if (AUTOCORRECT_MODE_FORCE_OFF.equals(mode)) {
+            normalized = AUTOCORRECT_MODE_FORCE_OFF;
+        } else {
+            normalized = AUTOCORRECT_MODE_DISABLE_SELECTED;
+        }
+        boolean saved = writeString(context, PREF_KEY_PER_APP_AUTOCORRECT_MODE, normalized);
+        invalidatePerAppAutocorrectCacheSafely();
+        return saved;
+    }
+
+    public static java.util.Set<String> parsePackageNames(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return java.util.Collections.emptySet();
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<String>();
+        for (String token : raw.split("[,;\\s]+")) {
+            String trimmed = token == null ? "" : token.trim().toLowerCase(Locale.ROOT);
+            if (trimmed.length() >= 3
+                    && trimmed.length() <= 128
+                    && VALID_PACKAGE_NAME.matcher(trimmed).matches()) {
+                out.add(trimmed);
+                if (out.size() >= 200) {
+                    break;
+                }
+            }
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    public static java.util.Set<String> readPerAppAutocorrectPackages(Context context) {
+        return parsePackageNames(readString(context, PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES, ""));
+    }
+
+    public static boolean writePerAppAutocorrectPackages(
+            Context context, java.util.Set<String> packages) {
+        StringBuilder sb = new StringBuilder();
+        if (packages != null) {
+            int count = 0;
+            for (String raw : packages) {
+                String trimmed = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+                if (trimmed.length() >= 3
+                        && trimmed.length() <= 128
+                        && VALID_PACKAGE_NAME.matcher(trimmed).matches()) {
+                    if (sb.length() > 0) {
+                        sb.append('\n');
+                    }
+                    sb.append(trimmed);
+                    count++;
+                    if (count >= 200) {
+                        break;
+                    }
+                }
+            }
+        }
+        boolean saved = writeString(context, PREF_KEY_PER_APP_AUTOCORRECT_PACKAGES, sb.toString());
+        invalidatePerAppAutocorrectCacheSafely();
+        return saved;
+    }
+
+    public static boolean readPerAppAutocorrectIntentsEnabled(Context context) {
+        return readBoolean(
+                context,
+                PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED,
+                DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED);
+    }
+
+    public static boolean writePerAppAutocorrectIntentsEnabled(Context context, boolean enabled) {
+        boolean saved = writeBoolean(
+                context, PREF_KEY_PER_APP_AUTOCORRECT_INTENTS_ENABLED, enabled);
+        invalidatePerAppAutocorrectCacheSafely();
+        syncPerAppAutocorrectReceiverSafely(context);
+        return saved;
     }
 
     public static boolean readUnlimitedUndoEnabled(Context context) {
@@ -772,6 +897,28 @@ public final class GboardRamblerKeyboardPrefs {
             Class<?> runtimeClass = Class.forName(BLUETOOTH_AUDIO_RUNTIME_CLASS);
             java.lang.reflect.Method method = runtimeClass.getMethod("flushPendingClearIfAny");
             method.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void invalidatePerAppAutocorrectCacheSafely() {
+        try {
+            Class<?> runtimeClass = Class.forName(PER_APP_AUTOCORRECT_RUNTIME_CLASS);
+            java.lang.reflect.Method method = runtimeClass.getMethod("invalidateCache");
+            method.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void syncPerAppAutocorrectReceiverSafely(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            Class<?> runtimeClass = Class.forName(PER_APP_AUTOCORRECT_RUNTIME_CLASS);
+            java.lang.reflect.Method method = runtimeClass.getMethod(
+                    "syncAutomationReceiver", Context.class);
+            method.invoke(null, context);
         } catch (Throwable ignored) {
         }
     }

@@ -88,6 +88,8 @@ internal const val ROW_SWIPE_UNDO_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerRowSwipeRuntime;"
 internal const val BLUETOOTH_AUDIO_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerBluetoothAudioRuntime;"
+internal const val PER_APP_AUTOCORRECT_RUNTIME_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerPerAppAutocorrectRuntime;"
 
 internal enum class RamblerFeature {
     WAVEFORM,
@@ -135,6 +137,8 @@ internal class RamblerPatchRunState {
     var voiceToolbarParityTargets: VoiceToolbarParityTargets? = null
     var undoExtensionTargets: UndoExtensionTargets? = null
     var bluetoothAudioTargets: BluetoothAudioTargets? = null
+    var perAppAutocorrectTargets: PerAppAutocorrectTargets? = null
+    var perAppAutocorrectHookInstalled: Boolean = false
     var rowSwipeTouchHookInstalled: Boolean = false
     var agenticCtorHooked: Boolean = false
 }
@@ -400,6 +404,21 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 }
             if (btTargets.hasAnyHook()) {
                 installBluetoothAudioHooks(btTargets)
+            }
+        }
+
+        if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
+            RamblerFeature.BANGLA_PHONETIC in state.selectedFeatures ||
+            RamblerFeature.ROW_SWIPE_UNDO in state.selectedFeatures ||
+            RamblerFeature.RAMBLER_EXTRAS in state.selectedFeatures
+        ) {
+            val acTargets = state.perAppAutocorrectTargets
+                ?: RamblerDynamicResolver.resolvePerAppAutocorrectTargets(this)?.also {
+                    state.perAppAutocorrectTargets = it
+                }
+            if (acTargets != null) {
+                installPerAppAutocorrectHooks(acTargets)
+                state.perAppAutocorrectHookInstalled = true
             }
         }
 
@@ -1956,6 +1975,62 @@ internal fun installBluetoothAudioHooks(targets: BluetoothAudioTargets) {
     }
 }
 
+internal fun installPerAppAutocorrectHooks(targets: PerAppAutocorrectTargets) {
+    val latinImeClass = targets.latinImeClass
+    val stockMethod = targets.shouldAutoCorrectMethod
+    val stockHelperName = "morpheRamblerStockShouldAutoCorrect"
+    if (latinImeClass.methods.any { it.name == stockHelperName }) {
+        return
+    }
+    val origName = stockMethod.name
+    val origParams = stockMethod.parameters.toList()
+    val origParamTypes = stockMethod.parameterTypes.map { it.toString() }
+    val origReturnType = stockMethod.returnType
+    val origAccessFlags = stockMethod.accessFlags
+    val origAnnotations = stockMethod.annotations.toSet()
+    val origImpl = stockMethod.implementation ?: return
+
+    val paramDescriptor = origParamTypes.joinToString("")
+    val stockHelper = ImmutableMethod(
+        latinImeClass.type,
+        stockHelperName,
+        origParams,
+        origReturnType,
+        AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+        emptySet(),
+        emptySet(),
+        origImpl,
+    ).toMutable()
+    latinImeClass.methods.remove(stockMethod)
+    latinImeClass.methods.add(stockHelper)
+
+    val wrapper = ImmutableMethod(
+        latinImeClass.type,
+        origName,
+        origParams,
+        origReturnType,
+        origAccessFlags,
+        origAnnotations,
+        emptySet(),
+        MutableMethodImplementation(4),
+    ).toMutable()
+    wrapper.addInstructions(
+        0,
+        """
+        invoke-static {p1}, $PER_APP_AUTOCORRECT_RUNTIME_TYPE->shouldDisableAutocorrect(Landroid/view/inputmethod/EditorInfo;)Z
+        move-result v0
+        if-eqz v0, :rambler_stock_ac
+        const/4 v0, 0x0
+        return v0
+        :rambler_stock_ac
+        invoke-direct {p0, p1, p2}, ${latinImeClass.type}->$stockHelperName($paramDescriptor)$origReturnType
+        move-result v0
+        return v0
+        """.trimIndent(),
+    )
+    latinImeClass.methods.add(wrapper)
+}
+
 internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) {
     installRowSwipeUndoExtensionHook(targets)
     installRowSwipeTouchHook(targets.softKeyboardViewClass)
@@ -2112,6 +2187,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_UNLIMITED_TRANSLATE", RamblerFeature.UNLIMITED_TRANSLATE in state.selectedFeatures)
     putBool("FEATURE_SPELL_CHECKER_CHIPS", RamblerFeature.SPELL_CHECKER_CHIPS in state.selectedFeatures)
     putBool("FEATURE_ACCESSIBILITY_MENU_FIX", RamblerFeature.ACCESSIBILITY_MENU_FIX in state.selectedFeatures)
+    putBool("FEATURE_PER_APP_AUTOCORRECT", state.perAppAutocorrectHookInstalled)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
