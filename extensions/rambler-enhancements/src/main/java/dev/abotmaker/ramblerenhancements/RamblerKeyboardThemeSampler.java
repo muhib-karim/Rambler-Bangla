@@ -291,6 +291,19 @@ public final class RamblerKeyboardThemeSampler {
         if (drawable == null || depth > MAX_DRAWABLE_DEPTH) {
             return null;
         }
+        // Inspect LayerDrawable BEFORE checking drawable.getAlpha() because Android's
+        // LayerDrawable.getAlpha() delegates to layer 0 (which may be a transparent ripple/mask
+        // beneath an opaque theme background layer).
+        if (drawable instanceof LayerDrawable layerDrawable) {
+            for (int i = layerDrawable.getNumberOfLayers() - 1; i >= 0; i--) {
+                Integer layerColor = extractDrawableColor(
+                        layerDrawable.getDrawable(i), depth + 1);
+                if (layerColor != null) {
+                    return layerColor;
+                }
+            }
+            return null;
+        }
         int drawableAlpha = drawable.getAlpha();
         if (drawableAlpha < MIN_OPAQUE_ALPHA) {
             return null;
@@ -322,17 +335,6 @@ public final class RamblerKeyboardThemeSampler {
         if (drawable instanceof DrawableWrapper wrapper) {
             Integer inner = extractDrawableColor(wrapper.getDrawable(), depth + 1);
             return modulateColorAlpha(inner, drawableAlpha);
-        }
-        if (drawable instanceof LayerDrawable layerDrawable) {
-            for (int i = layerDrawable.getNumberOfLayers() - 1; i >= 0; i--) {
-                Integer layerColor = extractDrawableColor(
-                        layerDrawable.getDrawable(i), depth + 1);
-                Integer modulated = modulateColorAlpha(layerColor, drawableAlpha);
-                if (modulated != null) {
-                    return modulated;
-                }
-            }
-            return null;
         }
         Drawable current = drawable.getCurrent();
         if (current != null && current != drawable) {

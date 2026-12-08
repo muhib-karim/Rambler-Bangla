@@ -67,6 +67,8 @@ public final class RamblerVoiceOrbRuntime {
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Rect LAST_TOUCHABLE_BOUNDS = new Rect();
+    private static final java.util.ArrayList<Rect> LAST_TOUCHABLE_RECTS =
+            new java.util.ArrayList<Rect>(4);
 
     private static WeakReference<InputMethodService> activeService =
             new WeakReference<InputMethodService>(null);
@@ -129,6 +131,7 @@ public final class RamblerVoiceOrbRuntime {
         hintPillRef = new WeakReference<TextView>(null);
         feedbackPillRef = new WeakReference<TextView>(null);
         LAST_TOUCHABLE_BOUNDS.setEmpty();
+        LAST_TOUCHABLE_RECTS.clear();
     }
 
     /** Returns the currently captured Gboard {@link InputMethodService}, or {@code null}. */
@@ -190,6 +193,14 @@ public final class RamblerVoiceOrbRuntime {
 
     static Rect getLastTouchableBoundsForTesting() {
         return new Rect(LAST_TOUCHABLE_BOUNDS);
+    }
+
+    static List<Rect> getLastTouchableRectsForTesting() {
+        java.util.ArrayList<Rect> copy = new java.util.ArrayList<Rect>(LAST_TOUCHABLE_RECTS.size());
+        for (int i = 0; i < LAST_TOUCHABLE_RECTS.size(); i++) {
+            copy.add(new Rect(LAST_TOUCHABLE_RECTS.get(i)));
+        }
+        return copy;
     }
 
     /**
@@ -496,6 +507,8 @@ public final class RamblerVoiceOrbRuntime {
 
             if (radialWheelOpen) {
                 LAST_TOUCHABLE_BOUNDS.set(0, 0, decorWidth, decorHeight);
+                LAST_TOUCHABLE_RECTS.clear();
+                LAST_TOUCHABLE_RECTS.add(new Rect(0, 0, decorWidth, decorHeight));
                 if (outInsets.touchableRegion != null) {
                     outInsets.touchableRegion.set(0, 0, decorWidth, decorHeight);
                 }
@@ -511,6 +524,8 @@ public final class RamblerVoiceOrbRuntime {
             }
 
             Rect unionEnvelope = new Rect(primaryTouch);
+            LAST_TOUCHABLE_RECTS.clear();
+            LAST_TOUCHABLE_RECTS.add(new Rect(primaryTouch));
             if (outInsets.touchableRegion != null) {
                 outInsets.touchableRegion.set(primaryTouch);
             }
@@ -921,6 +936,7 @@ public final class RamblerVoiceOrbRuntime {
             backspaceChipAutoActive = false;
             activeKeyboardPalette = null;
             LAST_TOUCHABLE_BOUNDS.setEmpty();
+        LAST_TOUCHABLE_RECTS.clear();
 
             dismissHintPillOnMain();
             dismissFeedbackPillOnMain();
@@ -2471,6 +2487,7 @@ public final class RamblerVoiceOrbRuntime {
         if (touchableRegion != null) {
             touchableRegion.op(expanded, Region.Op.UNION);
         }
+        LAST_TOUCHABLE_RECTS.add(new Rect(expanded));
         unionEnvelope.union(expanded);
     }
 

@@ -1066,14 +1066,17 @@ public final class RamblerFloatingVoiceToolbarTest {
         // TOUCHABLE_INSETS_REGION MUST include BOTH Orb AND visible backspace chip via Region.Op.UNION!
         InputMethodService.Insets insetsWithChip = new InputMethodService.Insets();
         RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsWithChip);
+        List<Rect> touchRectsWithChip = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals("Touchable region must union exactly Orb + visible backspace chip",
+                2, touchRectsWithChip.size());
         assertTrue("Touchable region must contain Orb center",
-                insetsWithChip.touchableRegion.contains(
+                anyRectContains(touchRectsWithChip,
                         orb.getLeft() + orb.getWidth() / 2, orb.getTop() + orb.getHeight() / 2));
         assertTrue("Touchable region must contain visible backspace chip center",
-                insetsWithChip.touchableRegion.contains(
+                anyRectContains(touchRectsWithChip,
                         chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
         assertFalse("Unrelated app pixels must remain pass-through",
-                insetsWithChip.touchableRegion.contains(40, 40));
+                anyRectContains(touchRectsWithChip, 40, 40));
 
         // Render chip on Canvas cleanly
         Bitmap chipBmp = Bitmap.createBitmap(
@@ -1109,8 +1112,11 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         InputMethodService.Insets insetsAfterHide = new InputMethodService.Insets();
         RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsAfterHide);
+        List<Rect> touchRectsAfterHide = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals("After auto-hide only Orb rect should remain touchable",
+                1, touchRectsAfterHide.size());
         assertFalse("Hidden backspace chip area must pass through to underlying app",
-                insetsAfterHide.touchableRegion.contains(
+                anyRectContains(touchRectsAfterHide,
                         chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
 
         // Always mode: stays visible immediately and docks RIGHT when Orb is on left edge!
@@ -1334,8 +1340,9 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         InputMethodService.Insets pillInsets = new InputMethodService.Insets();
         RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, pillInsets);
+        List<Rect> pillTouchRects = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
         assertTrue("Touchable region must include feedback pill center via Region.Op.UNION",
-                pillInsets.touchableRegion.contains(
+                anyRectContains(pillTouchRects,
                         pill.getLeft() + pill.getWidth() / 2, pill.getTop() + pill.getHeight() / 2));
 
         // Double click invokes undoAction strictly once and dismisses pill
@@ -1554,6 +1561,18 @@ public final class RamblerFloatingVoiceToolbarTest {
         public boolean exitNativeVoiceToolbar(Context context) {
             return true;
         }
+    }
+
+    private static boolean anyRectContains(List<Rect> rects, int x, int y) {
+        if (rects == null) {
+            return false;
+        }
+        for (int i = 0; i < rects.size(); i++) {
+            if (rects.get(i).contains(x, y)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Context createUiModeContext(int nightModeFlag) {
