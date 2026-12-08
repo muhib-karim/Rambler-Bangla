@@ -126,6 +126,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private boolean darkMode = true;
     private boolean amoledMode = false;
     private int themeAccent = DEFAULT_ACCENT;
+    private RamblerKeyboardThemeSampler.KeyboardPalette keyboardPalette;
     private boolean reduceMotion = false;
     private RamblerWaveformSettings.SettingsSnapshot cachedWaveformSettings;
     private long waveformSettingsFetchedMs = Long.MIN_VALUE;
@@ -399,12 +400,26 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
     public void refreshTheme(Boolean forcedDarkMode) {
         Context ctx = getContext();
-        darkMode = forcedDarkMode != null ? forcedDarkMode.booleanValue() : isDarkMode(ctx);
-        amoledMode = darkMode && RamblerEnhancementsSettings.readAmoledDarkKeyboardEnabled(ctx);
-        themeAccent = resolveThemeAccent(ctx);
-        reduceMotion = readReduceMotion(ctx);
-        waveformSettingsFetchedMs = Long.MIN_VALUE;
+        applyKeyboardPalette(RamblerKeyboardThemeSampler.fallbackPalette(ctx, forcedDarkMode));
+    }
+
+    /** Applies a live-sampled keyboard color palette to the floating pill and circular orb. */
+    public void applyKeyboardPalette(RamblerKeyboardThemeSampler.KeyboardPalette palette) {
+        Context ctx = getContext();
+        RamblerKeyboardThemeSampler.KeyboardPalette resolved = palette != null
+                ? palette
+                : RamblerKeyboardThemeSampler.fallbackPalette(ctx, null);
+        this.keyboardPalette = resolved;
+        this.darkMode = resolved.dark;
+        this.amoledMode = resolved.amoled;
+        this.themeAccent = resolved.accent;
+        this.reduceMotion = readReduceMotion(ctx);
+        this.waveformSettingsFetchedMs = Long.MIN_VALUE;
         invalidate();
+    }
+
+    public RamblerKeyboardThemeSampler.KeyboardPalette getKeyboardPaletteForTesting() {
+        return keyboardPalette;
     }
 
     public void cancelTransientInteractions() {
@@ -799,12 +814,14 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             return;
         }
 
+        RamblerKeyboardThemeSampler.KeyboardPalette palette = resolveActivePalette();
+
         float cornerRadius = shrunk
                 ? Math.min(contourRect.width(), contourRect.height()) * 0.5f
                 : Math.min(contourRect.width(), contourRect.height()) * 0.5f;
 
         // 1. Soft elevation drop shadow
-        int shadowColor = darkMode ? 0x5C000000 : 0x26000000;
+        int shadowColor = palette.dark ? 0x5C000000 : 0x26000000;
         shadowPaint.setColor(shadowColor);
         tempRect.set(
                 contourRect.left - dp(1f),
@@ -813,28 +830,23 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                 contourRect.bottom + dp(3.2f));
         canvas.drawRoundRect(tempRect, cornerRadius + dp(1f), cornerRadius + dp(1f), shadowPaint);
 
-        // 2. Material 3 / AMOLED sleek surface fill
-        int surfaceColor = amoledMode
-                ? 0xFF000000
-                : (darkMode ? 0xFF1E2025 : 0xFFF4F6FA);
+        // 2. Live keyboard-synced Material 3 / AMOLED surface fill
+        int surfaceColor = palette.surface;
         if (shrunk && orbPressed) {
-            surfaceColor = blendColor(surfaceColor, themeAccent, 0.22f);
+            surfaceColor = blendColor(surfaceColor, palette.accent, 0.22f);
         }
         surfacePaint.setColor(surfaceColor);
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, surfacePaint);
 
-        // 3. Subtle hairline border when idle (crisp contrast on AMOLED & Light screens)
-        int rimColor = amoledMode
-                ? 0x3DFFFFFF
-                : (darkMode ? 0x26FFFFFF : 0x1A000000);
-        idleRimPaint.setColor(rimColor);
+        // 3. Subtle hairline border when idle (crisp contrast on AMOLED, colored & Light themes)
+        idleRimPaint.setColor(palette.border);
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, idleRimPaint);
 
         // 4. Content (Circular Orb OR Full Floating Toolbar controls)
         if (shrunk) {
-            drawShrunkOrbContent(canvas);
+            drawShrunkOrbContent(canvas, palette);
         } else {
-            drawFullToolbarControls(canvas);
+            drawFullToolbarControls(canvas, palette);
         }
 
         // 5. Live Animated Perimeter Waveform Border (Listening / Processing / 280ms Commit Sweep)
@@ -849,8 +861,8 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                     contourRect,
                     cornerRadius,
                     density,
-                    darkMode,
-                    themeAccent,
+                    palette.dark,
+                    palette.accent,
                     settings,
                     voiceStage,
                     dt,
@@ -865,22 +877,45 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         }
     }
 
-    private void drawShrunkOrbContent(Canvas canvas) {
+    private RamblerKeyboardThemeSampler.KeyboardPalette resolveActivePalette() {
+        RamblerKeyboardThemeSampler.KeyboardPalette current = keyboardPalette;
+        if (current != null) {
+            return current;
+        }
+        RamblerKeyboardThemeSampler.KeyboardPalette fallback =
+                RamblerKeyboardThemeSampler.fallbackPalette(getContext(), darkMode);
+        keyboardPalette = fallback;
+        return fallback;
+    }
+
+    private void drawShrunkOrbContent(
+            Canvas canvas, RamblerKeyboardThemeSampler.KeyboardPalette palette) {
         float cx = contourRect.centerX();
         float cy = contourRect.centerY();
         boolean activeVoice = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE;
 
         // Subtle inner active glow wash while Listening / Processing
         if (activeVoice) {
-            int wash = applyAlpha(themeAccent, darkMode ? 0.24f : 0.16f);
+            int wash = applyAlpha(palette.accent, palette.dark ? 0.24f : 0.16f);
             buttonBgPaint.setColor(wash);
             canvas.drawCircle(cx, cy, contourRect.width() * 0.44f, buttonBgPaint);
         }
 
         // Rambler+ Mic + 4-point AI Sparkle shifted gently up to make room for micro-badge
-        int iconColor = activeVoice
-                ? (darkMode ? Color.WHITE : themeAccent)
-                : (darkMode ? 0xFFF1F3F6 : 0xFF1E222A);
+        int iconColor;
+        if (activeVoice) {
+            if (palette.dark) {
+                iconColor = RamblerKeyboardThemeSampler.contrastRatio(Color.WHITE, palette.surface) >= 4.5
+                        ? Color.WHITE
+                        : palette.foreground;
+            } else {
+                iconColor = RamblerKeyboardThemeSampler.contrastRatio(palette.accent, palette.surface) >= 3.0
+                        ? palette.accent
+                        : palette.foreground;
+            }
+        } else {
+            iconColor = palette.foreground;
+        }
         drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.5f), dp(12f), iconColor);
 
         // Sleek bottom-rim language micro-badge pill ("US" / "বাং" / "abc")
@@ -892,32 +927,30 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         float pillCy = contourRect.bottom - dp(9.5f);
         tempRect.set(cx - pillW * 0.5f, pillCy - pillH * 0.5f, cx + pillW * 0.5f, pillCy + pillH * 0.5f);
 
-        int badgeBg = amoledMode
-                ? 0xFF14161B
-                : (darkMode ? 0xFF2B2F39 : 0xFFE3E8F2);
-        badgeBgPaint.setColor(badgeBg);
+        badgeBgPaint.setColor(palette.badgeBg);
         canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, badgeBgPaint);
 
         badgeBorderPaint.setColor(activeVoice
-                ? applyAlpha(themeAccent, 0.75f)
-                : (darkMode ? 0x33FFFFFF : 0x1F000000));
+                ? applyAlpha(palette.accent, 0.75f)
+                : palette.border);
         canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, badgeBorderPaint);
 
-        badgeTextPaint.setColor(darkMode ? 0xFFE8EAED : 0xFF1F2329);
+        badgeTextPaint.setColor(palette.badgeFg);
         Paint.FontMetrics fm = badgeTextPaint.getFontMetrics();
         float textBaseline = pillCy - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(compactBadge, cx, textBaseline, badgeTextPaint);
     }
 
-    private void drawFullToolbarControls(Canvas canvas) {
-        int fgNormal = darkMode ? 0xFFE8EAED : 0xFF1E222A;
-        int fgMuted = darkMode ? 0xB8E8EAED : 0xB31E222A;
-        int pressedBg = darkMode ? 0x2EFFFFFF : 0x1C000000;
+    private void drawFullToolbarControls(
+            Canvas canvas, RamblerKeyboardThemeSampler.KeyboardPalette palette) {
+        int fgNormal = palette.foreground;
+        int fgMuted = palette.foregroundMuted;
+        int pressedBg = applyAlpha(palette.foreground, palette.dark ? 0.18f : 0.12f);
         boolean activeVoice = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE;
 
         // 1. Drag Handle
         RectF handleRect = buttonRects[BTN_DRAG_HANDLE];
-        handlePaint.setColor(darkMode ? 0x55FFFFFF : 0x3D000000);
+        handlePaint.setColor(applyAlpha(palette.foreground, palette.dark ? 0.34f : 0.24f));
         if (vertical) {
             float hw = dp(18f);
             float hh = dp(3.2f);
@@ -944,13 +977,13 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         int heroFill;
         int heroFg;
         if (activeVoice) {
-            heroFill = themeAccent;
-            heroFg = isLightColor(themeAccent) ? 0xFF121418 : Color.WHITE;
+            heroFill = palette.accent;
+            heroFg = palette.onAccent;
         } else if (pressedButton == BTN_MIC) {
-            heroFill = blendColor(darkMode ? 0xFF2E323D : 0xFFDDE3EE, themeAccent, 0.25f);
+            heroFill = blendColor(palette.surfaceElevated, palette.accent, 0.25f);
             heroFg = fgNormal;
         } else {
-            heroFill = amoledMode ? 0xFF181B22 : (darkMode ? 0xFF2C303A : 0xFFE3E8F2);
+            heroFill = palette.surfaceElevated;
             heroFg = fgNormal;
         }
         buttonBgPaint.setColor(heroFill);
@@ -966,7 +999,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         drawEnterActionIcon(canvas, buttonRects[BTN_ENTER].centerX(), buttonRects[BTN_ENTER].centerY(), dp(9.5f), fgNormal);
 
         // 5. Language badge chip
-        drawLanguageButton(canvas, buttonRects[BTN_LANGUAGE], pressedButton == BTN_LANGUAGE);
+        drawLanguageButton(canvas, buttonRects[BTN_LANGUAGE], pressedButton == BTN_LANGUAGE, palette);
 
         // 6. Orientation Flip
         drawButtonPressCircle(canvas, BTN_FLIP_ORIENTATION, pressedBg);
@@ -1005,7 +1038,11 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         canvas.drawCircle(r.centerX(), r.centerY(), dp(16.5f), buttonBgPaint);
     }
 
-    private void drawLanguageButton(Canvas canvas, RectF rect, boolean pressed) {
+    private void drawLanguageButton(
+            Canvas canvas,
+            RectF rect,
+            boolean pressed,
+            RamblerKeyboardThemeSampler.KeyboardPalette palette) {
         float chipW = Math.min(rect.width() - dp(4f), dp(44f));
         float chipH = dp(24f);
         tempRect.set(
@@ -1014,12 +1051,12 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                 rect.centerX() + chipW * 0.5f,
                 rect.centerY() + chipH * 0.5f);
         int bg = pressed
-                ? blendColor(darkMode ? 0xFF343844 : 0xFFD5DCE8, themeAccent, 0.25f)
-                : (amoledMode ? 0xFF161820 : (darkMode ? 0xFF2A2E38 : 0xFFE4E9F2));
+                ? blendColor(palette.badgeBg, palette.accent, 0.25f)
+                : palette.badgeBg;
         badgeBgPaint.setColor(bg);
         canvas.drawRoundRect(tempRect, chipH * 0.5f, chipH * 0.5f, badgeBgPaint);
 
-        badgeBorderPaint.setColor(darkMode ? 0x2EFFFFFF : 0x18000000);
+        badgeBorderPaint.setColor(palette.border);
         canvas.drawRoundRect(tempRect, chipH * 0.5f, chipH * 0.5f, badgeBorderPaint);
 
         String label = activeLanguageBadge;
@@ -1031,7 +1068,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             float fittedPx = Math.max(dp(6.8f), badgeTextPaint.getTextSize() * (maxTextW / measured));
             badgeTextPaint.setTextSize(fittedPx);
         }
-        badgeTextPaint.setColor(darkMode ? 0xFFF1F3F6 : 0xFF1E222A);
+        badgeTextPaint.setColor(palette.badgeFg);
         Paint.FontMetrics fm = badgeTextPaint.getFontMetrics();
         float baseline = rect.centerY() - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(label, rect.centerX(), baseline, badgeTextPaint);
@@ -1257,7 +1294,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             }
         }
         RamblerWaveformSettings.SettingsSnapshot fresh =
-                RamblerWaveformSettings.snapshot(getContext());
+                RamblerWaveformSettings.orbBorderSnapshot(getContext());
         cachedWaveformSettings = fresh;
         waveformSettingsFetchedMs = nowMs;
         return fresh;

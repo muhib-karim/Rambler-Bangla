@@ -2405,17 +2405,16 @@ internal fun injectExhaustiveJetsonVoicePreferences(
 ) {
     if (selected.isEmpty()) return
 
-    val categoryKey = "rambler_enh_cat_enhancements"
-    if (screenDoc.hasPreferenceKey(categoryKey)) return
-
     val root = screenDoc.documentElement
     val categoryTag = root.preferredCategoryTag()
-    // Place a single clean Rambler Enhancements link above Gboard's trailing Help & feedback category.
-    val anchor = root.childElements()
-        .lastOrNull { el ->
-            el.tagName.endsWith("PreferenceCategory") &&
-                el.androidAttr("key")?.startsWith("rambler_enh_cat_") != true
-        }
+
+    // Strip Google Play Services' dead "Help & feedback" preference (and any now-empty trailing
+    // stock category) from Voice typing -> Rambler+ so users instead use the working GitHub
+    // Help & feedback link inside Rambler Enhancements.
+    stripDeadJetsonFeedbackPreferences(screenDoc)
+
+    val categoryKey = "rambler_enh_cat_enhancements"
+    if (screenDoc.hasPreferenceKey(categoryKey)) return
 
     val hubKey = "rambler_enh_hub_entry"
     if (screenDoc.hasPreferenceKey(hubKey)) return
@@ -2435,11 +2434,63 @@ internal fun injectExhaustiveJetsonVoicePreferences(
         setAndroidAttr("title", "@string/rambler_enhancements_entry_title")
     }
     category.appendChild(hubPref)
-    if (anchor != null) {
-        root.insertBefore(category, anchor)
-    } else {
-        root.appendChild(category)
+    root.appendChild(category)
+}
+
+private fun stripDeadJetsonFeedbackPreferences(screenDoc: Document) {
+    val all = screenDoc.getElementsByTagName("*")
+    val toRemove = mutableListOf<Element>()
+    for (i in 0 until all.length) {
+        val el = all.item(i) as? Element ?: continue
+        if (isDeadJetsonFeedbackOrHelpElement(el)) {
+            toRemove.add(el)
+        }
     }
+    val affectedParents = linkedSetOf<Element>()
+    for (el in toRemove) {
+        val parent = el.parentNode as? Element ?: continue
+        parent.removeChild(el)
+        affectedParents.add(parent)
+    }
+    // Remove any stock PreferenceCategory that became empty after removing dead feedback/help items.
+    for (parent in affectedParents) {
+        val isStockCategory = parent.tagName.endsWith("PreferenceCategory") &&
+            parent.androidAttr("key")?.startsWith("rambler_enh_cat_") != true
+        if (isStockCategory && parent.childElements().isEmpty()) {
+            parent.parentNode?.removeChild(parent)
+        }
+    }
+}
+
+private fun isDeadJetsonFeedbackOrHelpElement(el: Element): Boolean {
+    val tag = el.tagName
+    if (tag.endsWith("PreferenceCategory")
+        || tag.endsWith("PreferenceScreen")
+        || tag.endsWith("SwitchPreference")
+        || tag.endsWith("SwitchPreferenceCompat")
+        || tag.endsWith("CheckBoxPreference")
+        || tag.endsWith("TwoStatePreference")
+        || tag.endsWith("ListPreference")
+        || tag.endsWith("EditTextPreference")
+    ) {
+        return false
+    }
+    if (el.childElements().any { it.tagName.contains("Preference") }) {
+        return false
+    }
+    val key = el.androidAttr("key")?.lowercase() ?: return false
+    if (key.startsWith("rambler_enh_")) return false
+    if (key.contains("haptic") || key.contains("vibrate") || key.contains("sound") || key.contains("audio")) {
+        return false
+    }
+    return key.contains("pref_key_jetson_feedback") ||
+        key.contains("jetson_feedback") ||
+        key.contains("help_and_feedback") ||
+        key.contains("help_feedback") ||
+        key.endsWith("_feedback") ||
+        key == "feedback" ||
+        key.endsWith("_help") ||
+        key == "help"
 }
 
 private fun Document.hasPreferenceKey(key: String): Boolean =

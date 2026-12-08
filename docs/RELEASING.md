@@ -2,13 +2,13 @@
 
 How a Rambler Bangla release is built, verified, signed, and published.
 
-## Release checklist (`v40.1.0` Morphe 2.6 Suite)
+## Release checklist (`v40.2.0` Morphe 2.6 Suite)
 
 1. **Bump version & sync metadata:**
    - Update `version` in `gradle.properties`.
    - Update `CURRENT_VERSION` in `extensions/rambler-enhancements/src/main/java/dev/abotmaker/ramblerenhancements/RamblerAutoUpdater.java` and its unit-test assertion in `RamblerBanglaRuntimeTest.java`.
    - Update `patches-bundle.json` (`version`, `description`, `download_url`) and `patches-list.json` (`version`).
-   - Update `CHANGELOG.md`, `ATTRIBUTION.md`, `README.md`, `docs/index.html`, `docs/banner.svg`, and `docs/feature-showcase.svg`.
+   - Update `CHANGELOG.md`, `ATTRIBUTION.md`, `README.md`, `docs/index.html`, `docs/banner.svg`, `docs/orb-toolbar-showcase.svg`, `docs/bangla-modes-waveforms.svg`, `docs/feature-showcase.svg`, and re-render 2× retina PNGs in `docs/assets/`.
 2. **Run local Python & selftest guards:**
 
    ```bash

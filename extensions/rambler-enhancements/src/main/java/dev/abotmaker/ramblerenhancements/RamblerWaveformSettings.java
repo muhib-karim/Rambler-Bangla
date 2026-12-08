@@ -28,6 +28,19 @@ public final class RamblerWaveformSettings {
     public static final String PREF_KEY_GLOW_INTENSITY = "glow_intensity";
     public static final String PREF_KEY_VOICE_RESPONSE = "voice_response";
 
+    // Independent Floating Toolbar & Orb perimeter waveform animation preferences
+    public static final String PREF_KEY_ORB_FOLLOWS_WAVEFORM = "orb_border_follows_waveform";
+    public static final String PREF_KEY_ORB_LISTENING_STYLE = "orb_listening_style";
+    public static final String PREF_KEY_ORB_PROCESSING_STYLE = "orb_processing_style";
+    public static final String PREF_KEY_ORB_LISTENING_COLOR = "orb_listening_color";
+    public static final String PREF_KEY_ORB_LISTENING_COLOR_SELECTION =
+            "orb_listening_color_selection";
+    public static final String PREF_KEY_ORB_LISTENING_CUSTOM_COLOR = "orb_listening_custom_color";
+    public static final String PREF_KEY_ORB_PROCESSING_COLOR = "orb_processing_color";
+    public static final String PREF_KEY_ORB_PROCESSING_COLOR_SELECTION =
+            "orb_processing_color_selection";
+    public static final String PREF_KEY_ORB_PROCESSING_CUSTOM_COLOR = "orb_processing_custom_color";
+
     // Listening styles (shown while you speak)
     public static final String LISTENING_HEX_DOT_SCOPE = "hex_dot_scope";
     public static final String LISTENING_HEX_ANDROID_WAVE = "hex_android_wave";
@@ -54,6 +67,10 @@ public final class RamblerWaveformSettings {
     public static final String PROCESSING_HARMONIC_RIPPLE = "harmonic_ripple";
     public static final String PROCESSING_PRISM_SHIMMER = "prism_shimmer";
     public static final String DEFAULT_PROCESSING_STYLE = PROCESSING_FLOW;
+
+    public static final boolean DEFAULT_ORB_FOLLOWS_WAVEFORM = true;
+    public static final String DEFAULT_ORB_LISTENING_STYLE = LISTENING_HEX_DOT_SCOPE;
+    public static final String DEFAULT_ORB_PROCESSING_STYLE = PROCESSING_COMET_ORBIT;
 
     // Hex DotScopeShader.metal glow looks
     public static final String GLOW_LOOK_STRIP = "strip";
@@ -99,9 +116,21 @@ public final class RamblerWaveformSettings {
             DEFAULT_GLOW_INTENSITY,
             DEFAULT_VOICE_RESPONSE);
 
+    private static final SettingsSnapshot DEFAULT_ORB_CUSTOM_SNAPSHOT = new SettingsSnapshot(
+            DEFAULT_ORB_LISTENING_STYLE,
+            DEFAULT_ORB_PROCESSING_STYLE,
+            COLOR_HEX_DEFAULT,
+            COLOR_HEX_DEFAULT,
+            DEFAULT_GLOW_LOOK,
+            DEFAULT_DOT_SPACING_DP,
+            DEFAULT_GLOW_INTENSITY,
+            DEFAULT_VOICE_RESPONSE);
+
     private static final Object SNAPSHOT_CACHE_LOCK = new Object();
     private static volatile SharedPreferences cachedSnapshotPrefs;
     private static volatile SettingsSnapshot cachedSnapshot;
+    private static volatile SettingsSnapshot cachedOrbCustomSnapshot;
+    private static volatile Boolean cachedOrbFollowsWaveform;
     private static volatile SharedPreferences registeredListenerPrefs;
     private static final SharedPreferences.OnSharedPreferenceChangeListener CACHE_INVALIDATION_LISTENER =
             (prefs, key) -> invalidateCache();
@@ -112,6 +141,8 @@ public final class RamblerWaveformSettings {
     private static void invalidateCache() {
         cachedSnapshotPrefs = null;
         cachedSnapshot = null;
+        cachedOrbCustomSnapshot = null;
+        cachedOrbFollowsWaveform = null;
     }
 
     public static final class SettingsSnapshot {
@@ -400,6 +431,240 @@ public final class RamblerWaveformSettings {
         }
     }
 
+    private static boolean readBooleanPref(
+            SharedPreferences preferences, String key, boolean fallback) {
+        if (preferences == null || !preferences.contains(key)) {
+            return fallback;
+        }
+        try {
+            return preferences.getBoolean(key, fallback);
+        } catch (ClassCastException wrongType) {
+            Object raw = preferences.getAll().get(key);
+            if (raw instanceof Boolean boolVal) {
+                return boolVal.booleanValue();
+            }
+            if (raw instanceof String text) {
+                String trimmed = text.trim();
+                if ("true".equalsIgnoreCase(trimmed)) {
+                    return true;
+                }
+                if ("false".equalsIgnoreCase(trimmed)) {
+                    return false;
+                }
+            }
+            return fallback;
+        }
+    }
+
+    public static boolean readOrbBorderFollowsWaveform(Context context) {
+        try {
+            SharedPreferences preferences = preferencesOrNull(context);
+            if (preferences == null) {
+                return DEFAULT_ORB_FOLLOWS_WAVEFORM;
+            }
+            Boolean cached = cachedOrbFollowsWaveform;
+            if (cached != null && preferences == cachedSnapshotPrefs) {
+                return cached.booleanValue();
+            }
+            snapshotFromPreferences(preferences);
+            boolean value = readBooleanPref(
+                    preferences, PREF_KEY_ORB_FOLLOWS_WAVEFORM, DEFAULT_ORB_FOLLOWS_WAVEFORM);
+            synchronized (SNAPSHOT_CACHE_LOCK) {
+                if (preferences == cachedSnapshotPrefs) {
+                    cachedOrbFollowsWaveform = Boolean.valueOf(value);
+                }
+            }
+            return value;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to read orb border waveform follow preference", throwable);
+            return DEFAULT_ORB_FOLLOWS_WAVEFORM;
+        }
+    }
+
+    public static boolean writeOrbBorderFollowsWaveform(Context context, boolean follows) {
+        try {
+            RamblerWaveformRuntime.seedApplicationContext(context);
+            SharedPreferences preferences = preferencesOrNull(context);
+            boolean ok = preferences != null && preferences.edit()
+                    .putBoolean(PREF_KEY_ORB_FOLLOWS_WAVEFORM, follows)
+                    .commit();
+            invalidateCache();
+            return ok;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to write orb border waveform follow preference", throwable);
+            return false;
+        }
+    }
+
+    public static SettingsSnapshot orbBorderSnapshot(Context context) {
+        if (readOrbBorderFollowsWaveform(context)) {
+            return snapshot(context);
+        }
+        return orbCustomSnapshot(context);
+    }
+
+    public static SettingsSnapshot orbCustomSnapshot(Context context) {
+        try {
+            return orbCustomSnapshotFromPreferences(preferencesOrNull(context));
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to read orb custom waveform settings", throwable);
+            return DEFAULT_ORB_CUSTOM_SNAPSHOT;
+        }
+    }
+
+    static SettingsSnapshot orbCustomSnapshotFromPreferences(SharedPreferences preferences) {
+        if (preferences == null) {
+            return DEFAULT_ORB_CUSTOM_SNAPSHOT;
+        }
+        SettingsSnapshot cached = cachedOrbCustomSnapshot;
+        if (cached != null && preferences == cachedSnapshotPrefs) {
+            return cached;
+        }
+        try {
+            SettingsSnapshot base = snapshotFromPreferences(preferences);
+            String listeningStyle = normalizeOrbListeningStyle(
+                    readStringPref(preferences, PREF_KEY_ORB_LISTENING_STYLE));
+            String processingStyle = normalizeOrbProcessingStyle(
+                    readStringPref(preferences, PREF_KEY_ORB_PROCESSING_STYLE));
+            String listeningColor = normalizeColorValue(
+                    readStringPref(preferences, PREF_KEY_ORB_LISTENING_COLOR));
+            String processingColor = normalizeColorValue(
+                    readStringPref(preferences, PREF_KEY_ORB_PROCESSING_COLOR));
+            SettingsSnapshot built = new SettingsSnapshot(
+                    listeningStyle,
+                    processingStyle,
+                    listeningColor,
+                    processingColor,
+                    base.getGlowLook(),
+                    base.getDotSpacingDp(),
+                    base.getGlowIntensity(),
+                    base.getVoiceResponse());
+            synchronized (SNAPSHOT_CACHE_LOCK) {
+                if (preferences == cachedSnapshotPrefs) {
+                    cachedOrbCustomSnapshot = built;
+                }
+            }
+            return built;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to read orb custom waveform preferences", throwable);
+            return DEFAULT_ORB_CUSTOM_SNAPSHOT;
+        }
+    }
+
+    public static String readOrbListeningColorSelection(SharedPreferences preferences) {
+        if (preferences == null) {
+            return COLOR_HEX_DEFAULT;
+        }
+        String stored = normalizeColorSelection(
+                readStringPref(preferences, PREF_KEY_ORB_LISTENING_COLOR_SELECTION));
+        return stored != null
+                ? stored
+                : selectionForColorValue(
+                        orbCustomSnapshotFromPreferences(preferences).getListeningColorValue());
+    }
+
+    public static String readOrbListeningCustomColor(SharedPreferences preferences) {
+        if (preferences == null) {
+            return null;
+        }
+        return tryNormalizeColorHex(
+                readStringPref(preferences, PREF_KEY_ORB_LISTENING_CUSTOM_COLOR));
+    }
+
+    public static String readOrbProcessingColorSelection(SharedPreferences preferences) {
+        if (preferences == null) {
+            return COLOR_HEX_DEFAULT;
+        }
+        String stored = normalizeColorSelection(
+                readStringPref(preferences, PREF_KEY_ORB_PROCESSING_COLOR_SELECTION));
+        return stored != null
+                ? stored
+                : selectionForColorValue(
+                        orbCustomSnapshotFromPreferences(preferences).getProcessingColorValue());
+    }
+
+    public static String readOrbProcessingCustomColor(SharedPreferences preferences) {
+        if (preferences == null) {
+            return null;
+        }
+        return tryNormalizeColorHex(
+                readStringPref(preferences, PREF_KEY_ORB_PROCESSING_CUSTOM_COLOR));
+    }
+
+    public static boolean writeOrbListeningStyle(Context context, String listeningStyle) {
+        try {
+            RamblerWaveformRuntime.seedApplicationContext(context);
+            SharedPreferences preferences = preferencesOrNull(context);
+            boolean ok = preferences != null && preferences.edit()
+                    .putString(
+                            PREF_KEY_ORB_LISTENING_STYLE,
+                            normalizeOrbListeningStyle(listeningStyle))
+                    .commit();
+            invalidateCache();
+            return ok;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to write orb listening animation", throwable);
+            return false;
+        }
+    }
+
+    public static boolean writeOrbProcessingStyle(Context context, String processingStyle) {
+        try {
+            RamblerWaveformRuntime.seedApplicationContext(context);
+            SharedPreferences preferences = preferencesOrNull(context);
+            boolean ok = preferences != null && preferences.edit()
+                    .putString(
+                            PREF_KEY_ORB_PROCESSING_STYLE,
+                            normalizeOrbProcessingStyle(processingStyle))
+                    .commit();
+            invalidateCache();
+            return ok;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to write orb processing animation", throwable);
+            return false;
+        }
+    }
+
+    public static boolean writeOrbListeningColor(Context context, String colorValue) {
+        return writeColorSlot(
+                context,
+                PREF_KEY_ORB_LISTENING_COLOR,
+                PREF_KEY_ORB_LISTENING_COLOR_SELECTION,
+                PREF_KEY_ORB_LISTENING_CUSTOM_COLOR,
+                colorValue,
+                false);
+    }
+
+    public static boolean writeOrbListeningCustomColor(Context context, String colorHex) {
+        return writeColorSlot(
+                context,
+                PREF_KEY_ORB_LISTENING_COLOR,
+                PREF_KEY_ORB_LISTENING_COLOR_SELECTION,
+                PREF_KEY_ORB_LISTENING_CUSTOM_COLOR,
+                colorHex,
+                true);
+    }
+
+    public static boolean writeOrbProcessingColor(Context context, String colorValue) {
+        return writeColorSlot(
+                context,
+                PREF_KEY_ORB_PROCESSING_COLOR,
+                PREF_KEY_ORB_PROCESSING_COLOR_SELECTION,
+                PREF_KEY_ORB_PROCESSING_CUSTOM_COLOR,
+                colorValue,
+                false);
+    }
+
+    public static boolean writeOrbProcessingCustomColor(Context context, String colorHex) {
+        return writeColorSlot(
+                context,
+                PREF_KEY_ORB_PROCESSING_COLOR,
+                PREF_KEY_ORB_PROCESSING_COLOR_SELECTION,
+                PREF_KEY_ORB_PROCESSING_CUSTOM_COLOR,
+                colorHex,
+                true);
+    }
+
     public static String readListeningColorSelection(SharedPreferences preferences) {
         if (preferences == null) {
             return COLOR_HEX_DEFAULT;
@@ -606,6 +871,30 @@ public final class RamblerWaveformSettings {
             return trimmed;
         }
         return DEFAULT_PROCESSING_STYLE;
+    }
+
+    public static String normalizeOrbListeningStyle(String value) {
+        if (value == null) {
+            return DEFAULT_ORB_LISTENING_STYLE;
+        }
+        return normalizeListeningStyle(value);
+    }
+
+    public static String normalizeOrbProcessingStyle(String value) {
+        if (value == null) {
+            return DEFAULT_ORB_PROCESSING_STYLE;
+        }
+        String trimmed = value.trim().toLowerCase(Locale.ROOT);
+        if (PROCESSING_FLOW.equals(trimmed)
+                || PROCESSING_PULSE.equals(trimmed)
+                || PROCESSING_SWEEP.equals(trimmed)
+                || PROCESSING_COMET_ORBIT.equals(trimmed)
+                || PROCESSING_THINKING_WAVE.equals(trimmed)
+                || PROCESSING_HARMONIC_RIPPLE.equals(trimmed)
+                || PROCESSING_PRISM_SHIMMER.equals(trimmed)) {
+            return trimmed;
+        }
+        return DEFAULT_ORB_PROCESSING_STYLE;
     }
 
     public static String normalizeGlowLook(String value) {

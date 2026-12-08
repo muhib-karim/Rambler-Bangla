@@ -30,7 +30,7 @@
     <string name="gboard_patches_frosted_glass_faq_flickering_title">Why do I see flickering while typing on Pixel phones?</string>
     <string name="gboard_patches_activity_title">Patches</string>
     <string name="gboard_patches_header_badge">Rambler Bangla</string>
-    <string name="gboard_patches_header_summary">Keyboard appearance, typing tools, voice, clipboard, and system controls.</string>
+    <string name="gboard_patches_header_summary">Rambler voice, keyboard themes, layout &amp; tools.</string>
     <string name="gboard_patches_preview_label">Preview</string>
     <string name="gboard_patches_confirm_action">Confirm</string>
     <string name="gboard_patches_dialog_cancel">Cancel</string>
@@ -45,7 +45,7 @@
     <string name="gboard_patches_section_features">Features</string>
     <string name="gboard_patches_section_about">About</string>
     <string name="gboard_patches_section_keyboard">Keyboard</string>
-    <string name="gboard_patches_section_voice_input">Voice &amp; Smart Input</string>
+    <string name="gboard_patches_section_voice_input">Rambler &amp; Voice</string>
     <string name="gboard_patches_section_clipboard_sharing">Clipboard &amp; Sharing</string>
     <string name="gboard_patches_section_system">System &amp; Preferences</string>
     <string name="gboard_patches_about_author_title">Author</string>
@@ -73,19 +73,19 @@
     <string name="gboard_patches_restart_action">Restart Rambler Bangla</string>
     <string name="gboard_patches_restart_failed">Rambler Bangla could not be restarted. Reopen settings and try again.</string>
     <string name="gboard_patches_language_title">Patch UI Language</string>
-    <string name="gboard_patches_language_summary">Language used for Patches menus and dialogs.</string>
+    <string name="gboard_patches_language_summary">Display language for Patches menus.</string>
     <string name="gboard_patches_language_system_label">System default</string>
     <string name="gboard_patches_language_english_label">English</string>
     <string name="gboard_patches_language_traditional_chinese_label">Traditional Chinese</string>
     <string name="gboard_patches_language_system_value">System default (%1$s)</string>
     <string name="gboard_patches_group_keyboard_appearance_title">Appearance &amp; Theme</string>
-    <string name="gboard_patches_group_keyboard_appearance_summary">AMOLED dark mode, Frosted Glass, custom themes, rounded corners, spacebar logo, emoji &amp; Google Sans Flex.</string>
+    <string name="gboard_patches_group_keyboard_appearance_summary">Dark mode, blur, themes, corners &amp; fonts.</string>
     <string name="gboard_patches_group_keyboard_tools_title">Typing Tools &amp; Gestures</string>
-    <string name="gboard_patches_group_keyboard_tools_summary">Snippets &amp; scripts, unlimited undo, cursor trackpad, Quick Insert, translate, spell check, OCR &amp; calculator.</string>
+    <string name="gboard_patches_group_keyboard_tools_summary">Snippets, undo, trackpad, translate, OCR &amp; calculator.</string>
     <string name="gboard_patches_group_ai_voice_title">AI &amp; Voice Input</string>
-    <string name="gboard_patches_group_ai_voice_summary">AI writing tools, advanced voice typing, and Bluetooth microphone.</string>
+    <string name="gboard_patches_group_ai_voice_summary">AI writing tools, voice typing &amp; Bluetooth mic.</string>
     <string name="gboard_patches_group_keyboard_layout_title">Layout &amp; Toolbar</string>
-    <string name="gboard_patches_group_keyboard_layout_summary">Top &amp; second toolbar rows, menu style, split &amp; accessibility layouts, hide accents, globe delay &amp; tab order.</string>
+    <string name="gboard_patches_group_keyboard_layout_summary">Toolbar rows, menu style, split &amp; key layout.</string>
     <string name="gboard_patches_group_keyboard_header_summary"></string>
     <string name="gboard_patches_group_keyboard_empty_title">No keyboard settings available</string>
     <string name="gboard_patches_group_keyboard_empty_summary">This build does not include any keyboard settings features.</string>
@@ -109,7 +109,7 @@
     <string name="gboard_patches_access_point_count_value_hint">3–8</string>
     <string name="gboard_patches_access_point_count_value_error">Enter a whole number from 3 through 8.</string>
     <string name="gboard_patches_developer_options_title">Developer options</string>
-    <string name="gboard_patches_developer_options_summary">Open Developer options and the Flag Editor.</string>
+    <string name="gboard_patches_developer_options_summary">Gboard developer flags &amp; diagnostics.</string>
     <string name="gboard_patches_developer_options_package_warning_title">Unsupported Gboard package</string>
     <string name="gboard_patches_developer_options_package_warning_message">The current Gboard package is %1$s. Rambler Bangla supports only the official package com.google.android.inputmethod.latin and the package name set by its own Package Rename patch. Packages renamed by other tools are not supported, and mixing Gboard builds from multiple sources may cause instability.</string>
     <string name="gboard_patches_developer_options_try_anyway">Try anyway</string>
@@ -292,7 +292,7 @@
     <string name="gboard_patches_ai_writing_tools_backend_type_dialog_title">Backend type</string>
     <string name="gboard_patches_ai_writing_tools_section_behavior">Behavior</string>
     <string name="gboard_patches_clipboard_title">Clipboard</string>
-    <string name="gboard_patches_clipboard_summary">Adjusts clipboard retention, item limits, preview lines, metadata labels, order index, columns, and the phone-hosted Web Clipboard.</string>
+    <string name="gboard_patches_clipboard_summary">Retention, limits, layout columns &amp; Web Clipboard.</string>
     <string name="gboard_patches_clipboard_error_title">Clipboard settings unavailable</string>
     <string name="gboard_patches_clipboard_error_summary">The clipboard settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_clipboard_section_general">General</string>
@@ -390,7 +390,7 @@
     <string name="gboard_patches_web_clipboard_client_agent_fallback">Unknown agent</string>
     <string name="gboard_patches_web_clipboard_port_hint_default">%1$d</string>
     <string name="gboard_patches_settings_homepage_title">Settings Style</string>
-    <string name="gboard_patches_settings_homepage_summary">Choose whether Gboard settings use the new or legacy settings style.</string>
+    <string name="gboard_patches_settings_homepage_summary">Switch between new or legacy settings layout.</string>
     <string name="gboard_patches_settings_homepage_header_summary">Control whether Gboard settings use the new or legacy settings experience. Reopen Gboard settings after changing this option.</string>
     <string name="gboard_patches_settings_homepage_error_title">Settings homepage unavailable</string>
     <string name="gboard_patches_settings_homepage_error_summary">The homepage selector failed to load. Reopen Gboard settings and try again.</string>
@@ -650,7 +650,7 @@
     <string name="gboard_patches_floating_web_search_error_title">Floating Web Search setting unavailable</string>
     <string name="gboard_patches_floating_web_search_error_summary">The Floating Web Search settings screen failed to load. Reopen Gboard settings and try again.</string>
     <string name="gboard_patches_lan_ftp_title">FTP Server</string>
-    <string name="gboard_patches_lan_ftp_summary">Transfer files with an FTP client on the local network</string>
+    <string name="gboard_patches_lan_ftp_summary">Share phone files over local Wi-Fi FTP.</string>
     <string name="gboard_patches_lan_ftp_section_server">Server</string>
     <string name="gboard_patches_lan_ftp_section_account">Account</string>
     <string name="gboard_patches_lan_ftp_section_status">Status</string>
@@ -699,7 +699,7 @@
     <string name="gboard_patches_lan_ftp_error_summary">The server remains stopped because its settings could not be loaded safely.</string>
     <string name="lan_ftp_tile_label">FTP Server</string>
     <string name="gboard_patches_backup_restore_title">Backup &amp; Restore</string>
-    <string name="gboard_patches_backup_restore_summary">One-tap full backup, or export and restore Patches settings and Gboard data separately</string>
+    <string name="gboard_patches_backup_restore_summary">Export or restore Patches settings &amp; Gboard data.</string>
     <string name="gboard_patches_backup_section_patches">Patches settings</string>
     <string name="gboard_patches_backup_export_title">Export Patches settings</string>
     <string name="gboard_patches_backup_restore_action_title">Import Patches settings</string>
@@ -921,7 +921,7 @@
     <string name="gboard_patches_advanced_voice_modes_summary">Voice typing has three modes: Standard, Standard - Advanced features (colorful microphone), and Rambler. Standard - Advanced features requires the Dictation payload.</string>
     <string name="language_models_entry_title">Dictionaries &amp; Predictions</string>
     <string name="language_models_title">Language model versions</string>
-    <string name="language_models_summary">Choose dictionary and prediction resources by language, and inspect observed versions.</string>
+    <string name="language_models_summary">Per-language dictionary &amp; prediction models.</string>
     <string name="language_models_enabled_help">Enable to use custom versions; disable to restore APK defaults. Restart Gboard after changes.</string>
     <string name="language_models_apk">APK default</string>
     <string name="language_models_group_suggestions">Word suggestions and dictionaries</string>
@@ -1105,7 +1105,7 @@
     <string name="gboard_patches_row_swipe_undo_note_title">Gesture compatibility</string>
     <string name="gboard_patches_row_swipe_undo_note_summary">Leaves Swipeable Custom Top Row, Shift, Backspace swipe-delete, Spacebar cursor-glide, and long-press popups untouched. Strictly horizontal flicks on the selected row(s) trigger Undo/Redo cleanly instead of horizontal Glide Typing.</string>
     <string name="gboard_patches_launcher_icon_title">Hide launcher icon</string>
-    <string name="gboard_patches_launcher_icon_summary">Hide the Rambler Bangla icon from your home screen and app drawer.</string>
+    <string name="gboard_patches_launcher_icon_summary">Hide Rambler Bangla from your app drawer.</string>
     <string name="gboard_patches_launcher_icon_section">App Drawer Visibility</string>
     <string name="gboard_patches_launcher_icon_enabled_title">Hide launcher icon</string>
     <string name="gboard_patches_launcher_icon_enabled_summary">Hides the Rambler Bangla app icon from your home screen and app drawer. You can still open Settings anytime via the keyboard gear button or Android System keyboard settings.</string>
@@ -1117,7 +1117,7 @@
     <string name="gboard_patches_clipboard_quick_paste_title">Quick-paste direct clipboard chip</string>
     <string name="gboard_patches_clipboard_quick_paste_summary">Pastes copied text with one tap from the suggestion bar quick-paste chip.</string>
     <string name="gboard_patches_at_mention_title">Personalized Strip (@, /, #, Emails)</string>
-    <string name="gboard_patches_at_mention_summary">Instant @mentions, /commands, #hashtags, /snippets, emails &amp; numbers right on the native strip.</string>
+    <string name="gboard_patches_at_mention_summary">@mentions, /commands, #hashtags, emails &amp; /snippets.</string>
     <string name="gboard_patches_at_mention_section">Personalized Strip</string>
     <string name="gboard_patches_at_mention_enabled_title">Enable Personalized Strip</string>
     <string name="gboard_patches_at_mention_enabled_summary">Suggests learned @mentions, /commands, #hashtags, /snippets, full emails, domains, and digit-starting IDs on the native strip. Always off in password, PIN/OTP, and incognito fields.</string>
@@ -1143,7 +1143,7 @@
     <string name="gboard_patches_native_email_completion_title">Native email provider completion (fixed list)</string>
     <string name="gboard_patches_native_email_completion_summary">Optional: enables Gboard’s built-in fixed email provider strip. Off by default so personalized strip suggestions stay clean.</string>
     <string name="gboard_patches_rambler_hub_title">Rambler Bangla &amp; Voice</string>
-    <string name="gboard_patches_rambler_hub_summary">Bangla engine, Live Dictation Playground, Hex waveform, dictation rules, voice actions, dictionary &amp; stats.</string>
+    <string name="gboard_patches_rambler_hub_summary">Bangla engine, Playground, instructions &amp; history.</string>
     <string name="gboard_patches_rambler_hub_section">Rambler Enhancements</string>
     <string name="gboard_patches_rambler_hub_unavailable_toast">Rambler Enhancements screen is not available in this build.</string>
     <string name="gboard_patches_rambler_open_hub_title">Open Rambler Bangla &amp; Voice Hub</string>
@@ -1159,7 +1159,7 @@
     <string name="gboard_patches_rambler_updates_title">App Updates (OTA)</string>
     <string name="gboard_patches_rambler_updates_summary">Check for Rambler Bangla releases and install verified updates.</string>
     <string name="gboard_patches_swiftkey_mode_title">SwiftKey Mode</string>
-    <string name="gboard_patches_swiftkey_mode_summary">SwiftKey-style Shift on the suggestion strip, smart punctuation trim, text shortcuts and typing stats — only what Gboard lacks, all off by default.</string>
+    <string name="gboard_patches_swiftkey_mode_summary">Strip Shift case, smart spacing, shortcuts &amp; typing stats.</string>
     <string name="gboard_patches_swiftkey_mode_enabled_title">Enable SwiftKey Mode</string>
     <string name="gboard_patches_swiftkey_mode_enabled_summary">Off by default: a fresh install behaves exactly like stock Gboard. Each SwiftKey feature below has its own switch.</string>
     <string name="gboard_patches_swiftkey_section_shift">Shift &amp; Capitalization</string>
@@ -1443,4 +1443,13 @@
     <string name="gboard_patches_accessibility_layout_summary">Expose Gboard\'s high-visibility accessibility keyboard layout option.</string>
     <string name="gboard_patches_quick_insert_summary">Unlock Gboard\'s Quick Insert bar and toolbar shortcut.</string>
     <string name="gboard_flag_store_replacement_summary">Export or replace raw Gboard Phenotype .pb and .xml flag stores.</string>
+
+    <!-- v40.2: Patches homepage overhaul direct launchers & Help & feedback -->
+    <string name="gboard_patches_floating_voice_toolbar_title">Floating Voice Toolbar &amp; Orb</string>
+    <string name="gboard_patches_floating_voice_toolbar_summary">Movable pill, Circular Orb, radial wheel &amp; voice commands.</string>
+    <string name="gboard_patches_waveform_animations_title">Waveform &amp; Orb Animations</string>
+    <string name="gboard_patches_waveform_animations_summary">16 animated bar &amp; Orb border styles.</string>
+    <string name="gboard_patches_help_feedback_title">Help &amp; feedback</string>
+    <string name="gboard_patches_help_feedback_summary">Report an issue or request a feature on GitHub.</string>
+    <string name="gboard_patches_help_feedback_unavailable_toast">No browser found to open GitHub Issues.</string>
 </resources>
