@@ -180,7 +180,7 @@ public final class GboardPerAppAutocorrectSettingsFeature
                 Collections.singletonList(new GboardPatchesSettingsContract.StatusBlock(
                         text(R.string.gboard_patches_per_app_autocorrect_note_title),
                         text(R.string.gboard_patches_per_app_autocorrect_note_summary),
-                        GboardPatchesSettingsContract.StatusBlock.Tone.INFO)),
+                        GboardPatchesSettingsContract.StatusTone.INFO)),
                 Arrays.asList(
                         new GboardPatchesSettingsContract.Section(
                                 text(R.string.gboard_patches_per_app_autocorrect_section_behavior),
