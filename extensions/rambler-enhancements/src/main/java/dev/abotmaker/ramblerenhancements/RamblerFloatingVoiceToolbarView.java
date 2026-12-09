@@ -366,6 +366,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         return wheelOpen;
     }
 
+    public boolean isTouchActive() {
+        return touchActive;
+    }
+
     public void setSpeechLevel(int level) {
         int clamped = Math.max(0, Math.min(100, level));
         int prev = this.speechLevel;
@@ -591,8 +595,8 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
     private boolean handleActionDown(MotionEvent event) {
         cancelPendingRunnables();
-        if (getAlpha() < 0.99f) {
-            animate().cancel();
+        animate().cancel();
+        if (getAlpha() != 1.0f) {
             setAlpha(1.0f);
         }
         touchActive = true;
@@ -1294,7 +1298,12 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         if (trimmed.length() <= 5) {
             return trimmed;
         }
-        return trimmed.substring(0, 4);
+        int cpCount = trimmed.codePointCount(0, trimmed.length());
+        if (cpCount <= 4) {
+            return trimmed;
+        }
+        int end = trimmed.offsetByCodePoints(0, 4);
+        return trimmed.substring(0, end);
     }
 
     static boolean isMixedBadge(String raw) {

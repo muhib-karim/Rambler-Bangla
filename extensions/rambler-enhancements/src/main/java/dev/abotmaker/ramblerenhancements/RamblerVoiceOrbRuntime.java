@@ -103,6 +103,8 @@ public final class RamblerVoiceOrbRuntime {
     private static WeakReference<View> observedDecorRef = new WeakReference<View>(null);
     private static View.OnLayoutChangeListener decorLayoutListener;
     private static WeakReference<View> guardedDecorRef = new WeakReference<View>(null);
+    private static WeakReference<ViewTreeObserver> guardedVtoRef =
+            new WeakReference<ViewTreeObserver>(null);
     private static ViewTreeObserver.OnPreDrawListener inputViewGuardListener;
     private static int consecutivePreDrawCancels = 0;
 
@@ -394,6 +396,7 @@ public final class RamblerVoiceOrbRuntime {
             cancelPendingAutoStart();
             cancelHintDismiss();
             cancelFeedbackPillDismiss();
+            cancelIdleDim();
             activeVoiceStage = RamblerBorderWaveformRenderer.STAGE_IDLE;
             latestSpeechLevel = 0;
             radialWheelOpen = false;
@@ -407,12 +410,18 @@ public final class RamblerVoiceOrbRuntime {
                     if (chip != null) {
                         chip.cancelInteractions();
                     }
+                    OrbSendChipView sendChip = sendChipRef.get();
+                    if (sendChip != null) {
+                        sendChip.cancelInteractions();
+                    }
                     RamblerRadialWheelView wheel = radialWheelRef.get();
                     if (wheel != null) {
                         wheel.cancelAndDismiss();
                     }
                     RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
                     if (toolbar != null) {
+                        toolbar.animate().cancel();
+                        toolbar.setAlpha(1.0f);
                         toolbar.cancelTransientInteractions();
                         toolbar.resetVoiceBorder();
                     }
@@ -454,6 +463,8 @@ public final class RamblerVoiceOrbRuntime {
                     }
                     RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
                     if (toolbar != null) {
+                        toolbar.animate().cancel();
+                        toolbar.setAlpha(1.0f);
                         toolbar.cancelTransientInteractions();
                         toolbar.resetVoiceBorder();
                     }
@@ -631,6 +642,7 @@ public final class RamblerVoiceOrbRuntime {
                 if (toolbar != null) {
                     if (promoteToListening
                             && toolbar.getVoiceStage() == RamblerBorderWaveformRenderer.STAGE_IDLE) {
+                        wakeOrbFromIdleDimOnMain(toolbar.getContext());
                         toolbar.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_LISTENING);
                     }
                     toolbar.setSpeechLevel(clamped);
@@ -647,6 +659,7 @@ public final class RamblerVoiceOrbRuntime {
             public void run() {
                 RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
                 if (toolbar != null) {
+                    wakeOrbFromIdleDimOnMain(toolbar.getContext());
                     toolbar.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_PROCESSING);
                 }
             }
@@ -876,6 +889,7 @@ public final class RamblerVoiceOrbRuntime {
                         handleWheelSectorCommittedOnMain(toolbar.getContext(), sector);
                     }
                     syncBackspaceChipOnMain(toolbar.getContext(), false);
+                    scheduleIdleDimIfEligible(toolbar.getContext());
                     requestInsetsRelayout(activeService.get(), overlayContainerRef.get());
                 }
 
@@ -883,6 +897,7 @@ public final class RamblerVoiceOrbRuntime {
                 public void onWheelCancelled() {
                     radialWheelOpen = false;
                     syncBackspaceChipOnMain(toolbar.getContext(), false);
+                    scheduleIdleDimIfEligible(toolbar.getContext());
                     requestInsetsRelayout(activeService.get(), overlayContainerRef.get());
                 }
             });
@@ -1116,7 +1131,6 @@ public final class RamblerVoiceOrbRuntime {
                 dismissFeedbackPillOnMain();
                 hideBackspaceChipOnMain();
                 Context ctx = toolbar.getContext();
-                wakeOrbFromIdleDimOnMain(ctx);
                 List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs =
                         RamblerVoiceOrbLanguageBridge.getEnabledLanguages(ctx);
                 if (mode == RamblerRadialWheelView.MODE_LANGUAGES_ONLY && langs.isEmpty()) {
@@ -1135,6 +1149,7 @@ public final class RamblerVoiceOrbRuntime {
                     return false;
                 }
                 radialWheelOpen = true;
+                wakeOrbFromIdleDimOnMain(ctx);
                 requestInsetsRelayout(activeService.get(), overlayContainerRef.get());
                 return true;
             }
@@ -1592,15 +1607,19 @@ public final class RamblerVoiceOrbRuntime {
         if (decorView == null) {
             return;
         }
-        if (guardedDecorRef.get() == decorView && inputViewGuardListener != null) {
-            return;
-        }
-        detachInputViewGuard();
         try {
-            ViewTreeObserver vto = decorView.getViewTreeObserver();
-            if (vto == null || !vto.isAlive()) {
+            ViewTreeObserver currentVto = decorView.getViewTreeObserver();
+            if (currentVto == null || !currentVto.isAlive()) {
                 return;
             }
+            ViewTreeObserver existingVto = guardedVtoRef.get();
+            if (guardedDecorRef.get() == decorView
+                    && inputViewGuardListener != null
+                    && existingVto == currentVto
+                    && existingVto.isAlive()) {
+                return;
+            }
+            detachInputViewGuard();
             consecutivePreDrawCancels = 0;
             inputViewGuardListener = new ViewTreeObserver.OnPreDrawListener() {
                 @Override
@@ -1632,8 +1651,9 @@ public final class RamblerVoiceOrbRuntime {
                     return true;
                 }
             };
-            vto.addOnPreDrawListener(inputViewGuardListener);
+            currentVto.addOnPreDrawListener(inputViewGuardListener);
             guardedDecorRef = new WeakReference<View>(decorView);
+            guardedVtoRef = new WeakReference<ViewTreeObserver>(currentVto);
         } catch (Throwable err) {
             logWarningSafely("attachInputViewGuard failed safely", err);
         }
@@ -1641,18 +1661,31 @@ public final class RamblerVoiceOrbRuntime {
 
     private static void detachInputViewGuard() {
         View decor = guardedDecorRef.get();
+        ViewTreeObserver cachedVto = guardedVtoRef.get();
         ViewTreeObserver.OnPreDrawListener listener = inputViewGuardListener;
         guardedDecorRef = new WeakReference<View>(null);
+        guardedVtoRef = new WeakReference<ViewTreeObserver>(null);
         inputViewGuardListener = null;
         consecutivePreDrawCancels = 0;
-        if (decor != null && listener != null) {
-            try {
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto != null && vto.isAlive()) {
-                    vto.removeOnPreDrawListener(listener);
+        if (listener != null) {
+            if (cachedVto != null) {
+                try {
+                    if (cachedVto.isAlive()) {
+                        cachedVto.removeOnPreDrawListener(listener);
+                    }
+                } catch (Throwable ignored) {
+                    // Safe cleanup.
                 }
-            } catch (Throwable ignored) {
-                // Safe cleanup.
+            }
+            if (decor != null) {
+                try {
+                    ViewTreeObserver liveVto = decor.getViewTreeObserver();
+                    if (liveVto != null && liveVto != cachedVto && liveVto.isAlive()) {
+                        liveVto.removeOnPreDrawListener(listener);
+                    }
+                } catch (Throwable ignored) {
+                    // Safe cleanup.
+                }
             }
         }
     }
@@ -1762,9 +1795,11 @@ public final class RamblerVoiceOrbRuntime {
     private static void wakeOrbFromIdleDimOnMain(Context uiCtx) {
         cancelIdleDim();
         RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
-        if (toolbar != null && toolbar.getAlpha() < 0.99f) {
+        if (toolbar != null) {
             toolbar.animate().cancel();
-            toolbar.setAlpha(1.0f);
+            if (toolbar.getAlpha() != 1.0f) {
+                toolbar.setAlpha(1.0f);
+            }
         }
         scheduleIdleDimIfEligible(uiCtx);
     }
@@ -1796,7 +1831,9 @@ public final class RamblerVoiceOrbRuntime {
                     return;
                 }
                 RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
-                if (toolbar == null || toolbar.getVisibility() != View.VISIBLE) {
+                if (toolbar == null
+                        || toolbar.getVisibility() != View.VISIBLE
+                        || toolbar.isTouchActive()) {
                     return;
                 }
                 if (readReduceMotion(effectiveCtx)) {
@@ -2099,6 +2136,8 @@ public final class RamblerVoiceOrbRuntime {
             @Override
             public void onInteractionStart() {
                 cancelBackspaceChipAutoHide();
+                RamblerFloatingVoiceToolbarView tb = toolbarViewRef.get();
+                wakeOrbFromIdleDimOnMain(tb != null ? tb.getContext() : uiCtx);
             }
 
             @Override
@@ -2112,6 +2151,8 @@ public final class RamblerVoiceOrbRuntime {
                 if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)
                         && backspaceChipAutoActive) {
                     scheduleBackspaceChipAutoHide();
+                } else {
+                    scheduleIdleDimIfEligible(ctx);
                 }
             }
         });
@@ -2128,14 +2169,43 @@ public final class RamblerVoiceOrbRuntime {
         chip.setVisibility(View.GONE);
         chip.setListener(new OrbSendChipView.Listener() {
             @Override
+            public void onInteractionStart() {
+                cancelBackspaceChipAutoHide();
+                RamblerFloatingVoiceToolbarView tb = toolbarViewRef.get();
+                wakeOrbFromIdleDimOnMain(tb != null ? tb.getContext() : uiCtx);
+            }
+
+            @Override
+            public void onInteractionCancelled() {
+                if (!floatingModeActive || !shrunkOrbMode || radialWheelOpen || orbDragging) {
+                    return;
+                }
+                RamblerFloatingVoiceToolbarView tb = toolbarViewRef.get();
+                Context ctx = tb != null ? tb.getContext() : uiCtx;
+                String mode = RamblerEnhancementsSettings.readOrbBackspaceChipMode(ctx);
+                if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)
+                        && backspaceChipAutoActive) {
+                    scheduleBackspaceChipAutoHide();
+                } else {
+                    scheduleIdleDimIfEligible(ctx);
+                }
+            }
+
+            @Override
             public void onSendTapped() {
                 InputMethodService service = activeService.get();
-                int action = resolveImeAction(
-                        service != null ? service.getCurrentInputEditorInfo() : null);
+                EditorInfo info = service != null ? service.getCurrentInputEditorInfo() : null;
+                int action = resolveImeAction(info);
                 performEnterOrEditorAction(service);
-                String feedback = action == EditorInfo.IME_ACTION_SEARCH
-                        ? "\ud83d\udd0d Search"
-                        : "\u27a4 Sent";
+                String feedback;
+                if (action == EditorInfo.IME_ACTION_SEARCH) {
+                    feedback = "\ud83d\udd0d Search";
+                } else if (action == EditorInfo.IME_ACTION_NONE
+                        || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
+                    feedback = "\u21b5 Enter";
+                } else {
+                    feedback = "\u27a4 Sent";
+                }
                 showCommandFeedbackPillOnMain(feedback, null, LANGUAGE_FEEDBACK_PILL_DURATION_MS);
                 RamblerFloatingVoiceToolbarView tb = toolbarViewRef.get();
                 Context ctx = tb != null ? tb.getContext() : uiCtx;
@@ -2146,7 +2216,7 @@ public final class RamblerVoiceOrbRuntime {
                     hideBackspaceChipOnMain();
                     requestInsetsRelayout(activeService.get(), overlayContainerRef.get());
                 }
-                scheduleIdleDimIfEligible(ctx);
+                wakeOrbFromIdleDimOnMain(ctx);
             }
         });
         return chip;
@@ -2211,8 +2281,9 @@ public final class RamblerVoiceOrbRuntime {
         RectF safe = computeSafeBounds(uiCtx, decor);
         if (showSend) {
             InputMethodService ims = activeService.get();
-            if (ims != null) {
-                sendChip.setCurrentImeAction(resolveImeAction(ims.getCurrentInputEditorInfo()));
+            EditorInfo liveInfo = ims != null ? ims.getCurrentInputEditorInfo() : null;
+            if (liveInfo != null) {
+                sendChip.setCurrentImeAction(resolveImeAction(liveInfo));
             }
             positionTwinSatelliteChipsOnMain(uiCtx, toolbar, chip, sendChip, safe);
         } else {
@@ -2642,6 +2713,9 @@ public final class RamblerVoiceOrbRuntime {
 
     private static int resolveImeAction(EditorInfo info) {
         if (info == null) {
+            return EditorInfo.IME_ACTION_NONE;
+        }
+        if ((info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
             return EditorInfo.IME_ACTION_NONE;
         }
         return info.imeOptions & EditorInfo.IME_MASK_ACTION;
@@ -3381,6 +3455,10 @@ public final class RamblerVoiceOrbRuntime {
      */
     static final class OrbSendChipView extends View {
         interface Listener {
+            void onInteractionStart();
+
+            void onInteractionCancelled();
+
             void onSendTapped();
         }
 
@@ -3486,6 +3564,9 @@ public final class RamblerVoiceOrbRuntime {
                     } catch (Throwable ignored) {
                         // Haptics optional.
                     }
+                    if (listener != null) {
+                        listener.onInteractionStart();
+                    }
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_MOVE:
@@ -3515,6 +3596,8 @@ public final class RamblerVoiceOrbRuntime {
                         if (listener != null) {
                             listener.onSendTapped();
                         }
+                    } else if (listener != null) {
+                        listener.onInteractionCancelled();
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -3522,6 +3605,9 @@ public final class RamblerVoiceOrbRuntime {
                         return false;
                     }
                     cancelInteractions();
+                    if (listener != null) {
+                        listener.onInteractionCancelled();
+                    }
                     return true;
                 default:
                     return touchActive;

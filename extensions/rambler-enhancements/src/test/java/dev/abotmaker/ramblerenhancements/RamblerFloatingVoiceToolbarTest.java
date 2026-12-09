@@ -1925,12 +1925,12 @@ public final class RamblerFloatingVoiceToolbarTest {
                 snappedLp.leftMargin + orb.getWidth() >= 1040);
 
         // 4. Backup & Restore preserves all 3 new Orb Mode 2.0 toggles
-        String json = RamblerBackupManager.exportToJson(app);
+        String json = RamblerBackupManager.exportJson(app);
         RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, false);
         RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, false);
         RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(app, false);
-        RamblerBackupManager.ImportResult res = RamblerBackupManager.importFromJson(app, json);
-        assertTrue(res.ok);
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, json);
+        assertTrue(res.success);
         assertTrue(RamblerEnhancementsSettings.readOrbSendChipEnabled(app));
         assertTrue(RamblerEnhancementsSettings.readOrbIdleDimEnabled(app));
         assertTrue(RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(app));

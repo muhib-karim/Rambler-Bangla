@@ -997,23 +997,31 @@ public final class RamblerRadialWheelView extends View {
             String badge = sector.shortLabel;
             boolean isMixed = RamblerFloatingVoiceToolbarView.isMixedBadge(badge);
             if (isMixed) {
-                float mainSizeDp = sector.sweepDeg < 42f ? 11.2f : 12.6f;
+                boolean showSubtitle = sector.sweepDeg >= 42f;
+                float mainSizeDp = showSubtitle ? 12.6f : 11.2f;
                 labelPaint.setColor(fg);
                 labelPaint.setTextSize(dp(mainSizeDp));
                 Paint.FontMetrics mainFm = labelPaint.getFontMetrics();
-                float mainBaseline = cy - dp(4.5f) - (mainFm.ascent + mainFm.descent) * 0.5f;
+                float mainY = showSubtitle ? (cy - dp(4.5f)) : (cy - (sector.activeLanguage ? dp(3.5f) : 0f));
+                float mainBaseline = mainY - (mainFm.ascent + mainFm.descent) * 0.5f;
                 canvas.drawText("MIX", cx, mainBaseline, labelPaint);
 
-                labelPaint.setColor(applyAlpha(fgColor, alphaFactor * 0.78f));
-                labelPaint.setTextSize(dp(sector.sweepDeg < 42f ? 7.6f : 8.4f));
-                Paint.FontMetrics subFm = labelPaint.getFontMetrics();
-                float subBaseline = cy + dp(6.2f) - (subFm.ascent + subFm.descent) * 0.5f;
-                canvas.drawText("abc\u2192\u09ac\u09be\u0982", cx, subBaseline, labelPaint);
+                if (showSubtitle) {
+                    String subtitle = (badge != null && badge.contains("\u2192"))
+                            ? badge
+                            : "abc\u2192\u09ac\u09be\u0982";
+                    labelPaint.setColor(applyAlpha(fgColor, alphaFactor * 0.78f));
+                    labelPaint.setTextSize(dp(8.4f));
+                    Paint.FontMetrics subFm = labelPaint.getFontMetrics();
+                    float subBaseline = cy + dp(6.2f) - (subFm.ascent + subFm.descent) * 0.5f;
+                    canvas.drawText(subtitle, cx, subBaseline, labelPaint);
+                }
 
                 if (sector.activeLanguage) {
                     int dotColor = hovered ? palette.onAccent : 0xFFF59E0B;
                     activeDotPaint.setColor(applyAlpha(dotColor, alphaFactor));
-                    canvas.drawCircle(cx, cy + dp(14.5f), dp(2.8f), activeDotPaint);
+                    float dotY = showSubtitle ? (cy + dp(14.0f)) : (cy + dp(9.5f));
+                    canvas.drawCircle(cx, dotY, dp(2.8f), activeDotPaint);
                 }
             } else {
                 float textSizeDp = badge.length() >= 6 ? 10.5f : (badge.length() >= 4 ? 11.8f : 13.5f);
