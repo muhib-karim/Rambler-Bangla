@@ -33,6 +33,9 @@ public final class RamblerBorderWaveformRendererTest {
             RamblerWaveformSettings.LISTENING_AURORA_WAVE,
             RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
             RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+            RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+            RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
     };
@@ -45,6 +48,9 @@ public final class RamblerBorderWaveformRendererTest {
             RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
             RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
             RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+            RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
     };
 
     private static final RectF HORIZONTAL_PILL = new RectF(16f, 16f, 576f, 128f);
@@ -65,7 +71,7 @@ public final class RamblerBorderWaveformRendererTest {
         String[] contourNames = {"horizontal_pill", "vertical_pill", "circle"};
         boolean[] darkModes = {true, false};
 
-        assertEquals(9, ALL_LISTENING_STYLES.length);
+        assertEquals(12, ALL_LISTENING_STYLES.length);
 
         for (String style : ALL_LISTENING_STYLES) {
             for (int c = 0; c < contours.length; c++) {
@@ -116,7 +122,7 @@ public final class RamblerBorderWaveformRendererTest {
         String[] contourNames = {"horizontal_pill", "vertical_pill", "circle"};
         boolean[] darkModes = {true, false};
 
-        assertEquals(7, ALL_PROCESSING_STYLES.length);
+        assertEquals(10, ALL_PROCESSING_STYLES.length);
 
         for (String style : ALL_PROCESSING_STYLES) {
             for (int c = 0; c < contours.length; c++) {
@@ -299,6 +305,29 @@ public final class RamblerBorderWaveformRendererTest {
                 RamblerBorderWaveformRenderer.STAGE_LISTENING,
                 1.0f / 60.0f, 0.65f, false, 1000L);
         assertTrue("Expected GLIF stock_gradient to use SweepGradient", glifCanvas.sweepGradientOps > 0);
+
+        // Gemini Starlight caches its SweepGradient cleanly (1 rebuild across 20 animated frames)
+        RecordingCanvas geminiCanvas = new RecordingCanvas();
+        RamblerBorderWaveformRenderer geminiRenderer = new RamblerBorderWaveformRenderer();
+        RamblerWaveformSettings.SettingsSnapshot geminiSnap = snapshot(
+                RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+                RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+                RamblerWaveformSettings.COLOR_HEX_DEFAULT,
+                RamblerWaveformSettings.COLOR_HEX_DEFAULT,
+                RamblerWaveformSettings.GLOW_LOOK_STRIP,
+                3.5f,
+                1.0f,
+                1.0f);
+        for (int f = 0; f < 20; f++) {
+            geminiRenderer.drawBorder(
+                    geminiCanvas, CIRCULAR_ORB, CIRCULAR_ORB_RADIUS, 2.0f,
+                    true, THEME_ACCENT, geminiSnap,
+                    RamblerBorderWaveformRenderer.STAGE_LISTENING,
+                    1.0f / 60.0f, 0.7f, false, 3000L + f * 16L);
+        }
+        assertTrue("Expected Gemini Starlight to bind SweepGradient", geminiCanvas.sweepGradientOps > 0);
+        assertEquals("Expected Gemini Starlight SweepGradient to cache cleanly with 0 per-frame rebuilds",
+                1, geminiRenderer.getGradientRebuildCountForTesting());
     }
 
     @Test

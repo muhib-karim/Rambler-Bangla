@@ -41,6 +41,9 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.LISTENING_AURORA_WAVE,
             RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
             RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+            RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+            RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
     };
 
     private static final String[] NEW_PROCESSING_STYLES = {
@@ -48,6 +51,9 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
             RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
             RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+            RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
     };
 
     private static final String[] ALL_LISTENING_STYLES = {
@@ -58,6 +64,9 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.LISTENING_AURORA_WAVE,
             RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
             RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+            RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+            RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
     };
@@ -70,6 +79,9 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
             RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
             RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+            RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
     };
 
     @Before

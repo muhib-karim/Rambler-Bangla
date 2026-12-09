@@ -49,6 +49,10 @@ public final class RamblerRadialWheelView extends View {
     public static final int ACTION_FULL_KEYBOARD = TYPE_FULL_KEYBOARD;
     public static final int ACTION_UNDO_LAST = 3;
     public static final int ACTION_SEND_ENTER = 4;
+    public static final int TYPE_OPEN_SETTINGS = 5;
+    public static final int ACTION_OPEN_SETTINGS = TYPE_OPEN_SETTINGS;
+    public static final int TYPE_ADD_LANGUAGES = 6;
+    public static final int ACTION_ADD_LANGUAGES = TYPE_ADD_LANGUAGES;
 
     public static final float OUTER_RADIUS_DP = 112f;
     public static final float INNER_HUB_RADIUS_DP = 34f;
@@ -595,23 +599,33 @@ public final class RamblerRadialWheelView extends View {
         }
 
         if (mode == MODE_LANGUAGES_ONLY) {
+            // Always include a dedicated 6 o'clock "+ Langs" wedge so users can jump straight to
+            // Gboard's Languages tab to add/manage keyboards even when only 0 or 1 language is active.
             int n = langs.size();
-            if (n == 0) {
-                return Collections.emptyList();
-            }
-            List<Sector> result = new ArrayList<Sector>(n);
-            float sweep = 360f / n;
-            float start0 = normalizeDegrees(270f - sweep * 0.5f);
+            int total = n + 1;
+            List<Sector> result = new ArrayList<Sector>(total);
+            float sweep = 360f / total;
+            float addStart = normalizeDegrees(90f - sweep * 0.5f);
+            result.add(new Sector(
+                    TYPE_ADD_LANGUAGES,
+                    "+ Langs",
+                    "Add Languages",
+                    null,
+                    false,
+                    addStart,
+                    sweep));
+            float langCursor = normalizeDegrees(addStart + sweep);
             for (int i = 0; i < n; i++) {
                 RamblerVoiceOrbLanguageBridge.LanguageOption opt = langs.get(i);
+                float thisSweep = (i == n - 1) ? (360f - sweep - i * sweep) : sweep;
                 result.add(new Sector(
                         TYPE_LANGUAGE,
                         opt.badge,
                         opt.displayName,
                         opt,
                         opt.active,
-                        start0 + i * sweep,
-                        sweep));
+                        langCursor + i * sweep,
+                        thisSweep));
             }
             return Collections.unmodifiableList(result);
         }
@@ -621,28 +635,33 @@ public final class RamblerRadialWheelView extends View {
         }
 
         // MODE_ORB_WHEEL (standard):
-        // 12 o'clock (-90° / 270°) = Expand Toolbar
+        // Top 12 o'clock area is split cleanly in half:
+        //   - Top-left  (11 o'clock): Expand Toolbar
+        //   - Top-right ( 1 o'clock): Orb Settings
         //  6 o'clock (+90° /  90°) = Full Keyboard
         // Right & Left arcs = enabled Gboard languages
         int n = langs.size();
-        List<Sector> result = new ArrayList<Sector>(n + 2);
+        List<Sector> result = new ArrayList<Sector>(n + 3);
         if (n == 0) {
             result.add(new Sector(
-                    TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 180f, 180f));
+                    TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 180f, 90f));
+            result.add(new Sector(
+                    TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, 90f));
             result.add(new Sector(
                     TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 0f, 180f));
             return Collections.unmodifiableList(result);
         }
 
         if (n == 1) {
-            // Keep 12 o'clock and 6 o'clock centered strictly at 270° & 90°, language at 3 o'clock.
             RamblerVoiceOrbLanguageBridge.LanguageOption only = langs.get(0);
             result.add(new Sector(
-                    TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 210f, 120f));
+                    TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 180f, 90f));
             result.add(new Sector(
-                    TYPE_LANGUAGE, only.badge, only.displayName, only, only.active, 330f, 60f));
+                    TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, 70f));
             result.add(new Sector(
-                    TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 30f, 120f));
+                    TYPE_LANGUAGE, only.badge, only.displayName, only, only.active, 340f, 70f));
+            result.add(new Sector(
+                    TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 50f, 130f));
             return Collections.unmodifiableList(result);
         }
 
@@ -650,33 +669,48 @@ public final class RamblerRadialWheelView extends View {
         int leftCount = n - rightCount;
         int maxSide = Math.max(rightCount, leftCount);
 
-        float utilitySweep;
+        float topTotalSweep;
+        float bottomSweep;
         if (maxSide == 1) {
-            utilitySweep = 90f; // 4-way cross (N = 2)
+            topTotalSweep = 108f; // 54° Toolbar + 54° Settings
+            bottomSweep = 84f;
         } else if (n == 3) {
-            utilitySweep = 72f;
+            topTotalSweep = 100f; // 50° each
+            bottomSweep = 72f;
         } else if (maxSide == 2) {
-            utilitySweep = 60f; // 6-way hex (N = 4)
+            topTotalSweep = 96f;  // 48° each
+            bottomSweep = 60f;
         } else if (maxSide == 3) {
-            utilitySweep = 52f; // N = 5..6
+            topTotalSweep = 90f;  // 45° each
+            bottomSweep = 52f;
         } else {
-            utilitySweep = 46f; // N = 7..10
+            topTotalSweep = 84f;  // 42° each
+            bottomSweep = 46f;
         }
-        float halfUtil = utilitySweep * 0.5f;
-        float sideArcSweep = 180f - utilitySweep;
+        float halfTop = topTotalSweep * 0.5f;
+        float halfBottom = bottomSweep * 0.5f;
+        float sideArcSweep = 180f - halfTop - halfBottom;
 
-        // 1. Top wedge: 12 o'clock (centered at 270°)
+        // 1. Top area split: 11 o'clock Toolbar + 1 o'clock Settings
         result.add(new Sector(
                 TYPE_EXPAND_TOOLBAR,
                 "Toolbar",
                 "Expand Toolbar",
                 null,
                 false,
-                270f - halfUtil,
-                utilitySweep));
+                270f - halfTop,
+                halfTop));
+        result.add(new Sector(
+                TYPE_OPEN_SETTINGS,
+                "Settings",
+                "Orb Settings",
+                null,
+                false,
+                270f,
+                halfTop));
 
-        // 2. Right arc wedges: from (270° + halfUtil) clockwise to (90° - halfUtil)
-        float rightStart = normalizeDegrees(270f + halfUtil);
+        // 2. Right arc wedges: from (270° + halfTop) clockwise to (90° - halfBottom)
+        float rightStart = normalizeDegrees(270f + halfTop);
         float rightStep = sideArcSweep / rightCount;
         for (int i = 0; i < rightCount; i++) {
             RamblerVoiceOrbLanguageBridge.LanguageOption opt = langs.get(i);
@@ -698,11 +732,11 @@ public final class RamblerRadialWheelView extends View {
                 "Full Keyboard",
                 null,
                 false,
-                90f - halfUtil,
-                utilitySweep));
+                90f - halfBottom,
+                bottomSweep));
 
-        // 4. Left arc wedges: from (90° + halfUtil) clockwise to (270° - halfUtil)
-        float leftStart = normalizeDegrees(90f + halfUtil);
+        // 4. Left arc wedges: from (90° + halfBottom) clockwise to (270° - halfTop)
+        float leftStart = normalizeDegrees(90f + halfBottom);
         float leftStep = sideArcSweep / leftCount;
         for (int i = 0; i < leftCount; i++) {
             RamblerVoiceOrbLanguageBridge.LanguageOption opt = langs.get(rightCount + i);
@@ -729,39 +763,56 @@ public final class RamblerRadialWheelView extends View {
         int leftSlots = leftLangCount + 1;   // Undo (lower-left) + left languages
         int maxSideSlots = Math.max(rightSlots, leftSlots);
 
-        float utilitySweep;
+        float topTotalSweep;
+        float bottomSweep;
         if (n == 0) {
-            utilitySweep = 90f; // 4-way cross: Expand (12h), Send (3h), Keyboard (6h), Undo (9h)
+            topTotalSweep = 108f; // 54° Toolbar + 54° Settings
+            bottomSweep = 84f;
         } else if (n == 1) {
-            utilitySweep = 72f;
+            topTotalSweep = 96f;
+            bottomSweep = 72f;
         } else if (n == 2) {
-            utilitySweep = 60f; // 6-way hex: Expand, Lang0, Send, Keyboard, Undo, Lang1
+            topTotalSweep = 92f;
+            bottomSweep = 60f;
         } else if (n == 3) {
-            utilitySweep = 52f;
+            topTotalSweep = 86f;
+            bottomSweep = 52f;
         } else if (n == 4) {
-            utilitySweep = 45f; // 8-way octagon
+            topTotalSweep = 82f;
+            bottomSweep = 46f;
         } else if (maxSideSlots == 4) {
-            utilitySweep = 42f; // N = 5..6
+            topTotalSweep = 78f;
+            bottomSweep = 42f;
         } else {
-            utilitySweep = 38f; // N = 7..10
+            topTotalSweep = 74f;
+            bottomSweep = 38f;
         }
 
-        float halfUtil = utilitySweep * 0.5f;
-        float sideArcSweep = 180f - utilitySweep;
-        List<Sector> result = new ArrayList<Sector>(n + 4);
+        float halfTop = topTotalSweep * 0.5f;
+        float halfBottom = bottomSweep * 0.5f;
+        float sideArcSweep = 180f - halfTop - halfBottom;
+        List<Sector> result = new ArrayList<Sector>(n + 5);
 
-        // 1. Fixed 12 o'clock (centered at 270°): Expand
+        // 1. Top area split: 11 o'clock Toolbar + 1 o'clock Settings
         result.add(new Sector(
                 ACTION_EXPAND_TOOLBAR,
-                "Expand",
+                "Toolbar",
                 "Expand Toolbar",
                 null,
                 false,
-                270f - halfUtil,
-                utilitySweep));
+                270f - halfTop,
+                halfTop));
+        result.add(new Sector(
+                ACTION_OPEN_SETTINGS,
+                "Settings",
+                "Orb Settings",
+                null,
+                false,
+                270f,
+                halfTop));
 
         // 2. Right arc: upper/middle right Languages + lower-right Send
-        float rightStart = normalizeDegrees(270f + halfUtil);
+        float rightStart = normalizeDegrees(270f + halfTop);
         float rightStep = sideArcSweep / rightSlots;
         for (int i = 0; i < rightLangCount; i++) {
             RamblerVoiceOrbLanguageBridge.LanguageOption opt = langs.get(i);
@@ -791,11 +842,11 @@ public final class RamblerRadialWheelView extends View {
                 "Full Keyboard",
                 null,
                 false,
-                90f - halfUtil,
-                utilitySweep));
+                90f - halfBottom,
+                bottomSweep));
 
         // 4. Left arc: lower-left Undo + middle/upper left Languages
-        float leftStart = normalizeDegrees(90f + halfUtil);
+        float leftStart = normalizeDegrees(90f + halfBottom);
         float leftStep = sideArcSweep / leftSlots;
         float undoSweep = leftLangCount == 0 ? sideArcSweep : leftStep;
         result.add(new Sector(
@@ -885,9 +936,11 @@ public final class RamblerRadialWheelView extends View {
                 int fill;
                 if (isHovered) {
                     fill = palette.accent;
-                } else if (s.type == TYPE_EXPAND_TOOLBAR) {
+                } else if (s.type == TYPE_EXPAND_TOOLBAR || s.type == TYPE_ADD_LANGUAGES) {
                     fill = expandIdleBg;
-                } else if (s.type == ACTION_UNDO_LAST || s.type == ACTION_SEND_ENTER) {
+                } else if (s.type == TYPE_OPEN_SETTINGS
+                        || s.type == ACTION_UNDO_LAST
+                        || s.type == ACTION_SEND_ENTER) {
                     fill = quickActionIdleBg;
                 } else {
                     fill = idleWedgeBg;
@@ -975,6 +1028,16 @@ public final class RamblerRadialWheelView extends View {
 
         if (sector.type == TYPE_EXPAND_TOOLBAR) {
             drawExpandToolbarIcon(canvas, cx, cy - dp(6.0f), dp(iconHalfDp), fg);
+            labelPaint.setColor(fg);
+            labelPaint.setTextSize(dp(compactLabelDp));
+            canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
+        } else if (sector.type == TYPE_OPEN_SETTINGS) {
+            drawSettingsGearIcon(canvas, cx, cy - dp(6.0f), dp(iconHalfDp), fg);
+            labelPaint.setColor(fg);
+            labelPaint.setTextSize(dp(compactLabelDp));
+            canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
+        } else if (sector.type == TYPE_ADD_LANGUAGES) {
+            drawAddLanguagesIcon(canvas, cx, cy - dp(6.0f), dp(iconHalfDp), fg);
             labelPaint.setColor(fg);
             labelPaint.setTextSize(dp(compactLabelDp));
             canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
@@ -1132,6 +1195,35 @@ public final class RamblerRadialWheelView extends View {
         iconPath.lineTo(cx - halfSize * 0.44f, cy);
         iconPath.close();
         canvas.drawPath(iconPath, iconStrokePaint);
+    }
+
+    private void drawSettingsGearIcon(Canvas canvas, float cx, float cy, float halfSize, int color) {
+        iconStrokePaint.setColor(color);
+        iconStrokePaint.setStrokeWidth(dp(1.65f));
+        float outerR = halfSize * 0.64f;
+        float toothOuter = halfSize * 0.90f;
+        float toothInner = halfSize * 0.58f;
+        canvas.drawCircle(cx, cy, outerR * 0.48f, iconStrokePaint);
+        canvas.drawCircle(cx, cy, outerR, iconStrokePaint);
+        for (int i = 0; i < 8; i++) {
+            double rad = i * (Math.PI * 0.25);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+            canvas.drawLine(
+                    cx + cos * toothInner, cy + sin * toothInner,
+                    cx + cos * toothOuter, cy + sin * toothOuter,
+                    iconStrokePaint);
+        }
+    }
+
+    private void drawAddLanguagesIcon(Canvas canvas, float cx, float cy, float halfSize, int color) {
+        iconStrokePaint.setColor(color);
+        iconStrokePaint.setStrokeWidth(dp(1.75f));
+        float r = halfSize * 0.80f;
+        canvas.drawCircle(cx, cy, r, iconStrokePaint);
+        float arm = halfSize * 0.42f;
+        canvas.drawLine(cx - arm, cy, cx + arm, cy, iconStrokePaint);
+        canvas.drawLine(cx, cy - arm, cx, cy + arm, iconStrokePaint);
     }
 
     private void drawCenterHubLabel(

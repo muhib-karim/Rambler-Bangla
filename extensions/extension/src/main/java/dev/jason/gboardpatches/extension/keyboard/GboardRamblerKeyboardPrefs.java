@@ -131,6 +131,9 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String WAVEFORM_LISTENING_AURORA_WAVE = "aurora_wave";
     public static final String WAVEFORM_LISTENING_VOICE_FILAMENT = "voice_filament";
     public static final String WAVEFORM_LISTENING_PARTICLE_STREAM = "particle_stream";
+    public static final String WAVEFORM_LISTENING_PERPLEXITY_SONAR = "perplexity_sonar";
+    public static final String WAVEFORM_LISTENING_CLAUDE_SPARK = "claude_spark";
+    public static final String WAVEFORM_LISTENING_GEMINI_STARLIGHT = "gemini_starlight";
     public static final String WAVEFORM_LISTENING_STOCK = "stock";
     public static final String WAVEFORM_LISTENING_STOCK_GRADIENT = "stock_gradient";
     public static final String DEFAULT_WAVEFORM_LISTENING_STYLE = WAVEFORM_LISTENING_HEX_DOT_SCOPE;
@@ -770,6 +773,12 @@ public final class GboardRamblerKeyboardPrefs {
                 return "Filament";
             case WAVEFORM_LISTENING_PARTICLE_STREAM:
                 return "Particles";
+            case WAVEFORM_LISTENING_PERPLEXITY_SONAR:
+                return "Perplexity";
+            case WAVEFORM_LISTENING_CLAUDE_SPARK:
+                return "Claude";
+            case WAVEFORM_LISTENING_GEMINI_STARLIGHT:
+                return "Gemini";
             case WAVEFORM_LISTENING_STOCK:
                 return "Stock";
             case WAVEFORM_LISTENING_STOCK_GRADIENT:

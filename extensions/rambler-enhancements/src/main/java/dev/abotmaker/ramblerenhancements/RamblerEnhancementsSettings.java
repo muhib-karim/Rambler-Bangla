@@ -227,6 +227,11 @@ public final class RamblerEnhancementsSettings {
     // v40.6.0 — Orb Mode 2.5 swipe-to-edge side-dock handle (for Orb & Floating Toolbar)
     public static final String PREF_KEY_ORB_SIDE_DOCK_ENABLED =
             "pref_rambler_orb_side_dock_enabled";
+    // v40.8.0 — Orb Mode 3.0 custom idle dim opacity slider & drag-reorderable toolbar buttons
+    public static final String PREF_KEY_ORB_IDLE_DIM_ALPHA =
+            "pref_rambler_orb_idle_dim_alpha";
+    public static final String PREF_KEY_FLOATING_TOOLBAR_BUTTON_ORDER =
+            "pref_rambler_floating_toolbar_button_order";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -390,11 +395,16 @@ public final class RamblerEnhancementsSettings {
     public static final String ORB_BACKSPACE_CHIP_AUTO = "auto";
     public static final String ORB_BACKSPACE_CHIP_ALWAYS = "always";
     public static final String ORB_BACKSPACE_CHIP_OFF = "off";
-    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_SMART;
+    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_AUTO;
     public static final boolean DEFAULT_ORB_SEND_CHIP_ENABLED = true;
     public static final boolean DEFAULT_ORB_IDLE_DIM_ENABLED = true;
+    public static final float MIN_ORB_IDLE_DIM_ALPHA = 0.20f;
+    public static final float MAX_ORB_IDLE_DIM_ALPHA = 0.95f;
+    public static final float DEFAULT_ORB_IDLE_DIM_ALPHA = 0.72f;
     public static final boolean DEFAULT_ORB_EDGE_SNAP_ENABLED = false;
     public static final boolean DEFAULT_ORB_SIDE_DOCK_ENABLED = true;
+    public static final String DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER =
+            "mic,backspace,enter,language,settings,flip,shrink,keyboard";
     public static final boolean DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS = false;
     public static final boolean DEFAULT_VOICE_CONTROL_COMMANDS = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
@@ -1540,6 +1550,165 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeOrbIdleDimEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_ORB_IDLE_DIM_ENABLED, enabled);
+    }
+
+    public static float clampOrbIdleDimAlpha(float alpha) {
+        if (Float.isNaN(alpha) || Float.isInfinite(alpha)) {
+            return DEFAULT_ORB_IDLE_DIM_ALPHA;
+        }
+        return Math.max(MIN_ORB_IDLE_DIM_ALPHA, Math.min(MAX_ORB_IDLE_DIM_ALPHA, alpha));
+    }
+
+    public static float readOrbIdleDimAlpha(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return DEFAULT_ORB_IDLE_DIM_ALPHA;
+        }
+        try {
+            return clampOrbIdleDimAlpha(prefs.getFloat(
+                    PREF_KEY_ORB_IDLE_DIM_ALPHA, DEFAULT_ORB_IDLE_DIM_ALPHA));
+        } catch (Throwable ignored) {
+            return DEFAULT_ORB_IDLE_DIM_ALPHA;
+        }
+    }
+
+    public static boolean writeOrbIdleDimAlpha(Context context, float alpha) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        try {
+            return prefs.edit()
+                    .putFloat(PREF_KEY_ORB_IDLE_DIM_ALPHA, clampOrbIdleDimAlpha(alpha))
+                    .commit();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static final String[] VALID_TOOLBAR_BUTTON_TOKENS = {
+            "mic", "backspace", "enter", "language", "settings", "flip", "shrink", "keyboard"
+    };
+
+    public static String normalizeFloatingToolbarButtonOrder(String raw) {
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<String>(8);
+        if (raw != null && !raw.trim().isEmpty()) {
+            String[] parts = raw.split(",");
+            for (String part : parts) {
+                if (part == null) {
+                    continue;
+                }
+                String token = part.trim().toLowerCase(java.util.Locale.US);
+                for (String valid : VALID_TOOLBAR_BUTTON_TOKENS) {
+                    if (valid.equals(token)) {
+                        seen.add(valid);
+                        break;
+                    }
+                }
+            }
+        }
+        for (String valid : VALID_TOOLBAR_BUTTON_TOKENS) {
+            seen.add(valid);
+        }
+        StringBuilder sb = new StringBuilder(64);
+        for (String tok : seen) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(tok);
+        }
+        return sb.toString();
+    }
+
+    public static String readFloatingToolbarButtonOrder(Context context) {
+        return normalizeFloatingToolbarButtonOrder(readDedicatedString(
+                context, PREF_KEY_FLOATING_TOOLBAR_BUTTON_ORDER, DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER));
+    }
+
+    public static boolean writeFloatingToolbarButtonOrder(Context context, String orderCsv) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_FLOATING_TOOLBAR_BUTTON_ORDER,
+                normalizeFloatingToolbarButtonOrder(orderCsv));
+    }
+
+    public static boolean resetFloatingToolbarButtonOrder(Context context) {
+        return writeFloatingToolbarButtonOrder(context, DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER);
+    }
+
+    public static int[] parseToolbarButtonOrderIds(String orderCsv) {
+        String normalized = normalizeFloatingToolbarButtonOrder(orderCsv);
+        String[] parts = normalized.split(",");
+        int[] ids = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            ids[i] = toolbarTokenToButtonId(parts[i]);
+        }
+        return ids;
+    }
+
+    public static String formatToolbarButtonOrderIds(int[] ids) {
+        if (ids == null || ids.length == 0) {
+            return DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER;
+        }
+        StringBuilder sb = new StringBuilder(64);
+        for (int id : ids) {
+            String tok = toolbarButtonIdToToken(id);
+            if (tok != null) {
+                if (sb.length() > 0) {
+                    sb.append(',');
+                }
+                sb.append(tok);
+            }
+        }
+        return normalizeFloatingToolbarButtonOrder(sb.toString());
+    }
+
+    private static int toolbarTokenToButtonId(String token) {
+        if ("mic".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_MIC;
+        }
+        if ("backspace".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_BACKSPACE;
+        }
+        if ("enter".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_ENTER;
+        }
+        if ("language".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_LANGUAGE;
+        }
+        if ("settings".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_SETTINGS;
+        }
+        if ("flip".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_FLIP_ORIENTATION;
+        }
+        if ("shrink".equals(token)) {
+            return RamblerFloatingVoiceToolbarView.BTN_SHRINK;
+        }
+        return RamblerFloatingVoiceToolbarView.BTN_KEYBOARD;
+    }
+
+    private static String toolbarButtonIdToToken(int id) {
+        switch (id) {
+            case RamblerFloatingVoiceToolbarView.BTN_MIC:
+                return "mic";
+            case RamblerFloatingVoiceToolbarView.BTN_BACKSPACE:
+                return "backspace";
+            case RamblerFloatingVoiceToolbarView.BTN_ENTER:
+                return "enter";
+            case RamblerFloatingVoiceToolbarView.BTN_LANGUAGE:
+                return "language";
+            case RamblerFloatingVoiceToolbarView.BTN_SETTINGS:
+                return "settings";
+            case RamblerFloatingVoiceToolbarView.BTN_FLIP_ORIENTATION:
+                return "flip";
+            case RamblerFloatingVoiceToolbarView.BTN_SHRINK:
+                return "shrink";
+            case RamblerFloatingVoiceToolbarView.BTN_KEYBOARD:
+                return "keyboard";
+            default:
+                return null;
+        }
     }
 
     public static boolean readOrbEdgeSnapEnabled(Context context) {

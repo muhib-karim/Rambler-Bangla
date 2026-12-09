@@ -31,6 +31,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -96,6 +97,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.LISTENING_AURORA_WAVE,
             RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
             RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+            RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+            RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
     };
@@ -107,6 +111,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Aurora Wave",
             "Voice Filament",
             "Particle Stream",
+            "Perplexity Sonar",
+            "Claude Spark",
+            "Gemini Starlight",
             "Gboard Default",
             "Gboard Default (Gradient)"
     };
@@ -118,6 +125,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Flowing luminous aurora curtains crowned by a razor-sharp horizon spline.",
             "Analog CRT phosphor oscilloscope spline with dual fading ghost-echo trails.",
             "Center-emitting stardust embers with velocity micro-streaks and soft halos.",
+            "Teal-cyan concentric sonar rings, radar ticks & twin scanning beams (Perplexity-inspired).",
+            "Warm terracotta 8-ray organic starburst radiating breathing silk waves (Claude-inspired).",
+            "Iridescent blue-violet-cyan-rose ribbon with twinkling 4-point starlight glints (Gemini-inspired).",
             "Disable custom animations and use Gboard's stock Rambler light bar.",
             "Gboard's stock bar in its four-colour GLIF gradient look, which Gboard itself "
                     + "switches to while it listens."
@@ -130,7 +140,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
             RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
             RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
-            RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER
+            RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+            RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT
     };
     private static final String[] PROCESSING_LABELS = {
             "Flow",
@@ -139,7 +152,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Comet Orbit",
             "Thinking Wave",
             "Harmonic Ripple",
-            "Prism Shimmer"
+            "Prism Shimmer",
+            "Perplexity Sonar",
+            "Claude Spark",
+            "Gemini Starlight"
     };
     private static final String[] PROCESSING_DESCS = {
             "Braid keeps turning while light flows left to right.",
@@ -148,7 +164,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Three glowing beads glide along a figure-8 Lissajous orbit with comet tails.",
             "Calm breathing dual silk ribbon with a bright traveling phase crest.",
             "Symmetrical center-out cosine ripple gliding across rounded studio bars.",
-            "Translucent AI thinking capsule with dual counter-traveling shimmer highlights."
+            "Translucent AI thinking capsule with dual counter-traveling shimmer highlights.",
+            "Analytical teal-cyan sonar ripples with sweeping dual radar beams (Perplexity-inspired).",
+            "Serene rotating warm terracotta 8-ray thinking starburst with silk halo (Claude-inspired).",
+            "Iridescent 4-color Gemini sweep with rotating 4-point starlight sparkles (Gemini-inspired)."
     };
 
     private static final String[] COLOR_VALUES = {
@@ -359,14 +378,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "playground test live trace debug fix learn simulator"),
             new SettingsSearchEntry(
                     "Waveform animation (Hex & Studio)",
-                    "Hex Dot Scope, Liquid Ribbon, Spectrum Bars, Aurora Wave, Voice Filament, Particle Stream & 7 processing effects.",
+                    "Hex Dot Scope, Perplexity Sonar, Claude Spark, Gemini Starlight, Liquid Ribbon & 10 processing effects.",
                     SECTION_WAVEFORM,
-                    "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle comet orbit prism shimmer color glow halo listening processing bar"),
+                    "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar claude spark gemini starlight comet orbit prism shimmer color glow halo listening processing bar"),
             new SettingsSearchEntry(
                     "Floating Voice Toolbar & Orb",
-                    "Movable pill, circular orb, radial wheel, custom border animation & live voice commands.",
+                    "Movable pill, circular orb, radial wheel, dim slider, button reorder, custom border animation & live voice commands.",
                     SECTION_VOICE_ORB,
-                    "floating voice toolbar orb radial wheel horizontal vertical shrink drag language waveform border backspace chip quick actions undo send live voice commands seamless"),
+                    "floating voice toolbar orb radial wheel horizontal vertical shrink drag reorder arrange settings language add languages dim level slider opacity waveform border backspace chip auto hide quick actions undo send live voice commands seamless"),
             new SettingsSearchEntry(
                     "Instructions, per-app & language rules",
                     "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.",
@@ -2966,7 +2985,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerWaveformSettings.orbCustomSnapshot(this);
             addRow(
                     "Orb listening animation",
-                    "Border animation while speaking (all 9 styles).",
+                    "Border animation while speaking (all 12 styles).",
                     displayListening(orbCustom.getListeningStyle()),
                     true,
                     () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -2986,7 +3005,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             addRow(
                     "Orb processing animation",
-                    "Border animation while Rambler transcribes (all 7 styles).",
+                    "Border animation while Rambler transcribes (all 10 styles).",
                     displayProcessing(orbCustom.getProcessingStyle()),
                     true,
                     () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -3082,14 +3101,21 @@ public final class RamblerEnhancementsActivity extends Activity {
                     refreshUi();
                 });
 
+        boolean idleDimOn = RamblerEnhancementsSettings.readOrbIdleDimEnabled(this);
+        float idleDimAlpha = RamblerEnhancementsSettings.readOrbIdleDimAlpha(this);
+        int idleDimPct = Math.round(idleDimAlpha * 100f);
         addToggleRow(
                 "Auto-dim idle Orb",
-                "Gently dims the shrunk Orb (72%) and side wings (44%) after 5 seconds idle so chat text underneath stays easy to read (wakes instantly on tap or voice).",
-                RamblerEnhancementsSettings.readOrbIdleDimEnabled(this),
+                "Gently dims the shrunk Orb (" + idleDimPct + "%) and side wings after 5 seconds idle so chat text underneath stays easy to read (wakes instantly on tap or voice).",
+                idleDimOn,
                 checked -> {
                     RamblerEnhancementsSettings.writeOrbIdleDimEnabled(this, checked);
                     refreshUi();
                 });
+
+        if (idleDimOn) {
+            addOrbDimLevelSliderRow(idleDimPct);
+        }
 
         addToggleRow(
                 "Magnetic edge snap",
@@ -3151,6 +3177,25 @@ public final class RamblerEnhancementsActivity extends Activity {
                     refreshUi();
                 });
 
+        String currentOrder = RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(this);
+        boolean isCustomOrder = !RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER
+                .equals(currentOrder);
+        addRow(
+                "Reset toolbar button order",
+                "Long-press any toolbar button (Settings, Flip, Shrink, Enter, Keyboard, Mic, or handle) to drag & rearrange all 8 buttons live.",
+                isCustomOrder ? "Custom · Reset" : "Default",
+                true,
+                () -> {
+                    boolean resetOk = RamblerEnhancementsSettings.resetFloatingToolbarButtonOrder(this);
+                    if (resetOk) {
+                        RamblerVoiceOrbRuntime.refreshToolbarButtonOrderFromSettings(this);
+                        showToast("Floating Toolbar button order reset to default.");
+                    } else {
+                        showToast("Could not reset Floating Toolbar button order.");
+                    }
+                    refreshUi();
+                });
+
         // 4. Optional Google Built-in Seamless Voice Typing
         addSectionHeader("Google Seamless voice typing");
         boolean nativeVoiceToolbarOn =
@@ -3191,7 +3236,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         // Crisp 2-line tip
         TextView tipView = new TextView(this);
-        tipView.setText("Tip: Drag the pill or orb anywhere on screen. Hold the Orb (0.2s) for the radial wheel to switch languages, expand, or return to the full keyboard.");
+        tipView.setText("Tip: Hold the Orb (0.2s) for Toolbar, Settings, Keyboard & Languages. On the Toolbar, long-press a button to drag-rearrange all 8 buttons, or hold the Language chip for + Languages.");
         tipView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tipView.setTextColor(pal.secondary);
         LinearLayout.LayoutParams tipParams = new LinearLayout.LayoutParams(
@@ -3200,12 +3245,97 @@ public final class RamblerEnhancementsActivity extends Activity {
         contentContainer.addView(tipView, tipParams);
     }
 
+    private void addOrbDimLevelSliderRow(int initialPct) {
+        final int minPct = Math.round(RamblerEnhancementsSettings.MIN_ORB_IDLE_DIM_ALPHA * 100f); // 20
+        final int maxPct = Math.round(RamblerEnhancementsSettings.MAX_ORB_IDLE_DIM_ALPHA * 100f); // 95
+        final int clampedInit = Math.max(minPct, Math.min(maxPct, initialPct));
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(13), dp(16), dp(13));
+        card.setBackground(RamblerWaveformDialogs.tileBackground(this, false));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView titleView = new TextView(this);
+        titleView.setText("Idle Orb dim level");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(pal.primary);
+        header.addView(titleView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView valueBadge = new TextView(this);
+        valueBadge.setText(clampedInit + "%");
+        valueBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        valueBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        valueBadge.setTextColor(pal.accent);
+        header.addView(valueBadge, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView subView = new TextView(this);
+        subView.setText("Lower values make the idle Orb & side wings more see-through (20%–95%).");
+        subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        subView.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(3);
+        card.addView(subView, subLp);
+
+        SeekBar seekBar = new SeekBar(this);
+        seekBar.setMax(maxPct - minPct);
+        seekBar.setProgress(clampedInit - minPct);
+        seekBar.setContentDescription("Idle Orb dim level slider");
+        final boolean[] trackingTouch = {false};
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                int pct = minPct + progress;
+                valueBadge.setText(pct + "%");
+                if (fromUser && !trackingTouch[0]) {
+                    RamblerEnhancementsSettings.writeOrbIdleDimAlpha(
+                            RamblerEnhancementsActivity.this, pct / 100f);
+                    RamblerVoiceOrbRuntime.refreshIdleDimFromSettings(RamblerEnhancementsActivity.this);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                trackingTouch[0] = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                trackingTouch[0] = false;
+                int pct = minPct + bar.getProgress();
+                RamblerEnhancementsSettings.writeOrbIdleDimAlpha(
+                        RamblerEnhancementsActivity.this, pct / 100f);
+                RamblerVoiceOrbRuntime.refreshIdleDimFromSettings(RamblerEnhancementsActivity.this);
+                refreshUi();
+            }
+        });
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sbLp.topMargin = dp(8);
+        card.addView(seekBar, sbLp);
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.bottomMargin = dp(10);
+        contentContainer.addView(card, cardLp);
+    }
+
     private static String displayOrbBackspaceChipMode(String mode) {
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
+            return "Auto-hide";
+        }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
             return "Smart";
-        }
-        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
-            return "Smart · auto-hide";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
             return "Always visible";
@@ -3213,15 +3343,15 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Off";
         }
-        return "Smart";
+        return "Auto-hide";
     }
 
     private static String describeOrbBackspaceChipMode(String mode) {
-        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
-            return "Smart (Recommended) — ⌫ and ➤ glide out automatically when text is in the box, and fold away when empty or speaking.";
-        }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
-            return "Smart + auto-hide when idle — also folds wings back into the Orb after 7s idle (wakes on cursor tap, drag, or dictation).";
+            return "Auto-hide (Recommended) — ⌫ and ➤ glide out on text or dictation, and auto-fold when empty, speaking, or after 7s idle.";
+        }
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
+            return "Smart (when box has text) — keeps ⌫ and ➤ out whenever text is in the box, hiding cleanly when empty or speaking.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
             return "Always visible — keeps ⌫ on the left and ➤ on the right whenever the Orb is open.";
@@ -3229,24 +3359,24 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Hide both Orb quick wings completely.";
         }
-        return "Smart (Recommended) — ⌫ and ➤ glide out automatically when text is in the box, and fold away when empty or speaking.";
+        return "Auto-hide (Recommended) — ⌫ and ➤ glide out on text or dictation, and auto-fold when empty, speaking, or after 7s idle.";
     }
 
     private void showOrbBackspaceChipDialog(String currentMode) {
         final String[] values = {
-                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF
         };
         final String[] items = {
-                "Smart — when box has text (Recommended)",
-                "Smart + auto-hide when idle",
+                "Auto-hide when idle or empty (Recommended)",
+                "Smart — stay out when box has text",
                 "Always visible",
                 "Off"
         };
         int checkedIndex = 0;
-        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(currentMode)) {
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(currentMode)) {
             checkedIndex = 1;
         } else if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(currentMode)) {
             checkedIndex = 2;

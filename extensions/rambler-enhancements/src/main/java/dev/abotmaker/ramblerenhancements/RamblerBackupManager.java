@@ -239,10 +239,14 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readOrbSendChipEnabled(context));
             behavior.put("orbIdleDimEnabled",
                     RamblerEnhancementsSettings.readOrbIdleDimEnabled(context));
+            behavior.put("orbIdleDimAlpha",
+                    (double) RamblerEnhancementsSettings.readOrbIdleDimAlpha(context));
             behavior.put("orbEdgeSnapEnabled",
                     RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(context));
             behavior.put("orbSideDockEnabled",
                     RamblerEnhancementsSettings.readOrbSideDockEnabled(context));
+            behavior.put("floatingToolbarButtonOrder",
+                    RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(context));
             behavior.put("radialWheelQuickActionsEnabled",
                     RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
             behavior.put("rowSwipeUndoEnabled",
@@ -801,6 +805,13 @@ public final class RamblerBackupManager {
                                     "orbIdleDimEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_ORB_IDLE_DIM_ENABLED));
                 }
+                if (behavior.has("orbIdleDimAlpha")) {
+                    RamblerEnhancementsSettings.writeOrbIdleDimAlpha(
+                            context,
+                            (float) behavior.optDouble(
+                                    "orbIdleDimAlpha",
+                                    RamblerEnhancementsSettings.DEFAULT_ORB_IDLE_DIM_ALPHA));
+                }
                 if (behavior.has("orbEdgeSnapEnabled")) {
                     RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(
                             context,
@@ -814,6 +825,13 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "orbSideDockEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_ORB_SIDE_DOCK_ENABLED));
+                }
+                if (behavior.has("floatingToolbarButtonOrder")) {
+                    RamblerEnhancementsSettings.writeFloatingToolbarButtonOrder(
+                            context,
+                            behavior.optString(
+                                    "floatingToolbarButtonOrder",
+                                    RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER));
                 }
                 if (behavior.has("radialWheelQuickActionsEnabled")) {
                     RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(

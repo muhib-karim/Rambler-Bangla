@@ -49,6 +49,9 @@ public final class RamblerWaveformSettings {
     public static final String LISTENING_AURORA_WAVE = "aurora_wave";
     public static final String LISTENING_VOICE_FILAMENT = "voice_filament";
     public static final String LISTENING_PARTICLE_STREAM = "particle_stream";
+    public static final String LISTENING_PERPLEXITY_SONAR = "perplexity_sonar";
+    public static final String LISTENING_CLAUDE_SPARK = "claude_spark";
+    public static final String LISTENING_GEMINI_STARLIGHT = "gemini_starlight";
     public static final String LISTENING_STOCK = "stock";
     /**
      * Gboard's other stock look: the same bar, but tinted with Google's "GLIF" four-colour gradient
@@ -66,6 +69,9 @@ public final class RamblerWaveformSettings {
     public static final String PROCESSING_THINKING_WAVE = "thinking_wave";
     public static final String PROCESSING_HARMONIC_RIPPLE = "harmonic_ripple";
     public static final String PROCESSING_PRISM_SHIMMER = "prism_shimmer";
+    public static final String PROCESSING_PERPLEXITY_SONAR = "perplexity_sonar";
+    public static final String PROCESSING_CLAUDE_SPARK = "claude_spark";
+    public static final String PROCESSING_GEMINI_STARLIGHT = "gemini_starlight";
     public static final String DEFAULT_PROCESSING_STYLE = PROCESSING_FLOW;
 
     public static final boolean DEFAULT_ORB_FOLLOWS_WAVEFORM = true;
@@ -849,6 +855,9 @@ public final class RamblerWaveformSettings {
                 || LISTENING_AURORA_WAVE.equals(trimmed)
                 || LISTENING_VOICE_FILAMENT.equals(trimmed)
                 || LISTENING_PARTICLE_STREAM.equals(trimmed)
+                || LISTENING_PERPLEXITY_SONAR.equals(trimmed)
+                || LISTENING_CLAUDE_SPARK.equals(trimmed)
+                || LISTENING_GEMINI_STARLIGHT.equals(trimmed)
                 || LISTENING_STOCK.equals(trimmed)
                 || LISTENING_STOCK_GRADIENT.equals(trimmed)) {
             return trimmed;
@@ -867,7 +876,10 @@ public final class RamblerWaveformSettings {
                 || PROCESSING_COMET_ORBIT.equals(trimmed)
                 || PROCESSING_THINKING_WAVE.equals(trimmed)
                 || PROCESSING_HARMONIC_RIPPLE.equals(trimmed)
-                || PROCESSING_PRISM_SHIMMER.equals(trimmed)) {
+                || PROCESSING_PRISM_SHIMMER.equals(trimmed)
+                || PROCESSING_PERPLEXITY_SONAR.equals(trimmed)
+                || PROCESSING_CLAUDE_SPARK.equals(trimmed)
+                || PROCESSING_GEMINI_STARLIGHT.equals(trimmed)) {
             return trimmed;
         }
         return DEFAULT_PROCESSING_STYLE;
@@ -891,7 +903,10 @@ public final class RamblerWaveformSettings {
                 || PROCESSING_COMET_ORBIT.equals(trimmed)
                 || PROCESSING_THINKING_WAVE.equals(trimmed)
                 || PROCESSING_HARMONIC_RIPPLE.equals(trimmed)
-                || PROCESSING_PRISM_SHIMMER.equals(trimmed)) {
+                || PROCESSING_PRISM_SHIMMER.equals(trimmed)
+                || PROCESSING_PERPLEXITY_SONAR.equals(trimmed)
+                || PROCESSING_CLAUDE_SPARK.equals(trimmed)
+                || PROCESSING_GEMINI_STARLIGHT.equals(trimmed)) {
             return trimmed;
         }
         return DEFAULT_ORB_PROCESSING_STYLE;

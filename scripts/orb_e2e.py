@@ -3,10 +3,10 @@
 
 Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   1. Registers, enables, and selects the Rambler Bangla IME.
-  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.7.0
-     Orb Mode 2.6 controls (`Orb quick chips` defaulting to `Smart`,
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.8.0
+     Orb Mode 3.0 controls (`Orb quick chips` defaulting to `Auto-hide`,
      `Send / Search wing on right`, `Swipe to dock on screen edge`, `Auto-dim`,
-     `Magnetic edge snap`).
+     `Idle Orb dim level` slider, `Magnetic edge snap`, and `Reset toolbar button order`).
   3. Attempts to add Bangla (Bangladesh) keyboards (`abc → বাংলা` MIX + `বাংলা`)
      via Gboard's Languages settings so multi-language switching is tested live.
   4. Opens a text field (Contacts "Create contact"), verifies stock QWERTY keys
@@ -41,29 +41,31 @@ OUT = os.environ.get("ORB_ARTIFACTS_DIR", "orb-artifacts")
 STEP = [0]
 RESULTS = {}
 
-# Exact fractional button centers from RamblerFloatingVoiceToolbarView.java:
-# Vertical total height = 7 + 6 + (14+44+38+38+36+34+34+38) + 6 + 7 = 302 dp
+# Exact fractional button centers from RamblerFloatingVoiceToolbarView.java (v40.8.0 — 8 buttons):
+# Vertical total height = 7 + 6 + (14+42+34+34+34+32+32+32+34) + 6 + 7 = 314 dp
 VERTICAL_SLOT_FRACS = {
-    "drag": 20.0 / 302.0,
-    "mic": 49.0 / 302.0,
-    "backspace": 90.0 / 302.0,
-    "enter": 128.0 / 302.0,
-    "language": 165.0 / 302.0,
-    "flip": 200.0 / 302.0,
-    "shrink": 234.0 / 302.0,
-    "keyboard": 270.0 / 302.0,
+    "drag": 20.0 / 314.0,
+    "mic": 48.0 / 314.0,
+    "backspace": 86.0 / 314.0,
+    "enter": 120.0 / 314.0,
+    "language": 154.0 / 314.0,
+    "settings": 187.0 / 314.0,
+    "flip": 219.0 / 314.0,
+    "shrink": 251.0 / 314.0,
+    "keyboard": 284.0 / 314.0,
 }
 
-# Horizontal total width = 7 + 6 + (14+38+46+44+38+38+34+34) + 6 + 7 = 312 dp
+# Horizontal total width = 7 + 6 + (14+42+34+34+40+32+32+32+34) + 6 + 7 = 320 dp
 HORIZONTAL_SLOT_FRACS = {
-    "drag": 20.0 / 312.0,
-    "keyboard": 46.0 / 312.0,
-    "language": 88.0 / 312.0,
-    "mic": 133.0 / 312.0,
-    "backspace": 174.0 / 312.0,
-    "enter": 212.0 / 312.0,
-    "flip": 248.0 / 312.0,
-    "shrink": 282.0 / 312.0,
+    "drag": 20.0 / 320.0,
+    "mic": 48.0 / 320.0,
+    "backspace": 86.0 / 320.0,
+    "enter": 120.0 / 320.0,
+    "language": 157.0 / 320.0,
+    "settings": 193.0 / 320.0,
+    "flip": 225.0 / 320.0,
+    "shrink": 257.0 / 320.0,
+    "keyboard": 290.0 / 320.0,
 }
 
 TOOLBAR_DESC_RE = r"Rambler Floating Voice Toolbar"
@@ -319,7 +321,7 @@ def dismiss_system_dialogs(ns, prefix="dismiss-dialog", max_attempts=4):
 
 
 def configure_orb_settings():
-    """Verify v40.7.0 Orb Mode 2.6 settings (Smart text-aware wings default + Side-Dock toggle)."""
+    """Verify v40.8.0 Orb Mode 3.0 settings (Auto-hide default + Dim slider + Reorder reset + Side-Dock)."""
     adb("root")
     time.sleep(2)
     adb("wait-for-device")
@@ -358,28 +360,42 @@ def configure_orb_settings():
         chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
-        fail(1, "v40.7.0 'Orb quick chips' control not found in voice_orb settings")
-    # v40.7.0 defaults directly to 'Smart' (text-aware dynamic wings) — verify out of the box!
-    smart_default = bool(find_node(ns, r"^Smart$", pkg=PKG))
-    RESULTS["orb_chips_default_smart"] = smart_default
-    if not smart_default:
-        fail(1, "v40.7.0 'Orb quick chips' should default to 'Smart'")
+        fail(1, "v40.8.0 'Orb quick chips' control not found in voice_orb settings")
+    # v40.8.0 defaults directly to 'Auto-hide' (Smart + auto-hide when idle) — verify out of the box!
+    auto_default = bool(find_node(ns, r"^Auto-hide$", pkg=PKG))
+    RESULTS["orb_chips_default_auto"] = auto_default
+    if not auto_default:
+        fail(1, "v40.8.0 'Orb quick chips' should default to 'Auto-hide'")
     RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search", pkg=PKG))
     side_dock_visible = bool(find_node(ns, r"Swipe to dock on screen edge", pkg=PKG))
     idle_dim_visible = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
+    dim_slider_visible = bool(find_node(ns, r"Idle Orb dim level", pkg=PKG))
     edge_visible = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
-    if not (side_dock_visible and idle_dim_visible and edge_visible):
-        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.74), w // 2, int(h * 0.30)))
+    reset_order_visible = bool(find_node(ns, r"Reset toolbar button order", pkg=PKG))
+    for _scroll in range(6):
+        if side_dock_visible and idle_dim_visible and dim_slider_visible and edge_visible and reset_order_visible:
+            break
+        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.76), w // 2, int(h * 0.24)))
         time.sleep(0.9)
-        scroll_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-edge-snap")), prefix="orb-edge-anr")
+        scroll_ns = dismiss_system_dialogs(
+            parse_nodes(snap("orb-settings-edge-snap-%d" % _scroll)), prefix="orb-edge-anr"
+        )
         side_dock_visible = side_dock_visible or bool(find_node(scroll_ns, r"Swipe to dock on screen edge", pkg=PKG))
         idle_dim_visible = idle_dim_visible or bool(find_node(scroll_ns, r"Auto-dim idle Orb", pkg=PKG))
+        dim_slider_visible = dim_slider_visible or bool(find_node(scroll_ns, r"Idle Orb dim level", pkg=PKG))
         edge_visible = edge_visible or bool(find_node(scroll_ns, r"Magnetic edge snap", pkg=PKG))
+        reset_order_visible = reset_order_visible or bool(find_node(scroll_ns, r"Reset toolbar button order", pkg=PKG))
     RESULTS["orb_side_dock_toggle_visible"] = side_dock_visible
     RESULTS["orb_idle_dim_toggle_visible"] = idle_dim_visible
+    RESULTS["orb_dim_slider_visible"] = dim_slider_visible
     RESULTS["orb_edge_snap_toggle_visible"] = edge_visible
+    RESULTS["toolbar_reset_order_visible"] = reset_order_visible
     if not side_dock_visible:
-        fail(1, "v40.7.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
+        fail(1, "v40.8.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
+    if not dim_slider_visible:
+        fail(1, "v40.8.0 'Idle Orb dim level' slider not found in voice_orb settings")
+    if not reset_order_visible:
+        fail(1, "v40.8.0 'Reset toolbar button order' row not found in voice_orb settings")
 
 
 def try_enable_bangla_keyboards():
@@ -626,10 +642,71 @@ def main():
     RESULTS["toolbar_lang_cycles_zero_flash"] = cycles
     RESULTS["mode_pills_seen"] = pills_seen
 
-    # 7. Shrink to Circular Orb Mode 2.5 + verify default Split Wings ([ ⌫ ] ( 🎙️ ) [ ➤ ])
+    # 6b. Toolbar Language button hold -> 6 o'clock "+ Langs" launches Gboard Languages tab directly!
+    sw_tb, _sh_tb = get_screen_size()
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    lx, ly = toolbar_button_center(toolbar["b"], True, "language")
+    # Compute clamped wheel center X (126dp ~ 360px inset) so 6 o'clock drag lands dead-center on "+ Langs"
+    wheel_cx_est = max(360, min(sw_tb - 360, lx))
+    radial_wheel_gesture(lx, ly, wheel_cx_est, ly + 210, hold_secs=0.45, capture_name="toolbar-lang-wheel-open")
+    time.sleep(2.0)
+    ns_add_langs = dismiss_system_dialogs(parse_nodes(snap("toolbar-add-languages-opened")), prefix="add-langs-anr")
+    add_kbd_btn = find_node(ns_add_langs, r"Add keyboard", pkg=PKG)
+    RESULTS["lang_wheel_add_languages_opened"] = bool(add_kbd_btn)
+    if not add_kbd_btn:
+        fail(1, "Holding Toolbar Language button -> 6 o'clock '+ Langs' did not open Gboard Languages tab (Add keyboard not found)")
+    toolbar = None
+    for back_try in range(3):
+        adb("shell input keyevent 4")
+        time.sleep(1.1)
+        ns = parse_nodes(snap("after-add-languages-back-%d" % back_try))
+        toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+        if toolbar:
+            break
+        field_back = find_node(ns, r"EditText", fields=("cls",))
+        if field_back:
+            tap(field_back["cx"], field_back["cy"], wait=1.0)
+            ns = parse_nodes(snap("after-add-languages-refocus-%d" % back_try))
+            toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+            if toolbar:
+                break
+    if not toolbar:
+        fail(1, "Floating toolbar did not return after closing Gboard Languages screen")
+
+    # 6c. Toolbar Settings gear button opens Rambler Enhancements (Voice Orb section) directly!
+    gx, gy = toolbar_button_center(toolbar["b"], True, "settings")
+    tap(gx, gy, wait=1.8)
+    ns_tb_set = dismiss_system_dialogs(parse_nodes(snap("toolbar-settings-opened")), prefix="tb-set-anr")
+    tb_set_ok = bool(find_node(
+        ns_tb_set,
+        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
+        pkg=PKG,
+    ))
+    RESULTS["toolbar_settings_button_opened"] = tb_set_ok
+    if not tb_set_ok:
+        fail(1, "Tapping Toolbar Settings gear did not open Voice Orb settings")
+    toolbar = None
+    for back_try in range(3):
+        adb("shell input keyevent 4")
+        time.sleep(1.1)
+        ns = parse_nodes(snap("after-toolbar-settings-back-%d" % back_try))
+        toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+        if toolbar:
+            break
+        field_back = find_node(ns, r"EditText", fields=("cls",))
+        if field_back:
+            tap(field_back["cx"], field_back["cy"], wait=1.0)
+            ns = parse_nodes(snap("after-toolbar-settings-refocus-%d" % back_try))
+            toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+            if toolbar:
+                break
+    if not toolbar:
+        fail(1, "Floating toolbar did not return after closing Voice Orb settings")
+
+    # 7. Shrink to Circular Orb Mode 3.0 + verify default Auto-hide blooms Split Wings ([ ⌫ ] ( 🎙️ ) [ ➤ ])
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
     sx, sy = toolbar_button_center(toolbar["b"], True, "shrink")
-    tap(sx, sy, wait=1.1)
+    tap(sx, sy, wait=0.55)
     ns = parse_nodes(snap("shrunk-orb-with-split-wings"))
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb:
@@ -688,7 +765,7 @@ def main():
 
     # Re-enter text via Android IME -> Smart wings MUST automatically bloom right back out!
     adb("shell input text hi")
-    time.sleep(0.95)
+    time.sleep(0.55)
     ns = parse_nodes(snap("orb-smart-wings-reappeared-on-text"))
     del_reappeared = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
     send_reappeared = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
@@ -708,7 +785,7 @@ def main():
     if math.hypot(target_x - orb["cx"], target_y - orb["cy"]) < 140:
         target_x = int(sw * 0.65)
         target_y = int(sh_px * 0.45)
-    fast_drag(orb["cx"], orb["cy"], target_x, target_y, duration_ms=260, wait=1.0)
+    fast_drag(orb["cx"], orb["cy"], target_x, target_y, duration_ms=260, wait=0.55)
     ns = parse_nodes(snap("orb-after-drag"))
     orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb_moved:
@@ -749,7 +826,7 @@ def main():
     RESULTS["edge_handle_vertical_slide"] = True
 
     # Tap docked handle -> reopens Circular Orb + Split Wings cleanly!
-    tap(handle_slid["cx"], handle_slid["cy"], wait=1.0)
+    tap(handle_slid["cx"], handle_slid["cy"], wait=0.55)
     ns = parse_nodes(snap("orb-undocked-from-right"))
     orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb_moved:
@@ -799,12 +876,12 @@ def main():
         RESULTS["radial_wheel_lang_switch_zero_flash"] = True
         RESULTS["mode_pills_seen"] = pills_seen
 
-    # 10. GTA 5 Radial Wheel: 12 o'clock Expand Toolbar
+    # 10. GTA 5 Radial Wheel: 11 o'clock (top-left) Expand Toolbar (top area split: Toolbar | Settings)
     radial_wheel_gesture(
         orb_moved["cx"],
         orb_moved["cy"],
-        orb_moved["cx"],
-        orb_moved["cy"] - wheel_radius,
+        orb_moved["cx"] - int(round(wheel_radius * 0.45)),
+        orb_moved["cy"] - int(round(wheel_radius * 0.89)),
         hold_secs=0.45,
         capture_name=None if captured_wheel else "radial-wheel-open",
     )
@@ -812,7 +889,7 @@ def main():
     ns = parse_nodes(snap("after-wheel-expand"))
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
     if not toolbar:
-        fail(1, "Radial Wheel 12 o'clock did not expand Circular Orb back to Floating Toolbar")
+        fail(1, "Radial Wheel 11 o'clock did not expand Circular Orb back to Floating Toolbar")
     if count_qwerty_keys(ns) != 0:
         fail(1, "Full QWERTY keyboard appeared after Radial Wheel Expand Toolbar")
     RESULTS["radial_wheel_expand_toolbar"] = True
@@ -836,13 +913,52 @@ def main():
         fail(1, "Full QWERTY keyboard appeared after undocking Floating Toolbar")
     RESULTS["toolbar_edge_undock_swipe"] = True
 
-    # 11. Shrink back -> Radial Wheel 6 o'clock Full Keyboard restores stock QWERTY cleanly
+    # 11. Shrink back -> Radial Wheel 1 o'clock (top-right) opens Settings, then 6 o'clock restores Full Keyboard
     sx, sy = toolbar_button_center(toolbar["b"], toolbar["h"] > toolbar["w"], "shrink")
     tap(sx, sy, wait=1.0)
-    ns = parse_nodes(snap("orb-before-full-kb"))
+    ns = parse_nodes(snap("orb-before-wheel-settings"))
     orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb_end:
-        fail(1, "Could not re-shrink to Circular Orb before Full Keyboard restore test")
+        fail(1, "Could not re-shrink to Circular Orb before Radial Wheel Settings / Full Keyboard tests")
+    # Center orb safely inside 380px margin so edge-clamping never shifts 1 o'clock wheel center
+    if orb_end["cx"] > sw - 380 or orb_end["cx"] < 380 or orb_end["cy"] < 380 or orb_end["cy"] > sh_px - 380:
+        fast_drag(orb_end["cx"], orb_end["cy"], sw // 2, int(sh_px * 0.50), duration_ms=240, wait=0.8)
+        ns = parse_nodes(snap("orb-recentered-for-settings"))
+        orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    radial_wheel_gesture(
+        orb_end["cx"],
+        orb_end["cy"],
+        orb_end["cx"] + int(round(wheel_radius * 0.45)),
+        orb_end["cy"] - int(round(wheel_radius * 0.89)),
+        hold_secs=0.45,
+    )
+    time.sleep(1.8)
+    ns_orb_set = dismiss_system_dialogs(parse_nodes(snap("orb-wheel-settings-opened")), prefix="orb-set-anr")
+    orb_set_ok = bool(find_node(
+        ns_orb_set,
+        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
+        pkg=PKG,
+    ))
+    RESULTS["radial_wheel_open_settings"] = orb_set_ok
+    if not orb_set_ok:
+        fail(1, "Radial Wheel 1 o'clock did not open Voice Orb Settings")
+    orb_end = None
+    for back_try in range(3):
+        adb("shell input keyevent 4")
+        time.sleep(1.1)
+        ns = parse_nodes(snap("after-orb-wheel-settings-back-%d" % back_try))
+        orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+        if orb_end:
+            break
+        field_back = find_node(ns, r"EditText", fields=("cls",))
+        if field_back:
+            tap(field_back["cx"], field_back["cy"], wait=1.0)
+            ns = parse_nodes(snap("orb-before-full-kb-%d" % back_try))
+            orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+            if orb_end:
+                break
+    if not orb_end:
+        fail(1, "Circular Orb did not return after closing Voice Orb Settings")
     radial_wheel_gesture(
         orb_end["cx"],
         orb_end["cy"],
