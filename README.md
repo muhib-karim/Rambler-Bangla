@@ -27,7 +27,7 @@
   <a href="#links"><b>Docs</b></a>
 </p>
 
-> **Project Status — Completed (`v40.10.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs 100% on-device with zero telemetry, zero API keys, and zero APKs in git.
+> **Project Status — Completed (`v40.10.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured).
 
 ---
 
@@ -182,7 +182,8 @@ Full blueprint: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | **209 Python unit tests** (`tests/python/`) | Patcher helpers, AXML UTF-16 safety, ML table sync, V37–V40 scorers, stats card, Orb E2E guards, release parity & homepage contracts |
 | **6,726-Case Benchmarks** (`V37`–`V40`) | `46/46` hard gates (`0.00%` pure-English FP, `100%` NFC/idempotent, `<1 ms` mean) + 3,150 fuzz & 1,600 idempotency tests |
 | **Static suite, 22 checks** (`tests/run_tests.sh`) | 51 JVM assertions, fixture APK build, fail-closed negative tests, v2 signing & `verify_apk.sh` |
-| **Morphe & Android Extensions** (`./gradlew`) | Capability wiring, `:patches:test`, Robolectric suites, Android Lint, `.mpp` packaging + Android 15 KVM emulator gates (`android-smoke.yml`, `orb-e2e.yml`) |
+| **Morphe & Android Extensions** (`./gradlew`) | Capability wiring, `:patches:test`, Robolectric suites, Android Lint, `.mpp` packaging |
+| **Android 15 KVM Release Gates** (`workflow_dispatch` / `workflow_call`) | Maintainer-dispatched pre-publish emulator verification (`android-smoke.yml`, `orb-e2e.yml`) |
 
 ### Build from source
 
