@@ -1,9 +1,9 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.8.0 — Orb Mode 3.0 (Auto-Hide Split Wings, Top-Split Toolbar &amp; Settings Wheel, Idle Dim Slider, Perplexity/Claude/Gemini Animations, Drag-to-Reorder Toolbar &amp; + Langs) &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.9.0 — AI Brand Studio (1-Tap Gemini, Claude Code &amp; Perplexity Themes + Live Animated Orb Centerpieces), Orb Mode 3.1 (Enter &amp; Same-Cursor Tap Wake, Auto-Hide Split Wings, Drag-to-Reorder Toolbar) &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
-<h3 align="center">Orb Mode 3.0 (Auto-Hide Wings · Drag-to-Reorder · Dim Slider · Perplexity/Claude/Gemini Animations) · Pinnable QuickJS Snippets · Per-App Autocorrect · 3-Mode Bangla · 68 Morphe 2.6 Patches</h3>
+<h3 align="center">AI Brand Studio (1-Tap Gemini · Claude Code · Perplexity Themes &amp; Live Animated Orb) · Orb Mode 3.1 (Auto-Hide Wings · Same-Cursor Wake · Drag-to-Reorder) · 3-Mode Bangla · 68 Morphe 2.6 Patches</h3>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.8.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.8.0 Signed APK"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.9.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.9.0 Signed APK"></a>
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Morphe-Add%20Patch%20Source-3B82F6?style=for-the-badge&logo=android&logoColor=white&labelColor=0B192E" alt="Add Patch Source to Morphe"></a>
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><img src="https://img.shields.io/badge/Live%20Site-GitHub%20Pages-34D399?style=for-the-badge&logoColor=071222&labelColor=0B192E" alt="Live Project Site"></a>
 </p>
@@ -58,12 +58,13 @@
 ## Floating Voice Toolbar, Orb & GTA 5 Wheel
 
 <p align="center">
-  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.8.0 — Orb Mode 3.0 with Auto-Hide Split Wings, Top-Split Toolbar &amp; Settings Radial Wheel, Drag-to-Reorder Floating Toolbar, Idle Dim Slider, and Direct + Langs Shortcut" width="100%">
+  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.9.0 — AI Brand Studio &amp; Orb Mode 3.1 with Auto-Hide Split Wings (⌫ &amp; ↵ Enter), Same-Cursor Tap Wake, Top-Split Toolbar &amp; Settings Wheel, Drag-to-Reorder Floating Toolbar, Idle Dim Slider &amp; + Langs" width="100%">
 </p>
 
 - **Free-Drag Floating Toolbar (8 Reorderable Buttons + `⚙` Settings):** Vertical or Horizontal pill with live **Light / Dark / AMOLED** keyboard theme sync, animated perimeter border waveforms, **Long-Tap & Drag Reorder Mode** for all 8 buttons, **Language hold → `+ Langs`** direct jump to Gboard Languages, **Swipe-to-Edge Side-Dock Handle**, and **zero bottom popup**.
-- **Orb Mode 3.0 (Auto-Hide Split Wings + `20%–95%` Idle Dim Slider):** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with unambiguous color-coded **`MIX`** / **`বাংলা`** / **`EN`** badges, zero-flash language switching (never pops up the keyboard), **Auto-Hide Split Wings (`[ ⌫ ]` Left & `[ ➤ ]` Send/Enter Right)** powered by live `onUpdateSelection` + 1-IPC probing, customizable **`20%–95%` idle dim opacity slider**, and magnetic edge-snap / side-docking.
-- **GTA 5 Hold-and-Slide Wheel (`185 ms`):** Press & hold to access the **top-split `11 o'clock Toolbar` + `1 o'clock Settings`** area, `6 o'clock` Full Keyboard, all enabled languages (`EN`, `বাংলা`, `MIX`), or optional **`↩ Undo`** & **`➤ Send`** with instant mode confirmation pills.
+- **Orb Mode 3.1 (Auto-Hide Split Wings `⌫` & `↵` Enter + Same-Cursor Tap Wake + `20%–95%` Dim Slider):** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with unambiguous color-coded **`MIX`** / **`বাংলা`** / **`EN`** badges, zero-flash language switching, **Auto-Hide Split Wings (`[ ⌫ ]` Left & `[ ↵ ]` Enter Right)** that wake immediately even when tapping the **exact same cursor spot** (`onViewClicked` + `onShowInputRequested`), customizable **`20%–95%` idle dim opacity slider**, and magnetic edge-snap / side-docking.
+- **1-Tap AI Brand Studio (Google Gemini · Claude Code · Perplexity):** Pick a company theme in 1 tap (or mix-and-match brand color palettes on any of the 22 animations) for **live animated Orb centerpieces + border/bar shaders**: **Google Gemini** 5-stop plasma aurora & live morphing 4-point sparkle, **Claude Code** warm terracotta shimmer with animated **Mini Clawd** (listening) & **12-petal starburst** (processing), and **Perplexity** liquid teal-cyan voice orb & geometric faceted sonar prism.
+- **GTA 5 Hold-and-Slide Wheel (`185 ms`):** Press & hold to access the **top-split `11 o'clock Toolbar` + `1 o'clock Settings`** area, `6 o'clock` Full Keyboard, all enabled languages (`EN`, `বাংলা`, `MIX`), or optional **`↩ Undo`** & **`↵ Enter`** with instant mode confirmation pills.
 - **Live EN & Bangla Voice Commands:** Speak `"delete last word"`, `"undo"`, `"পাঠিয়ে দাও"`, or `"নতুন লাইন"` hands-free with instant live action confirmation chips.
 
 ---
@@ -71,7 +72,7 @@
 ## 3-Keyboard Bangla Dictation
 
 <p align="center">
-  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.8.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 22 Zero-Alloc Waveforms (incl. Perplexity Sonar, Claude Spark &amp; Gemini Starlight)" width="100%">
+  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.9.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 22 Zero-Alloc Waveforms + 1-Tap Gemini, Claude Code &amp; Perplexity Brand Themes" width="100%">
 </p>
 
 Enable **Rambler+** under **Settings → Voice typing**, then keep just these **3 keyboards** under **Languages** (`Bangla (Latin)` is not needed) — 100% on-device (`<1 ms`), zero API keys, zero extra downloads:
@@ -80,7 +81,7 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 | --- | --- | --- |
 | **`বাংলা (বাংলাদেশ)` · `বাংলা`** | **Pure Bangla** (`০-৯` or `0-9`) | `আজকে ৩টা ৩০ মিনিটে অফিসের মিটিং আছে।` *(150k BD lexicon · `RBLM v5` · `RBLR v2` · ITN · Auto-Punct)* |
 | **`বাংলা (বাংলাদেশ)` · `abc → বাংলা`** | **True Mixed Bangla + English** | `আজকে অফিসের GitHub update test করবো।` *(`RBCS v2` CRF keeps English, brands & acronyms untouched)* |
-| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.8 release today.` *(0.00% Bangla interference)* |
+| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.9 release today.` *(0.00% Bangla interference)* |
 
 ---
 
@@ -88,18 +89,18 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 
 Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`** with its own **`র`** icon:
 
-- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.8.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with rate-limit-proof `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
-- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.8.0.mpp` with `morphe-cli`)*.
+- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.9.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with rate-limit-proof `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
+- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.9.0.mpp` with `morphe-cli`)*.
 
 ---
 
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.8.0 — 6-pillar visual feature overview" width="100%">
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.9.0 — 6-pillar visual feature overview" width="100%">
 </p>
 
-- **Orb Mode 3.0, Bluetooth Low-Latency & Smart Typing (`v40.8.0`):** **Auto-Hide Split Wings** (**`⌫` Left** / **`➤` Send/Enter Right**) out of the box (bloom on existing drafts/typing/dictation, fold cleanly when empty, speaking, or after `7 s` idle), **Top-Split Radial Wheel (`11 o'clock Toolbar` + `1 o'clock Settings`)** & dedicated **`⚙` Settings** button on the Floating Toolbar, **Idle Orb Dim Level Slider (`20%–95%`)**, **Long-Tap & Drag Reorder Mode** for all 8 Floating Toolbar buttons, **Language Hold → `6 o'clock + Langs`** direct jump to Gboard Languages, **Swipe-to-Edge Side-Dock Handle** (left/right bezel tuck, Back-gesture safe), zero-flash Orb language switching, color-coded **`MIX`/`বাংলা`/`EN`** badges, **Pinnable QuickJS Snippets**, **Per-App Autocorrect Disable**, **Unlimited Clipboard**, **Instant Phone Mic (`0 ms`) / Fast Earbuds Mic**, and **Ridmik Spacebar Swipe**.
+- **AI Brand Studio & Orb Mode 3.1 (`v40.9.0`):** **1-Tap AI Brand Themes** (**Google Gemini**, **Claude Code**, **Perplexity**, **Hex Classic**) + mix-and-matchable brand color themes with gradient swatches and **live animated Orb centerpieces** (morphing Gemini 4-point sparkle + 3-layer plasma aura, Claude Code terracotta shimmer + animated **Mini Clawd** & 12-petal starburst, Perplexity liquid teal-cyan voice orb & faceted sonar prism), **Auto-Hide Split Wings** (**`⌫` Left** / **`↵` Enter Right**) with **exact same-cursor tap wake** (`onViewClicked` + `onShowInputRequested`), **Top-Split Radial Wheel (`11 o'clock Toolbar` + `1 o'clock Settings`)** & dedicated **`⚙` Settings** button, **Idle Orb Dim Level Slider (`20%–95%`)**, **Long-Tap & Drag Reorder Mode** for all 8 toolbar buttons, **Language Hold → `+ Langs`**, **Swipe-to-Edge Side-Dock Handle**, **Pinnable QuickJS Snippets**, **Per-App Autocorrect Disable**, **Unlimited Clipboard**, **Instant Phone Mic (`0 ms`) / Fast Earbuds Mic**, and **Ridmik Spacebar Swipe**.
 - **3-Mode Offline Bangla ML (`14.43 MB` flat arrays, `<1 ms`):** `150,887`-word BD spoken lexicon, `RBLM v5` (`116` BanglaBERT confusables, `112.6k` trigrams, `1,809` merges), `RBLR v2` (`16,412` loanword repairs), `RBCS v2` & `RBPN v2` Viterbi CRFs, Spoken Bangla ITN, and Live Dictation Playground.
 - **22 Zero-Alloc Waveforms & 5 Dictation Sounds:** 12 Listening + 10 Processing border & bar visualizers — including **`Perplexity Sonar`**, **`Claude Spark`**, and **`Gemini Starlight`** alongside `Hex Dot Scope`, `Aurora Wave`, `Liquid Ribbon`, `Spectrum Bars`, `Comet Orbit`, `Prism Shimmer`, +13 more — plus `280 ms` Commit Sweep and 5 procedural `44.1 kHz` dictation sounds.
 - **GboardWu `v4.7.0` + QuickJS `v0.18` + PixelBoard `v1.4.0`:** Second Toolbar Row (Material 3 sliders), Snippets & Scripts (QuickJS-NG `v0.18.0`, 32 APIs), Hide Long-Press Accents, Custom Clipboard Columns (`1–10`) + atomic drag reorder, Unlimited Undo & Translate, Inline Spell Chips, Emoji Kitchen Browse (`*`), and Row Swipe Undo & Redo.
@@ -129,7 +130,7 @@ Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`*
 | **Patches → Keyboard** | **Appearance & Theme** (AMOLED `#000000`, Google Sans Flex, Frosted Glass, Emoji Kitchen), **Layout & Toolbar** (Second Toolbar Row, Access Points), **Typing Tools & Gestures** (**Per-App Autocorrect Disable**, Snippets & Scripts QuickJS, Calculator 2.0, Hide Accents, Row Swipe Undo, Ridmik Spacebar Swipe, Unlimited Undo/Translate, Spell Chips), **Personalized Strip 2.0**, and opt-in **SwiftKey Mode** |
 | **Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap Hub launcher), **Floating Voice Toolbar & Orb**, **Waveform & Orb Animations**, **Custom Instructions**, **Bluetooth Earbuds Audio**, AI & Voice Input, Language Models |
 | **Patches → Clipboard & Sharing** | **Unlimited Clipboard Character Limit**, atomic drag-to-reorder clips, Custom Columns (`1–10`), Quick-paste chip, Web Clipboard, LAN FTP |
-| **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, Help & feedback, `v40.8.0` footer |
+| **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, Help & feedback, `v40.9.0` footer |
 | **Voice typing → Rambler+ → Enhancements** | Floating Voice Toolbar & Orb, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 22 Waveforms & Commit Sweep, 5 Dictation Sounds, Voice Commands & Snippets, Per-Language Instructions, Fix & Learn 2.0, Dictation Insights 2.0 |
 
 ### How it works
@@ -198,10 +199,12 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 ## Roadmap
 
-- **Latest — [`v40.8.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.8.0) (2026-12-09):** **Orb Mode 3.0** — promotes **Auto-hide Split Wings** (`Smart + auto-hide when idle`) to the default, splits the Orb Radial Wheel's top area into **`11 o'clock` Toolbar** + **`1 o'clock` Settings** (plus a **`⚙` Settings** button right on the Floating Toolbar), adds an **Idle Orb Dim Level Slider (`20%–95%`)**, ships **Perplexity Sonar**, **Claude Spark**, and **Gemini Starlight** zero-alloc animations for both the keyboard bar and Orb/Toolbar perimeter (22 total styles), adds **Long-Tap & Drag Reorder Mode** for all 8 toolbar buttons, and adds a `6 o'clock` **`+ Langs`** wedge on Language hold that jumps straight to Gboard's Languages tab. Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest — [`v40.9.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.9.0) (2026-12-09):** **AI Brand Studio & Orb Mode 3.1** — launches **1-Tap AI Brand Themes** (`Gemini`, `Claude`, `Perplexity`, `Hex Classic`) + mix-and-matchable brand color palettes with gradient swatches, upgrades all 3 company animations into **live animated Orb centerpieces & bar/border shaders** (morphing **Google Gemini** 5-stop sparkle + 3-layer plasma aura, **Claude Code** terracotta shimmer + animated **Mini Clawd** & 12-petal starburst, and **Perplexity** liquid teal-cyan voice orb & faceted sonar prism), unifies Orb `Enter` (`↵`) naming & iconography, and hooks `onViewClicked` + `onShowInputRequested` so tapping the exact same cursor spot wakes auto-hidden split wings. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 <details>
-<summary><b>Earlier milestones (v40.7.0 → v37.1.0)</b></summary>
+<summary><b>Earlier milestones (v40.8.0 → v37.1.0)</b></summary>
+
+- **[`v40.8.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.8.0):** Orb Mode 3.0 — Auto-hide Split Wings default, top-split `11 o'clock` Toolbar + `1 o'clock` Settings radial wheel, Toolbar `⚙` Settings button, `20%–95%` Idle Orb Dim Slider, initial Perplexity/Claude/Gemini animations, Long-Tap & Drag Reorder Mode for all 8 toolbar buttons, and Language hold → `+ Langs` direct jump.
 
 - **[`v40.7.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.7.0):** Orb Mode 2.6 — Smart Dynamic Split Wings (`[ ⌫ ]` left & `[ ➤ ]` right) via live `onUpdateSelection` + 1-IPC `InputConnection` probing with asymmetric cursor-0 intelligence & behind-Orb glide physics.
 

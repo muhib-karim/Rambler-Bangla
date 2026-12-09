@@ -293,12 +293,11 @@ final class RamblerWaveformEngine {
             float externalOpacity,
             float progress) {
         float slotAlpha;
-        String procStyle = settings.getProcessingStyle();
-        if (RamblerWaveformSettings.isHexDefault(settings.getProcessingColorValue())
-                && (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(procStyle)
-                        || RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(procStyle)
-                        || RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(procStyle))) {
-            RamblerAiBrandWaveformRenderer.resolveBrandPalette(procStyle, isDark, sweepBaseRgb, sweepCoreRgb);
+        String effectiveBrand = RamblerWaveformSettings.resolveEffectiveBrand(
+                settings.getProcessingStyle(), settings.getProcessingColorValue());
+        if (effectiveBrand != null) {
+            RamblerAiBrandWaveformRenderer.resolveBrandPaletteById(
+                    effectiveBrand, isDark, true, sweepBaseRgb, sweepCoreRgb);
             slotAlpha = 1.0f;
         } else {
             slotAlpha = HexDotScopeRenderer.resolveSlotColors(

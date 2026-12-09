@@ -3,10 +3,11 @@
 
 Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   1. Registers, enables, and selects the Rambler Bangla IME.
-  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.8.0
-     Orb Mode 3.0 controls (`Orb quick chips` defaulting to `Auto-hide`,
-     `Send / Search wing on right`, `Swipe to dock on screen edge`, `Auto-dim`,
-     `Idle Orb dim level` slider, `Magnetic edge snap`, and `Reset toolbar button order`).
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.9.0
+     AI Brand Studio (1-Tap Gemini/Claude/Perplexity themes) & Orb Mode 3.1 controls
+     (`Orb quick chips` defaulting to `Auto-hide`, `1-tap Enter wing`,
+     `Swipe to dock on screen edge`, `Auto-dim`, `Idle Orb dim level` slider,
+     `Magnetic edge snap`, and `Reset toolbar button order`).
   3. Attempts to add Bangla (Bangladesh) keyboards (`abc → বাংলা` MIX + `বাংলা`)
      via Gboard's Languages settings so multi-language switching is tested live.
   4. Opens a text field (Contacts "Create contact"), verifies stock QWERTY keys
@@ -16,9 +17,9 @@ Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   7. Types live text, verifies Toolbar Backspace deletes 1 character.
   8. Cycles language via Toolbar language button and asserts zero-flash full
      keyboard suppression (immediate + delayed checks) and captures mode pills.
-  9. Shrinks to Circular Orb Mode 2.0, verifies compact square bounds, twin quick
-     chips (`Delete character` + `Send or submit`), live chip deletion, and free
-     2D drag to screen center.
+  9. Shrinks to Circular Orb Mode 3.1, verifies compact square bounds, twin quick
+     chips (`Delete character` + `Enter`), live chip deletion, same-cursor tap wake
+     after 7s Auto-Hide, and free 2D drag to screen center.
  10. Holds Circular Orb (> 185 ms) for GTA 5 Radial Wheel: tests wheel language
      switch (zero-flash), 12 o'clock Expand Toolbar, and 6 o'clock Full Keyboard
      restoration.
@@ -72,7 +73,7 @@ TOOLBAR_DESC_RE = r"Rambler Floating Voice Toolbar"
 ORB_DESC_RE = r"Rambler Voice Orb"
 EDGE_HANDLE_DESC_RE = r"Rambler docked handle"
 BACKSPACE_CHIP_DESC_RE = r"^Delete character$"
-SEND_CHIP_DESC_RE = r"^Send or submit$"
+SEND_CHIP_DESC_RE = r"^Enter$"
 MODE_PILL_RE = re.compile(
     r"(MIX\s*·\s*Bangla\s*\+\s*English|বাংলা\s*·\s*Pure\s*Bangla|EN\s*·\s*English)",
     re.I,
@@ -346,6 +347,16 @@ def configure_orb_settings():
         time.sleep(2.5)
         ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-relaunch")), prefix="orb-settings-anr2")
 
+    ai_brand_studio = (
+        bool(find_node(ns, r"1-Tap AI Brand Themes", pkg=PKG))
+        and bool(find_node(ns, r"Gemini", pkg=PKG))
+        and bool(find_node(ns, r"Claude", pkg=PKG))
+        and bool(find_node(ns, r"Perplexity", pkg=PKG))
+    )
+    RESULTS["ai_brand_studio_visible"] = ai_brand_studio
+    if not ai_brand_studio:
+        fail(1, "v40.9.0 '1-Tap AI Brand Themes' (Gemini/Claude/Perplexity) not visible in voice_orb settings")
+
     chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     w, h = get_screen_size()
     for scroll_idx in range(5):
@@ -360,13 +371,13 @@ def configure_orb_settings():
         chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
-        fail(1, "v40.8.0 'Orb quick chips' control not found in voice_orb settings")
-    # v40.8.0 defaults directly to 'Auto-hide' (Smart + auto-hide when idle) — verify out of the box!
+        fail(1, "v40.9.0 'Orb quick chips' control not found in voice_orb settings")
+    # v40.8.0+ defaults directly to 'Auto-hide' (Smart + auto-hide when idle) — verify out of the box!
     auto_default = bool(find_node(ns, r"^Auto-hide$", pkg=PKG))
     RESULTS["orb_chips_default_auto"] = auto_default
     if not auto_default:
-        fail(1, "v40.8.0 'Orb quick chips' should default to 'Auto-hide'")
-    RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search", pkg=PKG))
+        fail(1, "v40.9.0 'Orb quick chips' should default to 'Auto-hide'")
+    RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"1-tap Enter wing", pkg=PKG))
     side_dock_visible = bool(find_node(ns, r"Swipe to dock on screen edge", pkg=PKG))
     idle_dim_visible = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
     dim_slider_visible = bool(find_node(ns, r"Idle Orb dim level", pkg=PKG))
@@ -391,11 +402,11 @@ def configure_orb_settings():
     RESULTS["orb_edge_snap_toggle_visible"] = edge_visible
     RESULTS["toolbar_reset_order_visible"] = reset_order_visible
     if not side_dock_visible:
-        fail(1, "v40.8.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
+        fail(1, "v40.9.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
     if not dim_slider_visible:
-        fail(1, "v40.8.0 'Idle Orb dim level' slider not found in voice_orb settings")
+        fail(1, "v40.9.0 'Idle Orb dim level' slider not found in voice_orb settings")
     if not reset_order_visible:
-        fail(1, "v40.8.0 'Reset toolbar button order' row not found in voice_orb settings")
+        fail(1, "v40.9.0 'Reset toolbar button order' row not found in voice_orb settings")
 
 
 def try_enable_bangla_keyboards():
@@ -723,12 +734,12 @@ def main():
     if not del_chip:
         fail(1, "Orb 'Delete character' left wing not immediately visible out of the box")
     if not send_chip:
-        fail(1, "Orb 'Send or submit' right wing not immediately visible out of the box")
+        fail(1, "Orb 'Enter' right wing not immediately visible out of the box")
     RESULTS["orb_split_wings_left_right"] = bool(del_chip["cx"] < send_chip["cx"])
     if not RESULTS["orb_split_wings_left_right"]:
         fail(
             1,
-            "Expected ⌫ on LEFT and ➤ on RIGHT, got del_cx=%d send_cx=%d"
+            "Expected ⌫ on LEFT and ↵ on RIGHT, got del_cx=%d enter_cx=%d"
             % (del_chip["cx"], send_chip["cx"]),
         )
 
@@ -777,7 +788,40 @@ def main():
             % (bool(del_reappeared), bool(send_reappeared)),
         )
 
-    # 8. Free 2D drag of Circular Orb to center of screen & verify symmetrical [ ⌫ ] ( 🎙️ ) [ ➤ ]
+    # 7c. v40.9.0 Auto-Hide after 7s idle -> tapping EXACT SAME cursor spot wakes both wings back up!
+    time.sleep(7.8)
+    ns_idle = parse_nodes(snap("orb-auto-hide-idle-folded"))
+    del_idle = find_node(ns_idle, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    enter_idle = find_node(ns_idle, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    RESULTS["orb_auto_hide_idle_folded"] = (del_idle is None and enter_idle is None)
+    if not RESULTS["orb_auto_hide_idle_folded"]:
+        fail(
+            1,
+            "Auto-hide did not fold split wings after 7.8s idle (del=%s, enter=%s)"
+            % (bool(del_idle), bool(enter_idle)),
+        )
+    # Re-resolve live EditText bounds from ns_idle and tap center of the "hi" field so cursor
+    # stays at exact offset (2, 2) without risking right-edge clear icons or an edge-parked Orb!
+    if field_res:
+        matched_field = [n for n in ns_idle if n["res"] == field_res and n["cls"].endswith("EditText")]
+        live_field = matched_field[0] if matched_field else None
+    else:
+        matched_field = [n for n in ns_idle if n["cls"].endswith("EditText") and n["focused"]]
+        live_field = matched_field[0] if matched_field else None
+    tap_target = live_field if live_field else field
+    tap(tap_target["cx"], tap_target["cy"], wait=0.75)
+    ns = parse_nodes(snap("orb-same-cursor-tap-woke-wings"))
+    del_woke = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    enter_woke = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    RESULTS["orb_same_cursor_tap_wakes_wings"] = bool(del_woke and enter_woke)
+    if not RESULTS["orb_same_cursor_tap_wakes_wings"]:
+        fail(
+            1,
+            "Tapping exact same cursor spot after Auto-Hide did not wake split wings (del=%s, enter=%s)"
+            % (bool(del_woke), bool(enter_woke)),
+        )
+
+    # 8. Free 2D drag of Circular Orb to center of screen & verify symmetrical [ ⌫ ] ( 🎙️ ) [ ↵ ]
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     sw, sh_px = get_screen_size()
     target_x = sw // 2
@@ -799,7 +843,7 @@ def main():
     del_mid = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
     send_mid = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
     if not del_mid or not send_mid or not (del_mid["cx"] < orb_moved["cx"] < send_mid["cx"]):
-        fail(1, "Centered Orb split wings did not flank Orb (left ⌫ < orb < right ➤)")
+        fail(1, "Centered Orb split wings did not flank Orb (left ⌫ < orb < right ↵)")
     RESULTS["orb_centered_split_wings"] = True
 
     # 8b. Swipe-to-Edge Side-Dock Handle (Orb -> Right edge -> vertical slide -> Tap to reopen!)
