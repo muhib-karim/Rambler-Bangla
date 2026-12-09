@@ -61,9 +61,9 @@
   <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.8.0 — Orb Mode 3.0 with Auto-Hide Split Wings, Top-Split Toolbar &amp; Settings Radial Wheel, Drag-to-Reorder Floating Toolbar, Idle Dim Slider, and Direct + Langs Shortcut" width="100%">
 </p>
 
-- **Free-Drag Floating Toolbar:** Vertical or Horizontal pill with live **Light / Dark / AMOLED** keyboard theme sync, animated perimeter border waveforms, and **zero bottom popup**.
-- **Orb Mode 2.0 (`MIX`/`বাংলা`/`EN` + Twin `⌫` & `➤` Quick Chips):** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with unambiguous color-coded **`MIX`** / **`বাংলা`** / **`EN`** badges, zero-flash language switching (never pops up the keyboard), contextual **`⌫` Backspace + `➤` Smart Send/Search** satellite chips, `5 s` idle auto-dim, and optional magnetic edge-snap.
-- **GTA 5 Hold-and-Slide Wheel (`185 ms`):** Press & hold to expand toolbar, open keyboard, switch languages (`EN`, `বাংলা`, `MIX`), or trigger **`↩ Undo`** & **`➤ Send`** with instant mode confirmation pills.
+- **Free-Drag Floating Toolbar (8 Reorderable Buttons + `⚙` Settings):** Vertical or Horizontal pill with live **Light / Dark / AMOLED** keyboard theme sync, animated perimeter border waveforms, **Long-Tap & Drag Reorder Mode** for all 8 buttons, **Language hold → `+ Langs`** direct jump to Gboard Languages, **Swipe-to-Edge Side-Dock Handle**, and **zero bottom popup**.
+- **Orb Mode 3.0 (Auto-Hide Split Wings + `20%–95%` Idle Dim Slider):** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with unambiguous color-coded **`MIX`** / **`বাংলা`** / **`EN`** badges, zero-flash language switching (never pops up the keyboard), **Auto-Hide Split Wings (`[ ⌫ ]` Left & `[ ➤ ]` Send/Enter Right)** powered by live `onUpdateSelection` + 1-IPC probing, customizable **`20%–95%` idle dim opacity slider**, and magnetic edge-snap / side-docking.
+- **GTA 5 Hold-and-Slide Wheel (`185 ms`):** Press & hold to access the **top-split `11 o'clock Toolbar` + `1 o'clock Settings`** area, `6 o'clock` Full Keyboard, all enabled languages (`EN`, `বাংলা`, `MIX`), or optional **`↩ Undo`** & **`➤ Send`** with instant mode confirmation pills.
 - **Live EN & Bangla Voice Commands:** Speak `"delete last word"`, `"undo"`, `"পাঠিয়ে দাও"`, or `"নতুন লাইন"` hands-free with instant live action confirmation chips.
 
 ---
@@ -80,7 +80,7 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 | --- | --- | --- |
 | **`বাংলা (বাংলাদেশ)` · `বাংলা`** | **Pure Bangla** (`০-৯` or `0-9`) | `আজকে ৩টা ৩০ মিনিটে অফিসের মিটিং আছে।` *(150k BD lexicon · `RBLM v5` · `RBLR v2` · ITN · Auto-Punct)* |
 | **`বাংলা (বাংলাদেশ)` · `abc → বাংলা`** | **True Mixed Bangla + English** | `আজকে অফিসের GitHub update test করবো।` *(`RBCS v2` CRF keeps English, brands & acronyms untouched)* |
-| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.4 release today.` *(0.00% Bangla interference)* |
+| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.8 release today.` *(0.00% Bangla interference)* |
 
 ---
 
@@ -130,7 +130,7 @@ Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`*
 | **Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap Hub launcher), **Floating Voice Toolbar & Orb**, **Waveform & Orb Animations**, **Custom Instructions**, **Bluetooth Earbuds Audio**, AI & Voice Input, Language Models |
 | **Patches → Clipboard & Sharing** | **Unlimited Clipboard Character Limit**, atomic drag-to-reorder clips, Custom Columns (`1–10`), Quick-paste chip, Web Clipboard, LAN FTP |
 | **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, Help & feedback, `v40.8.0` footer |
-| **Voice typing → Rambler+ → Enhancements** | Floating Voice Toolbar & Orb, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 16 Waveforms & Commit Sweep, 5 Dictation Sounds, Voice Commands & Snippets, Per-Language Instructions, Fix & Learn 2.0, Dictation Insights 2.0 |
+| **Voice typing → Rambler+ → Enhancements** | Floating Voice Toolbar & Orb, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 22 Waveforms & Commit Sweep, 5 Dictation Sounds, Voice Commands & Snippets, Per-Language Instructions, Fix & Learn 2.0, Dictation Insights 2.0 |
 
 ### How it works
 
