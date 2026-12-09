@@ -207,6 +207,7 @@ final class GboardSettingsSearchIndexData {
             {25, R.string.gboard_patches_second_toolbar_edit_buttons_title, 0, 0},
             {25, R.string.gboard_patches_second_toolbar_position_title, R.string.gboard_patches_second_toolbar_position_summary, 0},
             {25, R.string.gboard_patches_second_toolbar_alignment_title, R.string.gboard_patches_second_toolbar_alignment_summary, 0},
+            {25, R.string.gboard_patches_second_toolbar_visible_count_title, R.string.gboard_patches_second_toolbar_visible_count_summary, 0},
             {25, R.string.gboard_patches_second_toolbar_icon_size_title, R.string.gboard_patches_second_toolbar_icon_size_summary, 0},
             {25, R.string.gboard_patches_second_toolbar_row_height_title, R.string.gboard_patches_second_toolbar_row_height_summary, 0},
             {26, R.string.gboard_patches_access_points_menu_title, R.string.gboard_patches_access_points_menu_summary, 1},
