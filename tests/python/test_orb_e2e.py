@@ -39,12 +39,23 @@ class OrbE2eHelperTests(unittest.TestCase):
           <node package="com.aidev2024.ramblerbangla" text="" content-desc="q" class="android.view.View" bounds="[0,1500][100,1620]" />
           <node package="com.aidev2024.ramblerbangla" text="" content-desc="w" class="android.view.View" bounds="[100,1500][200,1620]" />
           <node package="com.aidev2024.ramblerbangla" text="e" content-desc="" class="android.view.View" bounds="[200,1500][300,1620]" />
+          <node package="com.aidev2024.ramblerbangla" text="ক" content-desc="" class="android.view.View" bounds="[300,1500][400,1620]" />
           <node package="com.aidev2024.ramblerbangla" text="MIX · Bangla + English" content-desc="" class="android.widget.TextView" bounds="[300,800][700,880]" />
           <node package="com.android.contacts" text="a" content-desc="" class="android.widget.TextView" bounds="[0,100][100,200]" />
         </hierarchy>"""
         ns = orb_e2e.parse_nodes(xml)
-        self.assertEqual(orb_e2e.count_qwerty_keys(ns), 3)
+        self.assertEqual(orb_e2e.count_qwerty_keys(ns), 4)
         self.assertEqual(orb_e2e.extract_mode_pills(ns), ["MIX · Bangla + English"])
+        self.assertIsNone(orb_e2e.find_system_anr_action(ns))
+
+        anr_xml = """<hierarchy rotation="0">
+          <node package="android" text="Pixel Launcher isn't responding" content-desc="" class="android.widget.TextView" bounds="[137,1033][943,1100]" />
+          <node package="android" text="Close app" content-desc="" class="android.widget.Button" bounds="[71,1141][1009,1273]" />
+          <node package="android" text="Wait" content-desc="" class="android.widget.Button" bounds="[71,1273][1009,1405]" />
+        </hierarchy>"""
+        anr_btn = orb_e2e.find_system_anr_action(orb_e2e.parse_nodes(anr_xml))
+        self.assertIsNotNone(anr_btn)
+        self.assertEqual(anr_btn["text"], "Close app")
 
     def test_logcat_error_scanner_detects_fatal_anr_and_art_errors(self):
         clean = "12-09 01:00:00.000  1000  1000 I RamblerVoiceOrb: entered floating mode\n"
