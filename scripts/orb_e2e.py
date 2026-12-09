@@ -74,6 +74,7 @@ MODE_PILL_RE = re.compile(
     re.I,
 )
 QWERTY_LETTERS = set("qwertyuiopasdfghjklzxcvbnm")
+BANGLA_KEY_RE = re.compile(r"^[\u0980-\u09FF]{1,2}$")
 ART_ERROR_RE = re.compile(
     r"(VerifyError|Verifier rejected class|Rejecting class|Verification error|"
     r"Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|"
@@ -188,6 +189,7 @@ def toolbar_button_center(bounds, vertical, button_name):
 
 
 def count_qwerty_keys(ns, pkg=PKG):
+    """Count distinct visible full-keyboard character keys (Latin a-z or Bengali \u0980-\u09FF)."""
     seen = set()
     for n in ns:
         if n["pkg"] != pkg:
@@ -196,7 +198,7 @@ def count_qwerty_keys(ns, pkg=PKG):
             continue
         for val in (n["text"], n["desc"]):
             cand = (val or "").strip().lower()
-            if len(cand) == 1 and cand in QWERTY_LETTERS:
+            if (len(cand) == 1 and cand in QWERTY_LETTERS) or BANGLA_KEY_RE.match(cand):
                 seen.add(cand)
     return len(seen)
 
@@ -411,17 +413,24 @@ def try_enable_bangla_keyboards():
             return False
         tap(add_btn["cx"], add_btn["cy"], wait=1.5)
         ns = dismiss_system_dialogs(parse_nodes(snap("gboard-add-keyboard")), prefix="gboard-add-anr")
-        search = find_node(ns, r"^Search$", fields=("desc", "text")) or find_node(
-            ns, r"search", fields=("res", "desc")
+        search = (
+            find_node(ns, r"search\s+language|^search$", fields=("text", "desc"), pkg=PKG)
+            or find_node(ns, r"search", fields=("text", "desc", "res"), pkg=PKG)
         )
         if not search:
             RESULTS["bangla_setup"] = "skipped: search box not visible"
             return False
-        tap(search["cx"], search["cy"], wait=0.8)
+        tap(search["cx"], search["cy"], wait=1.0)
         adb("shell input text Bangla")
         time.sleep(1.5)
         ns = dismiss_system_dialogs(parse_nodes(snap("gboard-search-bangla")), prefix="gboard-search-anr")
-        bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)")
+        bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG)
+        if not bn_bd:
+            # Hide IME if it covered search results, then retry
+            adb("shell input keyevent 4")
+            time.sleep(1.0)
+            ns = dismiss_system_dialogs(parse_nodes(snap("gboard-search-bangla-back")), prefix="gboard-search-anr2")
+            bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG)
         if not bn_bd:
             RESULTS["bangla_setup"] = "skipped: Bangla (Bangladesh) not in search results"
             return False
