@@ -147,7 +147,7 @@ public final class GboardTopRowHostApiDocsFeature
                 "showSingleChoice(title, options, defaultIndex?)",
                 "string | null",
                 "Show a single-choice radio pop-up over the keyboard and return the chosen option (or null if cancelled).",
-                "Supports sequential chaining with showMultiChoice; optional defaultIndex pre-highlights a choice.",
+                "Supports multi-step sequential chaining; optional defaultIndex pre-highlights a choice.",
                 "const tone = showSingleChoice(\"Choose tone\", [\"Formal\", \"Friendly\", \"Concise\"], 0);\nif (!tone) return null;\nreturn \"Rewrite in a \" + tone + \" tone: \" + input;"));
         list.add(new ApiDocEntry(
                 CATEGORY_IO,

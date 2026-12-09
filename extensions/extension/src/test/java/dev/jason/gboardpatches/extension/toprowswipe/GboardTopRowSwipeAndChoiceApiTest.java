@@ -11,6 +11,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -24,6 +28,9 @@ import dev.jason.gboardpatches.extension.quickjs.QuickJsNgBridge;
  * Verifies restored Classic Top-Row Swipe (#138) and QuickJS interactive choice pop-up APIs
  * ({@code showSingleChoice} / {@code showMultiChoice}, #139).
  */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, manifest = Config.NONE)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 public final class GboardTopRowSwipeAndChoiceApiTest {
     @After
     public void tearDown() {
