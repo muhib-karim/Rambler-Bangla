@@ -878,18 +878,18 @@ def main():
     if not toolbar:
         fail(1, "Floating toolbar did not return after closing Gboard Languages screen")
 
-    # 6c. Toolbar Settings gear button opens Rambler Enhancements (Voice Orb section) directly!
+    # 6c. v40.10.0: Toolbar Settings gear button defaults to normal Gboard Settings home!
     gx, gy = toolbar_button_center(toolbar["b"], True, "settings")
     tap(gx, gy, wait=1.8)
     ns_tb_set = dismiss_system_dialogs(parse_nodes(snap("toolbar-settings-opened")), prefix="tb-set-anr")
     tb_set_ok = bool(find_node(
         ns_tb_set,
-        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
+        r"Preferences|Theme|Text correction|Glide typing|Voice typing|Patches",
         pkg=PKG,
-    ))
+    )) and not bool(find_node(ns_tb_set, r"Live border preview", pkg=PKG))
     RESULTS["toolbar_settings_button_opened"] = tb_set_ok
     if not tb_set_ok:
-        fail(1, "Tapping Toolbar Settings gear did not open Voice Orb settings")
+        fail(1, "Tapping Toolbar Settings gear did not open normal Gboard Settings home")
     toolbar = None
     for back_try in range(3):
         adb("shell input keyevent 4")
@@ -906,7 +906,7 @@ def main():
             if toolbar:
                 break
     if not toolbar:
-        fail(1, "Floating toolbar did not return after closing Voice Orb settings")
+        fail(1, "Floating toolbar did not return after closing Gboard Settings")
 
     # 7. Shrink to Circular Orb Mode 3.0 + verify default Auto-hide blooms Split Wings ([ ⌫ ] ( 🎙️ ) [ ➤ ])
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
