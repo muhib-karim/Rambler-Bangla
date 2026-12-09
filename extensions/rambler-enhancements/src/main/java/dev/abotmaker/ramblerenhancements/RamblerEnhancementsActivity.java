@@ -3186,9 +3186,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                 isCustomOrder ? "Custom · Reset" : "Default",
                 true,
                 () -> {
-                    RamblerEnhancementsSettings.resetFloatingToolbarButtonOrder(this);
-                    RamblerVoiceOrbRuntime.refreshToolbarButtonOrderFromSettings(this);
-                    showToast("Floating Toolbar button order reset to default.");
+                    boolean resetOk = RamblerEnhancementsSettings.resetFloatingToolbarButtonOrder(this);
+                    if (resetOk) {
+                        RamblerVoiceOrbRuntime.refreshToolbarButtonOrderFromSettings(this);
+                        showToast("Floating Toolbar button order reset to default.");
+                    } else {
+                        showToast("Could not reset Floating Toolbar button order.");
+                    }
                     refreshUi();
                 });
 
@@ -3287,19 +3291,27 @@ public final class RamblerEnhancementsActivity extends Activity {
         seekBar.setMax(maxPct - minPct);
         seekBar.setProgress(clampedInit - minPct);
         seekBar.setContentDescription("Idle Orb dim level slider");
+        final boolean[] trackingTouch = {false};
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int pct = minPct + progress;
                 valueBadge.setText(pct + "%");
+                if (fromUser && !trackingTouch[0]) {
+                    RamblerEnhancementsSettings.writeOrbIdleDimAlpha(
+                            RamblerEnhancementsActivity.this, pct / 100f);
+                    RamblerVoiceOrbRuntime.refreshIdleDimFromSettings(RamblerEnhancementsActivity.this);
+                }
             }
 
             @Override
             public void onStartTrackingTouch(SeekBar bar) {
+                trackingTouch[0] = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar bar) {
+                trackingTouch[0] = false;
                 int pct = minPct + bar.getProgress();
                 RamblerEnhancementsSettings.writeOrbIdleDimAlpha(
                         RamblerEnhancementsActivity.this, pct / 100f);

@@ -1410,8 +1410,14 @@ public final class RamblerVoiceOrbRuntime {
             public void onButtonOrderChanged(int[] newOrder) {
                 Context ctx = toolbar.getContext();
                 String csv = RamblerEnhancementsSettings.formatToolbarButtonOrderIds(newOrder);
-                RamblerEnhancementsSettings.writeFloatingToolbarButtonOrder(ctx, csv);
-                showCommandFeedbackPillOnMain("Toolbar order saved", null, LANGUAGE_FEEDBACK_PILL_DURATION_MS);
+                boolean saved = RamblerEnhancementsSettings.writeFloatingToolbarButtonOrder(ctx, csv);
+                if (saved) {
+                    showCommandFeedbackPillOnMain("Toolbar order saved", null, LANGUAGE_FEEDBACK_PILL_DURATION_MS);
+                } else {
+                    toolbar.setButtonOrder(RamblerEnhancementsSettings.parseToolbarButtonOrderIds(
+                            RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(ctx)));
+                    showCommandFeedbackPillOnMain("Could not save toolbar order", null, LANGUAGE_FEEDBACK_PILL_DURATION_MS);
+                }
             }
 
             @Override
@@ -3142,6 +3148,7 @@ public final class RamblerVoiceOrbRuntime {
                 if (triggerAutoShow) {
                     backspaceChipAutoActive = true;
                     scheduleBackspaceChipAutoHide();
+                    wakeOrbFromIdleDimOnMain(uiCtx);
                 }
                 if (!backspaceChipAutoActive) {
                     showBackspace = false;

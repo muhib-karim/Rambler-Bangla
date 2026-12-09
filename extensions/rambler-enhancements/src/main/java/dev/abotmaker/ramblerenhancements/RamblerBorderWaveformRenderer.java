@@ -1160,9 +1160,10 @@ public final class RamblerBorderWaveformRenderer {
         float maxRippleOutPx = (3.0f + 2.6f * clamp(envelope, 0.0f, 1.0f)) * compactScale * density;
 
         // 3 voice-accelerated expanding sonar waves outward from the Orb/Toolbar perimeter
-        float speed = 0.56f + 0.72f * envelope;
+        // Uses monotonic accumulated phase so speech pauses never jump sonar rings backward.
+        float sonarProgress = phase * 0.16f;
         for (int r = 0; r < 3; r++) {
-            float p = positiveMod(time * speed + (r / 3.0f), 1.0f);
+            float p = positiveMod(sonarProgress + (r / 3.0f), 1.0f);
             float easeOut = 1.0f - (1.0f - p) * (1.0f - p);
             float fade = smoothstep(0.0f, 0.14f, p) * (1.0f - smoothstep(0.22f, 1.0f, p));
             float a = fade * (0.48f + 0.48f * envelope) * effectiveOpacity;
@@ -1177,7 +1178,7 @@ public final class RamblerBorderWaveformRenderer {
 
         // Dual diametrically opposed rotating sonar radar arcs with crisp leading pips
         float arcLen = perimeterLength * (0.20f + 0.10f * envelope);
-        float travel = (time * (0.58f + 0.45f * slowEnvelope)) * perimeterLength;
+        float travel = (phase * 0.15f) * perimeterLength;
         for (int b = 0; b < 2; b++) {
             float startD = travel + b * (perimeterLength * 0.5f);
             if (extractWrappedSegment(startD, arcLen, segmentPath)) {
@@ -1237,7 +1238,7 @@ public final class RamblerBorderWaveformRenderer {
 
         // 8 equidistant radiant Claude starburst rays flaring radially along the contour
         int rays = 8;
-        float rotDist = (time * (0.24f + 0.32f * slowEnvelope)) * perimeterLength;
+        float rotDist = (phase * 0.075f) * perimeterLength;
         float maxRayOut = (2.2f + 2.8f * clamp(pulse, 0.0f, 1.0f)) * compactScale * density;
         for (int r = 0; r < rays; r++) {
             float d = rotDist + (r * perimeterLength) / rays;
@@ -1273,7 +1274,7 @@ public final class RamblerBorderWaveformRenderer {
         int slotBaseRgb = HexDotScopeRenderer.packRgb(listenBaseRgb[0], listenBaseRgb[1], listenBaseRgb[2]);
         int slotCoreRgb = HexDotScopeRenderer.packRgb(listenCoreRgb[0], listenCoreRgb[1], listenCoreRgb[2]);
         SweepGradient gem = ensureGeminiGradient(useBrand, slotBaseRgb, slotCoreRgb);
-        float angleDeg = (time * (82.0f + 115.0f * slowEnvelope)) % 360.0f;
+        float angleDeg = (phase * 26.0f) % 360.0f;
         shaderMatrix.setRotate(angleDeg, cachedCx, cachedCy);
         gem.setLocalMatrix(shaderMatrix);
         shaderPaint.setShader(gem);
@@ -1298,7 +1299,7 @@ public final class RamblerBorderWaveformRenderer {
         // 3 orbiting 4-point Gemini starlight glints pulsing with speech
         int glintRgb = useBrand ? (isDark ? 0xEEF6FF : 0x3B62D6) : coreRgb;
         for (int s = 0; s < 3; s++) {
-            float d = (time * (0.48f + 0.24f * slowEnvelope) + s / 3.0f) * perimeterLength;
+            float d = (phase * 0.12f + s / 3.0f) * perimeterLength;
             sampleContour(d, posScratch, normalScratch);
             float twinkle = 0.55f + 0.45f * (float) Math.sin(time * 5.2f + s * 2.1f);
             float starR = (3.0f + 2.4f * pulse * twinkle) * compactScale * density;

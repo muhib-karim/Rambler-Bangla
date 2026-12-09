@@ -312,13 +312,13 @@ final class RamblerAiBrandWaveformRenderer {
             }
         }
 
-        // 4 expanding concentric elliptical sonar rings
+        // 4 expanding concentric elliptical sonar rings (monotonic accumulated phase avoids backward jumps on pause)
         int ringCount = 4;
-        float speed = isProcessing ? 0.58f : (0.52f + 0.68f * envelope);
+        float sonarProgress = isProcessing ? (time * 0.58f) : (phase * 0.22f);
         for (int r = 0; r < ringCount; r++) {
             float p = reduceMotion
                     ? ((r + 0.5f) / ringCount)
-                    : positiveMod(time * speed + (r / (float) ringCount), 1.0f);
+                    : positiveMod(sonarProgress + (r / (float) ringCount), 1.0f);
             float ease = 1.0f - (1.0f - p) * (1.0f - p);
             float rx = Math.max(4.0f * density, maxRx * (0.14f + 0.86f * ease));
             float ry = Math.max(3.0f * density, maxRy * (0.22f + 0.78f * ease));
@@ -456,7 +456,7 @@ final class RamblerAiBrandWaveformRenderer {
         float baseRayLen = Math.min(bounds.height() * 0.36f, 16.5f * density)
                 * (isProcessing ? (0.86f + 0.18f * breath) : (0.72f + 0.46f * envelope));
         float innerR = baseRayLen * 0.24f;
-        float rotRad = reduceMotion ? 0.20f : (time * (isProcessing ? 0.92f : (0.65f + 0.85f * envelope)));
+        float rotRad = reduceMotion ? 0.20f : (isProcessing ? (time * 0.92f) : (phase * 0.28f));
 
         // Warm ambient halo behind the Claude starburst
         if (glowScale > 0.01f) {
@@ -528,7 +528,7 @@ final class RamblerAiBrandWaveformRenderer {
         float halfH = heightDp * 0.5f;
 
         LinearGradient grad = ensureGeminiGradient(useBrandPalette, baseColor, coreColor);
-        float shiftPx = reduceMotion ? 0.0f : (time * (isProcessing ? 92.0f : (76.0f + 80.0f * envelope)) * density);
+        float shiftPx = reduceMotion ? 0.0f : ((isProcessing ? (time * 92.0f) : (phase * 28.0f)) * density);
         shaderMatrix.reset();
         shaderMatrix.setScale(Math.max(48.0f, spanX * 0.85f), 1.0f);
         shaderMatrix.postTranslate(startX + shiftPx, 0.0f);

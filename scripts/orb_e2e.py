@@ -679,7 +679,7 @@ def main():
     ns_tb_set = dismiss_system_dialogs(parse_nodes(snap("toolbar-settings-opened")), prefix="tb-set-anr")
     tb_set_ok = bool(find_node(
         ns_tb_set,
-        r"Live border preview|Orb & toolbar border animation|Floating Voice Toolbar|Orb quick chips|Idle Orb dim level",
+        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
         pkg=PKG,
     ))
     RESULTS["toolbar_settings_button_opened"] = tb_set_ok
@@ -936,7 +936,7 @@ def main():
     ns_orb_set = dismiss_system_dialogs(parse_nodes(snap("orb-wheel-settings-opened")), prefix="orb-set-anr")
     orb_set_ok = bool(find_node(
         ns_orb_set,
-        r"Live border preview|Orb & toolbar border animation|Floating Voice Toolbar|Orb quick chips|Idle Orb dim level",
+        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
         pkg=PKG,
     ))
     RESULTS["radial_wheel_open_settings"] = orb_set_ok
