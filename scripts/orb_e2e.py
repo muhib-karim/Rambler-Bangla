@@ -357,7 +357,7 @@ def configure_orb_settings():
         fail(1, "v40.5.0 'Orb quick chips' control not found in voice_orb settings")
     RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search chip", pkg=PKG))
     RESULTS["orb_idle_dim_toggle_visible"] = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
-    RESULTS["orb_edge_snap_toggle_visible"] = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
+    edge_visible = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
 
     tap(chips_row["cx"], chips_row["cy"], wait=1.0)
     dlg_ns = dismiss_system_dialogs(parse_nodes(snap("orb-chips-dialog")), prefix="orb-dlg-anr")
@@ -369,22 +369,34 @@ def configure_orb_settings():
     RESULTS["orb_chips_set_always"] = bool(find_node(after_ns, r"^Always$", pkg=PKG))
     if not RESULTS["orb_chips_set_always"]:
         fail(1, "Orb quick chips did not update to 'Always'")
+    if not edge_visible:
+        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.72), w // 2, int(h * 0.35)))
+        time.sleep(0.8)
+        edge_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-edge-snap")), prefix="orb-edge-anr")
+        edge_visible = bool(find_node(edge_ns, r"Magnetic edge snap", pkg=PKG))
+    RESULTS["orb_edge_snap_toggle_visible"] = edge_visible
 
 
 def try_enable_bangla_keyboards():
     """Best-effort add Bangla (Bangladesh) MIX + Pure Bangla via Gboard Settings UI."""
     try:
-        adb("shell monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
-        time.sleep(3.5)
+        # Clear RamblerEnhancementsActivity from the task so LauncherActivity opens Gboard Settings.
+        adb(
+            "shell am start -W --activity-clear-task -n "
+            "%s/com.google.android.libraries.inputmethod.launcher.LauncherActivity" % PKG
+        )
+        time.sleep(3.0)
         ns = dismiss_system_dialogs(parse_nodes(snap("gboard-settings-home")), prefix="gboard-home-anr")
-        # Dismiss onboarding Done/Skip if shown
-        for _ in range(3):
+        # Dismiss onboarding Done/Skip/Allow if shown
+        for _ in range(4):
             if find_node(ns, r"^Languages$"):
                 break
-            btn = find_node(ns, r"^(Done|Skip|Get started|Continue)$")
+            btn = find_node(ns, r"^(Done|Skip|Get started|Continue|Allow|Next)$")
             if btn:
                 tap(btn["cx"], btn["cy"], wait=2.0)
-                ns = parse_nodes(snap("gboard-settings-post-onboard"))
+                ns = dismiss_system_dialogs(
+                    parse_nodes(snap("gboard-settings-post-onboard")), prefix="gboard-onboard-anr"
+                )
             else:
                 break
         langs_row = find_node(ns, r"^Languages$")
@@ -392,13 +404,13 @@ def try_enable_bangla_keyboards():
             RESULTS["bangla_setup"] = "skipped: Languages row not visible"
             return False
         tap(langs_row["cx"], langs_row["cy"], wait=1.5)
-        ns = parse_nodes(snap("gboard-languages"))
+        ns = dismiss_system_dialogs(parse_nodes(snap("gboard-languages")), prefix="gboard-langs-anr")
         add_btn = find_node(ns, r"Add keyboard")
         if not add_btn:
             RESULTS["bangla_setup"] = "skipped: Add keyboard button not visible"
             return False
         tap(add_btn["cx"], add_btn["cy"], wait=1.5)
-        ns = parse_nodes(snap("gboard-add-keyboard"))
+        ns = dismiss_system_dialogs(parse_nodes(snap("gboard-add-keyboard")), prefix="gboard-add-anr")
         search = find_node(ns, r"^Search$", fields=("desc", "text")) or find_node(
             ns, r"search", fields=("res", "desc")
         )
@@ -408,15 +420,19 @@ def try_enable_bangla_keyboards():
         tap(search["cx"], search["cy"], wait=0.8)
         adb("shell input text Bangla")
         time.sleep(1.5)
-        ns = parse_nodes(snap("gboard-search-bangla"))
+        ns = dismiss_system_dialogs(parse_nodes(snap("gboard-search-bangla")), prefix="gboard-search-anr")
         bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)")
         if not bn_bd:
             RESULTS["bangla_setup"] = "skipped: Bangla (Bangladesh) not in search results"
             return False
         tap(bn_bd["cx"], bn_bd["cy"], wait=2.0)
-        ns = parse_nodes(snap("gboard-bangla-layouts"))
-        # Select Pure Bangla alongside default abc -> বাংলা if present
-        pure_bn = find_node(ns, r"^বাংলা$|Bangla$", fields=("text", "desc"))
+        ns = dismiss_system_dialogs(parse_nodes(snap("gboard-bangla-layouts")), prefix="gboard-layouts-anr")
+        # Ensure BOTH abc -> বাংলা (MIX) and বাংলা (Pure Bangla) are enabled
+        mix_bn = find_node(ns, r"abc\s*[→\-]\s*বাংলা|Bangla\s*\(abc", fields=("text", "desc"))
+        if mix_bn and not mix_bn["selected"] and not mix_bn["checked"]:
+            tap(mix_bn["cx"], mix_bn["cy"], wait=0.8)
+            ns = parse_nodes(snap("gboard-bangla-mix-selected"))
+        pure_bn = find_node(ns, r"^বাংলা$|^Bangla$", fields=("text", "desc"))
         if pure_bn and not pure_bn["selected"] and not pure_bn["checked"]:
             tap(pure_bn["cx"], pure_bn["cy"], wait=0.8)
             ns = parse_nodes(snap("gboard-bangla-layouts-selected"))
@@ -425,7 +441,7 @@ def try_enable_bangla_keyboards():
             RESULTS["bangla_setup"] = "skipped: Done button not visible on layout picker"
             return False
         tap(done_btn["cx"], done_btn["cy"], wait=1.5)
-        after_ns = parse_nodes(snap("gboard-languages-after"))
+        after_ns = dismiss_system_dialogs(parse_nodes(snap("gboard-languages-after")), prefix="gboard-after-anr")
         has_bn = bool(find_node(after_ns, r"Bangla|Bengali|বাংলা"))
         RESULTS["bangla_setup"] = "enabled" if has_bn else "unconfirmed"
         return has_bn
