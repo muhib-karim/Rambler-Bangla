@@ -3,9 +3,10 @@
 
 Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   1. Registers, enables, and selects the Rambler Bangla IME.
-  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.5.0
-     Orb Mode 2.0 controls render cleanly and switches Orb quick chips to
-     "Always visible" so both twin satellite chips (`⌫` & `➤`) are exercised.
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.6.0
+     Orb Mode 2.5 controls (`Orb quick chips` defaulting to `Always ready`,
+     `Send / Search wing on right`, `Swipe to dock on screen edge`, `Auto-dim`,
+     `Magnetic edge snap`).
   3. Attempts to add Bangla (Bangladesh) keyboards (`abc → বাংলা` MIX + `বাংলা`)
      via Gboard's Languages settings so multi-language switching is tested live.
   4. Opens a text field (Contacts "Create contact"), verifies stock QWERTY keys
@@ -67,6 +68,7 @@ HORIZONTAL_SLOT_FRACS = {
 
 TOOLBAR_DESC_RE = r"Rambler Floating Voice Toolbar"
 ORB_DESC_RE = r"Rambler Voice Orb"
+EDGE_HANDLE_DESC_RE = r"Rambler docked handle"
 BACKSPACE_CHIP_DESC_RE = r"^Delete character$"
 SEND_CHIP_DESC_RE = r"^Send or submit$"
 MODE_PILL_RE = re.compile(
@@ -317,7 +319,7 @@ def dismiss_system_dialogs(ns, prefix="dismiss-dialog", max_attempts=4):
 
 
 def configure_orb_settings():
-    """Verify v40.5.0 Orb settings screen and set quick chips to Always visible."""
+    """Verify v40.6.0 Orb Mode 2.5 settings (Always ready default + Side-Dock toggle)."""
     adb("root")
     time.sleep(2)
     adb("wait-for-device")
@@ -356,27 +358,28 @@ def configure_orb_settings():
         chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
-        fail(1, "v40.5.0 'Orb quick chips' control not found in voice_orb settings")
-    RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search chip", pkg=PKG))
-    RESULTS["orb_idle_dim_toggle_visible"] = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
+        fail(1, "v40.6.0 'Orb quick chips' control not found in voice_orb settings")
+    # v40.6.0 defaults directly to 'Always ready' — verify out of the box without changing settings!
+    always_ready = bool(find_node(ns, r"^Always ready$", pkg=PKG))
+    RESULTS["orb_chips_default_always_ready"] = always_ready
+    if not always_ready:
+        fail(1, "v40.6.0 'Orb quick chips' should default to 'Always ready'")
+    RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search", pkg=PKG))
+    side_dock_visible = bool(find_node(ns, r"Swipe to dock on screen edge", pkg=PKG))
+    idle_dim_visible = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
     edge_visible = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
-
-    tap(chips_row["cx"], chips_row["cy"], wait=1.0)
-    dlg_ns = dismiss_system_dialogs(parse_nodes(snap("orb-chips-dialog")), prefix="orb-dlg-anr")
-    always_opt = find_node(dlg_ns, r"^Always visible$")
-    if not always_opt:
-        fail(1, "'Always visible' option missing in Orb backspace chip dialog")
-    tap(always_opt["cx"], always_opt["cy"], wait=1.0)
-    after_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-always")), prefix="orb-always-anr")
-    RESULTS["orb_chips_set_always"] = bool(find_node(after_ns, r"^Always$", pkg=PKG))
-    if not RESULTS["orb_chips_set_always"]:
-        fail(1, "Orb quick chips did not update to 'Always'")
-    if not edge_visible:
-        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.72), w // 2, int(h * 0.35)))
-        time.sleep(0.8)
-        edge_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-edge-snap")), prefix="orb-edge-anr")
-        edge_visible = bool(find_node(edge_ns, r"Magnetic edge snap", pkg=PKG))
+    if not (side_dock_visible and idle_dim_visible and edge_visible):
+        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.74), w // 2, int(h * 0.30)))
+        time.sleep(0.9)
+        scroll_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-edge-snap")), prefix="orb-edge-anr")
+        side_dock_visible = side_dock_visible or bool(find_node(scroll_ns, r"Swipe to dock on screen edge", pkg=PKG))
+        idle_dim_visible = idle_dim_visible or bool(find_node(scroll_ns, r"Auto-dim idle Orb", pkg=PKG))
+        edge_visible = edge_visible or bool(find_node(scroll_ns, r"Magnetic edge snap", pkg=PKG))
+    RESULTS["orb_side_dock_toggle_visible"] = side_dock_visible
+    RESULTS["orb_idle_dim_toggle_visible"] = idle_dim_visible
     RESULTS["orb_edge_snap_toggle_visible"] = edge_visible
+    if not side_dock_visible:
+        fail(1, "v40.6.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
 
 
 def try_enable_bangla_keyboards():
@@ -424,13 +427,17 @@ def try_enable_bangla_keyboards():
         adb("shell input text Bangla")
         time.sleep(1.5)
         ns = dismiss_system_dialogs(parse_nodes(snap("gboard-search-bangla")), prefix="gboard-search-anr")
-        bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG)
+        bn_bd = find_node(
+            ns, r"বাংলা\s*\(বাংলাদেশ\)|Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG
+        )
         if not bn_bd:
             # Hide IME if it covered search results, then retry
             adb("shell input keyevent 4")
             time.sleep(1.0)
             ns = dismiss_system_dialogs(parse_nodes(snap("gboard-search-bangla-back")), prefix="gboard-search-anr2")
-            bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG)
+            bn_bd = find_node(
+                ns, r"বাংলা\s*\(বাংলাদেশ\)|Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)", pkg=PKG
+            )
         if not bn_bd:
             RESULTS["bangla_setup"] = "skipped: Bangla (Bangladesh) not in search results"
             return False
@@ -619,11 +626,11 @@ def main():
     RESULTS["toolbar_lang_cycles_zero_flash"] = cycles
     RESULTS["mode_pills_seen"] = pills_seen
 
-    # 7. Shrink to Circular Orb Mode 2.0 + verify Twin Satellite Chips (⌫ & ➤)
+    # 7. Shrink to Circular Orb Mode 2.5 + verify default Split Wings ([ ⌫ ] ( 🎙️ ) [ ➤ ])
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
     sx, sy = toolbar_button_center(toolbar["b"], True, "shrink")
     tap(sx, sy, wait=1.1)
-    ns = parse_nodes(snap("shrunk-orb-with-chips"))
+    ns = parse_nodes(snap("shrunk-orb-with-split-wings"))
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb:
         fail(1, "Circular Rambler Voice Orb did not appear after tapping Shrink")
@@ -637,11 +644,18 @@ def main():
     RESULTS["orb_backspace_chip_visible"] = bool(del_chip)
     RESULTS["orb_send_chip_visible"] = bool(send_chip)
     if not del_chip:
-        fail(1, "Orb 'Delete character' satellite chip not visible in Always mode")
+        fail(1, "Orb 'Delete character' left wing not immediately visible out of the box")
     if not send_chip:
-        fail(1, "Orb 'Send or submit' satellite chip not visible in Always mode")
+        fail(1, "Orb 'Send or submit' right wing not immediately visible out of the box")
+    RESULTS["orb_split_wings_left_right"] = bool(del_chip["cx"] < send_chip["cx"])
+    if not RESULTS["orb_split_wings_left_right"]:
+        fail(
+            1,
+            "Expected ⌫ on LEFT and ➤ on RIGHT, got del_cx=%d send_cx=%d"
+            % (del_chip["cx"], send_chip["cx"]),
+        )
 
-    # Tap ⌫ satellite chip -> deletes one more char ('ramble' -> 'rambl')
+    # Tap ⌫ left wing -> deletes one more char ('ramble' -> 'rambl')
     tap(del_chip["cx"], del_chip["cy"], wait=0.9)
     ns = parse_nodes(snap("after-orb-chip-backspace"))
     txt = read_first_edit_text(ns, field_res)
@@ -651,15 +665,15 @@ def main():
     if count_qwerty_keys(ns) != 0:
         fail(1, "Full QWERTY keyboard appeared after Orb ⌫ chip tap")
 
-    # 8. Free 2D drag of Circular Orb to center of screen (prepares clean room for Radial Wheel)
+    # 8. Free 2D drag of Circular Orb to center of screen & verify symmetrical [ ⌫ ] ( 🎙️ ) [ ➤ ]
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     sw, sh_px = get_screen_size()
     target_x = sw // 2
     target_y = int(sh_px * 0.50)
     if math.hypot(target_x - orb["cx"], target_y - orb["cy"]) < 140:
-        target_x = int(sw * 0.70)
-        target_y = int(sh_px * 0.42)
-    fast_drag(orb["cx"], orb["cy"], target_x, target_y, duration_ms=240, wait=1.0)
+        target_x = int(sw * 0.65)
+        target_y = int(sh_px * 0.45)
+    fast_drag(orb["cx"], orb["cy"], target_x, target_y, duration_ms=260, wait=1.0)
     ns = parse_nodes(snap("orb-after-drag"))
     orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
     if not orb_moved:
@@ -670,6 +684,55 @@ def main():
         fail(1, "Circular Orb did not move enough during drag (dist=%.1fpx)" % moved_dist)
     if count_qwerty_keys(ns) != 0:
         fail(1, "Full QWERTY keyboard appeared after dragging Orb")
+    del_mid = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    send_mid = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    if not del_mid or not send_mid or not (del_mid["cx"] < orb_moved["cx"] < send_mid["cx"]):
+        fail(1, "Centered Orb split wings did not flank Orb (left ⌫ < orb < right ➤)")
+    RESULTS["orb_centered_split_wings"] = True
+
+    # 8b. Swipe-to-Edge Side-Dock Handle (Orb -> Right edge -> vertical slide -> Tap to reopen!)
+    fast_drag(orb_moved["cx"], orb_moved["cy"], sw - 1, orb_moved["cy"], duration_ms=220, wait=1.0)
+    ns = parse_nodes(snap("orb-edge-docked-right"))
+    handle = find_node(ns, EDGE_HANDLE_DESC_RE, fields=("desc",), pkg=PKG)
+    if not handle:
+        fail(1, "Swiping Circular Orb into right screen edge did not dock Side Handle")
+    if handle["b"][2] < sw - 16:
+        fail(1, "Right-docked handle not flush against right bezel: bounds=%r" % (handle["b"],))
+    if find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG):
+        fail(1, "Circular Orb remained visible while edge-docked")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared when edge-docking Orb")
+    RESULTS["orb_edge_dock_right"] = True
+
+    # Vertical slide along right edge
+    old_h_cy = handle["cy"]
+    fast_drag(handle["cx"], old_h_cy, handle["cx"], max(260, old_h_cy - 220), duration_ms=260, wait=0.9)
+    ns = parse_nodes(snap("orb-edge-docked-slid-up"))
+    handle_slid = find_node(ns, EDGE_HANDLE_DESC_RE, fields=("desc",), pkg=PKG)
+    if not handle_slid or abs(handle_slid["cy"] - old_h_cy) < 50:
+        fail(1, "Vertical slide along screen edge did not move docked handle")
+    RESULTS["edge_handle_vertical_slide"] = True
+
+    # Tap docked handle -> reopens Circular Orb + Split Wings cleanly!
+    tap(handle_slid["cx"], handle_slid["cy"], wait=1.0)
+    ns = parse_nodes(snap("orb-undocked-from-right"))
+    orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb_moved:
+        fail(1, "Tapping docked Side Handle did not reopen Circular Orb")
+    if not find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG) or not find_node(
+        ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG
+    ):
+        fail(1, "Split wings did not reappear after undocking Circular Orb")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared after undocking Circular Orb")
+    RESULTS["orb_edge_undock_tap"] = True
+
+    # Re-center Orb for Radial Wheel checks
+    fast_drag(orb_moved["cx"], orb_moved["cy"], sw // 2, int(sh_px * 0.50), duration_ms=260, wait=0.9)
+    ns = parse_nodes(snap("orb-recentered-for-wheel"))
+    orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb_moved:
+        fail(1, "Circular Orb lost while recentering for Radial Wheel")
 
     # 9. GTA 5 Radial Wheel: zero-flash language switch (left 9 o'clock wedge when Bangla enabled)
     wheel_radius = max(160, int(round(orb_moved["w"] * 1.15)))
@@ -718,6 +781,25 @@ def main():
     if count_qwerty_keys(ns) != 0:
         fail(1, "Full QWERTY keyboard appeared after Radial Wheel Expand Toolbar")
     RESULTS["radial_wheel_expand_toolbar"] = True
+
+    # 10b. Push Full Floating Voice Toolbar into LEFT screen edge -> docks flush left -> swipe in reopens Toolbar!
+    fast_drag(toolbar["cx"], toolbar["cy"], 1, toolbar["cy"], duration_ms=220, wait=1.0)
+    ns = parse_nodes(snap("toolbar-edge-docked-left"))
+    tb_handle = find_node(ns, EDGE_HANDLE_DESC_RE, fields=("desc",), pkg=PKG)
+    if not tb_handle or tb_handle["b"][0] > 16:
+        fail(1, "Pushing Full Floating Toolbar into left edge did not dock left Side Handle")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared when edge-docking Floating Toolbar")
+    RESULTS["toolbar_edge_dock_left"] = True
+
+    fast_drag(tb_handle["cx"], tb_handle["cy"], tb_handle["cx"] + 160, tb_handle["cy"], duration_ms=180, wait=1.0)
+    ns = parse_nodes(snap("toolbar-undocked-swipe-in"))
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar:
+        fail(1, "Swiping inward from left-docked handle did not reopen Full Floating Toolbar")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared after undocking Floating Toolbar")
+    RESULTS["toolbar_edge_undock_swipe"] = True
 
     # 11. Shrink back -> Radial Wheel 6 o'clock Full Keyboard restores stock QWERTY cleanly
     sx, sy = toolbar_button_center(toolbar["b"], toolbar["h"] > toolbar["w"], "shrink")

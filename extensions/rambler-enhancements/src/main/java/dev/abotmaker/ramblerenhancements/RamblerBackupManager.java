@@ -241,6 +241,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readOrbIdleDimEnabled(context));
             behavior.put("orbEdgeSnapEnabled",
                     RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(context));
+            behavior.put("orbSideDockEnabled",
+                    RamblerEnhancementsSettings.readOrbSideDockEnabled(context));
             behavior.put("radialWheelQuickActionsEnabled",
                     RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
             behavior.put("rowSwipeUndoEnabled",
@@ -805,6 +807,13 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "orbEdgeSnapEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_ORB_EDGE_SNAP_ENABLED));
+                }
+                if (behavior.has("orbSideDockEnabled")) {
+                    RamblerEnhancementsSettings.writeOrbSideDockEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "orbSideDockEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_ORB_SIDE_DOCK_ENABLED));
                 }
                 if (behavior.has("radialWheelQuickActionsEnabled")) {
                     RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(

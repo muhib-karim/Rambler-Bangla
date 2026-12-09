@@ -50,9 +50,18 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     public static final float ORB_TOTAL_SIZE_DP = ORB_DIAMETER_DP + AURA_MARGIN_DP * 2f; // 72dp
     public static final float PILL_THICKNESS_DP = 54f;
 
+    public static final int EDGE_DOCK_NONE = 0;
+    public static final int EDGE_DOCK_LEFT = -1;
+    public static final int EDGE_DOCK_RIGHT = 1;
+
     public static final long LONG_PRESS_DELAY_MS = 185L;
     public static final long BACKSPACE_INITIAL_DELAY_MS = 380L;
     public static final long BACKSPACE_REPEAT_INTERVAL_MS = 55L;
+    static final float EDGE_DOCK_PUSH_DP = 16f;
+    static final float EDGE_DOCK_MAX_OVERSCROLL_DP = 28f;
+    static final float EDGE_DOCK_FLING_DP_PER_SEC = 1200f;
+    static final float EDGE_DOCK_FLING_NEAR_EDGE_DP = 36f;
+    static final float EDGE_DOCK_FLING_MIN_DX_DP = 48f;
 
     private static final int DEFAULT_ACCENT = 0xFF4285F4;
     private static final int BANGLA_MODE_TINT = 0xFF10B981;
@@ -91,6 +100,8 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         void onDragStarted();
 
         void onDragFinished(int finalLeftPx, int finalTopPx, boolean isShrunkOrb);
+
+        void onEdgeDockRequested(int side, int centerYPx, boolean isShrunkOrb);
     }
 
     private final float density;
@@ -148,6 +159,13 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private float lastRawY = 0f;
     private float downOverlayX = 0f;
     private float downOverlayY = 0f;
+    private long prevMoveTimeMs = 0L;
+    private float prevMoveRawX = 0f;
+    private float prevMoveRawY = 0f;
+    private float dragVxPxPerSec = 0f;
+    private float dragVyPxPerSec = 0f;
+    private boolean sideDockEnabled = true;
+    private int edgeDockPreviewSide = EDGE_DOCK_NONE;
 
     private final Runnable orbWheelRunnable = new Runnable() {
         @Override
@@ -282,6 +300,14 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             dragBounds.set(bounds);
         } else {
             dragBounds.setEmpty();
+        }
+    }
+
+    public void setSideDockEnabled(boolean enabled) {
+        this.sideDockEnabled = enabled;
+        if (!enabled && edgeDockPreviewSide != EDGE_DOCK_NONE) {
+            edgeDockPreviewSide = EDGE_DOCK_NONE;
+            setAlpha(1.0f);
         }
     }
 
@@ -437,6 +463,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         backspaceRepeated = false;
         pressedButton = BTN_NONE;
         orbPressed = false;
+        edgeDockPreviewSide = EDGE_DOCK_NONE;
+        dragVxPxPerSec = 0f;
+        dragVyPxPerSec = 0f;
+        setAlpha(1.0f);
         setTranslationX(0f);
         setTranslationY(0f);
         if (wasWheel && listener != null) {
@@ -506,6 +536,9 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         wheelOpen = false;
         pressedButton = BTN_NONE;
         orbPressed = false;
+        edgeDockPreviewSide = EDGE_DOCK_NONE;
+        dragVxPxPerSec = 0f;
+        dragVyPxPerSec = 0f;
     }
 
     private void layoutContourAndButtons(int width, int height) {
@@ -607,6 +640,12 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         downRawY = event.getRawY();
         lastRawX = downRawX;
         lastRawY = downRawY;
+        prevMoveRawX = downRawX;
+        prevMoveRawY = downRawY;
+        prevMoveTimeMs = event.getEventTime();
+        dragVxPxPerSec = 0f;
+        dragVyPxPerSec = 0f;
+        edgeDockPreviewSide = EDGE_DOCK_NONE;
         downOverlayX = currentBaseLeft() + event.getX();
         downOverlayY = currentBaseTop() + event.getY();
 
@@ -635,6 +674,17 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         }
         lastRawX = event.getRawX();
         lastRawY = event.getRawY();
+        long eventTimeMs = event.getEventTime();
+        long dtMs = eventTimeMs - prevMoveTimeMs;
+        if (dtMs > 0L) {
+            float instVx = (lastRawX - prevMoveRawX) * 1000f / dtMs;
+            float instVy = (lastRawY - prevMoveRawY) * 1000f / dtMs;
+            dragVxPxPerSec = dragVxPxPerSec == 0f ? instVx : (dragVxPxPerSec * 0.45f + instVx * 0.55f);
+            dragVyPxPerSec = dragVyPxPerSec == 0f ? instVy : (dragVyPxPerSec * 0.45f + instVy * 0.55f);
+            prevMoveRawX = lastRawX;
+            prevMoveRawY = lastRawY;
+            prevMoveTimeMs = eventTimeMs;
+        }
         float dx = lastRawX - downRawX;
         float dy = lastRawY - downRawY;
 
@@ -690,14 +740,27 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
         if (dragging) {
             dragging = false;
+            float rawDx = event.getRawX() - downRawX;
+            int effW = currentEffectiveWidth();
+            int effH = currentEffectiveHeight();
+            float rawTargetLeft = currentBaseLeft() + rawDx;
             int finalLeft = Math.round(currentBaseLeft() + getTranslationX());
             int finalTop = Math.round(currentBaseTop() + getTranslationY());
+            int dockSide = resolveEdgeDockSide(rawTargetLeft, effW, rawDx);
+            edgeDockPreviewSide = EDGE_DOCK_NONE;
+            dragVxPxPerSec = 0f;
+            dragVyPxPerSec = 0f;
+            setAlpha(1.0f);
             orbPressed = false;
             pressedButton = BTN_NONE;
             invalidate();
             Listener current = listener;
             if (current != null) {
-                current.onDragFinished(finalLeft, finalTop, shrunk);
+                if (dockSide != EDGE_DOCK_NONE) {
+                    current.onEdgeDockRequested(dockSide, Math.round(finalTop + effH * 0.5f), shrunk);
+                } else {
+                    current.onDragFinished(finalLeft, finalTop, shrunk);
+                }
             }
             return true;
         }
@@ -759,18 +822,84 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private void applyClampedDragTranslation(float rawDx, float rawDy) {
         int baseLeft = currentBaseLeft();
         int baseTop = currentBaseTop();
-        float targetLeft = baseLeft + rawDx;
+        float rawTargetLeft = baseLeft + rawDx;
+        float targetLeft = rawTargetLeft;
         float targetTop = baseTop + rawDy;
+        int nextDockPreview = EDGE_DOCK_NONE;
         if (!dragBounds.isEmpty()) {
             int effW = currentEffectiveWidth();
             int effH = currentEffectiveHeight();
             float maxLeft = Math.max(dragBounds.left, dragBounds.right - effW);
             float maxTop = Math.max(dragBounds.top, dragBounds.bottom - effH);
-            targetLeft = clamp(targetLeft, dragBounds.left, maxLeft);
+            if (sideDockEnabled) {
+                float pushPx = dp(EDGE_DOCK_PUSH_DP);
+                float maxOverPx = dp(EDGE_DOCK_MAX_OVERSCROLL_DP);
+                if (rawTargetLeft < dragBounds.left) {
+                    float over = dragBounds.left - rawTargetLeft;
+                    targetLeft = dragBounds.left - Math.min(maxOverPx, over * 0.55f);
+                    if (over >= pushPx) {
+                        nextDockPreview = EDGE_DOCK_LEFT;
+                    }
+                } else if (rawTargetLeft > maxLeft) {
+                    float over = rawTargetLeft - maxLeft;
+                    targetLeft = maxLeft + Math.min(maxOverPx, over * 0.55f);
+                    if (over >= pushPx) {
+                        nextDockPreview = EDGE_DOCK_RIGHT;
+                    }
+                } else {
+                    targetLeft = rawTargetLeft;
+                }
+            } else {
+                targetLeft = clamp(targetLeft, dragBounds.left, maxLeft);
+            }
             targetTop = clamp(targetTop, dragBounds.top, maxTop);
+        }
+        if (nextDockPreview != edgeDockPreviewSide) {
+            edgeDockPreviewSide = nextDockPreview;
+            if (nextDockPreview != EDGE_DOCK_NONE) {
+                setAlpha(0.78f);
+                try {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } catch (Throwable ignored) {
+                    // Haptics optional.
+                }
+            } else {
+                setAlpha(1.0f);
+            }
         }
         setTranslationX(targetLeft - baseLeft);
         setTranslationY(targetTop - baseTop);
+    }
+
+    private int resolveEdgeDockSide(float rawTargetLeft, int effW, float rawDx) {
+        if (!sideDockEnabled || dragBounds.isEmpty()) {
+            return EDGE_DOCK_NONE;
+        }
+        if (edgeDockPreviewSide != EDGE_DOCK_NONE) {
+            return edgeDockPreviewSide;
+        }
+        float pushPx = dp(EDGE_DOCK_PUSH_DP);
+        float maxLeft = Math.max(dragBounds.left, dragBounds.right - effW);
+        if (rawTargetLeft <= dragBounds.left - pushPx) {
+            return EDGE_DOCK_LEFT;
+        }
+        if (rawTargetLeft >= maxLeft + pushPx) {
+            return EDGE_DOCK_RIGHT;
+        }
+        float flingThresh = dp(EDGE_DOCK_FLING_DP_PER_SEC);
+        float minDx = dp(EDGE_DOCK_FLING_MIN_DX_DP);
+        float nearEdge = dp(EDGE_DOCK_FLING_NEAR_EDGE_DP);
+        if (Math.abs(dragVxPxPerSec) >= flingThresh
+                && Math.abs(dragVxPxPerSec) > Math.abs(dragVyPxPerSec) * 1.5f
+                && Math.abs(rawDx) >= minDx) {
+            if (dragVxPxPerSec < 0f && rawTargetLeft <= dragBounds.left + nearEdge) {
+                return EDGE_DOCK_LEFT;
+            }
+            if (dragVxPxPerSec > 0f && rawTargetLeft >= maxLeft - nearEdge) {
+                return EDGE_DOCK_RIGHT;
+            }
+        }
+        return EDGE_DOCK_NONE;
     }
 
     private int currentBaseLeft() {
@@ -1324,7 +1453,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         return raw.contains("\u09ac\u09be\u0982");
     }
 
-    private static int resolveLanguageModeTint(String raw) {
+    static int resolveLanguageModeTint(String raw) {
         if (isMixedBadge(raw)) {
             return MIXED_MODE_TINT;
         }
