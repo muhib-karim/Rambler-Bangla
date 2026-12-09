@@ -1031,9 +1031,14 @@ public final class RamblerFloatingVoiceToolbarTest {
         FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
 
-        // Place Circular Orb on the RIGHT edge of screen
+        // Place Circular Orb on the RIGHT edge of screen; default v40.6.0 mode is Always Ready
         RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
         RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.96f, 0.50f);
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+                RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
+        // Explicitly test Auto (After dictation) lifecycle first
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO);
         assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
                 RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
 
@@ -1126,7 +1131,7 @@ public final class RamblerFloatingVoiceToolbarTest {
                 anyRectContains(touchRectsAfterHide,
                         chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
 
-        // Always mode: stays visible immediately and docks RIGHT when Orb is on left edge!
+        // Always mode: stays visible immediately with Split Wings (⌫ LEFT, ➤ RIGHT) even near left edge!
         RamblerVoiceOrbRuntime.exitFloatingMode();
         ShadowLooper.idleMainLooper();
         RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
@@ -1138,12 +1143,18 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
         chip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
-        assertEquals("Always mode must show backspace chip immediately",
+        sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertEquals("Always mode must show backspace wing immediately",
                 View.VISIBLE, chip.getVisibility());
+        assertEquals("Always mode must show send wing immediately",
+                View.VISIBLE, sendChip.getVisibility());
         orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
         chipLp = (FrameLayout.LayoutParams) chip.getLayoutParams();
-        assertTrue("Left-side Orb must dock backspace chip on its RIGHT (inward) side",
-                chipLp.leftMargin >= orbLp.leftMargin + orb.getWidth() - 4);
+        FrameLayout.LayoutParams sendLp = (FrameLayout.LayoutParams) sendChip.getLayoutParams();
+        assertTrue("Left-wall Orb must keep ⌫ strictly LEFT of ➤ (diagonal lift above/below wall)",
+                chipLp.leftMargin < sendLp.leftMargin);
+        assertTrue("Left-wall Orb must keep ➤ on its RIGHT side",
+                sendLp.leftMargin >= orbLp.leftMargin + orb.getWidth() - 4);
 
         // Off mode: never shown even right after dictation commit
         RamblerVoiceOrbRuntime.exitFloatingMode();
@@ -1873,6 +1884,9 @@ public final class RamblerFloatingVoiceToolbarTest {
         RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(app, true);
         RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, true);
         RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbSideDockEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO);
 
         TestImeHarness ime = createImeHarness(1080, 2400);
         ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
@@ -1924,15 +1938,175 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertTrue("Edge-snap must park right-half drag near right screen edge (left=" + snappedLp.leftMargin + ")",
                 snappedLp.leftMargin + orb.getWidth() >= 1040);
 
-        // 4. Backup & Restore preserves all 3 new Orb Mode 2.0 toggles
+        // 4. Backup & Restore preserves all Orb Mode 2.0/2.5 toggles
         String json = RamblerBackupManager.exportJson(app);
         RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, false);
         RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, false);
         RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(app, false);
+        RamblerEnhancementsSettings.writeOrbSideDockEnabled(app, false);
         RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, json);
         assertTrue(res.success);
         assertTrue(RamblerEnhancementsSettings.readOrbSendChipEnabled(app));
         assertTrue(RamblerEnhancementsSettings.readOrbIdleDimEnabled(app));
         assertTrue(RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readOrbSideDockEnabled(app));
+    }
+
+    @Test
+    public void orbMode25SplitWingsAndSwipeToEdgeSideDockHandleLifecycle() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.50f, 0.50f);
+        RamblerEnhancementsSettings.writeOrbSideDockEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, true);
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        View handle = RamblerVoiceOrbRuntime.getEdgeHandleViewForTesting();
+        assertNotNull(orb);
+        assertNotNull(bsChip);
+        assertNotNull(sendChip);
+        assertNotNull(handle);
+
+        // 1. Default Always-Ready Split Wings: [ ⌫ ] ( 🎙️ ) [ ➤ ] immediately visible without dictation!
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+        assertEquals(View.GONE, handle.getVisibility());
+        FrameLayout.LayoutParams orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        FrameLayout.LayoutParams bsLp = (FrameLayout.LayoutParams) bsChip.getLayoutParams();
+        FrameLayout.LayoutParams sendLp = (FrameLayout.LayoutParams) sendChip.getLayoutParams();
+        assertTrue("⌫ wing must sit strictly to the LEFT of the centered Orb",
+                bsLp.leftMargin + bsChip.getWidth() <= orbLp.leftMargin + 2);
+        assertTrue("➤ wing must sit strictly to the RIGHT of the centered Orb",
+                sendLp.leftMargin >= orbLp.leftMargin + orb.getWidth() - 2);
+        assertTrue("Split wings must align horizontally with Orb centerY",
+                Math.abs((bsLp.topMargin + bsChip.getHeight() / 2) - (sendLp.topMargin + sendChip.getHeight() / 2)) <= 4);
+
+        // 2. Gentle Idle Auto-Dim dims Orb (72%) AND both Split Wings (44%), then wakes all 3 on touch!
+        ShadowLooper.idleMainLooper(RamblerVoiceOrbRuntime.IDLE_DIM_DELAY_MS + 500L, TimeUnit.MILLISECONDS);
+        assertTrue("Orb should dim to ~72%", orb.getAlpha() <= RamblerVoiceOrbRuntime.IDLE_DIM_ALPHA + 0.05f);
+        assertTrue("Left ⌫ wing should dim gently to ~44%",
+                bsChip.getAlpha() <= RamblerVoiceOrbRuntime.WING_IDLE_DIM_ALPHA + 0.05f);
+        assertTrue("Right ➤ wing should dim gently to ~44%",
+                sendChip.getAlpha() <= RamblerVoiceOrbRuntime.WING_IDLE_DIM_ALPHA + 0.05f);
+
+        long t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(bsChip, t, t, MotionEvent.ACTION_DOWN, bsChip.getWidth() * 0.5f, bsChip.getHeight() * 0.5f);
+        dispatchLocalTouch(bsChip, t, t + 30L, MotionEvent.ACTION_UP, bsChip.getWidth() * 0.5f, bsChip.getHeight() * 0.5f);
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, ime.ic.deleteCount);
+        assertEquals("Touching dimmed ⌫ wing must wake Orb", 1.0f, orb.getAlpha(), 0.02f);
+        assertEquals("Touching dimmed ⌫ wing must wake wings", 1.0f, bsChip.getAlpha(), 0.02f);
+
+        // 3. Push Circular Orb into RIGHT screen edge -> tucks cleanly into slim Side Handle!
+        float cx = orb.getWidth() * 0.5f;
+        float cy = orb.getHeight() * 0.5f;
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
+        dispatchLocalTouch(orb, t, t + 60L, MotionEvent.ACTION_MOVE, cx + 650f, cy);
+        dispatchLocalTouch(orb, t, t + 120L, MotionEvent.ACTION_UP, cx + 650f, cy);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        assertTrue("Pushing Orb into right screen wall must dock to edge",
+                RamblerVoiceOrbRuntime.isEdgeDocked());
+        assertEquals(RamblerVoiceOrbRuntime.EDGE_DOCK_RIGHT,
+                RamblerVoiceOrbRuntime.getEdgeDockedSide());
+        assertEquals(View.GONE, orb.getVisibility());
+        assertEquals(View.GONE, bsChip.getVisibility());
+        assertEquals(View.GONE, sendChip.getVisibility());
+        assertEquals(View.VISIBLE, handle.getVisibility());
+
+        // Render docked handle cleanly on Canvas
+        Bitmap handleBmp = Bitmap.createBitmap(
+                Math.max(1, handle.getWidth()), Math.max(1, handle.getHeight()), Bitmap.Config.ARGB_8888);
+        handle.draw(new Canvas(handleBmp));
+
+        // Touchable region while docked MUST contain ONLY the single slim side handle!
+        InputMethodService.Insets dockedInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, dockedInsets);
+        List<Rect> dockedRects = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals("While edge-docked, only the slim side handle may intercept touches",
+                1, dockedRects.size());
+        assertFalse("Center of screen must pass through to underlying app while docked",
+                anyRectContains(dockedRects, 540, 1200));
+
+        // 4. Vertical drag along right bezel repositions the docked handle cleanly
+        FrameLayout.LayoutParams hLpBefore = (FrameLayout.LayoutParams) handle.getLayoutParams();
+        float hcx = handle.getWidth() * 0.5f;
+        float hcy = handle.getHeight() * 0.5f;
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(handle, t, t, MotionEvent.ACTION_DOWN, hcx, hcy);
+        dispatchLocalTouch(handle, t, t + 80L, MotionEvent.ACTION_MOVE, hcx, hcy - 220f);
+        dispatchLocalTouch(handle, t, t + 150L, MotionEvent.ACTION_UP, hcx, hcy - 220f);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        FrameLayout.LayoutParams hLpAfter = (FrameLayout.LayoutParams) handle.getLayoutParams();
+        assertTrue("Vertical drag must slide docked handle upward along the edge",
+                hLpAfter.topMargin < hLpBefore.topMargin - 100);
+        assertTrue("Handle must remain docked after vertical drag", RamblerVoiceOrbRuntime.isEdgeDocked());
+
+        // 5. Swipe inward (left) on RIGHT-docked handle -> undocks Orb + Split Wings immediately!
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(handle, t, t, MotionEvent.ACTION_DOWN, hcx, hcy);
+        dispatchLocalTouch(handle, t, t + 50L, MotionEvent.ACTION_MOVE, hcx - 90f, hcy);
+        dispatchLocalTouch(handle, t, t + 80L, MotionEvent.ACTION_UP, hcx - 90f, hcy);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertFalse("Inward swipe must undock the side handle", RamblerVoiceOrbRuntime.isEdgeDocked());
+        assertEquals(View.GONE, handle.getVisibility());
+        assertEquals(View.VISIBLE, orb.getVisibility());
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+
+        // 6. Full Floating Voice Toolbar also supports push-to-LEFT-edge docking + tap-to-reopen!
+        RamblerVoiceOrbRuntime.expandFromOrb();
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertFalse(RamblerVoiceOrbRuntime.isShrunkOrbMode());
+        float tcx = orb.getWidth() * 0.5f;
+        float tcy = orb.getHeight() * 0.5f;
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, tcx, tcy);
+        dispatchLocalTouch(orb, t, t + 60L, MotionEvent.ACTION_MOVE, tcx - 700f, tcy);
+        dispatchLocalTouch(orb, t, t + 120L, MotionEvent.ACTION_UP, tcx - 700f, tcy);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertTrue("Pushing Full Toolbar into left edge must dock cleanly",
+                RamblerVoiceOrbRuntime.isEdgeDocked());
+        assertEquals(RamblerVoiceOrbRuntime.EDGE_DOCK_LEFT,
+                RamblerVoiceOrbRuntime.getEdgeDockedSide());
+        assertEquals(View.VISIBLE, handle.getVisibility());
+        assertEquals(View.GONE, orb.getVisibility());
+
+        // Tap docked handle -> reopens Full Floating Toolbar (not Orb!)
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(handle, t, t, MotionEvent.ACTION_DOWN, hcx, hcy);
+        dispatchLocalTouch(handle, t, t + 30L, MotionEvent.ACTION_UP, hcx, hcy);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertFalse("Tap on docked handle must reopen Full Floating Toolbar",
+                RamblerVoiceOrbRuntime.isEdgeDocked());
+        assertFalse("Undocking a docked Full Toolbar must stay in Full Toolbar mode",
+                RamblerVoiceOrbRuntime.isShrunkOrbMode());
+        assertEquals(View.VISIBLE, orb.getVisibility());
+
+        // 7. External voice start while docked automatically undocks cleanly
+        RamblerVoiceOrbRuntime.dockToEdge(RamblerVoiceOrbRuntime.EDGE_DOCK_RIGHT);
+        ShadowLooper.idleMainLooper();
+        assertTrue(RamblerVoiceOrbRuntime.isEdgeDocked());
+        RamblerVoiceOrbRuntime.onVoiceSessionStart();
+        ShadowLooper.idleMainLooper();
+        assertFalse("Starting voice dictation while docked must auto-undock",
+                RamblerVoiceOrbRuntime.isEdgeDocked());
+        assertEquals(View.VISIBLE, orb.getVisibility());
     }
 }

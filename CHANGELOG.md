@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.6.0] - 2026-12-09
+
+**Orb Mode 2.5 — Split Wings (`[ ⌫ ]  ( 🎙️ )  [ ➤ ]`, Always Ready from First Open), Swipe-to-Edge Side-Dock Handle for Both Orb & Floating Voice Toolbar (Samsung Edge Panel Style, Back-Gesture Safe), and Live Android 15 KVM Emulator Release Verification.**
+
+### Orb Mode 2.5 — Ergonomic Split Wings & Bezel Edge-Docking
+- **Always-Ready Split Wings (`[ ⌫ ]` on Left, `[ ➤ ]` Send / Search / Enter on Right):** Redesigned the Circular Orb quick wings so **`⌫` Backspace** sits cleanly on the **left** and **`➤` Enter / Send / Search** sits cleanly on the **right** — eliminating accidental Send taps while backspacing and making both controls immediately available the moment you enter Orb Mode (no waiting for a first dictation!). When parked flush against the left or right screen wall, the wall-side wing lifts neatly to `10–11 o'clock` (`⌫`) or `1–2 o'clock` (`➤`) with zero clipping.
+- **Gentle Idle Wing Fade:** After `5 s` idle (with **Auto-dim idle Orb** enabled), the Orb dims softly to `72%` and both Split Wings fade gently to `44%` so chat text underneath stays easy to read while remaining 1-tap live (waking instantly to `100%` on touch, voice, or language switch). Users who prefer the bare Orb can still pick **After dictation only** or **Off** under **Floating Voice Toolbar & Orb**.
+- **Swipe-to-Edge Side-Dock Handle (`OrbEdgeHandleView`, Both Orb & Floating Toolbar):** Push or flick either the **Circular Orb** or the **Full Floating Voice Toolbar** into the **left or right screen edge** to tuck it flush against the bezel as a sleek, semi-transparent **Side Handle tab** (with your color-coded `MIX` amber / `বাংলা` emerald / `EN` accent indicator, leaving `99.5%` of the screen touch-transparent).
+  - **Tap or swipe inward** from the Side Handle to smoothly pop back out into the exact Orb (+ Split Wings) or Full Toolbar you docked.
+  - **Drag up/down along the edge** to slide the handle anywhere along the bezel.
+  - **Android 10–15 Back-Gesture Safe:** Registers `setSystemGestureExclusionRects` on API 29+ strictly over the `76 dp` handle so swiping inward pulls out your Orb/Toolbar instead of triggering Android's System Back gesture (auto-undocks cleanly if voice dictation starts externally; toggleable via **Swipe to dock on screen edge** and preserved in Backup & Restore).
+- **Live Android 15 KVM Emulator Verification:** Upgraded `.github/workflows/android-smoke.yml` and added `.github/workflows/orb-e2e.yml` + `scripts/orb_e2e.py` to test draft & published release APKs directly on a real Android 15 KVM emulator (`dex2oat`, `<512 MB` PSS, Split Wings, Swipe-to-Edge Docking, Zero-Flash language switching, and GTA 5 Radial Wheel).
+
 ## [40.5.0] - 2026-12-09
 
 **Orb Mode 2.0 (Zero-Flash Language Switching, Color-Coded `MIX`/`বাংলা`/`EN` Badges, 1-Tap `⌫` + `➤` Quick Chips, Smart Idle Auto-Dim & Edge-Snap), Second Toolbar Icons Per Row, Pinnable QuickJS Snippets + Script Undo/Redo, Wider Frosted Glass Transparency & Hardware/Stylus Fixes, Web Clipboard Pairing Lockout & Custom Codes, and `abotmaker v2.0.0` Keep-Transcript-on-Undo Parity.**

@@ -3064,8 +3064,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         if (!RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(chipMode)) {
             addToggleRow(
-                    "Show 1-tap Send / Search chip beside ⌫",
-                    "Pairs a context-aware ➤ Send, Search, or Enter button below ⌫ so you can submit messages in 1 tap without opening the keyboard.",
+                    "Show 1-tap Send / Search wing on right",
+                    "Places ⌫ on the left of the Orb and a context-aware ➤ Send, Search, or Enter button on the right so you never tap Send by mistake.",
                     RamblerEnhancementsSettings.readOrbSendChipEnabled(this),
                     checked -> {
                         RamblerEnhancementsSettings.writeOrbSendChipEnabled(this, checked);
@@ -3074,8 +3074,17 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
 
         addToggleRow(
+                "Swipe to dock on screen edge",
+                "Push or flick the Orb or Floating Toolbar into the left or right screen edge to tuck it into a slim side handle (tap or swipe in to reopen).",
+                RamblerEnhancementsSettings.readOrbSideDockEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeOrbSideDockEnabled(this, checked);
+                    refreshUi();
+                });
+
+        addToggleRow(
                 "Auto-dim idle Orb",
-                "Gently dims the shrunk Orb to 72% opacity after 5 seconds idle so chat text underneath stays easy to read (wakes instantly on tap or voice).",
+                "Gently dims the shrunk Orb (72%) and side wings (44%) after 5 seconds idle so chat text underneath stays easy to read (wakes instantly on tap or voice).",
                 RamblerEnhancementsSettings.readOrbIdleDimEnabled(this),
                 checked -> {
                     RamblerEnhancementsSettings.writeOrbIdleDimEnabled(this, checked);
@@ -3193,43 +3202,43 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private static String displayOrbBackspaceChipMode(String mode) {
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
-            return "Always";
+            return "Always ready";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Off";
         }
-        return "Auto-hide";
+        return "After dictation";
     }
 
     private static String describeOrbBackspaceChipMode(String mode) {
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
-            return "Always show the compact backspace chip next to the circular orb.";
+            return "Always ready (Recommended) — ⌫ on left, ➤ on right whenever the Orb is open.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
-            return "Hide the orb backspace chip completely.";
+            return "Hide both Orb quick wings completely.";
         }
-        return "Auto-hide after dictation (Recommended) — appears briefly after speaking.";
+        return "After dictation only — blooms out briefly after speaking.";
     }
 
     private void showOrbBackspaceChipDialog(String currentMode) {
         final String[] values = {
-                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF
         };
         final String[] items = {
-                "Auto-hide after dictation (Recommended)",
-                "Always visible",
+                "Always ready (Recommended)",
+                "After dictation only",
                 "Off"
         };
         int checkedIndex = 0;
-        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(currentMode)) {
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(currentMode)) {
             checkedIndex = 1;
         } else if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(currentMode)) {
             checkedIndex = 2;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Orb backspace chip")
+                .setTitle("Orb quick chips (⌫ & ➤)")
                 .setSingleChoiceItems(items, checkedIndex, (dialog, which) -> {
                     if (which >= 0 && which < values.length) {
                         RamblerEnhancementsSettings.writeOrbBackspaceChipMode(this, values[which]);

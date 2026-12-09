@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rambler Bangla v40.5.0: Orb Mode 2.0, Pinnable QuickJS Snippets, Second Toolbar Icons Per Row, Web Clipboard Security &amp; 68 Morphe 2.6 Patches</title>
-<meta name="description" content="Rambler Bangla v40.5.0 delivers Orb Mode 2.0 (zero-flash language switching, color-coded MIX/EN/বাংলা badges, twin Backspace &amp; Send quick chips, idle auto-dim &amp; edge-snap), Second Toolbar Icons Per Row, Pinnable QuickJS Snippets + Script Undo/Redo, Wider Frosted Glass Transparency &amp; Stylus Fixes, Web Clipboard Pairing Lockout &amp; Custom Codes, Per-App Autocorrect Disable, Unlimited Clipboard, 3-mode Bangla voice engine, and 68 Morphe 2.6 patches for Gboard 18.5.4. GPL-3.0.">
+<title>Rambler Bangla v40.6.0: Orb Mode 2.5 Split Wings &amp; Side-Dock Handle, Pinnable QuickJS Snippets, Web Clipboard Security &amp; 68 Morphe 2.6 Patches</title>
+<meta name="description" content="Rambler Bangla v40.6.0 delivers Orb Mode 2.5 (Always-Ready Split Wings [ ⌫ ] ( 🎙️ ) [ ➤ ], Swipe-to-Edge Side-Dock Handle for Orb &amp; Floating Toolbar, zero-flash language switching, color-coded MIX/EN/বাংলা badges), Second Toolbar Icons Per Row, Pinnable QuickJS Snippets + Script Undo/Redo, Wider Frosted Glass Transparency &amp; Stylus Fixes, Web Clipboard Pairing Lockout &amp; Custom Codes, Per-App Autocorrect Disable, Unlimited Clipboard, 3-mode Bangla voice engine, and 68 Morphe 2.6 patches for Gboard 18.5.4. GPL-3.0.">
 <meta name="theme-color" content="#071222">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta property="og:title" content="Rambler Bangla v40.5.0">
+<meta property="og:title" content="Rambler Bangla v40.6.0">
 <meta property="og:description" content="Floating Voice Orb with Live Keyboard Theme Sync, contextual mini backspace chip, GTA 5 Radial Wheel, live EN &amp; Bangla voice commands, 3-mode Bangla voice, and 68 Morphe 2.6 patches for Gboard 18.5.4.">
 <meta property="og:image" content="https://muhib-karim.github.io/Rambler-Bangla/assets/hero-banner.png">
 <link rel="icon" href="assets/4-favicon.png">
@@ -585,17 +585,17 @@ footer p{margin:0 0 10px;max-width:78ch}
 <span class="hero-watermark" aria-hidden="true">র</span>
 <div class="wrap">
 <div class="hero-inner">
-<p class="release-tag"><span class="release-dot" aria-hidden="true"></span><strong>v40.5.0</strong> · Orb Mode 2.0 · Pinnable QuickJS Snippets · Web Clipboard Security · 68 Morphe 2.6 Patches</p>
+<p class="release-tag"><span class="release-dot" aria-hidden="true"></span><strong>v40.6.0</strong> · Orb Mode 2.5 (Split Wings &amp; Side-Dock) · Pinnable QuickJS Snippets · 68 Morphe 2.6 Patches</p>
 <h1>Dictate in Bangla.<br><span class="accent">Get Bangla.</span></h1>
 <p class="lede">A movable Floating Voice Toolbar &amp; Shrinkable Circular Rambler+ Orb with live keyboard theme sync, Per-App Autocorrect Disable, Unlimited Clipboard, 0ms Bluetooth voice, and a 3-mode zero-hallucination Bangla engine for Gboard 18.5.4.</p>
 <div class="hero-action">
-<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v40.5.0 APK</a>
+<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v40.6.0 APK</a>
 <a class="hero-link" href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">Add patch source to Morphe</a>
 </div>
 </div>
 
 <figure class="hero-visual">
-<img src="assets/hero-banner.png" alt="Rambler Bangla v40.5.0 hero preview showing Orb Mode 2.0, color-coded MIX/বাংলা/EN badges, twin quick chips, and GTA 5 Radial Selection Wheel" width="1280" height="420">
+<img src="assets/hero-banner.png" alt="Rambler Bangla v40.6.0 hero preview showing Orb Mode 2.5 Split Wings, Side-Dock Handle, color-coded MIX/বাংলা/EN badges, and GTA 5 Radial Selection Wheel" width="1280" height="420">
 </figure>
 
 <figure class="hero-visual">
@@ -610,7 +610,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <input class="wb-radio" type="radio" name="nb-mode" id="m3">
 
 <div class="wb-bar">
-<span class="wb-title">Try verified on-device outputs (v40.5.0 · &lt;1 ms)</span>
+<span class="wb-title">Try verified on-device outputs (v40.6.0 · &lt;1 ms)</span>
 <div class="wb-tabs" role="tablist" aria-label="Choose dictation keyboard mode">
 <label class="wb-tab" for="m0">Pure Bangla</label>
 <label class="wb-tab" for="m1">Mixed (abc → বাংলা)</label>
@@ -793,7 +793,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 python3 -W default -m unittest discover -s tests/python -v
 bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_allowlist_selftest.sh
 
-<span class="c"># 2. Build extensions, run Gradle tests &amp; lint, and package patches-40.5.0.mpp</span>
+<span class="c"># 2. Build extensions, run Gradle tests &amp; lint, and package patches-40.6.0.mpp</span>
 ./gradlew --no-daemon \
   :extensions:extension:syncExtension \
   :extensions:calculator:testDebugUnitTest :extensions:calculator:syncExtension \
@@ -848,8 +848,9 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <section id="roadmap" aria-labelledby="roadmap-h">
 <div class="wrap">
 <h2 id="roadmap-h">Release history &amp; roadmap</h2>
-<p class="sub">Latest release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v40.5.0</a> (<b>Orb Mode 2.0, Pinnable QuickJS Snippets + Script Undo/Redo, Second Toolbar Icons Per Row, Wider Frosted Glass &amp; Web Clipboard Security</b>).</p>
+<p class="sub">Latest release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v40.6.0</a> (<b>Orb Mode 2.5 Split Wings &amp; Swipe-to-Edge Side-Dock Handle, Live Android 15 Emulator E2E &amp; 68 Morphe 2.6 Patches</b>).</p>
 <ul class="ticks">
+<li><b>v40.6.0 (2026-12-09):</b> Shipped <b>Orb Mode 2.5</b> — Always-ready <b>Split Wings</b> (<code>⌫</code> on the left, context-aware <code>➤</code> Enter/Send/Search on the right immediately from first open, edge-safe diagonal lift &amp; gentle 44% idle fade), <b>Swipe-to-Edge Side-Dock Handle</b> for both the Circular Orb and Full Floating Voice Toolbar (push or flick into either left/right bezel, slide vertically, tap or swipe inward to reopen, API 29+ Back-gesture exclusion), and live Android 15 KVM emulator verification on GitHub Actions.</li>
 <li><b>v40.5.0 (2026-12-09):</b> Shipped <b>Orb Mode 2.0</b> (zero-flash language switching that never pops up the full keyboard, color-coded <code>MIX</code>/<code>বাংলা</code>/<code>EN</code> small-orb badges, twin <code>⌫</code> + <code>➤</code> Send/Search quick chips, 5s idle auto-dim &amp; optional magnetic edge-snap), backported <b>Second Toolbar Icons Per Row</b> (<code>3–10</code> / Sync), <b>Pinnable QuickJS Snippets + Script Undo/Redo</b>, <b>Wider Frosted Glass Transparency + hardware keyboard/stylus fixes</b>, <b>Web Clipboard 5-attempt lockout &amp; custom 4–20 pairing codes</b>, updated dictionary catalog, and <b>Keep Transcript on Undo</b> parity.</li>
 <li><b>v40.4.0 (2026-12-08):</b> Added <b>Per-App Autocorrect Disable</b> (Blacklist / Whitelist / Force OFF + opt-in Tasker/MacroDroid automation intents), 1-tap <b>Unlimited Clipboard</b> character limit mode, <b>Smart Cursor After Edit</b>, fixed <code>RamblerDictationSounds</code> stock-beep visibility bug &amp; phone portrait Auto-Split regression, added CJK/Urdu/Bengali trailing-period stripping, and launched the auto-updated live GitHub traction card &amp; structured YAML Issue Forms.</li>
 <li><b>v40.3.0 (2026-12-08):</b> Fixed GitHub API HTTP <code>403</code> update checks with ETag caching + automatic zero-API-quota Releases/<code>SHA256SUMS.txt</code> fallback (<code>#121</code>); eliminated the 2–4s Bluetooth earbuds voice-typing delay with <b>Instant Phone Mic (0ms)</b> &amp; <b>Fast Earbuds Mic (SCO keep-warm)</b>; added <b>Ridmik-style Spacebar language swipe</b>; and exposed direct Gboard 18.8-style <b>Custom Instructions</b> shortcuts &amp; quick starter presets (<code>#122</code>).</li>
@@ -870,7 +871,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla">Source on GitHub</a><span>Repository, releases, issues, and pull requests</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/USER_GUIDE.md">User guide</a><span>Floating Voice Toolbar, Orb, 3-keyboard setup, Strip 2.0, Calculator 2.0 &amp; settings map</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>Morphe 2.6 extensions, RBLM v5 / RBLR v2 / Viterbi CRFs in 14.43 MB &amp; fail-closed design</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v40.5.0</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v40.6.0</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/LICENSING-AUDIT.md">Licensing audit</a><span>Third-party licenses (GPL-3.0, Apache-2.0, Morphe §7c, MIT, MPL-2.0, CC-BY, BSD)</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/SIDE-BY-SIDE.md">Side-by-side install</a><span>Separate package identity alongside stock Gboard</span></li>
 </ul>
@@ -885,7 +886,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 
 <footer>
 <div class="wrap">
-<p>Rambler Bangla v40.5.0 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.7.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v2.0), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> v0.18.0 (MIT), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a> (v1.4.0), Morphe 2.6.0 (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Leipzig Corpora Collection, OpenSLR-53, <code>csebuetnlp/banglabert_generator</code> (Apache-2.0, build-time calibration only), Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> &amp; <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
+<p>Rambler Bangla v40.6.0 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.7.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v2.0), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> v0.18.0 (MIT), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a> (v1.4.0), Morphe 2.6.0 (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Leipzig Corpora Collection, OpenSLR-53, <code>csebuetnlp/banglabert_generator</code> (Apache-2.0, build-time calibration only), Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> &amp; <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
 <p>Not affiliated with Google or Microsoft SwiftKey. Zero trackers, zero scripts, and zero cookies on this page.</p>
 </div>
 </footer>

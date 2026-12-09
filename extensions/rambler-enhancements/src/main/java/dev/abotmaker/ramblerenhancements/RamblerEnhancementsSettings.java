@@ -224,6 +224,9 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_orb_idle_dim_enabled";
     public static final String PREF_KEY_ORB_EDGE_SNAP_ENABLED =
             "pref_rambler_orb_edge_snap_enabled";
+    // v40.6.0 — Orb Mode 2.5 swipe-to-edge side-dock handle (for Orb & Floating Toolbar)
+    public static final String PREF_KEY_ORB_SIDE_DOCK_ENABLED =
+            "pref_rambler_orb_side_dock_enabled";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -386,10 +389,11 @@ public final class RamblerEnhancementsSettings {
     public static final String ORB_BACKSPACE_CHIP_AUTO = "auto";
     public static final String ORB_BACKSPACE_CHIP_ALWAYS = "always";
     public static final String ORB_BACKSPACE_CHIP_OFF = "off";
-    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_AUTO;
+    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_ALWAYS;
     public static final boolean DEFAULT_ORB_SEND_CHIP_ENABLED = true;
     public static final boolean DEFAULT_ORB_IDLE_DIM_ENABLED = true;
     public static final boolean DEFAULT_ORB_EDGE_SNAP_ENABLED = false;
+    public static final boolean DEFAULT_ORB_SIDE_DOCK_ENABLED = true;
     public static final boolean DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS = false;
     public static final boolean DEFAULT_VOICE_CONTROL_COMMANDS = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
@@ -1500,7 +1504,10 @@ public final class RamblerEnhancementsSettings {
         if (ORB_BACKSPACE_CHIP_OFF.equalsIgnoreCase(trimmed)) {
             return ORB_BACKSPACE_CHIP_OFF;
         }
-        return ORB_BACKSPACE_CHIP_AUTO;
+        if (ORB_BACKSPACE_CHIP_AUTO.equalsIgnoreCase(trimmed)) {
+            return ORB_BACKSPACE_CHIP_AUTO;
+        }
+        return DEFAULT_ORB_BACKSPACE_CHIP_MODE;
     }
 
     public static String readOrbBackspaceChipMode(Context context) {
@@ -1538,6 +1545,15 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeOrbEdgeSnapEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_ORB_EDGE_SNAP_ENABLED, enabled);
+    }
+
+    public static boolean readOrbSideDockEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_ORB_SIDE_DOCK_ENABLED, DEFAULT_ORB_SIDE_DOCK_ENABLED);
+    }
+
+    public static boolean writeOrbSideDockEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_ORB_SIDE_DOCK_ENABLED, enabled);
     }
 
     public static boolean readRadialWheelQuickActionsEnabled(Context context) {
