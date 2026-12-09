@@ -1329,6 +1329,11 @@ final class GboardTopRowSwipeSlotActions {
                 strings.javaScriptExampleScratchpadSummary,
                 javaScriptExampleScratchpad()));
         examples.add(new JavaScriptExampleSnippet(
+                GboardTopRowExamplesFeature.CATEGORY_HOST_APIS,
+                "Interactive Study / AI Prompt",
+                "Chain radio (showSingleChoice) and checkbox (showMultiChoice) pop-ups to build a custom prompt.",
+                javaScriptExampleInteractivePromptBuilder()));
+        examples.add(new JavaScriptExampleSnippet(
                 GboardTopRowExamplesFeature.CATEGORY_NETWORK,
                 strings.javaScriptExampleWebhookPostTitle,
                 strings.javaScriptExampleWebhookPostSummary,
@@ -1338,6 +1343,24 @@ final class GboardTopRowSwipeSlotActions {
 
     private static String javaScriptExampleHelloWorld() {
         return "return \"Hello World!\";";
+    }
+
+    private static String javaScriptExampleInteractivePromptBuilder() {
+        return "const topic = (typeof input === \"string\" && input.trim()) ? input.trim() : \"the topic\";\n"
+                + "const style = showSingleChoice(\"1. Choose Output Style:\", [\n"
+                + "  \"Concise exam summary\",\n"
+                + "  \"Detailed step-by-step explanation\",\n"
+                + "  \"Handwritten study notes layout\"\n"
+                + "]);\n"
+                + "if (!style) return null;\n"
+                + "const extras = showMultiChoice(\"2. Include Extras:\", [\n"
+                + "  \"Key definitions box\",\n"
+                + "  \"Real-world examples\",\n"
+                + "  \"5 self-test Q&As\"\n"
+                + "]);\n"
+                + "if (!extras) return null;\n"
+                + "const extraText = extras.length > 0 ? \"\\nInclude: \" + extras.join(\", \") + \".\" : \"\";\n"
+                + "return \"Create a \" + style + \" about \" + topic + \".\" + extraText;";
     }
 
     private static String javaScriptExampleReturnInput() {

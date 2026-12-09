@@ -89,6 +89,36 @@ final class GboardTopRowSwipeSlotRows {
         return panelRows;
     }
 
+    static List<GboardPatchesSettingsContract.Row> buildTopRowSwipeRows(
+            Context context,
+            GboardTopRowSwipeStrings strings,
+            boolean enabled,
+            boolean swipeGestureEnabled,
+            boolean englishQwertyEnabled,
+            boolean zhuyinEnabled) {
+        List<GboardPatchesSettingsContract.Row> swipeRows =
+                new ArrayList<GboardPatchesSettingsContract.Row>();
+        swipeRows.add(new GboardPatchesSettingsContract.ToggleRow(
+                strings.swipeGestureTitle,
+                strings.swipeGestureSummary,
+                enabled,
+                swipeGestureEnabled,
+                value -> GboardTopRowSwipeSettings.writeSwipeGestureEnabled(context, value)));
+        swipeRows.add(new GboardPatchesSettingsContract.ToggleRow(
+                strings.englishQwertyLayoutTitle,
+                strings.englishQwertyLayoutSummary,
+                enabled && swipeGestureEnabled,
+                englishQwertyEnabled,
+                value -> GboardTopRowSwipeSettings.writeEnglishQwertyEnabled(context, value)));
+        swipeRows.add(new GboardPatchesSettingsContract.ToggleRow(
+                strings.zhuyinLayoutTitle,
+                strings.zhuyinLayoutSummary,
+                enabled && swipeGestureEnabled,
+                zhuyinEnabled,
+                value -> GboardTopRowSwipeSettings.writeZhuyinEnabled(context, value)));
+        return swipeRows;
+    }
+
     static List<GboardPatchesSettingsContract.Row> buildJavaScriptRows(
             Context context,
             GboardPatchesSettingsContract.FeatureHost host,

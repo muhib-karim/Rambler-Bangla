@@ -832,7 +832,20 @@ public final class GboardTopRowSwipeStrings {
     }
 
     String actionRowTitle(int localIndex, String displayText, int globalIndex) {
-        return "#" + (localIndex + 1);
+        return actionRowTitle(localIndex, displayText, globalIndex, false);
+    }
+
+    String actionRowTitle(int localIndex, String displayText, int globalIndex,
+            boolean showTopRowBadge) {
+        String base = "#" + (localIndex + 1);
+        if (showTopRowBadge
+                && globalIndex >= 0
+                && globalIndex < GboardTopRowSwipeSettings.SLOT_COUNT
+                && actionTopRowBadgeFormat != null
+                && !actionTopRowBadgeFormat.isEmpty()) {
+            return base + " · " + String.format(actionTopRowBadgeFormat, globalIndex + 1);
+        }
+        return base;
     }
 
     String panelColumnsOption(int columns) {
