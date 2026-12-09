@@ -453,14 +453,15 @@ public final class RamblerFloatingVoiceToolbarTest {
         // Dragging must NOT trigger dictation!
         assertEquals(1, fakeAgentic.triggerCount.get());
 
-        // Insets touchableRegion immediately tracks the new dragged orb bounds!
+        // Insets touchableRegion immediately tracks the new dragged orb (+ split wings) bounds!
         InputMethodService.Insets insetsAfterDrag = new InputMethodService.Insets();
         RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsAfterDrag);
-        Rect touchBounds = RamblerVoiceOrbRuntime.getLastTouchableBoundsForTesting();
+        List<Rect> touchRectsAfterDrag = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        Rect orbTouchRect = touchRectsAfterDrag.get(0);
         assertTrue("Touchable region must shift to new dragged X",
-                touchBounds.left >= lpAfter.leftMargin - 30);
+                orbTouchRect.left >= lpAfter.leftMargin - 30);
         assertTrue("Touchable region must shift to new dragged Y",
-                touchBounds.top >= lpAfter.topMargin - 30);
+                orbTouchRect.top >= lpAfter.topMargin - 30);
 
         measureAndLayoutOverlay(ime);
 
@@ -2040,7 +2041,7 @@ public final class RamblerFloatingVoiceToolbarTest {
                 anyRectContains(dockedRects, 540, 1200));
 
         // 4. Vertical drag along right bezel repositions the docked handle cleanly
-        FrameLayout.LayoutParams hLpBefore = (FrameLayout.LayoutParams) handle.getLayoutParams();
+        int topBefore = ((FrameLayout.LayoutParams) handle.getLayoutParams()).topMargin;
         float hcx = handle.getWidth() * 0.5f;
         float hcy = handle.getHeight() * 0.5f;
         t = SystemClock.uptimeMillis();
@@ -2049,9 +2050,9 @@ public final class RamblerFloatingVoiceToolbarTest {
         dispatchLocalTouch(handle, t, t + 150L, MotionEvent.ACTION_UP, hcx, hcy - 220f);
         ShadowLooper.idleMainLooper();
         measureAndLayoutOverlay(ime);
-        FrameLayout.LayoutParams hLpAfter = (FrameLayout.LayoutParams) handle.getLayoutParams();
-        assertTrue("Vertical drag must slide docked handle upward along the edge",
-                hLpAfter.topMargin < hLpBefore.topMargin - 100);
+        int topAfter = ((FrameLayout.LayoutParams) handle.getLayoutParams()).topMargin;
+        assertTrue("Vertical drag must slide docked handle upward along the edge (before=" + topBefore + ", after=" + topAfter + ")",
+                topAfter < topBefore - 100);
         assertTrue("Handle must remain docked after vertical drag", RamblerVoiceOrbRuntime.isEdgeDocked());
 
         // 5. Swipe inward (left) on RIGHT-docked handle -> undocks Orb + Split Wings immediately!
