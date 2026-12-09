@@ -112,6 +112,7 @@ public final class RamblerBackupManager {
             wfObj.put("dotSpacingDp", (double) wf.getDotSpacingDp());
             wfObj.put("glowIntensity", (double) wf.getGlowIntensity());
             wfObj.put("voiceResponse", (double) wf.getVoiceResponse());
+            wfObj.put("fullBarGlow", wf.isFullBarGlowEnabled());
             wfObj.put("orbBorderFollowsWaveform",
                     RamblerWaveformSettings.readOrbBorderFollowsWaveform(context));
             RamblerWaveformSettings.SettingsSnapshot orbWf =
@@ -247,6 +248,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readOrbSideDockEnabled(context));
             behavior.put("floatingToolbarButtonOrder",
                     RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(context));
+            behavior.put("orbSettingsTarget",
+                    RamblerEnhancementsSettings.readOrbSettingsTarget(context));
             behavior.put("radialWheelQuickActionsEnabled",
                     RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
             behavior.put("rowSwipeUndoEnabled",
@@ -518,6 +521,12 @@ public final class RamblerBackupManager {
                                 RamblerWaveformSettings.DEFAULT_GLOW_INTENSITY),
                         (float) wf.optDouble("voiceResponse",
                                 RamblerWaveformSettings.DEFAULT_VOICE_RESPONSE));
+                if (wf.has("fullBarGlow")) {
+                    RamblerWaveformSettings.writeFullBarGlowEnabled(
+                            context,
+                            wf.optBoolean("fullBarGlow",
+                                    RamblerWaveformSettings.DEFAULT_FULL_BAR_GLOW));
+                }
                 if (wf.has("orbBorderFollowsWaveform")) {
                     RamblerWaveformSettings.writeOrbBorderFollowsWaveform(
                             context,
@@ -832,6 +841,13 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "floatingToolbarButtonOrder",
                                     RamblerEnhancementsSettings.DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER));
+                }
+                if (behavior.has("orbSettingsTarget")) {
+                    RamblerEnhancementsSettings.writeOrbSettingsTarget(
+                            context,
+                            behavior.optString(
+                                    "orbSettingsTarget",
+                                    RamblerEnhancementsSettings.DEFAULT_ORB_SETTINGS_TARGET));
                 }
                 if (behavior.has("radialWheelQuickActionsEnabled")) {
                     RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(

@@ -10,6 +10,7 @@ import static org.junit.Assert.assertTrue;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -2538,10 +2539,11 @@ public final class RamblerFloatingVoiceToolbarTest {
 
             tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
             ShadowLooper.idleMainLooper();
-            assertEquals("Tapping Toolbar Settings gear must launch RamblerEnhancementsActivity",
+            assertEquals("Tapping Toolbar Settings gear must launch normal Gboard Settings by default",
                     1, launchedIntents.size());
-            assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
-                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+            assertNotNull(launchedIntents.get(0).getComponent());
+            assertEquals(RamblerVoiceOrbRuntime.GBOARD_SETTINGS_ACTIVITY,
+                    launchedIntents.get(0).getComponent().getClassName());
             launchedIntents.clear();
 
             // 3. Long-press Language button -> slide down to 6 o'clock "+ Langs" -> launches Gboard Languages tab!
@@ -2668,10 +2670,11 @@ public final class RamblerFloatingVoiceToolbarTest {
                     RamblerRadialWheelView.TYPE_OPEN_SETTINGS, wheel.getHoveredSector().type);
             dispatchLocalTouch(toolbar, t, t + 290L, MotionEvent.ACTION_UP, setLocalX, setLocalY);
             ShadowLooper.idleMainLooper();
-            assertEquals("Releasing on 1 o'clock Settings wedge must launch Orb Settings",
+            assertEquals("Releasing on 1 o'clock Settings wedge must launch normal Gboard Settings by default",
                     1, launchedIntents.size());
-            assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
-                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+            assertNotNull(launchedIntents.get(0).getComponent());
+            assertEquals(RamblerVoiceOrbRuntime.GBOARD_SETTINGS_ACTIVITY,
+                    launchedIntents.get(0).getComponent().getClassName());
 
             // 7. Backup & Restore round-trip of orbIdleDimAlpha, floatingToolbarButtonOrder & AI waveform styles
             RamblerEnhancementsSettings.writeOrbIdleDimAlpha(app, 0.45f);
@@ -2832,5 +2835,160 @@ public final class RamblerFloatingVoiceToolbarTest {
                 RamblerWaveformSettings.detectActiveThemePack(RamblerWaveformSettings.snapshot(app)));
         assertEquals(RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
                 RamblerWaveformSettings.detectActiveThemePack(RamblerWaveformSettings.orbCustomSnapshot(app)));
+    }
+
+    @Test
+    public void v4010SettingsTargetCustomizationWholeBarGlowAndStudioCombinations() {
+        final List<Intent> launchedIntents = new ArrayList<Intent>();
+        RamblerVoiceOrbRuntime.setActivityLaunchHookForTesting(
+                new RamblerVoiceOrbRuntime.ActivityLaunchHook() {
+                    @Override
+                    public boolean launch(Context context, Intent intent) {
+                        launchedIntents.add(intent);
+                        return true;
+                    }
+                });
+        try {
+            FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+            RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+
+            // 1. Default Settings button destination is normal Gboard Settings (SettingsActivity)
+            assertEquals(RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_GBOARD,
+                    RamblerEnhancementsSettings.readOrbSettingsTarget(app));
+            assertTrue("Full-bar toolbar glow must default to ON",
+                    RamblerWaveformSettings.snapshot(app).isFullBarGlowEnabled());
+
+            TestImeHarness ime = createImeHarness(1080, 2400);
+            ime.ic.committedTextBuffer.append("Hello");
+            RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+            ShadowLooper.idleMainLooper();
+            measureAndLayoutOverlay(ime);
+
+            RamblerFloatingVoiceToolbarView toolbar = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+            assertNotNull(toolbar);
+
+            // Tap Toolbar ⚙ with default -> Gboard SettingsActivity
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, launchedIntents.size());
+            assertEquals(RamblerVoiceOrbRuntime.GBOARD_SETTINGS_ACTIVITY,
+                    launchedIntents.get(0).getComponent().getClassName());
+            launchedIntents.clear();
+
+            // Switch Settings target -> Rambler+ Enhancements Hub (no EXTRA_SECTION)
+            assertTrue(RamblerEnhancementsSettings.writeOrbSettingsTarget(
+                    app, RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS));
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, launchedIntents.size());
+            assertEquals(RamblerEnhancementsActivity.class.getName(),
+                    launchedIntents.get(0).getComponent().getClassName());
+            assertNull("Hub destination must not pin a sub-section",
+                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+            launchedIntents.clear();
+
+            // Switch Settings target -> Voice Toolbar & Orb direct section
+            assertTrue(RamblerEnhancementsSettings.writeOrbSettingsTarget(
+                    app, RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB));
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, launchedIntents.size());
+            assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
+                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+            launchedIntents.clear();
+
+            // 2. Render ALL 6 Studio theme packs + cross-color combinations on Vertical Toolbar,
+            //    Horizontal Toolbar, Circular Orb, and Live Preview in BOTH Listening & Processing!
+            String[] packs = {
+                    RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
+                    RamblerWaveformSettings.THEME_PACK_GEMINI,
+                    RamblerWaveformSettings.THEME_PACK_CLAUDE,
+                    RamblerWaveformSettings.THEME_PACK_SIRI,
+                    RamblerWaveformSettings.THEME_PACK_LIQUID_GLASS,
+                    RamblerWaveformSettings.THEME_PACK_HEX
+            };
+            RamblerBorderWaveformPreviewView preview = new RamblerBorderWaveformPreviewView(app);
+            preview.measure(
+                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(192, View.MeasureSpec.EXACTLY));
+            preview.layout(0, 0, 640, 192);
+            Canvas prevCanvas = new Canvas(Bitmap.createBitmap(640, 192, Bitmap.Config.ARGB_8888));
+
+            for (String pack : packs) {
+                assertTrue(RamblerWaveformSettings.applyThemePack(app, pack, false));
+                RamblerWaveformSettings.SettingsSnapshot snap = RamblerWaveformSettings.snapshot(app);
+                assertEquals(pack, RamblerWaveformSettings.detectActiveThemePack(snap));
+
+                // Expanded vertical toolbar surface glow + border
+                Canvas vCanvas = new Canvas(Bitmap.createBitmap(
+                        Math.max(1, toolbar.getWidth()), Math.max(1, toolbar.getHeight()), Bitmap.Config.ARGB_8888));
+                for (int stage : new int[]{
+                        RamblerBorderWaveformRenderer.STAGE_LISTENING,
+                        RamblerBorderWaveformRenderer.STAGE_PROCESSING}) {
+                    toolbar.setVoiceStage(stage);
+                    toolbar.setSpeechLevel(stage == RamblerBorderWaveformRenderer.STAGE_LISTENING ? 72 : 0);
+                    toolbar.draw(vCanvas);
+                    preview.setPreviewState(snap, stage);
+                    preview.draw(prevCanvas);
+                }
+            }
+
+            // Flip to Horizontal toolbar & verify cross-theme combinations (Perplexity motion + Gemini color,
+            // Liquid Glass + Custom Emerald) + border-only toggle (fullBarGlow=false)
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_FLIP_ORIENTATION);
+            ShadowLooper.idleMainLooper();
+            measureAndLayoutOverlay(ime);
+            Canvas hCanvas = new Canvas(Bitmap.createBitmap(
+                    Math.max(1, toolbar.getWidth()), Math.max(1, toolbar.getHeight()), Bitmap.Config.ARGB_8888));
+            RamblerWaveformSettings.writeListeningStyle(app, RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR);
+            RamblerWaveformSettings.writeListeningColor(app, RamblerWaveformSettings.COLOR_BRAND_GEMINI);
+            toolbar.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_LISTENING);
+            toolbar.setSpeechLevel(80);
+            toolbar.draw(hCanvas);
+
+            RamblerWaveformSettings.writeFullBarGlowEnabled(app, false);
+            assertFalse(RamblerWaveformSettings.snapshot(app).isFullBarGlowEnabled());
+            toolbar.draw(hCanvas);
+
+            // Shrink to Circular Orb and draw Siri Aura & Liquid Glass + Perplexity 3D Sphere centerpieces
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SHRINK);
+            ShadowLooper.idleMainLooper();
+            measureAndLayoutOverlay(ime);
+            Canvas orbCanvas = new Canvas(Bitmap.createBitmap(
+                    Math.max(1, toolbar.getWidth()), Math.max(1, toolbar.getHeight()), Bitmap.Config.ARGB_8888));
+            for (String pack : new String[]{
+                    RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
+                    RamblerWaveformSettings.THEME_PACK_GEMINI,
+                    RamblerWaveformSettings.THEME_PACK_SIRI,
+                    RamblerWaveformSettings.THEME_PACK_LIQUID_GLASS}) {
+                RamblerWaveformSettings.applyThemePack(app, pack, false);
+                toolbar.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_LISTENING);
+                toolbar.setSpeechLevel(78);
+                toolbar.draw(orbCanvas);
+                toolbar.setVoiceStage(RamblerBorderWaveformRenderer.STAGE_PROCESSING);
+                toolbar.draw(orbCanvas);
+            }
+
+            // 3. Backup & Restore round-trip of orbSettingsTarget, fullBarGlow, and BRAND_SIRI
+            RamblerEnhancementsSettings.writeOrbSettingsTarget(
+                    app, RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS);
+            RamblerWaveformSettings.applyThemePack(app, RamblerWaveformSettings.THEME_PACK_SIRI, false);
+            RamblerWaveformSettings.writeFullBarGlowEnabled(app, false);
+            String exported = RamblerBackupManager.exportJson(app);
+
+            RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
+            RamblerWaveformSettings.preferencesOrNull(app).edit().clear().commit();
+            RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, exported);
+            assertTrue("v40.10.0 backup import must succeed: " + res.message, res.success);
+            assertEquals(RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS,
+                    RamblerEnhancementsSettings.readOrbSettingsTarget(app));
+            assertEquals(RamblerWaveformSettings.LISTENING_SIRI_AURA,
+                    RamblerWaveformSettings.snapshot(app).getListeningStyle());
+            assertEquals(RamblerWaveformSettings.COLOR_BRAND_SIRI,
+                    RamblerWaveformSettings.snapshot(app).getListeningColorValue());
+            assertFalse(RamblerWaveformSettings.snapshot(app).isFullBarGlowEnabled());
+        } finally {
+            RamblerVoiceOrbRuntime.setActivityLaunchHookForTesting(null);
+        }
     }
 }

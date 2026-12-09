@@ -678,6 +678,15 @@ final class RamblerWaveformDialogs {
                     RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
                     RamblerAiBrandWaveformRenderer.PERPLEXITY_MINT_ARGB
             }, selected));
+        } else if (RamblerWaveformSettings.COLOR_BRAND_SIRI.equals(value)) {
+            swatchView.setText("\u25c8");
+            swatchView.setTextColor(Color.WHITE);
+            swatchView.setBackground(brandSwatchDrawable(context, new int[]{
+                    RamblerAiBrandWaveformRenderer.SIRI_PERIWINKLE_ARGB,
+                    RamblerAiBrandWaveformRenderer.SIRI_AMETHYST_ARGB,
+                    RamblerAiBrandWaveformRenderer.SIRI_ROSE_ARGB,
+                    RamblerAiBrandWaveformRenderer.SIRI_APRICOT_ARGB
+            }, selected));
         } else {
             swatchView.setBackground(swatchDrawable(context, custom ? summary : value, selected));
         }

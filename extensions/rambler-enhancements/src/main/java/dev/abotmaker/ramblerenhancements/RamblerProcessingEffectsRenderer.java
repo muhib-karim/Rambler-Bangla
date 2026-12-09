@@ -82,9 +82,7 @@ final class RamblerProcessingEffectsRenderer {
             return false;
         }
         String processingStyle = settings.getProcessingStyle();
-        if (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(processingStyle)
-                || RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(processingStyle)
-                || RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(processingStyle)) {
+        if (RamblerWaveformSettings.isBrandStyle(processingStyle)) {
             if (aiBrandRenderer == null) {
                 aiBrandRenderer = new RamblerAiBrandWaveformRenderer();
             }

@@ -44,6 +44,8 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
             RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.LISTENING_SIRI_AURA,
+            RamblerWaveformSettings.LISTENING_LIQUID_GLASS,
     };
 
     private static final String[] NEW_PROCESSING_STYLES = {
@@ -54,6 +56,8 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
             RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.PROCESSING_SIRI_AURA,
+            RamblerWaveformSettings.PROCESSING_LIQUID_GLASS,
     };
 
     private static final String[] ALL_LISTENING_STYLES = {
@@ -67,6 +71,8 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
             RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.LISTENING_SIRI_AURA,
+            RamblerWaveformSettings.LISTENING_LIQUID_GLASS,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
     };
@@ -82,6 +88,8 @@ public final class RamblerWaveformStylesTest {
             RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
             RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.PROCESSING_SIRI_AURA,
+            RamblerWaveformSettings.PROCESSING_LIQUID_GLASS,
     };
 
     @Before
@@ -523,6 +531,13 @@ public final class RamblerWaveformStylesTest {
         @Override
         public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
             drawOps++;
+        }
+
+        @Override
+        public void drawOval(RectF oval, Paint paint) {
+            if (oval != null && oval.width() > 0.0f && oval.height() > 0.0f) {
+                drawOps++;
+            }
         }
     }
 

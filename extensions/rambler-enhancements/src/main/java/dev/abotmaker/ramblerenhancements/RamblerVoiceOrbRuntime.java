@@ -1454,7 +1454,7 @@ public final class RamblerVoiceOrbRuntime {
 
             @Override
             public void onSettingsClicked() {
-                openRamblerOrbSettings(toolbar.getContext());
+                openConfiguredSettings(toolbar.getContext());
             }
 
             @Override
@@ -1562,7 +1562,7 @@ public final class RamblerVoiceOrbRuntime {
                 expandFromOrbOnMain(uiCtx, toolbar);
             }
         } else if (sector.type == RamblerRadialWheelView.TYPE_OPEN_SETTINGS) {
-            openRamblerOrbSettings(uiCtx);
+            openConfiguredSettings(uiCtx);
         } else if (sector.type == RamblerRadialWheelView.TYPE_ADD_LANGUAGES) {
             openGboardLanguageSettings(uiCtx);
         } else if (sector.type == RamblerRadialWheelView.TYPE_FULL_KEYBOARD) {
@@ -3899,6 +3899,25 @@ public final class RamblerVoiceOrbRuntime {
 
     // ---- Dictation, InputConnection, & Native Mode Bridge Helpers ----
 
+    static Intent buildOpenGboardMainSettingsIntent(Context context) {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        if (context != null && context.getPackageName() != null) {
+            intent.setClassName(context.getPackageName(), GBOARD_SETTINGS_ACTIVITY);
+        }
+        // Omit FLAG_ACTIVITY_SINGLE_TOP so Android recreates SettingsActivity at Gboard Settings Home
+        // even if it was previously parked on a sub-screen (e.g. Languages after using "+ Langs").
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return intent;
+    }
+
+    static Intent buildOpenRamblerEnhancementsHubIntent(Context context) {
+        Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return intent;
+    }
+
     static Intent buildOpenRamblerOrbSettingsIntent(Context context) {
         Intent intent = new Intent(context, RamblerEnhancementsActivity.class);
         intent.putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, RamblerEnhancementsActivity.SECTION_VOICE_ORB);
@@ -3906,6 +3925,46 @@ public final class RamblerVoiceOrbRuntime {
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return intent;
+    }
+
+    static Intent buildOpenConfiguredSettingsIntent(Context context) {
+        String target = RamblerEnhancementsSettings.readOrbSettingsTarget(context);
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS.equals(target)) {
+            return buildOpenRamblerEnhancementsHubIntent(context);
+        }
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB.equals(target)) {
+            return buildOpenRamblerOrbSettingsIntent(context);
+        }
+        return buildOpenGboardMainSettingsIntent(context);
+    }
+
+    static boolean openConfiguredSettings(Context context) {
+        Context launchCtx = context != null ? context : activeService.get();
+        if (launchCtx == null) {
+            return false;
+        }
+        try {
+            Intent intent = buildOpenConfiguredSettingsIntent(launchCtx);
+            ActivityLaunchHook hook = testActivityLaunchHook;
+            if (hook != null) {
+                return hook.launch(launchCtx, intent);
+            }
+            try {
+                launchCtx.startActivity(intent);
+                return true;
+            } catch (Throwable primaryErr) {
+                // Fail-safe fallback if Gboard's SettingsActivity cannot be resolved in an exotic host
+                if (!RamblerEnhancementsActivity.class.getName().equals(
+                        intent.getComponent() != null ? intent.getComponent().getClassName() : null)) {
+                    launchCtx.startActivity(buildOpenRamblerEnhancementsHubIntent(launchCtx));
+                    return true;
+                }
+                throw primaryErr;
+            }
+        } catch (Throwable err) {
+            logWarningSafely("Failed to open configured Settings destination", err);
+            return false;
+        }
     }
 
     static Intent buildOpenGboardLanguageSettingsIntent(Context context) {

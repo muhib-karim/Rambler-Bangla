@@ -3,7 +3,7 @@
 
 Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   1. Registers, enables, and selects the Rambler Bangla IME.
-  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.9.0
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.10.0
      AI Brand Studio (1-Tap Gemini/Claude/Perplexity themes) & Orb Mode 3.1 controls
      (`Orb quick chips` defaulting to `Auto-hide`, `1-tap Enter wing`,
      `Swipe to dock on screen edge`, `Auto-dim`, `Idle Orb dim level` slider,
@@ -349,26 +349,43 @@ def configure_orb_settings():
 
     ai_brand_studio = (
         bool(find_node(ns, r"1-Tap AI Brand Themes", pkg=PKG))
+        and bool(find_node(ns, r"Perplexity", pkg=PKG))
         and bool(find_node(ns, r"Gemini", pkg=PKG))
         and bool(find_node(ns, r"Claude", pkg=PKG))
-        and bool(find_node(ns, r"Perplexity", pkg=PKG))
+        and bool(find_node(ns, r"Siri Aura", pkg=PKG))
+        and bool(find_node(ns, r"Liquid Glass", pkg=PKG))
     )
     RESULTS["ai_brand_studio_visible"] = ai_brand_studio
     if not ai_brand_studio:
-        fail(1, "v40.9.0 '1-Tap AI Brand Themes' (Gemini/Claude/Perplexity) not visible in voice_orb settings")
+        fail(1, "v40.10.0 '1-Tap AI Brand Themes' (Perplexity/Gemini/Claude/Siri Aura/Liquid Glass) not visible in voice_orb settings")
 
+    full_bar_glow_visible = bool(find_node(ns, r"Full-bar toolbar glow", pkg=PKG))
+    settings_target_visible = bool(find_node(ns, r"Settings button opens", pkg=PKG))
+    settings_target_gboard_default = bool(find_node(ns, r"^Gboard Settings$", pkg=PKG))
     chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     w, h = get_screen_size()
-    for scroll_idx in range(5):
-        if chips_row:
+    for scroll_idx in range(8):
+        if chips_row and full_bar_glow_visible and settings_target_visible and settings_target_gboard_default:
             break
-        adb("shell input swipe %d %d %d %d 350" % (w // 2, int(h * 0.78), w // 2, int(h * 0.25)))
-        time.sleep(1.0)
+        # Gentle non-fling scroll so we never overshoot 'Settings button opens' on compact viewports
+        adb("shell input swipe %d %d %d %d 650" % (w // 2, int(h * 0.72), w // 2, int(h * 0.42)))
+        time.sleep(0.85)
         ns = dismiss_system_dialogs(
             parse_nodes(snap("orb-settings-scrolled-%d" % scroll_idx)),
             prefix="orb-scroll-anr",
         )
-        chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
+        full_bar_glow_visible = full_bar_glow_visible or bool(find_node(ns, r"Full-bar toolbar glow", pkg=PKG))
+        settings_target_visible = settings_target_visible or bool(find_node(ns, r"Settings button opens", pkg=PKG))
+        settings_target_gboard_default = settings_target_gboard_default or bool(find_node(ns, r"^Gboard Settings$", pkg=PKG))
+        if not chips_row:
+            chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
+    RESULTS["full_bar_glow_toggle_visible"] = full_bar_glow_visible
+    RESULTS["orb_settings_target_visible"] = settings_target_visible
+    RESULTS["orb_settings_target_default_gboard"] = settings_target_gboard_default
+    if not full_bar_glow_visible:
+        fail(1, "v40.10.0 'Full-bar toolbar glow' toggle not found in voice_orb settings")
+    if not settings_target_visible or not settings_target_gboard_default:
+        fail(1, "v40.10.0 'Settings button opens' (default Gboard Settings) not found in voice_orb settings")
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
         fail(1, "v40.9.0 'Orb quick chips' control not found in voice_orb settings")
@@ -978,14 +995,15 @@ def main():
     )
     time.sleep(1.8)
     ns_orb_set = dismiss_system_dialogs(parse_nodes(snap("orb-wheel-settings-opened")), prefix="orb-set-anr")
-    orb_set_ok = bool(find_node(
+    # v40.10.0: Settings (⚙) defaults to normal Gboard Settings home (home-only items, never stuck on Languages)
+    gboard_set_ok = bool(find_node(
         ns_orb_set,
-        r"Live border preview|Orb & toolbar border animation|Orb quick chips|Idle Orb dim level",
+        r"Preferences|Theme|Text correction|Glide typing|Voice typing|Patches",
         pkg=PKG,
-    ))
-    RESULTS["radial_wheel_open_settings"] = orb_set_ok
-    if not orb_set_ok:
-        fail(1, "Radial Wheel 1 o'clock did not open Voice Orb Settings")
+    )) and not bool(find_node(ns_orb_set, r"Live border preview", pkg=PKG))
+    RESULTS["radial_wheel_open_settings"] = gboard_set_ok
+    if not gboard_set_ok:
+        fail(1, "Radial Wheel 1 o'clock did not open normal Gboard Settings home")
     orb_end = None
     for back_try in range(3):
         adb("shell input keyevent 4")
