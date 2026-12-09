@@ -100,6 +100,8 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
             RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.LISTENING_SIRI_AURA,
+            RamblerWaveformSettings.LISTENING_LIQUID_GLASS,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
     };
@@ -111,9 +113,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Aurora Wave",
             "Voice Filament",
             "Particle Stream",
-            "Perplexity Sonar",
+            "Perplexity Liquid",
             "Claude Spark",
-            "Gemini Starlight",
+            "Gemini Aurora",
+            "Siri Aura",
+            "Liquid Glass",
             "Gboard Default",
             "Gboard Default (Gradient)"
     };
@@ -125,9 +129,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Flowing luminous aurora curtains crowned by a razor-sharp horizon spline.",
             "Analog CRT phosphor oscilloscope spline with dual fading ghost-echo trails.",
             "Center-emitting stardust embers with velocity micro-streaks and soft halos.",
-            "Perplexity liquid teal-cyan voice orb, Fresnel waves & geometric sonar prism.",
-            "Claude Code terracotta-cream shimmer with live animated mini Clawd & starburst.",
-            "Google Gemini 5-stop plasma aurora glow & live morphing 4-point Gemini sparkle.",
+            "Whole-bar Perplexity liquid-teal fluid wave shader, Comet shimmer & 3D particle voice orb.",
+            "Claude Code terracotta-cream shimmer with live animated Mini Clawd & starburst.",
+            "Editorial Google Gemini diffused bottom-up plasma mesh & graceful cubic-Bezier sparkle.",
+            "Apple Intelligence chromatic pastel nebula mesh across the full bar & morphing glass orb.",
+            "Frosted liquid-glass optical refraction & minimalist studio voice wave (fits every color).",
             "Disable custom animations and use Gboard's stock Rambler light bar.",
             "Gboard's stock bar in its four-colour GLIF gradient look, which Gboard itself "
                     + "switches to while it listens."
@@ -143,7 +149,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
             RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
-            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT
+            RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.PROCESSING_SIRI_AURA,
+            RamblerWaveformSettings.PROCESSING_LIQUID_GLASS
     };
     private static final String[] PROCESSING_LABELS = {
             "Flow",
@@ -153,9 +161,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Thinking Wave",
             "Harmonic Ripple",
             "Prism Shimmer",
-            "Perplexity Sonar",
+            "Perplexity Liquid",
             "Claude Spark",
-            "Gemini Starlight"
+            "Gemini Aurora",
+            "Siri Aura",
+            "Liquid Glass"
     };
     private static final String[] PROCESSING_DESCS = {
             "Braid keeps turning while light flows left to right.",
@@ -165,9 +175,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Calm breathing dual silk ribbon with a bright traveling phase crest.",
             "Symmetrical center-out cosine ripple gliding across rounded studio bars.",
             "Translucent AI thinking capsule with dual counter-traveling shimmer highlights.",
-            "Perplexity liquid teal-cyan orbital scanner & rotating faceted sonar prism.",
+            "Full-bar Perplexity Comet diagonal light-beam sweep & swirling 3D teal particle orb.",
             "Claude Code rotating 12-petal terracotta starburst & warm copper-cream shimmer.",
-            "Google Gemini 5-stop iridescent plasma sweep & spinning 4-point Gemini sparkle."
+            "Google Gemini diffused velvet veil & signature smooth 90\u00b0 quarter-turn sparkle.",
+            "Apple Intelligence rotating pastel nebula aura & morphing pearlescent glass core.",
+            "Silky frosted-glass diagonal refraction sweep & rippling studio micro-capsules."
     };
 
     private static final String[] COLOR_VALUES = {
@@ -176,6 +188,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.COLOR_BRAND_GEMINI,
             RamblerWaveformSettings.COLOR_BRAND_CLAUDE,
             RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY,
+            RamblerWaveformSettings.COLOR_BRAND_SIRI,
             RamblerWaveformSettings.PRESET_PEARL,
             RamblerWaveformSettings.PRESET_AGENT_BLUE,
             RamblerWaveformSettings.PRESET_CORAL,
@@ -187,11 +200,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.COLOR_SELECTION_CUSTOM
     };
     private static final String[] LISTENING_COLOR_LABELS = {
-            "Hex Pearl", "Theme accent", "Gemini", "Claude", "Perplexity",
+            "Hex Pearl", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
             "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
     private static final String[] PROCESSING_COLOR_LABELS = {
-            "Hex Blue", "Theme accent", "Gemini", "Claude", "Perplexity",
+            "Hex Blue", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
             "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
 
@@ -381,14 +394,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "playground test live trace debug fix learn simulator"),
             new SettingsSearchEntry(
                     "Waveform animation (Hex & Studio)",
-                    "Hex Dot Scope, Perplexity Sonar, Claude Spark, Gemini Starlight, Liquid Ribbon & 10 processing effects.",
+                    "Perplexity Liquid, Gemini Aurora, Claude Spark, Siri Aura, Liquid Glass, Hex Dot Scope & 12 processing effects.",
                     SECTION_WAVEFORM,
-                    "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar claude spark gemini starlight comet orbit prism shimmer color glow halo listening processing bar"),
+                    "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar liquid claude spark gemini starlight aurora siri apple intelligence liquid glass comet orbit prism shimmer color glow full bar halo listening processing bar"),
             new SettingsSearchEntry(
                     "Floating Voice Toolbar & Orb",
-                    "Movable pill, circular orb, radial wheel, dim slider, button reorder, custom border animation & live voice commands.",
+                    "Movable pill, circular orb, radial wheel, settings destination, dim slider, button reorder, full-bar glow & live voice commands.",
                     SECTION_VOICE_ORB,
-                    "floating voice toolbar orb radial wheel horizontal vertical shrink drag reorder arrange settings language add languages dim level slider opacity waveform border backspace chip auto hide quick actions undo send live voice commands seamless"),
+                    "floating voice toolbar orb radial wheel horizontal vertical shrink drag reorder arrange settings button destination gboard enhancements language add languages dim level slider opacity full bar glow waveform border backspace chip enter auto hide quick actions undo live voice commands seamless"),
             new SettingsSearchEntry(
                     "Instructions, per-app & language rules",
                     "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.",
@@ -2605,7 +2618,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         addRow(
                 "Listening animation",
-                "12 Listening + 10 Processing styles · also animates the Floating Toolbar & Orb",
+                "14 Listening + 12 Processing styles · also animates the Floating Toolbar & Orb",
                 displayListening(snapshot.getListeningStyle()),
                 true,
                 () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -2692,6 +2705,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                         processCustom,
                         snapshot,
                         true));
+
+        addToggleRow(
+                "Full-bar toolbar glow",
+                "Animates the entire Floating Toolbar pill surface with fluid waves, plasma clouds & glass shimmer (turn off for border-only).",
+                snapshot.isFullBarGlowEnabled(),
+                checked -> {
+                    RamblerWaveformSettings.writeFullBarGlowEnabled(this, checked);
+                    refreshUi();
+                });
 
         addRow(
                 "Hex tuning",
@@ -2991,6 +3013,15 @@ public final class RamblerEnhancementsActivity extends Activity {
         boolean followsWaveform = RamblerWaveformSettings.readOrbBorderFollowsWaveform(this);
         addAiBrandThemeStudio(activeOrbSnap, !followsWaveform);
         addToggleRow(
+                "Full-bar toolbar glow",
+                "Animates the entire Floating Toolbar pill surface with fluid waves, plasma clouds & glass shimmer (turn off for border-only).",
+                activeOrbSnap.isFullBarGlowEnabled(),
+                checked -> {
+                    RamblerWaveformSettings.writeFullBarGlowEnabled(this, checked);
+                    refreshUi();
+                });
+
+        addToggleRow(
                 "Match keyboard waveform",
                 "Use the same listening/processing styles and colors as the keyboard waveform.",
                 followsWaveform,
@@ -3005,7 +3036,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerWaveformSettings.orbCustomSnapshot(this);
             addRow(
                     "Orb listening animation",
-                    "Border animation while speaking (all 12 styles).",
+                    "Border & surface animation while speaking (all 14 styles).",
                     displayListening(orbCustom.getListeningStyle()),
                     true,
                     () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -3032,7 +3063,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             addRow(
                     "Orb processing animation",
-                    "Border animation while Rambler transcribes (all 10 styles).",
+                    "Border & surface animation while Rambler transcribes (all 12 styles).",
                     displayProcessing(orbCustom.getProcessingStyle()),
                     true,
                     () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -3106,6 +3137,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     }
                     refreshUi();
                 });
+
+        String settingsTarget = RamblerEnhancementsSettings.readOrbSettingsTarget(this);
+        addRow(
+                "Settings button opens",
+                describeOrbSettingsTarget(settingsTarget),
+                displayOrbSettingsTarget(settingsTarget),
+                true,
+                () -> showOrbSettingsTargetDialog(settingsTarget));
 
         String chipMode = RamblerEnhancementsSettings.readOrbBackspaceChipMode(this);
         addRow(
@@ -3380,6 +3419,56 @@ public final class RamblerEnhancementsActivity extends Activity {
         return "Auto-hide";
     }
 
+    private static String displayOrbSettingsTarget(String target) {
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS.equals(target)) {
+            return "Rambler Hub";
+        }
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB.equals(target)) {
+            return "Orb Settings";
+        }
+        return "Gboard Settings";
+    }
+
+    private static String describeOrbSettingsTarget(String target) {
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS.equals(target)) {
+            return "Tapping \u2699 on the Floating Toolbar or Orb radial wheel opens the main Rambler+ Enhancements hub.";
+        }
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB.equals(target)) {
+            return "Tapping \u2699 on the Floating Toolbar or Orb radial wheel jumps straight to Floating Voice Toolbar & Orb settings.";
+        }
+        return "Tapping \u2699 on the Floating Toolbar or Orb radial wheel opens normal Gboard Settings (Languages, Theme, Preferences, Rambler+).";
+    }
+
+    private void showOrbSettingsTargetDialog(String currentTarget) {
+        final String[] values = {
+                RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_GBOARD,
+                RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS,
+                RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB
+        };
+        final String[] items = {
+                "Gboard Settings (Default)",
+                "Rambler+ Enhancements Hub",
+                "Voice Toolbar & Orb Settings"
+        };
+        int checkedIndex = 0;
+        if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ENHANCEMENTS.equals(currentTarget)) {
+            checkedIndex = 1;
+        } else if (RamblerEnhancementsSettings.ORB_SETTINGS_TARGET_ORB.equals(currentTarget)) {
+            checkedIndex = 2;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Settings button (\u2699) opens")
+                .setSingleChoiceItems(items, checkedIndex, (dialog, which) -> {
+                    if (which >= 0 && which < values.length) {
+                        RamblerEnhancementsSettings.writeOrbSettingsTarget(this, values[which]);
+                        refreshUi();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void addAiBrandThemeStudio(
             RamblerWaveformSettings.SettingsSnapshot activeSnap, boolean orbOnly) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
@@ -3400,9 +3489,14 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         String[][] packs = {
                 {
+                        RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
+                        "\u25ce Perplexity",
+                        "Whole-bar fluid & 3D orb"
+                },
+                {
                         RamblerWaveformSettings.THEME_PACK_GEMINI,
                         "\u2726 Gemini",
-                        "Plasma glow & live sparkle"
+                        "Diffused plasma & sparkle"
                 },
                 {
                         RamblerWaveformSettings.THEME_PACK_CLAUDE,
@@ -3410,9 +3504,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                         "Mini Clawd & terracotta"
                 },
                 {
-                        RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
-                        "\u25ce Perplexity",
-                        "Liquid teal & sonar prism"
+                        RamblerWaveformSettings.THEME_PACK_SIRI,
+                        "\u25c8 Siri Aura",
+                        "Apple pastel nebula mesh"
+                },
+                {
+                        RamblerWaveformSettings.THEME_PACK_LIQUID_GLASS,
+                        "\u25c7 Liquid Glass",
+                        "Frosted caustic & studio EQ"
                 },
                 {
                         RamblerWaveformSettings.THEME_PACK_HEX,
@@ -3422,9 +3521,14 @@ public final class RamblerEnhancementsActivity extends Activity {
         };
         int[][] gradients = {
                 {
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_DEEP_ARGB,
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_MINT_ARGB
+                },
+                {
                         RamblerAiBrandWaveformRenderer.GEMINI_BLUE,
+                        RamblerAiBrandWaveformRenderer.GEMINI_INDIGO,
                         RamblerAiBrandWaveformRenderer.GEMINI_VIOLET,
-                        RamblerAiBrandWaveformRenderer.GEMINI_ROSE,
                         RamblerAiBrandWaveformRenderer.GEMINI_CYAN
                 },
                 {
@@ -3433,9 +3537,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                         RamblerAiBrandWaveformRenderer.CLAUDE_AMBER_ARGB
                 },
                 {
-                        RamblerAiBrandWaveformRenderer.PERPLEXITY_DEEP_ARGB,
-                        RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
-                        RamblerAiBrandWaveformRenderer.PERPLEXITY_MINT_ARGB
+                        RamblerAiBrandWaveformRenderer.SIRI_PERIWINKLE_ARGB,
+                        RamblerAiBrandWaveformRenderer.SIRI_AMETHYST_ARGB,
+                        RamblerAiBrandWaveformRenderer.SIRI_ROSE_ARGB,
+                        RamblerAiBrandWaveformRenderer.SIRI_APRICOT_ARGB
+                },
+                {
+                        0xFFE2E8F0,
+                        0xFF94A3B8,
+                        0xFFF8FAFC
                 },
                 {
                         0xFFDBD4C4,
@@ -3443,13 +3553,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                 }
         };
         int[] accents = {
+                RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
                 RamblerAiBrandWaveformRenderer.GEMINI_BLUE,
                 RamblerAiBrandWaveformRenderer.CLAUDE_TERRA_ARGB,
-                RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
+                RamblerAiBrandWaveformRenderer.SIRI_AMETHYST_ARGB,
+                pal.accent,
                 pal.accent
         };
 
-        for (int rowIdx = 0; rowIdx < 2; rowIdx++) {
+        for (int rowIdx = 0; rowIdx < 3; rowIdx++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             for (int colIdx = 0; colIdx < 2; colIdx++) {
@@ -5040,11 +5152,12 @@ public final class RamblerEnhancementsActivity extends Activity {
         String[] summaries = {
                 "Adaptive Hex palette",
                 "System accent",
-                "Blue · Violet · Cyan",
+                "Blue · Iris · Sky",
                 "Terracotta · Cream",
                 "Teal · Cyan · Ice",
-                COLOR_VALUES[5], COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8],
-                COLOR_VALUES[9], COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12],
+                "Periwinkle · Rose · Gold",
+                COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8], COLOR_VALUES[9],
+                COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12], COLOR_VALUES[13],
                 customColor == null ? "" : customColor
         };
         String[] labels = isProcessingSlot ? PROCESSING_COLOR_LABELS : LISTENING_COLOR_LABELS;
@@ -5109,11 +5222,12 @@ public final class RamblerEnhancementsActivity extends Activity {
         String[] summaries = {
                 "Adaptive Hex palette",
                 "System accent",
-                "Blue · Violet · Cyan",
+                "Blue · Iris · Sky",
                 "Terracotta · Cream",
                 "Teal · Cyan · Ice",
-                COLOR_VALUES[5], COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8],
-                COLOR_VALUES[9], COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12],
+                "Periwinkle · Rose · Gold",
+                COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8], COLOR_VALUES[9],
+                COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12], COLOR_VALUES[13],
                 customColor == null ? "" : customColor
         };
         String[] labels = isProcessingSlot ? PROCESSING_COLOR_LABELS : LISTENING_COLOR_LABELS;

@@ -1332,10 +1332,25 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                 || borderRenderer.isAnimating(voiceStage, nowUptimeMs);
         float frameDt = needsBorder ? computeFrameDtSeconds() : 0f;
 
-        // 4. Content (Circular Orb OR Full Floating Toolbar controls)
+        // 4. Content (Circular Orb OR Full Floating Toolbar controls + optional full-bar fluid glow)
         if (shrunk) {
             drawShrunkOrbContent(canvas, palette, settings, frameDt);
         } else {
+            if (voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE
+                    && settings.isFullBarGlowEnabled()) {
+                orbBrandAnimator.drawActiveToolbarSurface(
+                        canvas,
+                        contourRect,
+                        cornerRadius,
+                        density,
+                        palette.dark,
+                        palette.accent,
+                        settings,
+                        voiceStage,
+                        frameDt,
+                        speechLevel / 100f,
+                        reduceMotion);
+            }
             drawFullToolbarControls(canvas, palette);
         }
 

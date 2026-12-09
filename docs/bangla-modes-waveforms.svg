@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="460" viewBox="0 0 1280 460" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v40.9.0 — 3-Mode Bangla Voice Engine &amp; 22 Zero-Alloc Waveforms</title>
-  <desc id="desc">Two-column showcase of Rambler Bangla v40.9.0: Left column displays clean Pure Bangla, Mixed abc to Bangla, and untouched English dictation chat bubbles; Right column displays 6 signature zero-allocation waveform and orb border animations (out of 22 total styles including Perplexity Sonar, Claude Spark, and Gemini Starlight).</desc>
+  <title id="title">Rambler Bangla v40.10.0 — 3-Mode Bangla Voice Engine &amp; 26 Zero-Alloc Waveforms</title>
+  <desc id="desc">Two-column showcase of Rambler Bangla v40.10.0: Left column displays clean Pure Bangla, Mixed abc to Bangla, and untouched English dictation chat bubbles; Right column displays 6 signature zero-allocation waveform and orb border animations (out of 22 total styles including Perplexity Sonar, Claude Spark, and Gemini Starlight).</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#050A14"/>
@@ -38,7 +38,7 @@
 
   <!-- Header -->
   <text x="36" y="40" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#FBBF24" letter-spacing="1.4">ON-DEVICE BANGLA ENGINE &amp; VISUALIZERS</text>
-  <text x="36" y="72" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="27" font-weight="800" fill="#F8FAFC" letter-spacing="-0.6">3-Mode Zero-Hallucination Bangla &amp; 22 Live Border Waveforms</text>
+  <text x="36" y="72" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="27" font-weight="800" fill="#F8FAFC" letter-spacing="-0.6">3-Mode Zero-Hallucination Bangla &amp; 26 Live Border Waveforms</text>
 
   <!-- ==================== LEFT COLUMN: 3-MODE ENGINE ==================== -->
   <g>
@@ -74,10 +74,10 @@
     </g>
   </g>
 
-  <!-- ==================== RIGHT COLUMN: 22 WAVEFORMS & ORB BORDERS ==================== -->
+  <!-- ==================== RIGHT COLUMN: 26 WAVEFORMS & ORB BORDERS ==================== -->
   <g>
     <rect x="652" y="96" width="592" height="336" rx="18" fill="url(#panel)" stroke="#1E3A5F" stroke-width="1.3"/>
-    <text x="672" y="128" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15.5" font-weight="800" fill="#F8FAFC">22 Zero-Alloc Waveforms &amp; Orb Borders</text>
+    <text x="672" y="128" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15.5" font-weight="800" fill="#F8FAFC">26 Zero-Alloc Waveforms &amp; Orb Borders</text>
     <text x="1224" y="128" text-anchor="end" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#7DD3FC">12 Listening · 10 Processing · AI Styles</text>
 
     <g>

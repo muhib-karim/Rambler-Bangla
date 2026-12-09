@@ -195,9 +195,7 @@ final class RamblerWaveformEngine {
                         isDark, themeAccent, settings, dtSeconds, level01,
                         clampedOpacity, reduceMotion);
                 lastFrameUsedDotScope = false;
-            } else if (RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR.equals(listening)
-                    || RamblerWaveformSettings.LISTENING_CLAUDE_SPARK.equals(listening)
-                    || RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT.equals(listening)) {
+            } else if (RamblerWaveformSettings.isBrandStyle(listening)) {
                 painted = ensureAiBrandRenderer().drawListening(
                         canvas, bounds, density, cornerRadiusPx,
                         leadingInsetDp, trailingInsetDp, windowFadeDp,

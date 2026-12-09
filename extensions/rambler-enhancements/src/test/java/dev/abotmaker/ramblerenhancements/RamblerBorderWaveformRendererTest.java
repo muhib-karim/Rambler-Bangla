@@ -36,6 +36,8 @@ public final class RamblerBorderWaveformRendererTest {
             RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
             RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.LISTENING_SIRI_AURA,
+            RamblerWaveformSettings.LISTENING_LIQUID_GLASS,
             RamblerWaveformSettings.LISTENING_STOCK,
             RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
     };
@@ -51,6 +53,8 @@ public final class RamblerBorderWaveformRendererTest {
             RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
             RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
             RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.PROCESSING_SIRI_AURA,
+            RamblerWaveformSettings.PROCESSING_LIQUID_GLASS,
     };
 
     private static final RectF HORIZONTAL_PILL = new RectF(16f, 16f, 576f, 128f);
@@ -71,7 +75,7 @@ public final class RamblerBorderWaveformRendererTest {
         String[] contourNames = {"horizontal_pill", "vertical_pill", "circle"};
         boolean[] darkModes = {true, false};
 
-        assertEquals(12, ALL_LISTENING_STYLES.length);
+        assertEquals(14, ALL_LISTENING_STYLES.length);
 
         for (String style : ALL_LISTENING_STYLES) {
             for (int c = 0; c < contours.length; c++) {
@@ -122,7 +126,7 @@ public final class RamblerBorderWaveformRendererTest {
         String[] contourNames = {"horizontal_pill", "vertical_pill", "circle"};
         boolean[] darkModes = {true, false};
 
-        assertEquals(10, ALL_PROCESSING_STYLES.length);
+        assertEquals(12, ALL_PROCESSING_STYLES.length);
 
         for (String style : ALL_PROCESSING_STYLES) {
             for (int c = 0; c < contours.length; c++) {
@@ -770,6 +774,10 @@ public final class RamblerBorderWaveformRendererTest {
                 {RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT, RamblerWaveformSettings.COLOR_BRAND_GEMINI},
                 {RamblerWaveformSettings.LISTENING_CLAUDE_SPARK, RamblerWaveformSettings.COLOR_BRAND_CLAUDE},
                 {RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR, RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY},
+                {RamblerWaveformSettings.LISTENING_SIRI_AURA, RamblerWaveformSettings.COLOR_BRAND_SIRI},
+                {RamblerWaveformSettings.LISTENING_LIQUID_GLASS, RamblerWaveformSettings.COLOR_THEME_AUTO},
+                {RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR, RamblerWaveformSettings.COLOR_BRAND_GEMINI},
+                {RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT, RamblerWaveformSettings.COLOR_BRAND_SIRI},
         };
         for (String[] pair : pairs) {
             RamblerBorderWaveformRenderer renderer = new RamblerBorderWaveformRenderer();
@@ -789,14 +797,27 @@ public final class RamblerBorderWaveformRendererTest {
             assertTrue("Expected SweepGradient draw ops for " + pair[0], canvas.sweepGradientOps > 0);
 
             int beforeProc = renderer.getGradientRebuildCountForTesting();
-            for (int f = 0; f < 20; f++) {
+            boolean isBrandColor = RamblerWaveformSettings.isBrandColor(pair[1]);
+            t += 16L;
+            assertTrue(renderer.drawBorder(
+                    canvas, CIRCULAR_ORB, CIRCULAR_ORB_RADIUS, 2.0f, true, THEME_ACCENT, snap,
+                    RamblerBorderWaveformRenderer.STAGE_PROCESSING, 1f / 60f, 0.0f, false, t));
+            int afterFirstProc = renderer.getGradientRebuildCountForTesting();
+            if (isBrandColor) {
+                assertEquals("Expected zero gradient rebuilds on processing transition for brand " + pair[0],
+                        beforeProc, afterFirstProc);
+            } else {
+                assertTrue("Expected at most one hue-shifted gradient rebuild on processing transition for " + pair[0],
+                        afterFirstProc <= beforeProc + 1);
+            }
+            for (int f = 1; f < 20; f++) {
                 t += 16L;
                 assertTrue(renderer.drawBorder(
                         canvas, CIRCULAR_ORB, CIRCULAR_ORB_RADIUS, 2.0f, true, THEME_ACCENT, snap,
                         RamblerBorderWaveformRenderer.STAGE_PROCESSING, 1f / 60f, 0.0f, false, t));
             }
-            assertEquals("Expected zero gradient rebuilds during 20 processing frames for " + pair[0],
-                    beforeProc, renderer.getGradientRebuildCountForTesting());
+            assertEquals("Expected zero gradient rebuilds during remaining 19 processing frames for " + pair[0],
+                    afterFirstProc, renderer.getGradientRebuildCountForTesting());
         }
     }
 

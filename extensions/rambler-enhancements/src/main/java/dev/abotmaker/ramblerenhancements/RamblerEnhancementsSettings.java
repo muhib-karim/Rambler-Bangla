@@ -232,6 +232,9 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_orb_idle_dim_alpha";
     public static final String PREF_KEY_FLOATING_TOOLBAR_BUTTON_ORDER =
             "pref_rambler_floating_toolbar_button_order";
+    // v40.10.0 — Customizable Settings (⚙) button destination on Orb & Floating Toolbar
+    public static final String PREF_KEY_ORB_SETTINGS_TARGET =
+            "pref_rambler_orb_settings_target";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -405,6 +408,10 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_ORB_SIDE_DOCK_ENABLED = true;
     public static final String DEFAULT_FLOATING_TOOLBAR_BUTTON_ORDER =
             "mic,backspace,enter,language,settings,flip,shrink,keyboard";
+    public static final String ORB_SETTINGS_TARGET_GBOARD = "gboard";
+    public static final String ORB_SETTINGS_TARGET_ENHANCEMENTS = "enhancements";
+    public static final String ORB_SETTINGS_TARGET_ORB = "orb";
+    public static final String DEFAULT_ORB_SETTINGS_TARGET = ORB_SETTINGS_TARGET_GBOARD;
     public static final boolean DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS = false;
     public static final boolean DEFAULT_VOICE_CONTROL_COMMANDS = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
@@ -1727,6 +1734,30 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeOrbSideDockEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_ORB_SIDE_DOCK_ENABLED, enabled);
+    }
+
+    public static String normalizeOrbSettingsTarget(String raw) {
+        if (raw == null) {
+            return DEFAULT_ORB_SETTINGS_TARGET;
+        }
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+        if (ORB_SETTINGS_TARGET_ENHANCEMENTS.equals(trimmed)) {
+            return ORB_SETTINGS_TARGET_ENHANCEMENTS;
+        }
+        if (ORB_SETTINGS_TARGET_ORB.equals(trimmed)) {
+            return ORB_SETTINGS_TARGET_ORB;
+        }
+        return ORB_SETTINGS_TARGET_GBOARD;
+    }
+
+    public static String readOrbSettingsTarget(Context context) {
+        return normalizeOrbSettingsTarget(
+                readDedicatedString(context, PREF_KEY_ORB_SETTINGS_TARGET, DEFAULT_ORB_SETTINGS_TARGET));
+    }
+
+    public static boolean writeOrbSettingsTarget(Context context, String target) {
+        return writeDedicatedString(
+                context, PREF_KEY_ORB_SETTINGS_TARGET, normalizeOrbSettingsTarget(target));
     }
 
     public static boolean readRadialWheelQuickActionsEnabled(Context context) {

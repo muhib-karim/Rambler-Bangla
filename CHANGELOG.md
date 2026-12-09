@@ -2,6 +2,26 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.10.0] - 2026-12-09
+
+**AI Studio 2.0 & Customizable Settings Target — Orb & Toolbar `⚙` Settings Button Now Defaults to Normal Gboard Settings (with Customizable Target Selector), Whole-Bar Perplexity Liquid Fluid Wave Shader + 3D Rotating Fibonacci Particle Voice Orb, Editorial Diffused Google Gemini Plasma Mesh + Quarter-Turn Sparkle (Zero Hard Circles or Rim Stickers), New Apple Intelligence `Siri Aura` & Universal `Liquid Glass` Styles (26 Zero-Alloc Animations Total), and Full-Bar Floating Toolbar Surface Glow Across All Combinations.**
+
+### Customizable `⚙` Settings Button Destination (Orb Radial Wheel & Floating Toolbar)
+- **Normal Gboard Settings by Default (`SettingsActivity`):** Tapping **`⚙`** on the Floating Voice Toolbar or sliding to `1 o'clock` **Settings** on the Circular Orb radial wheel now opens **normal Gboard Settings** (`Languages`, `Preferences`, `Theme`, `Voice typing`, `Patches`) — recreating Settings Home cleanly even if previously parked on a sub-screen like `Languages`.
+- **Customizable Destination Picker (`Settings button opens`):** Added a 3-choice selector under **Floating Voice Toolbar & Orb → Orb & wheel controls** (**Gboard Settings (Default)** · **Rambler+ Enhancements Hub** · **Voice Toolbar & Orb Settings**), synced through Backup & Restore.
+
+### AI Studio 2.0 — Whole-Bar Fluid Shaders, Editorial Elegance & Universal Combinations
+- **Perplexity Liquid Overhaul (`perplexity_sonar` — Whole-Bar Fluid Instrument + 3D Particle Sphere):**
+  - Replaced wireframe rings and center cutout with **edge-to-edge filled translucent liquid-teal wave curtains** (`0`-alloc 4-slot cached vertical `LinearGradient`), golden-ratio drifting bioluminescent Gaussian radial caustics, and a **full-bar Perplexity Comet diagonal light-beam sweep** across both the keyboard dictation bar and the **entire Floating Voice Toolbar pill** (Horizontal & Vertical).
+  - Replaced the Circular Orb wireframe emblem with a **real 32-point 3D rotating Fibonacci particle sphere** (2-pass depth brightness, organic voice-reactive spherical harmonics, and a glassy Fresnel crescent highlight).
+- **Editorial Google Gemini Overhaul (`gemini_starlight` — Zero Hard Circles, Zero Rim Stickers):**
+  - Eliminated flat circle halos, hard bottom ovals, and chunky rim-sticker stars in favor of **true Gaussian `RadialGradient` bottom-up diffused plasma clouds** (Sapphire `#4285F4` → Periwinkle `#669DF6` → Soft Iris `#8B6CE8` → Subtle Orchid `#C96B8C` → Sky Cyan `#5EC8F8`), **5-pass Gaussian-feathered optical borders**, and a **refined cubic-Bézier 4-point Gemini sparkle** executing Google's signature cubic-eased `90°` quarter-turn cadence while processing.
+- **Claude Code Polish (`claude_spark`):** Kept Mini Clawd (Listening) & 12-petal terracotta starburst (Processing), upgraded Mini Clawd's ember halo to a smooth Gaussian radial glow, and added a full-bar terracotta-parchment toolbar shimmer curtain.
+- **Two New Flagship Studio Styles & Color Themes (Now 14 Listening + 12 Processing = 26 Zero-Alloc Animations):**
+  - **Siri Aura (`siri_aura` + `BRAND_SIRI`):** Apple Intelligence chromatic pastel nebula mesh (Periwinkle → Amethyst → Rose Quartz → Warm Apricot → Pearl) across the full bar, Gaussian pastel border glow, and a morphing 3-lobe translucent glass orb.
+  - **Liquid Glass (`liquid_glass`):** Frosted optical light-refraction sheen paired with minimalist studio voice micro-capsules — designed to harmonize with **every** color preset, brand theme, or custom hex.
+- **Full-Bar Toolbar Glow & Cross-Theme Harmony:** Added a **Full-bar toolbar glow** toggle (ON by default, contrast-clamped for dark/light/AMOLED icon legibility, synced in Backup & Restore) and unified multi-stop brand/analogous gradient resolution so mixing **any** animation style with **any** color theme renders seamlessly across bar, toolbar pill, Orb, and live Settings previews.
+
 ## [40.9.0] - 2026-12-09
 
 **AI Brand Studio & Orb Mode 3.1 — 1-Tap Google Gemini, Claude Code & Perplexity Company Theme Packs (Animation + Color Theme Together & Mix-and-Matchable), Live Animated Orb Interior Centerpieces (Morphing Google Gemini Sparkle, Animated Mini Clawd & 12-Petal Starburst, Perplexity Liquid Teal Sonar Prism), Unified Orb `Enter` (`↵`) Naming, and Same-Cursor Tap Wake for Auto-Hidden Split Wings (`onViewClicked` + `onShowInputRequested`).**

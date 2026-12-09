@@ -31,6 +31,8 @@ public final class RamblerBorderWaveformPreviewView extends View {
     private final RamblerBorderWaveformRenderer pillRenderer = new RamblerBorderWaveformRenderer();
     private final RamblerAiBrandWaveformRenderer.OrbBrandAnimator orbBrandAnimator =
             new RamblerAiBrandWaveformRenderer.OrbBrandAnimator();
+    private final RamblerAiBrandWaveformRenderer.OrbBrandAnimator pillBrandAnimator =
+            new RamblerAiBrandWaveformRenderer.OrbBrandAnimator();
 
     // Pre-allocated paints & geometry (zero allocations in onDraw)
     private final Paint cardBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -135,6 +137,7 @@ public final class RamblerBorderWaveformPreviewView extends View {
                         && (!this.snapshot.getListeningStyle().equals(prevListen)
                                 || !this.snapshot.getProcessingStyle().equals(prevProc)))) {
             orbBrandAnimator.reset();
+            pillBrandAnimator.reset();
         }
         this.previewStage = normalizedStage;
         invalidate();
@@ -284,12 +287,12 @@ public final class RamblerBorderWaveformPreviewView extends View {
                     canvas, orbRect, isDark, activeStage, accent, widgetElevated, widgetRim, fgNormal,
                     dt, level01, reduceMotion);
 
-            // 5. Draw Horizontal Floating Pill base & interior
+            // 5. Draw Horizontal Floating Pill base & interior (with live whole-bar glow!)
             float pillRadius = pillH * 0.5f;
             drawWidgetBackdrop(canvas, pillRect, pillRadius, shadowColor, widgetSurface, widgetRim);
             drawPillInterior(
-                    canvas, pillRect, isDark, activeStage, accent, onAccent,
-                    widgetElevated, widgetRim, fgNormal, fgMuted);
+                    canvas, pillRect, pillRadius, isDark, activeStage, accent, onAccent,
+                    widgetElevated, widgetRim, fgNormal, fgMuted, dt, level01, reduceMotion);
 
             boolean keepOrb = orbRenderer.drawBorder(
                     canvas,
@@ -401,6 +404,7 @@ public final class RamblerBorderWaveformPreviewView extends View {
     private void drawPillInterior(
             Canvas canvas,
             RectF rect,
+            float pillRadius,
             boolean isDark,
             boolean activeStage,
             int accent,
@@ -408,7 +412,15 @@ public final class RamblerBorderWaveformPreviewView extends View {
             int elevatedBg,
             int rimColor,
             int fgNormal,
-            int fgMuted) {
+            int fgMuted,
+            float dt,
+            float level01,
+            boolean reduceMotion) {
+        if (activeStage && snapshot != null && snapshot.isFullBarGlowEnabled()) {
+            pillBrandAnimator.drawActiveToolbarSurface(
+                    canvas, rect, pillRadius, density, isDark, accent,
+                    snapshot, previewStage, dt, level01, reduceMotion);
+        }
         float cy = rect.centerY();
         float w = rect.width();
         float h = rect.height();
