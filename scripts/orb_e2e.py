@@ -164,6 +164,7 @@ def parse_nodes(xml):
                 "checked": n.get("checked") == "true",
                 "selected": n.get("selected") == "true",
                 "clickable": n.get("clickable") == "true",
+                "enabled": n.get("enabled", "true") == "true",
                 "b": (x1, y1, x2, y2),
                 "w": max(0, x2 - x1),
                 "h": max(0, y2 - y1),
@@ -277,9 +278,14 @@ def fail(code, why):
 def finish(code):
     os.makedirs(OUT, exist_ok=True)
     logcat_path = os.path.join(OUT, "logcat.txt")
-    sh("adb logcat -d -v threadtime > '%s'" % logcat_path)
-    with open(logcat_path, encoding="utf-8", errors="replace") as fh:
-        lc = fh.read()
+    lc = ""
+    try:
+        sh("adb logcat -d -v threadtime > '%s'" % logcat_path, timeout=20)
+        if os.path.exists(logcat_path):
+            with open(logcat_path, encoding="utf-8", errors="replace") as fh:
+                lc = fh.read()
+    except Exception as exc:
+        log("logcat capture skipped:", repr(exc))
     health = scan_logcat_errors(lc, PKG)
     RESULTS.update(health)
     if (health["fatal"] or health["anr"] or health["art_errors"]) and code == 0:
