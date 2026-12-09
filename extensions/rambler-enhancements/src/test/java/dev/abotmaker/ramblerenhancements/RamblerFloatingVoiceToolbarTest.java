@@ -2935,7 +2935,7 @@ public final class RamblerFloatingVoiceToolbarTest {
 
             // Flip to Horizontal toolbar & verify cross-theme combinations (Perplexity motion + Gemini color,
             // Liquid Glass + Custom Emerald) + border-only toggle (fullBarGlow=false)
-            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_FLIP);
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_FLIP_ORIENTATION);
             ShadowLooper.idleMainLooper();
             measureAndLayoutOverlay(ime);
             Canvas hCanvas = new Canvas(Bitmap.createBitmap(
