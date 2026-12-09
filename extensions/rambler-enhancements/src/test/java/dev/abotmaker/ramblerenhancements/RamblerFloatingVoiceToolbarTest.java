@@ -1525,7 +1525,7 @@ public final class RamblerFloatingVoiceToolbarTest {
         }
     }
 
-    private static final class FakeLanguageBackend implements RamblerVoiceOrbLanguageBridge.Backend {
+    private static class FakeLanguageBackend implements RamblerVoiceOrbLanguageBridge.Backend {
         final List<RamblerVoiceOrbLanguageBridge.LanguageOption> options;
         RamblerVoiceOrbLanguageBridge.LanguageOption active;
 
