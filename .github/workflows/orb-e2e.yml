@@ -182,7 +182,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 3072 -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swangle_indirect -memory 3072 -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
             mkdir -p orb-artifacts
