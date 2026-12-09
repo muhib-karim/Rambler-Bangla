@@ -2,6 +2,25 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.5.0] - 2026-12-09
+
+**Orb Mode 2.0 (Zero-Flash Language Switching, Color-Coded `MIX`/`বাংলা`/`EN` Badges, 1-Tap `⌫` + `➤` Quick Chips, Smart Idle Auto-Dim & Edge-Snap), Second Toolbar Icons Per Row, Pinnable QuickJS Snippets + Script Undo/Redo, Wider Frosted Glass Transparency & Hardware/Stylus Fixes, Web Clipboard Pairing Lockout & Custom Codes, and `abotmaker v2.0.0` Keep-Transcript-on-Undo Parity.**
+
+### Orb Mode 2.0 — Live UX Fixes & Ergonomic Overhaul
+- **Fix Keyboard Popping Up When Switching Language Through the Orb (`RamblerVoiceOrbRuntime`):** Root-caused Gboard's async `InputMethodEntryManager` → `onCurrentInputMethodEntryChanged()` → `pjz.f(0)` (`InputView.setVisibility(VISIBLE)`) cycle and added a 3-layer zero-frame-flash guard (`ViewTreeObserver.OnPreDrawListener` draw cancel + immediate & async `0/60/200 ms` post-switch suppression + `adjustComputeInsets` guard) so switching languages via the Orb wheel, Floating Toolbar, or voice commands NEVER flashes or opens the full keyboard — while exiting floating mode cleanly restores all `inputArea` views.
+- **Unambiguous Color-Coded Small Orb Badges (`abc` → `MIX`):** Replaced the confusing `"abc"` micro-badge on the small circular Orb with bold **`MIX`** (warm amber-gold pill tint), **`বাংলা`** (emerald-teal pill tint), and **`EN`** (neutral theme pill) with auto-fit text sizing, plus clear **`MIX` / `abc→বাং`** two-line labeling on the GTA 5 Radial Wheel and a snappy **`1.5 s` language confirmation pill** (`MIX · Bangla + English` / `বাংলা · Pure Bangla` / `EN · English`) on every switch.
+- **1-Tap Contextual Twin Quick Chips (`⌫` Backspace + `➤` Smart Send / Search / Enter):** Right after dictation commits (or always in Always mode), a context-aware **`➤` Send / `🔍` Search / `↵` Enter** satellite chip pairs below `⌫` beside the Orb — letting you send messages or submit searches in 1 tap without opening the radial wheel or full keyboard (configurable under **Floating Voice Toolbar & Orb** and included in Backup & Restore).
+- **Smart Idle Auto-Dim, Optional Magnetic Edge-Snap & Snappier `185 ms` Wheel:** Gently dims the idle shrunk Orb to `72%` opacity after `5 s` (waking instantly to `100%` on touch, voice, or language switch) so chat messages underneath stay easy to read, adds optional **Magnetic edge snap** to park the Orb cleanly on the nearest screen edge, and tightens GTA 5 radial wheel hold-to-open latency (`220 ms → 185 ms`).
+
+### Upstream GboardWu `v5.0.0-dev.2` & `v5.0.0-dev.5` Features (Backported Cleanly to Gboard `18.5.4`)
+- **Second Toolbar Row — Icons Per Row (`3–10` or `Sync`):** Adds an **Icons per row** slider under **Patches → Keyboard → Layout & Toolbar → Second Toolbar Row** to fit `3–10` icons per row or `Sync` with the primary toolbar.
+- **Snippets & Scripts — Pinnable Toolbar Actions & Script Undo/Redo (`GboardSnippetToolbarIcons`, `GboardScriptUndoStack`):** Pin any snippet or QuickJS script directly to Gboard's primary toolbar or Second Toolbar Row with custom auto-badge, borderless text icon, or 15 built-in icons + multi-line short badge text; adds **Undo last** in the floating panel header and unified Script Undo/Redo prioritized before Gboard's native undo/redo and Long-Press Editing Shortcuts.
+- **Frosted Glass — Wider Key Transparency & Hardware Keyboard / Stylus Fixes:** Extends **Key transparency** to suggestion chips, toolbar menu items, and clipboard cards; fixes the floating toolbar missing with hardware keyboards or styluses, stops stylus-switch flicker, respects system animation speed on Android 12L+, and removes a redundant window attribute rewrite on every show (while retaining our cached reflection optimizations).
+- **Web Clipboard — Wrong Code Brute-Force Lockout & Custom Pairing Codes:** Adds **Wrong code limit** (blocks an IP for 1 minute after 5 failed pairing attempts with a live web-portal countdown, 24-hour **Blocked IP addresses** history, and toggle-reset), adds custom `4–20` alphanumeric pairing codes, and updates the embedded Web Portal bundle and dictionary/grammar model versions (`delight-versions.json`).
+
+### Upstream `abotmaker v2.0.0` Final Parity
+- **Keep Transcript on Undo Toggle & Live Biasing Switch Sync:** Surfaces the user-facing **Keep transcript on undo** toggle (`rambler_preserve_rewritten_text_on_revert`) under **Rambler Enhancements → Dictation behavior** (with lossless upgrade & Backup/Restore round-trip) alongside verified bidirectional native "Remember corrected words" switch sync.
+
 ## [40.4.0] - 2026-12-08
 
 **Per-App Autocorrect Disable (+ Opt-In Automation Intents), Unlimited Clipboard Character Limit, Upstream `abotmaker v2.0.0` & Portrait Split-Keyboard Fixes, Live Repo Traction Dashboard & Structured Issue Forms.**

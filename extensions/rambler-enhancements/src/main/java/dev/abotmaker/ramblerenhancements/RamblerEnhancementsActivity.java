@@ -3056,11 +3056,40 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         String chipMode = RamblerEnhancementsSettings.readOrbBackspaceChipMode(this);
         addRow(
-                "Orb backspace chip",
+                "Orb quick chips (⌫ & ➤)",
                 describeOrbBackspaceChipMode(chipMode),
                 displayOrbBackspaceChipMode(chipMode),
                 true,
                 () -> showOrbBackspaceChipDialog(chipMode));
+
+        if (!RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(chipMode)) {
+            addToggleRow(
+                    "Show 1-tap Send / Search chip beside ⌫",
+                    "Pairs a context-aware ➤ Send, Search, or Enter button below ⌫ so you can submit messages in 1 tap without opening the keyboard.",
+                    RamblerEnhancementsSettings.readOrbSendChipEnabled(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writeOrbSendChipEnabled(this, checked);
+                        refreshUi();
+                    });
+        }
+
+        addToggleRow(
+                "Auto-dim idle Orb",
+                "Gently dims the shrunk Orb to 72% opacity after 5 seconds idle so chat text underneath stays easy to read (wakes instantly on tap or voice).",
+                RamblerEnhancementsSettings.readOrbIdleDimEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeOrbIdleDimEnabled(this, checked);
+                    refreshUi();
+                });
+
+        addToggleRow(
+                "Magnetic edge snap",
+                "Snaps the shrunk Orb neatly to the nearest left or right screen edge when you finish dragging.",
+                RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(this, checked);
+                    refreshUi();
+                });
 
         addToggleRow(
                 "Quick Undo & Send in radial wheel",
@@ -3275,6 +3304,20 @@ public final class RamblerEnhancementsActivity extends Activity {
                         refreshUi();
                     });
         }
+        boolean showPreserveTranscriptToggle =
+                RamblerDynamicConfig.FEATURE_CURSOR_EDITING
+                        || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
+        if (showPreserveTranscriptToggle) {
+            addToggleRow(
+                    "Keep transcript on undo",
+                    "Let Undo toggle back and forth between \"Full transcript\" and \"Cleaned up\" instead of clearing after one revert.",
+                    RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(
+                                this, checked);
+                        refreshUi();
+                    });
+        }
         if (RamblerDynamicConfig.FEATURE_APP_CONTEXT) {
             addToggleRow(
                     "App context",
@@ -3473,12 +3516,25 @@ public final class RamblerEnhancementsActivity extends Activity {
             addSectionHeader("Rambler UI & live flags");
             for (RamblerHiddenFlagOverrideRuntime.Entry entry :
                     RamblerHiddenFlagOverrideRuntime.voiceEntries()) {
-                boolean on = RamblerHiddenFlagOverrideRuntime.isEnabled(
-                        this, entry.flagName, entry.defaultEnabled);
+                if (showPreserveTranscriptToggle
+                        && RamblerFlagRuntime.RAMBLER_PRESERVE_REWRITTEN_FLAG.equals(entry.flagName)) {
+                    continue;
+                }
                 final String flagName = entry.flagName;
+                boolean isPreserveFlag =
+                        RamblerFlagRuntime.RAMBLER_PRESERVE_REWRITTEN_FLAG.equals(flagName);
+                boolean on = isPreserveFlag
+                        ? RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(this)
+                        : RamblerHiddenFlagOverrideRuntime.isEnabled(
+                                this, flagName, entry.defaultEnabled);
                 addToggleRow(entry.title, entry.summary, on, checked -> {
-                    RamblerHiddenFlagOverrideRuntime.setEnabled(this, flagName, checked);
-                    RamblerFlagRuntime.refreshLiveFlags();
+                    if (isPreserveFlag) {
+                        RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(
+                                this, checked);
+                    } else {
+                        RamblerHiddenFlagOverrideRuntime.setEnabled(this, flagName, checked);
+                        RamblerFlagRuntime.refreshLiveFlags();
+                    }
                     refreshUi();
                 });
             }

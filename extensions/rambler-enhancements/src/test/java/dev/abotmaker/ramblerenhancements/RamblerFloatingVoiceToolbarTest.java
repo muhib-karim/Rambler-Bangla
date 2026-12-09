@@ -1063,18 +1063,25 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertTrue("Right-side Orb must dock backspace chip on its LEFT (inward) side",
                 chipLp.leftMargin + chip.getWidth() <= orbLp.leftMargin + 4);
 
-        // TOUCHABLE_INSETS_REGION MUST include BOTH Orb AND visible backspace chip via Region.Op.UNION!
+        // TOUCHABLE_INSETS_REGION MUST include Orb + visible backspace chip + visible send chip!
+        View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertNotNull(sendChip);
+        assertEquals("Default Auto mode must also show contextual Send satellite chip",
+                View.VISIBLE, sendChip.getVisibility());
         InputMethodService.Insets insetsWithChip = new InputMethodService.Insets();
         RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, insetsWithChip);
         List<Rect> touchRectsWithChip = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
-        assertEquals("Touchable region must union exactly Orb + visible backspace chip",
-                2, touchRectsWithChip.size());
+        assertEquals("Touchable region must union Orb + visible backspace chip + visible send chip",
+                3, touchRectsWithChip.size());
         assertTrue("Touchable region must contain Orb center",
                 anyRectContains(touchRectsWithChip,
                         orb.getLeft() + orb.getWidth() / 2, orb.getTop() + orb.getHeight() / 2));
         assertTrue("Touchable region must contain visible backspace chip center",
                 anyRectContains(touchRectsWithChip,
                         chip.getLeft() + chip.getWidth() / 2, chip.getTop() + chip.getHeight() / 2));
+        assertTrue("Touchable region must contain visible send chip center",
+                anyRectContains(touchRectsWithChip,
+                        sendChip.getLeft() + sendChip.getWidth() / 2, sendChip.getTop() + sendChip.getHeight() / 2));
         assertFalse("Unrelated app pixels must remain pass-through",
                 anyRectContains(touchRectsWithChip, 40, 40));
 
@@ -1750,5 +1757,182 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         RamblerVoiceOrbRuntime.onInputViewStarted(service, info);
         return new TestImeHarness(service, decorView, inputArea, primaryInput, ic, info);
+    }
+
+    // ---- v40.5.0 Orb Bugfixes & Orb Mode 2.0 UX Tests ----
+
+    @Test
+    public void languageSwitchFromOrbSuppressesGboardKeyboardPopupWithZeroFlashAndRestoresOnExit() {
+        final TestImeHarness ime = createImeHarness(1080, 2400);
+        // Simulate Gboard's real pga.l -> pfu.b -> ewx.p -> pib:201 -> pjz.f(0) behavior:
+        // switching language re-shows primaryInputView synchronously AND asynchronously 40ms later!
+        FakeLanguageBackend gboardLikeBackend = new FakeLanguageBackend(createSampleLanguages(3)) {
+            @Override
+            public boolean switchTo(Context context, RamblerVoiceOrbLanguageBridge.LanguageOption option) {
+                boolean ok = super.switchTo(context, option);
+                if (ok) {
+                    ime.primaryInputView.setVisibility(View.VISIBLE);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            new Runnable() {
+                                @Override
+                                public void run() {
+                                    ime.primaryInputView.setVisibility(View.VISIBLE);
+                                }
+                            },
+                            40L);
+                }
+                return ok;
+            }
+        };
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(gboardLikeBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        assertEquals(View.GONE, ime.primaryInputView.getVisibility());
+
+        // 1. Switch to Mixed Bangla via voice command -> immediate & async Gboard re-show suppressed!
+        assertTrue(RamblerVoiceOrbRuntime.switchLanguageByQuery(app, "mixed"));
+        ShadowLooper.idleMainLooper();
+        assertEquals("Primary Gboard InputView must stay GONE right after switch",
+                View.GONE, ime.primaryInputView.getVisibility());
+
+        // Advance past Gboard's 40ms async re-show and 60ms/200ms post-passes
+        ShadowLooper.idleMainLooper(45L, TimeUnit.MILLISECONDS);
+        // Even BEFORE the 60ms post-pass fires, OnPreDrawListener catches it with ZERO frames drawn!
+        assertFalse("PreDraw guard must cancel the flash frame when Gboard flips InputView VISIBLE",
+                RamblerVoiceOrbRuntime.triggerInputViewPreDrawGuardForTesting());
+        assertEquals("PreDraw guard must immediately force primary InputView back to GONE",
+                View.GONE, ime.primaryInputView.getVisibility());
+        assertTrue("Subsequent PreDraw passes normally once InputView is GONE",
+                RamblerVoiceOrbRuntime.triggerInputViewPreDrawGuardForTesting());
+
+        ShadowLooper.idleMainLooper(220L, TimeUnit.MILLISECONDS);
+        assertEquals("Primary Gboard InputView must stay GONE after async Gboard language reload",
+                View.GONE, ime.primaryInputView.getVisibility());
+
+        // 2. Language switch confirmation pill shows unambiguous Mixed label
+        android.widget.TextView pill = RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting();
+        assertNotNull("Language switch must display confirmation pill", pill);
+        assertEquals("MIX \u00b7 Bangla + English", pill.getText().toString());
+
+        // 3. Even if Gboard swaps in a brand-new InputView child inside inputArea, guard hides it & exit restores both
+        View swappedInputView = new View(app);
+        ime.inputArea.addView(swappedInputView);
+        assertEquals(View.VISIBLE, swappedInputView.getVisibility());
+        assertFalse(RamblerVoiceOrbRuntime.triggerInputViewPreDrawGuardForTesting());
+        assertEquals(View.GONE, swappedInputView.getVisibility());
+
+        // 4. Exiting floating mode detaches guard and cleanly restores ALL inputArea views
+        RamblerVoiceOrbRuntime.exitFloatingMode();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, ime.primaryInputView.getVisibility());
+        assertEquals(View.VISIBLE, swappedInputView.getVisibility());
+        assertTrue(RamblerVoiceOrbRuntime.triggerInputViewPreDrawGuardForTesting());
+    }
+
+    @Test
+    public void smallOrbMixedBadgeDisplaysMixNeverAbcAndDrawsCleanlyAcrossModes() {
+        assertEquals("MIX", RamblerFloatingVoiceToolbarView.compactOrbBadge("abc\u2192\u09ac\u09be\u0982"));
+        assertEquals("MIX", RamblerFloatingVoiceToolbarView.compactOrbBadge("Mixed"));
+        assertEquals("\u09ac\u09be\u0982\u09b2\u09be", RamblerFloatingVoiceToolbarView.compactOrbBadge("\u09ac\u09be\u0982\u09b2\u09be"));
+        assertEquals("EN", RamblerFloatingVoiceToolbarView.compactOrbBadge("EN"));
+        assertEquals("EN", RamblerFloatingVoiceToolbarView.compactOrbBadge(""));
+        assertTrue(RamblerFloatingVoiceToolbarView.isMixedBadge("abc\u2192\u09ac\u09be\u0982"));
+        assertFalse(RamblerFloatingVoiceToolbarView.isPureBanglaBadge("abc\u2192\u09ac\u09be\u0982"));
+        assertTrue(RamblerFloatingVoiceToolbarView.isPureBanglaBadge("\u09ac\u09be\u0982\u09b2\u09be"));
+
+        List<RamblerVoiceOrbLanguageBridge.LanguageOption> sample = createSampleLanguages(3);
+        assertEquals("EN \u00b7 English", RamblerVoiceOrbRuntime.formatLanguageSwitchLabel(sample.get(0)));
+        assertEquals("\u09ac\u09be\u0982\u09b2\u09be \u00b7 Pure Bangla",
+                RamblerVoiceOrbRuntime.formatLanguageSwitchLabel(sample.get(1)));
+        assertEquals("MIX \u00b7 Bangla + English",
+                RamblerVoiceOrbRuntime.formatLanguageSwitchLabel(sample.get(2)));
+
+        // Render shrunk Orb in EN, Pure Bangla, and MIX modes to ensure zero Canvas/Paint regressions
+        RamblerFloatingVoiceToolbarView orb = new RamblerFloatingVoiceToolbarView(app);
+        orb.setMode(true, true);
+        orb.measure(
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST));
+        orb.layout(0, 0, orb.getMeasuredWidth(), orb.getMeasuredHeight());
+        for (String badge : new String[] {"EN", "\u09ac\u09be\u0982\u09b2\u09be", "abc\u2192\u09ac\u09be\u0982"}) {
+            orb.setActiveLanguageBadge(badge);
+            Bitmap bmp = Bitmap.createBitmap(
+                    Math.max(1, orb.getWidth()), Math.max(1, orb.getHeight()), Bitmap.Config.ARGB_8888);
+            orb.draw(new Canvas(bmp));
+        }
+    }
+
+    @Test
+    public void orbMode20QuickSendChipIdleAutoDimEdgeSnapAndBackupRoundTrip() throws Exception {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, true);
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertNotNull(orb);
+        assertNotNull(sendChip);
+
+        // 1. Smart Idle Auto-Dim after 5s idle -> wakes instantly on dictation commit
+        assertEquals(1.0f, orb.getAlpha(), 0.02f);
+        ShadowLooper.idleMainLooper(RamblerVoiceOrbRuntime.IDLE_DIM_DELAY_MS + 500L, TimeUnit.MILLISECONDS);
+        assertTrue("Orb should auto-dim after 5s idle",
+                orb.getAlpha() <= RamblerVoiceOrbRuntime.IDLE_DIM_ALPHA + 0.05f);
+
+        RamblerVoiceOrbRuntime.onDictationCommitted();
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertEquals("Dictation commit must wake Orb back to full opacity", 1.0f, orb.getAlpha(), 0.02f);
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+
+        // Render send chip cleanly
+        Bitmap sendBmp = Bitmap.createBitmap(
+                Math.max(1, sendChip.getWidth()), Math.max(1, sendChip.getHeight()), Bitmap.Config.ARGB_8888);
+        sendChip.draw(new Canvas(sendBmp));
+
+        // 2. Tap 1-tap Send chip -> performs IME_ACTION_SEND & auto-tucks quick chips in Auto mode!
+        long t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(sendChip, t, t, MotionEvent.ACTION_DOWN, sendChip.getWidth() * 0.5f, sendChip.getHeight() * 0.5f);
+        dispatchLocalTouch(sendChip, t, t + 25L, MotionEvent.ACTION_UP, sendChip.getWidth() * 0.5f, sendChip.getHeight() * 0.5f);
+        ShadowLooper.idleMainLooper();
+        assertEquals(EditorInfo.IME_ACTION_SEND, ime.ic.lastEditorAction);
+        assertEquals("Send chip tap in Auto mode must tuck chips away", View.GONE, sendChip.getVisibility());
+
+        // 3. Magnetic Edge-Snap on drag release: dragging toward right half snaps cleanly to right safe rim
+        FrameLayout.LayoutParams orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        float cx = orb.getWidth() * 0.5f;
+        float cy = orb.getHeight() * 0.5f;
+        float deltaX = Math.max(200f, 650f - (orbLp.leftMargin + cx));
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
+        dispatchLocalTouch(orb, t, t + 40L, MotionEvent.ACTION_MOVE, cx + deltaX, cy);
+        dispatchLocalTouch(orb, t, t + 80L, MotionEvent.ACTION_UP, cx + deltaX, cy);
+        ShadowLooper.idleMainLooper();
+        FrameLayout.LayoutParams snappedLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        assertTrue("Edge-snap must park right-half drag near right screen edge (left=" + snappedLp.leftMargin + ")",
+                snappedLp.leftMargin + orb.getWidth() >= 1040);
+
+        // 4. Backup & Restore preserves all 3 new Orb Mode 2.0 toggles
+        String json = RamblerBackupManager.exportToJson(app);
+        RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, false);
+        RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, false);
+        RamblerEnhancementsSettings.writeOrbEdgeSnapEnabled(app, false);
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importFromJson(app, json);
+        assertTrue(res.ok);
+        assertTrue(RamblerEnhancementsSettings.readOrbSendChipEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readOrbIdleDimEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readOrbEdgeSnapEnabled(app));
     }
 }

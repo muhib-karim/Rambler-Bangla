@@ -53,6 +53,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_reselect_after_edit";
     public static final String PREF_KEY_SMART_CURSOR_AFTER_EDIT =
             "pref_rambler_smart_cursor_after_edit";
+    public static final String PREF_KEY_PRESERVE_TRANSCRIPT_ON_UNDO =
+            "pref_rambler_preserve_transcript_on_undo";
     public static final String PREF_KEY_PER_APP_AUTOCORRECT_ENABLED =
             "pref_rambler_per_app_autocorrect_enabled";
     public static final String PREF_KEY_PER_APP_AUTOCORRECT_MODE =
@@ -215,6 +217,13 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_radial_wheel_quick_actions";
     public static final String PREF_KEY_VOICE_CONTROL_COMMANDS =
             "pref_rambler_voice_control_commands";
+    // v40.5.0 — Orb Mode 2.0 quick-send satellite chip, idle auto-dim & magnetic edge-snap
+    public static final String PREF_KEY_ORB_SEND_CHIP_ENABLED =
+            "pref_rambler_orb_send_chip_enabled";
+    public static final String PREF_KEY_ORB_IDLE_DIM_ENABLED =
+            "pref_rambler_orb_idle_dim_enabled";
+    public static final String PREF_KEY_ORB_EDGE_SNAP_ENABLED =
+            "pref_rambler_orb_edge_snap_enabled";
     // Tier 3B — Optional Neural GER / BYOK AI post-commit cleanup (OFF by default; API key CE-only)
     public static final String PREF_KEY_BYOK_CLEANUP_ENABLED =
             "pref_rambler_byok_cleanup_enabled";
@@ -256,6 +265,7 @@ public final class RamblerEnhancementsSettings {
             PREF_KEY_CURSOR_EDITING_ENABLED,
             PREF_KEY_RESELECT_AFTER_EDIT,
             PREF_KEY_SMART_CURSOR_AFTER_EDIT,
+            PREF_KEY_PRESERVE_TRANSCRIPT_ON_UNDO,
             PREF_KEY_APP_CONTEXT_ENABLED,
             PREF_KEY_AUTO_PARALLEL_RETRY,
             PREF_KEY_NATIVE_VOICE_TOOLBAR,
@@ -268,6 +278,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_CURSOR_EDITING_ENABLED = true;
     public static final boolean DEFAULT_RESELECT_AFTER_EDIT = false;
     public static final boolean DEFAULT_SMART_CURSOR_AFTER_EDIT = true;
+    public static final boolean DEFAULT_PRESERVE_TRANSCRIPT_ON_UNDO = true;
     public static final boolean DEFAULT_PER_APP_AUTOCORRECT_ENABLED = false;
     public static final String AUTOCORRECT_MODE_DISABLE_SELECTED = "disable_selected";
     public static final String AUTOCORRECT_MODE_ALLOW_ONLY = "allow_only";
@@ -376,6 +387,9 @@ public final class RamblerEnhancementsSettings {
     public static final String ORB_BACKSPACE_CHIP_ALWAYS = "always";
     public static final String ORB_BACKSPACE_CHIP_OFF = "off";
     public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_AUTO;
+    public static final boolean DEFAULT_ORB_SEND_CHIP_ENABLED = true;
+    public static final boolean DEFAULT_ORB_IDLE_DIM_ENABLED = true;
+    public static final boolean DEFAULT_ORB_EDGE_SNAP_ENABLED = false;
     public static final boolean DEFAULT_RADIAL_WHEEL_QUICK_ACTIONS = false;
     public static final boolean DEFAULT_VOICE_CONTROL_COMMANDS = true;
     public static final boolean DEFAULT_BYOK_CLEANUP_ENABLED = false;
@@ -592,6 +606,7 @@ public final class RamblerEnhancementsSettings {
                 || PREF_KEY_CURSOR_EDITING_ENABLED.equals(key)
                 || PREF_KEY_RESELECT_AFTER_EDIT.equals(key)
                 || PREF_KEY_SMART_CURSOR_AFTER_EDIT.equals(key)
+                || PREF_KEY_PRESERVE_TRANSCRIPT_ON_UNDO.equals(key)
                 || PREF_KEY_APP_CONTEXT_ENABLED.equals(key)
                 || PREF_KEY_AUTO_PARALLEL_RETRY.equals(key)
                 || PREF_KEY_NATIVE_VOICE_TOOLBAR.equals(key)
@@ -621,6 +636,15 @@ public final class RamblerEnhancementsSettings {
     public static boolean readSmartCursorAfterEditEnabled(Context context) {
         return readLiveBoolean(
                 context, PREF_KEY_SMART_CURSOR_AFTER_EDIT, DEFAULT_SMART_CURSOR_AFTER_EDIT);
+    }
+
+    public static boolean readPreserveTranscriptOnUndoEnabled(Context context) {
+        boolean fallback = RamblerHiddenFlagOverrideRuntime.isEnabled(
+                context,
+                RamblerFlagRuntime.RAMBLER_PRESERVE_REWRITTEN_FLAG,
+                DEFAULT_PRESERVE_TRANSCRIPT_ON_UNDO);
+        return readLiveBoolean(
+                context, PREF_KEY_PRESERVE_TRANSCRIPT_ON_UNDO, fallback);
     }
 
     public static boolean readAppContextEnabled(Context context) {
@@ -1143,6 +1167,18 @@ public final class RamblerEnhancementsSettings {
         return ok;
     }
 
+    public static boolean writePreserveTranscriptOnUndoEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        final boolean[] ok = new boolean[1];
+        RamblerFlagRuntime.runWithoutPrefListenerRefresh(
+                () -> ok[0] = writeLiveBoolean(
+                        context, PREF_KEY_PRESERVE_TRANSCRIPT_ON_UNDO, enabled));
+        RamblerHiddenFlagOverrideRuntime.setEnabled(
+                context, RamblerFlagRuntime.RAMBLER_PRESERVE_REWRITTEN_FLAG, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok[0];
+    }
+
     public static boolean writeAppContextEnabled(Context context, boolean enabled) {
         RamblerFlagRuntime.seedApplicationContext(context);
         boolean ok = writeLiveBoolean(context, PREF_KEY_APP_CONTEXT_ENABLED, enabled);
@@ -1475,6 +1511,33 @@ public final class RamblerEnhancementsSettings {
     public static boolean writeOrbBackspaceChipMode(Context context, String mode) {
         return writeDedicatedString(
                 context, PREF_KEY_ORB_BACKSPACE_CHIP_MODE, normalizeOrbBackspaceChipMode(mode));
+    }
+
+    public static boolean readOrbSendChipEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_ORB_SEND_CHIP_ENABLED, DEFAULT_ORB_SEND_CHIP_ENABLED);
+    }
+
+    public static boolean writeOrbSendChipEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_ORB_SEND_CHIP_ENABLED, enabled);
+    }
+
+    public static boolean readOrbIdleDimEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_ORB_IDLE_DIM_ENABLED, DEFAULT_ORB_IDLE_DIM_ENABLED);
+    }
+
+    public static boolean writeOrbIdleDimEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_ORB_IDLE_DIM_ENABLED, enabled);
+    }
+
+    public static boolean readOrbEdgeSnapEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_ORB_EDGE_SNAP_ENABLED, DEFAULT_ORB_EDGE_SNAP_ENABLED);
+    }
+
+    public static boolean writeOrbEdgeSnapEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_ORB_EDGE_SNAP_ENABLED, enabled);
     }
 
     public static boolean readRadialWheelQuickActionsEnabled(Context context) {

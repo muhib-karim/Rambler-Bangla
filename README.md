@@ -1,9 +1,9 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.4.0 — Floating Voice Orb, Per-App Autocorrect, Unlimited Clipboard, Low-Latency Bluetooth Voice, 3-Mode Bangla Voice &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.5.0 — Orb Mode 2.0, Pinnable QuickJS Snippets, Second Toolbar Icons Per Row, Web Clipboard Security, Per-App Autocorrect &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
-<h3 align="center">Floating Voice Orb · Per-App Autocorrect · Unlimited Clipboard · Low-Latency Bluetooth Voice · 3-Mode Bangla Voice · 68 Morphe 2.6 Patches</h3>
+<h3 align="center">Orb Mode 2.0 · Pinnable QuickJS Snippets · Per-App Autocorrect · Unlimited Clipboard · Low-Latency Bluetooth Voice · 3-Mode Bangla · 68 Morphe 2.6 Patches</h3>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.4.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.4.0 Signed APK"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.5.0%20Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.5.0 Signed APK"></a>
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Morphe-Add%20Patch%20Source-3B82F6?style=for-the-badge&logo=android&logoColor=white&labelColor=0B192E" alt="Add Patch Source to Morphe"></a>
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><img src="https://img.shields.io/badge/Live%20Site-GitHub%20Pages-34D399?style=for-the-badge&logoColor=071222&labelColor=0B192E" alt="Live Project Site"></a>
 </p>
@@ -58,12 +58,12 @@
 ## Floating Voice Toolbar, Orb & GTA 5 Wheel
 
 <p align="center">
-  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.4.0 — Free-Drag Floating Voice Toolbar, Circular Orb with Mini Backspace Chip, Live Voice Commands, and GTA 5 Hold-and-Slide Radial Wheel" width="100%">
+  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.5.0 — Orb Mode 2.0 with Color-Coded MIX/বাংলা/EN Badges, Twin ⌫ &amp; ➤ Quick Chips, Zero-Flash Language Switch, and GTA 5 Hold-and-Slide Radial Wheel" width="100%">
 </p>
 
 - **Free-Drag Floating Toolbar:** Vertical or Horizontal pill with live **Light / Dark / AMOLED** keyboard theme sync, animated perimeter border waveforms, and **zero bottom popup**.
-- **Circular Rambler+ Orb + Mini `⌫` Chip:** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with a contextual floating **`⌫` backspace chip** right beside it.
-- **GTA 5 Hold-and-Slide Wheel:** Press & hold `220 ms` to expand toolbar, open keyboard, switch languages (`EN`, `বাংলা`, `abc→বাং`), or trigger **`↩ Undo`** & **`➤ Send`**.
+- **Orb Mode 2.0 (`MIX`/`বাংলা`/`EN` + Twin `⌫` & `➤` Quick Chips):** Shrink into a movable `58dp` orb (`0 ms` tap-to-dictate) with unambiguous color-coded **`MIX`** / **`বাংলা`** / **`EN`** badges, zero-flash language switching (never pops up the keyboard), contextual **`⌫` Backspace + `➤` Smart Send/Search** satellite chips, `5 s` idle auto-dim, and optional magnetic edge-snap.
+- **GTA 5 Hold-and-Slide Wheel (`185 ms`):** Press & hold to expand toolbar, open keyboard, switch languages (`EN`, `বাংলা`, `MIX`), or trigger **`↩ Undo`** & **`➤ Send`** with instant mode confirmation pills.
 - **Live EN & Bangla Voice Commands:** Speak `"delete last word"`, `"undo"`, `"পাঠিয়ে দাও"`, or `"নতুন লাইন"` hands-free with instant live action confirmation chips.
 
 ---
@@ -71,7 +71,7 @@
 ## 3-Keyboard Bangla Dictation
 
 <p align="center">
-  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.4.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 16 Zero-Alloc Waveforms" width="100%">
+  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.5.0 — 3-Mode Zero-Hallucination Bangla &amp; Mixed Engine and 16 Zero-Alloc Waveforms" width="100%">
 </p>
 
 Enable **Rambler+** under **Settings → Voice typing**, then keep just these **3 keyboards** under **Languages** (`Bangla (Latin)` is not needed) — 100% on-device (`<1 ms`), zero API keys, zero extra downloads:
@@ -88,18 +88,18 @@ Enable **Rambler+** under **Settings → Voice typing**, then keep just these **
 
 Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`** with its own **`র`** icon:
 
-- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.4.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with rate-limit-proof `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
-- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.4.0.mpp` with `morphe-cli`)*.
+- **Option A — Direct Signed APK (Fastest):** Download `RamblerBangla-v40.5.0-gboard-18.5.4-arm64-v8a.apk` from **[Latest Release](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates install in 1 tap with rate-limit-proof `SHA256SUMS.txt` verification under **Settings → About → App updates** (or **Patches → System & Preferences → App Updates**).
+- **Option B — Self-Patch with Morphe Manager:** Install [Morphe Manager](https://morphe.software), tap **[Add Patch Source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (or paste `https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch** *(or use `patches-40.5.0.mpp` with `morphe-cli`)*.
 
 ---
 
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.4.0 — 6-pillar visual feature overview" width="100%">
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.5.0 — 6-pillar visual feature overview" width="100%">
 </p>
 
-- **Voice Workspace, Bluetooth Low-Latency & Smart Typing (`v40.4.0`):** Free-drag Vertical/Horizontal Floating Toolbar, Live Light/Dark/AMOLED theme sync, `58dp` Circular Orb + mini `⌫` chip, GTA 5 hold wheel, live EN + Bangla voice commands, **Per-App Autocorrect Disable** (+ opt-in Tasker/MacroDroid intents), **1-tap Unlimited Clipboard character limit**, **Instant Phone Mic (`0 ms`) / Fast Earbuds Mic (SCO keep-warm)** Bluetooth audio engine, **Ridmik-style Spacebar language swipe**, **Smart Cursor After Edit**, and **1-tap Rambler Custom Instructions**.
+- **Orb Mode 2.0, Bluetooth Low-Latency & Smart Typing (`v40.5.0`):** Zero-flash Orb language switching, color-coded **`MIX`/`বাংলা`/`EN`** badges, twin **`⌫` + `➤`** quick chips, `5 s` idle auto-dim & optional magnetic edge-snap, **Second Toolbar Row Icons Per Row (`3–10` / `Sync`)**, **Pinnable QuickJS Snippets & Script Undo/Redo**, **Wider Frosted Glass Transparency & Hardware/Stylus Fixes**, **Web Clipboard Pairing Lockout & Custom Codes**, **Per-App Autocorrect Disable**, **Unlimited Clipboard**, **Keep Transcript on Undo**, **Instant Phone Mic (`0 ms`) / Fast Earbuds Mic**, and **Ridmik Spacebar Swipe**.
 - **3-Mode Offline Bangla ML (`14.43 MB` flat arrays, `<1 ms`):** `150,887`-word BD spoken lexicon, `RBLM v5` (`116` BanglaBERT confusables, `112.6k` trigrams, `1,809` merges), `RBLR v2` (`16,412` loanword repairs), `RBCS v2` & `RBPN v2` Viterbi CRFs, Spoken Bangla ITN, and Live Dictation Playground.
 - **16 Zero-Alloc Waveforms & 5 Dictation Sounds:** 9 Listening + 7 Processing border & bar visualizers (`Hex Dot Scope`, `Aurora Wave`, `Liquid Ribbon`, `Spectrum Bars`, `Comet Orbit`, `Prism Shimmer`, +10 more), `280 ms` Commit Sweep, and 5 procedural `44.1 kHz` dictation sounds.
 - **GboardWu `v4.7.0` + QuickJS `v0.18` + PixelBoard `v1.4.0`:** Second Toolbar Row (Material 3 sliders), Snippets & Scripts (QuickJS-NG `v0.18.0`, 32 APIs), Hide Long-Press Accents, Custom Clipboard Columns (`1–10`) + atomic drag reorder, Unlimited Undo & Translate, Inline Spell Chips, Emoji Kitchen Browse (`*`), and Row Swipe Undo & Redo.
@@ -129,7 +129,7 @@ Installs side-by-side alongside stock Gboard as **`com.aidev2024.ramblerbangla`*
 | **Patches → Keyboard** | **Appearance & Theme** (AMOLED `#000000`, Google Sans Flex, Frosted Glass, Emoji Kitchen), **Layout & Toolbar** (Second Toolbar Row, Access Points), **Typing Tools & Gestures** (**Per-App Autocorrect Disable**, Snippets & Scripts QuickJS, Calculator 2.0, Hide Accents, Row Swipe Undo, Ridmik Spacebar Swipe, Unlimited Undo/Translate, Spell Chips), **Personalized Strip 2.0**, and opt-in **SwiftKey Mode** |
 | **Patches → Voice & Smart Input** | **Rambler Bangla & Voice** (1-tap Hub launcher), **Floating Voice Toolbar & Orb**, **Waveform & Orb Animations**, **Custom Instructions**, **Bluetooth Earbuds Audio**, AI & Voice Input, Language Models |
 | **Patches → Clipboard & Sharing** | **Unlimited Clipboard Character Limit**, atomic drag-to-reorder clips, Custom Columns (`1–10`), Quick-paste chip, Web Clipboard, LAN FTP |
-| **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, Help & feedback, `v40.4.0` footer |
+| **Patches → System & Preferences** | Hide launcher icon, rate-limit-proof 1-tap **App Updates**, unified **Backup & Restore**, Developer Options, Help & feedback, `v40.5.0` footer |
 | **Voice typing → Rambler+ → Enhancements** | Floating Voice Toolbar & Orb, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 16 Waveforms & Commit Sweep, 5 Dictation Sounds, Voice Commands & Snippets, Per-Language Instructions, Fix & Learn 2.0, Dictation Insights 2.0 |
 
 ### How it works
@@ -198,10 +198,12 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 ## Roadmap
 
-- **Latest — [`v40.4.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.4.0) (2026-12-08):** **Per-App Autocorrect Disable (+ Opt-In Tasker Intents), Unlimited Clipboard Character Limit, Upstream v2.0.0 & Portrait Split-Keyboard Fixes & Live Traction Dashboard** — disables Gboard autocorrect inside selected apps (WhatsApp, Messenger, Telegram, Termux, etc.) without hiding suggestions or affecting voice typing; adds 1-tap Unlimited Clipboard character limit mode; fixes `RamblerDictationSounds` cross-package `IllegalAccessError`, adds CJK/Urdu/Bengali trailing-period stripping & Smart Cursor After Edit, fixes phone portrait Auto-Split regression, adds auto-updated GitHub popularity stats (`docs/stats-card.svg`) + structured YAML Issue Forms. Full history: [`CHANGELOG.md`](CHANGELOG.md).
+- **Latest — [`v40.5.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.5.0) (2026-12-09):** **Orb Mode 2.0, Pinnable QuickJS Snippets + Script Undo/Redo, Second Toolbar Icons Per Row, Wider Frosted Glass Transparency & Stylus Fixes & Web Clipboard Pairing Security** — fixes Orb language switching popping up the full keyboard (zero-frame-flash `OnPreDrawListener` + async post-switch guard), replaces confusing `"abc"` small-orb Mixed badge with color-coded **`MIX`/`বাংলা`/`EN`** pills + `1.5 s` mode confirmation pills, adds contextual twin `⌫` + `➤` Send/Search satellite chips, `5 s` idle auto-dim & optional magnetic edge-snap; backports upstream `GboardWu v5.0.0-dev.2`/`dev.5` features (Second Toolbar Icons Per Row, Pinnable Snippet Actions, Script Undo/Redo, Wider Frosted Glass Transparency + hardware keyboard/stylus/Android 12L fixes, Web Clipboard 5-attempt lockout & custom 4–20 pairing codes, updated dictionary catalog) and `abotmaker v2.0.0` **Keep Transcript on Undo** toggle cleanly to Gboard `18.5.4`. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 <details>
-<summary><b>Earlier milestones (v40.3.0 → v37.1.0)</b></summary>
+<summary><b>Earlier milestones (v40.4.0 → v37.1.0)</b></summary>
+
+- **[`v40.4.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.4.0):** Per-App Autocorrect Disable (+ opt-in Tasker intents), 1-tap Unlimited Clipboard character limit, upstream `abotmaker v2.0.0` Dictation Sounds / CJK trailing-period / Smart Cursor fixes, portrait Split Keyboard fix, auto-updated GitHub traction card & structured YAML Issue Forms.
 
 - **[`v40.3.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.3.0):** Rate-limit-proof ETag + zero-API-quota Releases/SHA256SUMS auto-updater (`#121`), Low-Latency Bluetooth Earbuds Audio Engine (`0 ms` Phone Mic default + Fast Earbuds Mic SCO keep-warm), Ridmik-style Spacebar language swipe & 1-tap Gboard 18.8-style Custom Instructions with quick starter presets (`#122`).
 

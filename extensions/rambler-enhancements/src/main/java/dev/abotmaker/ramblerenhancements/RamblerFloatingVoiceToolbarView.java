@@ -50,11 +50,13 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     public static final float ORB_TOTAL_SIZE_DP = ORB_DIAMETER_DP + AURA_MARGIN_DP * 2f; // 72dp
     public static final float PILL_THICKNESS_DP = 54f;
 
-    public static final long LONG_PRESS_DELAY_MS = 220L;
+    public static final long LONG_PRESS_DELAY_MS = 185L;
     public static final long BACKSPACE_INITIAL_DELAY_MS = 380L;
     public static final long BACKSPACE_REPEAT_INTERVAL_MS = 55L;
 
     private static final int DEFAULT_ACCENT = 0xFF4285F4;
+    private static final int BANGLA_MODE_TINT = 0xFF10B981;
+    private static final int MIXED_MODE_TINT = 0xFFF59E0B;
     private static final long SETTINGS_REFRESH_TTL_MS = 500L;
 
     /** Callbacks emitted by the floating toolbar &amp; circular orb interactions. */
@@ -589,6 +591,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
     private boolean handleActionDown(MotionEvent event) {
         cancelPendingRunnables();
+        if (getAlpha() < 0.99f) {
+            animate().cancel();
+            setAlpha(1.0f);
+        }
         touchActive = true;
         dragging = false;
         wheelOpen = false;
@@ -918,24 +924,45 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         }
         drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.5f), dp(12f), iconColor);
 
-        // Sleek bottom-rim language micro-badge pill ("US" / "বাং" / "abc")
+        // Sleek bottom-rim language micro-badge pill ("EN" / "বাংলা" / "MIX") with mode tint
         String compactBadge = compactOrbBadge(activeLanguageBadge);
+        float maxPillW = contourRect.width() * 0.78f;
         badgeTextPaint.setTextSize(dp(compactBadge.length() >= 4 ? 7.8f : 8.6f));
         float textW = badgeTextPaint.measureText(compactBadge);
-        float pillW = clamp(textW + dp(10f), dp(24f), contourRect.width() * 0.72f);
+        float maxTextW = Math.max(dp(14f), maxPillW - dp(8f));
+        if (textW > maxTextW && textW > 0f) {
+            float fittedPx = Math.max(dp(6.4f), badgeTextPaint.getTextSize() * (maxTextW / textW));
+            badgeTextPaint.setTextSize(fittedPx);
+            textW = badgeTextPaint.measureText(compactBadge);
+        }
+        float pillW = clamp(textW + dp(10f), dp(26f), maxPillW);
         float pillH = dp(13.5f);
         float pillCy = contourRect.bottom - dp(9.5f);
         tempRect.set(cx - pillW * 0.5f, pillCy - pillH * 0.5f, cx + pillW * 0.5f, pillCy + pillH * 0.5f);
 
-        badgeBgPaint.setColor(palette.badgeBg);
+        int modeTint = resolveLanguageModeTint(activeLanguageBadge);
+        int pillBg = modeTint != 0
+                ? blendColor(palette.badgeBg, modeTint, palette.dark ? 0.28f : 0.20f)
+                : palette.badgeBg;
+        int pillBorder;
+        if (activeVoice) {
+            pillBorder = applyAlpha(palette.accent, 0.75f);
+        } else if (modeTint != 0) {
+            pillBorder = applyAlpha(modeTint, palette.dark ? 0.78f : 0.68f);
+        } else {
+            pillBorder = palette.border;
+        }
+        badgeBgPaint.setColor(pillBg);
         canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, badgeBgPaint);
 
-        badgeBorderPaint.setColor(activeVoice
-                ? applyAlpha(palette.accent, 0.75f)
-                : palette.border);
+        badgeBorderPaint.setColor(pillBorder);
         canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, badgeBorderPaint);
 
-        badgeTextPaint.setColor(palette.badgeFg);
+        int pillTextColor = palette.badgeFg;
+        if (modeTint != 0 && RamblerKeyboardThemeSampler.contrastRatio(pillTextColor, pillBg) < 4.5) {
+            pillTextColor = palette.dark ? 0xFFF8FAFC : 0xFF0F172A;
+        }
+        badgeTextPaint.setColor(pillTextColor);
         Paint.FontMetrics fm = badgeTextPaint.getFontMetrics();
         float textBaseline = pillCy - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(compactBadge, cx, textBaseline, badgeTextPaint);
@@ -1256,18 +1283,46 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         canvas.drawCircle(cx, cy, size * 0.28f, iconFillPaint);
     }
 
-    private static String compactOrbBadge(String raw) {
+    static String compactOrbBadge(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
-            return "US";
+            return "EN";
         }
         String trimmed = raw.trim();
-        if (trimmed.contains("\u2192")) {
-            return "abc";
+        if (isMixedBadge(trimmed)) {
+            return "MIX";
         }
         if (trimmed.length() <= 5) {
             return trimmed;
         }
         return trimmed.substring(0, 4);
+    }
+
+    static boolean isMixedBadge(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String t = raw.trim();
+        return t.contains("\u2192")
+                || "mix".equalsIgnoreCase(t)
+                || "mixed".equalsIgnoreCase(t)
+                || t.toLowerCase(java.util.Locale.US).startsWith("abc");
+    }
+
+    static boolean isPureBanglaBadge(String raw) {
+        if (raw == null || isMixedBadge(raw)) {
+            return false;
+        }
+        return raw.contains("\u09ac\u09be\u0982");
+    }
+
+    private static int resolveLanguageModeTint(String raw) {
+        if (isMixedBadge(raw)) {
+            return MIXED_MODE_TINT;
+        }
+        if (isPureBanglaBadge(raw)) {
+            return BANGLA_MODE_TINT;
+        }
+        return 0;
     }
 
     private float computeFrameDtSeconds() {

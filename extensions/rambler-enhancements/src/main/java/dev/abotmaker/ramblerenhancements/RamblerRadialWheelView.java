@@ -995,21 +995,47 @@ public final class RamblerRadialWheelView extends View {
             canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
         } else {
             String badge = sector.shortLabel;
-            float textSizeDp = badge.length() >= 6 ? 10.5f : (badge.length() >= 4 ? 11.8f : 13.5f);
-            if (sector.sweepDeg < 42f) {
-                textSizeDp -= 1.4f;
-            }
-            labelPaint.setColor(fg);
-            labelPaint.setTextSize(dp(textSizeDp));
-            Paint.FontMetrics fm = labelPaint.getFontMetrics();
-            float textBaseline = cy - (fm.ascent + fm.descent) * 0.5f
-                    - (sector.activeLanguage ? dp(3.5f) : 0f);
-            canvas.drawText(badge, cx, textBaseline, labelPaint);
+            boolean isMixed = RamblerFloatingVoiceToolbarView.isMixedBadge(badge);
+            if (isMixed) {
+                float mainSizeDp = sector.sweepDeg < 42f ? 11.2f : 12.6f;
+                labelPaint.setColor(fg);
+                labelPaint.setTextSize(dp(mainSizeDp));
+                Paint.FontMetrics mainFm = labelPaint.getFontMetrics();
+                float mainBaseline = cy - dp(4.5f) - (mainFm.ascent + mainFm.descent) * 0.5f;
+                canvas.drawText("MIX", cx, mainBaseline, labelPaint);
 
-            if (sector.activeLanguage) {
-                int dotColor = hovered ? palette.onAccent : palette.accent;
-                activeDotPaint.setColor(applyAlpha(dotColor, alphaFactor));
-                canvas.drawCircle(cx, cy + dp(10.5f), dp(3.1f), activeDotPaint);
+                labelPaint.setColor(applyAlpha(fgColor, alphaFactor * 0.78f));
+                labelPaint.setTextSize(dp(sector.sweepDeg < 42f ? 7.6f : 8.4f));
+                Paint.FontMetrics subFm = labelPaint.getFontMetrics();
+                float subBaseline = cy + dp(6.2f) - (subFm.ascent + subFm.descent) * 0.5f;
+                canvas.drawText("abc\u2192\u09ac\u09be\u0982", cx, subBaseline, labelPaint);
+
+                if (sector.activeLanguage) {
+                    int dotColor = hovered ? palette.onAccent : 0xFFF59E0B;
+                    activeDotPaint.setColor(applyAlpha(dotColor, alphaFactor));
+                    canvas.drawCircle(cx, cy + dp(14.5f), dp(2.8f), activeDotPaint);
+                }
+            } else {
+                float textSizeDp = badge.length() >= 6 ? 10.5f : (badge.length() >= 4 ? 11.8f : 13.5f);
+                if (sector.sweepDeg < 42f) {
+                    textSizeDp -= 1.4f;
+                }
+                labelPaint.setColor(fg);
+                labelPaint.setTextSize(dp(textSizeDp));
+                Paint.FontMetrics fm = labelPaint.getFontMetrics();
+                float textBaseline = cy - (fm.ascent + fm.descent) * 0.5f
+                        - (sector.activeLanguage ? dp(3.5f) : 0f);
+                canvas.drawText(badge, cx, textBaseline, labelPaint);
+
+                if (sector.activeLanguage) {
+                    int dotColor = hovered
+                            ? palette.onAccent
+                            : (RamblerFloatingVoiceToolbarView.isPureBanglaBadge(badge)
+                                    ? 0xFF10B981
+                                    : palette.accent);
+                    activeDotPaint.setColor(applyAlpha(dotColor, alphaFactor));
+                    canvas.drawCircle(cx, cy + dp(10.5f), dp(3.1f), activeDotPaint);
+                }
             }
         }
     }
