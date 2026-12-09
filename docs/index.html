@@ -762,7 +762,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <li><h3>Fingerprint guard</h3><p>SHA-256 string hashes, method anchors, and register-alias checks verify the exact target build before patching begins.</p></li>
 <li><h3>Smali / Dexlib2 patch</h3><p>Applies all 68 Morphe 2.6 bytecode and resource patches cleanly while keeping stock strings as fail-safe inputs.</p></li>
 <li><h3>Policy &amp; ML runtime</h3><p>Embeds <code>.rve</code> extensions (Voice Orb, 150k lexicon, <code>RBLM v5</code>, <code>RBLR v2</code>, Viterbi CRFs, 16 waveforms, Strip 2.0 &amp; Calc 2.0).</p></li>
-<li><h3>Verify</h3><p>Gradle Dexlib2 &amp; Robolectric tests, 6,726-case V37–V40 benchmarks, Android Lint, 204 Python tests, and ART <code>VerifyError</code> checks.</p></li>
+<li><h3>Verify</h3><p>Gradle Dexlib2 &amp; Robolectric tests, 6,726-case V37–V40 benchmarks, Android Lint, 208 Python tests, and ART <code>VerifyError</code> checks.</p></li>
 </ol>
 <p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output. Full blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
 </div>
@@ -778,7 +778,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ul class="ticks">
 <li><b>6,726-Case Benchmarks (V37–V40):</b> 46/46 hard production gates (0.00% pure-English FP, 100% NFC/idempotent, &lt;1 ms mean) + 3,150 fuzz &amp; 1,600 idempotency tests.</li>
 <li><b>Morphe &amp; Android Extensions:</b> <code>:patches:test</code>, capability wiring, Calculator 2.0, Gboard Patches, Rambler Enhancements Robolectric tests &amp; Android Lint.</li>
-<li><b>204 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, live stats card, release parity, workflow SHA-pinning &amp; homepage checks.</li>
+<li><b>208 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, live stats card, Orb E2E guards, release parity, workflow SHA-pinning &amp; homepage checks.</li>
 <li><b>Static suite, 22 checks:</b> 51 JVM policy assertions, zero-Google fixture APK build, fail-closed negative tests, v2 signing &amp; <code>verify_apk.sh</code>.</li>
 </ul>
 </div>

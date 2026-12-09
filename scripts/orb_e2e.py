@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""Rambler Bangla Orb Mode 2.0 & UI end-to-end check (Android 15 emulator).
+
+Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
+  1. Registers, enables, and selects the Rambler Bangla IME.
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.5.0
+     Orb Mode 2.0 controls render cleanly and switches Orb quick chips to
+     "Always visible" so both twin satellite chips (`⌫` & `➤`) are exercised.
+  3. Attempts to add Bangla (Bangladesh) keyboards (`abc → বাংলা` MIX + `বাংলা`)
+     via Gboard's Languages settings so multi-language switching is tested live.
+  4. Opens a text field (Contacts "Create contact"), verifies stock QWERTY keys
+     inflate normally, then opens the 4-square quick menu -> "Voice Toolbar".
+  5. Asserts Full Floating Voice Toolbar appears and hides the full QWERTY keyboard.
+  6. Tests Vertical <-> Horizontal orientation flip while keeping QWERTY hidden.
+  7. Types live text, verifies Toolbar Backspace deletes 1 character.
+  8. Cycles language via Toolbar language button and asserts zero-flash full
+     keyboard suppression (immediate + delayed checks) and captures mode pills.
+  9. Shrinks to Circular Orb Mode 2.0, verifies compact square bounds, twin quick
+     chips (`Delete character` + `Send or submit`), live chip deletion, and free
+     2D drag to screen center.
+ 10. Holds Circular Orb (> 185 ms) for GTA 5 Radial Wheel: tests wheel language
+     switch (zero-flash), 12 o'clock Expand Toolbar, and 6 o'clock Full Keyboard
+     restoration.
+ 11. Fails on any FATAL EXCEPTION, ANR, or ART VerifyError/LinkageError in logcat.
+
+Every major step saves a screenshot + UI hierarchy dump to orb-artifacts/.
+Exit code 0 = all checks passed; 1 = assertion failed; 2 = could not drive UI.
+"""
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = os.environ.get("PACKAGE_NAME", "com.aidev2024.ramblerbangla")
+OUT = os.environ.get("ORB_ARTIFACTS_DIR", "orb-artifacts")
+STEP = [0]
+RESULTS = {}
+
+# Exact fractional button centers from RamblerFloatingVoiceToolbarView.java:
+# Vertical total height = 7 + 6 + (14+44+38+38+36+34+34+38) + 6 + 7 = 302 dp
+VERTICAL_SLOT_FRACS = {
+    "drag": 20.0 / 302.0,
+    "mic": 49.0 / 302.0,
+    "backspace": 90.0 / 302.0,
+    "enter": 128.0 / 302.0,
+    "language": 165.0 / 302.0,
+    "flip": 200.0 / 302.0,
+    "shrink": 234.0 / 302.0,
+    "keyboard": 270.0 / 302.0,
+}
+
+# Horizontal total width = 7 + 6 + (14+38+46+44+38+38+34+34) + 6 + 7 = 312 dp
+HORIZONTAL_SLOT_FRACS = {
+    "drag": 20.0 / 312.0,
+    "keyboard": 46.0 / 312.0,
+    "language": 88.0 / 312.0,
+    "mic": 133.0 / 312.0,
+    "backspace": 174.0 / 312.0,
+    "enter": 212.0 / 312.0,
+    "flip": 248.0 / 312.0,
+    "shrink": 282.0 / 312.0,
+}
+
+TOOLBAR_DESC_RE = r"Rambler Floating Voice Toolbar"
+ORB_DESC_RE = r"Rambler Voice Orb"
+BACKSPACE_CHIP_DESC_RE = r"^Delete character$"
+SEND_CHIP_DESC_RE = r"^Send or submit$"
+MODE_PILL_RE = re.compile(
+    r"(MIX\s*·\s*Bangla\s*\+\s*English|বাংলা\s*·\s*Pure\s*Bangla|EN\s*·\s*English)",
+    re.I,
+)
+QWERTY_LETTERS = set("qwertyuiopasdfghjklzxcvbnm")
+ART_ERROR_RE = re.compile(
+    r"(VerifyError|Verifier rejected class|Rejecting class|Verification error|"
+    r"Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|"
+    r"NoSuchMethodError|NoSuchFieldError|ClassNotFoundException)"
+)
+ART_SCOPE_RE = re.compile(
+    r"(rambler|gboardpatches|pixelboard|inputmethod|dex2oat|"
+    r"Verifier rejected class|Rejecting class)"
+)
+
+
+def log(*args):
+    os.makedirs(OUT, exist_ok=True)
+    msg = " ".join(str(x) for x in args)
+    print(msg, flush=True)
+    with open(os.path.join(OUT, "driver.log"), "a", encoding="utf-8") as fh:
+        fh.write(msg + "\n")
+
+
+def sh(cmd, check=False, timeout=60):
+    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    if check and proc.returncode != 0:
+        log("CMD FAIL", cmd, proc.stdout, proc.stderr)
+    return proc.stdout
+
+
+def adb(args, timeout=60):
+    return sh("adb " + args, timeout=timeout)
+
+
+def screencap_only(name):
+    os.makedirs(OUT, exist_ok=True)
+    STEP[0] += 1
+    base = os.path.join(OUT, "%02d-%s" % (STEP[0], name))
+    sh("adb exec-out screencap -p > '%s.png'" % base)
+    return base + ".png"
+
+
+def snap(name):
+    os.makedirs(OUT, exist_ok=True)
+    STEP[0] += 1
+    base = os.path.join(OUT, "%02d-%s" % (STEP[0], name))
+    sh("adb exec-out screencap -p > '%s.png'" % base)
+    xml = ""
+    for flag in ("--windows ", ""):
+        adb("shell rm -f /sdcard/d.xml")
+        adb("shell uiautomator dump %s/sdcard/d.xml" % flag)
+        xml = adb("exec-out cat /sdcard/d.xml")
+        if "<hierarchy" in xml:
+            break
+    with open(base + ".xml", "w", encoding="utf-8") as fh:
+        fh.write(xml)
+    return xml
+
+
+def parse_nodes(xml):
+    out = []
+    if not xml or "<hierarchy" not in xml:
+        return out
+    xml = xml[xml.index("<"):]
+    end = xml.rfind(">")
+    if end < 0:
+        return out
+    try:
+        root = ET.fromstring(xml[: end + 1])
+    except ET.ParseError as err:
+        log("xml parse error", err)
+        return out
+    for n in root.iter("node"):
+        b = re.findall(r"-?\d+", n.get("bounds", ""))
+        if len(b) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, b)
+        out.append(
+            {
+                "text": n.get("text", ""),
+                "desc": n.get("content-desc", ""),
+                "cls": n.get("class", ""),
+                "pkg": n.get("package", ""),
+                "res": n.get("resource-id", ""),
+                "focused": n.get("focused") == "true",
+                "checked": n.get("checked") == "true",
+                "selected": n.get("selected") == "true",
+                "clickable": n.get("clickable") == "true",
+                "b": (x1, y1, x2, y2),
+                "w": max(0, x2 - x1),
+                "h": max(0, y2 - y1),
+                "cx": (x1 + x2) // 2,
+                "cy": (y1 + y2) // 2,
+            }
+        )
+    return out
+
+
+def find_node(ns, pat, fields=("text", "desc"), pkg=None):
+    rx = re.compile(pat, re.I)
+    for n in ns:
+        if pkg and n["pkg"] != pkg:
+            continue
+        if any(rx.search(n[f] or "") for f in fields):
+            return n
+    return None
+
+
+def toolbar_button_center(bounds, vertical, button_name):
+    x1, y1, x2, y2 = bounds
+    if vertical:
+        frac = VERTICAL_SLOT_FRACS[button_name]
+        return (x1 + x2) // 2, int(round(y1 + (y2 - y1) * frac))
+    frac = HORIZONTAL_SLOT_FRACS[button_name]
+    return int(round(x1 + (x2 - x1) * frac)), (y1 + y2) // 2
+
+
+def count_qwerty_keys(ns, pkg=PKG):
+    seen = set()
+    for n in ns:
+        if n["pkg"] != pkg:
+            continue
+        if n["w"] <= 0 or n["h"] <= 0:
+            continue
+        for val in (n["text"], n["desc"]):
+            cand = (val or "").strip().lower()
+            if len(cand) == 1 and cand in QWERTY_LETTERS:
+                seen.add(cand)
+    return len(seen)
+
+
+def extract_mode_pills(ns, pkg=PKG):
+    pills = []
+    for n in ns:
+        if n["pkg"] != pkg:
+            continue
+        for val in (n["text"], n["desc"]):
+            m = MODE_PILL_RE.search(val or "")
+            if m and m.group(1) not in pills:
+                pills.append(m.group(1))
+    return pills
+
+
+def scan_logcat_errors(logcat_text, pkg=PKG):
+    lines = logcat_text.splitlines()
+    fatal = bool(
+        re.search(r"FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*Process:\s*" + re.escape(pkg), logcat_text)
+    )
+    anr = ("ANR in " + pkg) in logcat_text
+    art_hits = []
+    for idx, line in enumerate(lines):
+        if not ART_ERROR_RE.search(line):
+            continue
+        window = "\n".join(lines[max(0, idx - 1) : min(len(lines), idx + 6)])
+        if pkg in window or ART_SCOPE_RE.search(window):
+            art_hits.append(line.strip())
+    return {"fatal": fatal, "anr": anr, "art_errors": art_hits[:10]}
+
+
+def get_screen_size():
+    out = adb("shell wm size")
+    m = re.search(r"(\d+)x(\d+)", out)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    return 1080, 2340
+
+
+def tap(x, y, wait=0.9):
+    adb("shell input tap %d %d" % (x, y))
+    time.sleep(wait)
+
+
+def fast_drag(x1, y1, x2, y2, duration_ms=240, wait=1.0):
+    adb("shell input swipe %d %d %d %d %d" % (x1, y1, x2, y2, duration_ms))
+    time.sleep(wait)
+
+
+def radial_wheel_gesture(cx, cy, tx, ty, hold_secs=0.45, capture_name=None, steps=6):
+    adb("shell input motionevent DOWN %d %d" % (cx, cy))
+    time.sleep(hold_secs)
+    if capture_name:
+        screencap_only(capture_name)
+    for i in range(1, steps + 1):
+        mx = cx + (tx - cx) * i // steps
+        my = cy + (ty - cy) * i // steps
+        adb("shell input motionevent MOVE %d %d" % (mx, my))
+        time.sleep(0.05)
+    time.sleep(0.15)
+    adb("shell input motionevent UP %d %d" % (tx, ty))
+
+
+def fail(code, why):
+    log("RESULT FAIL:", why)
+    RESULTS["failure"] = why
+    finish(code)
+
+
+def finish(code):
+    os.makedirs(OUT, exist_ok=True)
+    logcat_path = os.path.join(OUT, "logcat.txt")
+    sh("adb logcat -d -v threadtime > '%s'" % logcat_path)
+    with open(logcat_path, encoding="utf-8", errors="replace") as fh:
+        lc = fh.read()
+    health = scan_logcat_errors(lc, PKG)
+    RESULTS.update(health)
+    if (health["fatal"] or health["anr"] or health["art_errors"]) and code == 0:
+        code = 1
+        RESULTS["failure"] = "fatal/anr/art error in logcat"
+    RESULTS["exit"] = code
+    with open(os.path.join(OUT, "results.json"), "w", encoding="utf-8") as fh:
+        json.dump(RESULTS, fh, indent=2, ensure_ascii=False)
+    log("RESULTS", json.dumps(RESULTS, ensure_ascii=False))
+    print(
+        "::notice title=orb-e2e results::"
+        + json.dumps(RESULTS, ensure_ascii=False).replace("%", "%25"),
+        flush=True,
+    )
+    orb_lines = [l[31:].strip() for l in lc.splitlines() if " RamblerVoiceOrb" in l][-8:]
+    for line in orb_lines:
+        print("::notice title=RamblerVoiceOrb::" + line[:400].replace("%", "%25"), flush=True)
+    sys.exit(code)
+
+
+def configure_orb_settings():
+    """Verify v40.5.0 Orb settings screen and set quick chips to Always visible."""
+    adb("root")
+    time.sleep(2)
+    adb("wait-for-device")
+    out = adb(
+        "shell am start -W -n %s/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity "
+        "--es section voice_orb" % PKG
+    )
+    log("orb_settings_launch:", out.strip().replace("\n", " | "))
+    if re.search(r"(Error type|SecurityException|Exception occurred|unable to resolve intent)", out):
+        fail(1, "Failed to launch RamblerEnhancementsActivity voice_orb section")
+    time.sleep(2.5)
+    ns = parse_nodes(snap("orb-settings"))
+    chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
+    if not chips_row:
+        # Scroll down once in case preview card takes the upper viewport
+        w, h = get_screen_size()
+        adb("shell input swipe %d %d %d %d 350" % (w // 2, int(h * 0.78), w // 2, int(h * 0.25)))
+        time.sleep(1.0)
+        ns = parse_nodes(snap("orb-settings-scrolled"))
+        chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
+    RESULTS["orb_settings_controls_visible"] = bool(chips_row)
+    if not chips_row:
+        fail(1, "v40.5.0 'Orb quick chips' control not found in voice_orb settings")
+    RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search chip", pkg=PKG))
+    RESULTS["orb_idle_dim_toggle_visible"] = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
+    RESULTS["orb_edge_snap_toggle_visible"] = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
+
+    tap(chips_row["cx"], chips_row["cy"], wait=1.0)
+    dlg_ns = parse_nodes(snap("orb-chips-dialog"))
+    always_opt = find_node(dlg_ns, r"^Always visible$")
+    if not always_opt:
+        fail(1, "'Always visible' option missing in Orb backspace chip dialog")
+    tap(always_opt["cx"], always_opt["cy"], wait=1.0)
+    after_ns = parse_nodes(snap("orb-settings-always"))
+    RESULTS["orb_chips_set_always"] = bool(find_node(after_ns, r"^Always$", pkg=PKG))
+    if not RESULTS["orb_chips_set_always"]:
+        fail(1, "Orb quick chips did not update to 'Always'")
+
+
+def try_enable_bangla_keyboards():
+    """Best-effort add Bangla (Bangladesh) MIX + Pure Bangla via Gboard Settings UI."""
+    try:
+        adb("shell monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
+        time.sleep(3.5)
+        ns = parse_nodes(snap("gboard-settings-home"))
+        # Dismiss onboarding Done/Skip if shown
+        for _ in range(3):
+            if find_node(ns, r"^Languages$"):
+                break
+            btn = find_node(ns, r"^(Done|Skip|Get started|Continue)$")
+            if btn:
+                tap(btn["cx"], btn["cy"], wait=2.0)
+                ns = parse_nodes(snap("gboard-settings-post-onboard"))
+            else:
+                break
+        langs_row = find_node(ns, r"^Languages$")
+        if not langs_row:
+            RESULTS["bangla_setup"] = "skipped: Languages row not visible"
+            return False
+        tap(langs_row["cx"], langs_row["cy"], wait=1.5)
+        ns = parse_nodes(snap("gboard-languages"))
+        add_btn = find_node(ns, r"Add keyboard")
+        if not add_btn:
+            RESULTS["bangla_setup"] = "skipped: Add keyboard button not visible"
+            return False
+        tap(add_btn["cx"], add_btn["cy"], wait=1.5)
+        ns = parse_nodes(snap("gboard-add-keyboard"))
+        search = find_node(ns, r"^Search$", fields=("desc", "text")) or find_node(
+            ns, r"search", fields=("res", "desc")
+        )
+        if not search:
+            RESULTS["bangla_setup"] = "skipped: search box not visible"
+            return False
+        tap(search["cx"], search["cy"], wait=0.8)
+        adb("shell input text Bangla")
+        time.sleep(1.5)
+        ns = parse_nodes(snap("gboard-search-bangla"))
+        bn_bd = find_node(ns, r"Bangla\s*\(Bangladesh\)|Bengali\s*\(Bangladesh\)")
+        if not bn_bd:
+            RESULTS["bangla_setup"] = "skipped: Bangla (Bangladesh) not in search results"
+            return False
+        tap(bn_bd["cx"], bn_bd["cy"], wait=2.0)
+        ns = parse_nodes(snap("gboard-bangla-layouts"))
+        # Select Pure Bangla alongside default abc -> বাংলা if present
+        pure_bn = find_node(ns, r"^বাংলা$|Bangla$", fields=("text", "desc"))
+        if pure_bn and not pure_bn["selected"] and not pure_bn["checked"]:
+            tap(pure_bn["cx"], pure_bn["cy"], wait=0.8)
+            ns = parse_nodes(snap("gboard-bangla-layouts-selected"))
+        done_btn = find_node(ns, r"^Done$", fields=("text", "desc"))
+        if not done_btn:
+            RESULTS["bangla_setup"] = "skipped: Done button not visible on layout picker"
+            return False
+        tap(done_btn["cx"], done_btn["cy"], wait=1.5)
+        after_ns = parse_nodes(snap("gboard-languages-after"))
+        has_bn = bool(find_node(after_ns, r"Bangla|Bengali|বাংলা"))
+        RESULTS["bangla_setup"] = "enabled" if has_bn else "unconfirmed"
+        return has_bn
+    except Exception as err:
+        log("try_enable_bangla_keyboards warning:", repr(err))
+        RESULTS["bangla_setup"] = "skipped: %r" % err
+        return False
+
+
+def open_text_field():
+    adb("shell am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact")
+    for attempt in range(12):
+        time.sleep(3)
+        ns = parse_nodes(snap("field-%d" % attempt))
+        anr = find_node(ns, r"isn't responding")
+        if anr:
+            wait_btn = find_node(ns, r"^wait$", fields=("text",))
+            log("system ANR dialog:", anr["text"])
+            if wait_btn:
+                tap(wait_btn["cx"], wait_btn["cy"], wait=1.0)
+            adb("shell am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact")
+            continue
+        edits = [n for n in ns if n["cls"].endswith("EditText") and n["pkg"] != PKG]
+        log("field attempt", attempt, "edits", len(edits))
+        if edits:
+            field = find_node(edits, r"^first name$", fields=("text",)) or edits[0]
+            tap(field["cx"], field["cy"], wait=1.5)
+            return field
+    return None
+
+
+def read_first_edit_text(ns, target_res=None):
+    edits = [n for n in ns if n["cls"].endswith("EditText") and n["pkg"] != PKG]
+    if target_res:
+        for e in edits:
+            if e["res"] == target_res:
+                return e["text"]
+    for e in edits:
+        if e["focused"]:
+            return e["text"]
+    return edits[0]["text"] if edits else ""
+
+
+def open_floating_voice_toolbar(field):
+    tap(field["cx"], field["cy"], wait=1.2)
+    ns = parse_nodes(snap("baseline-qwerty"))
+    baseline_keys = count_qwerty_keys(ns)
+    RESULTS["baseline_qwerty_keys"] = baseline_keys
+    if baseline_keys < 10:
+        fail(2, "Baseline stock QWERTY keyboard did not appear (keys=%d)" % baseline_keys)
+
+    vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
+    if not vt:
+        more = find_node(ns, r"open features menu", pkg=PKG)
+        if not more:
+            fail(2, "Could not find 'open features menu' button on Gboard toolbar")
+        tap(more["cx"], more["cy"], wait=1.2)
+        ns = parse_nodes(snap("features-menu"))
+        vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
+        if not vt:
+            # Scroll the features grid once in case Voice Toolbar sits on row 2+
+            w, h = get_screen_size()
+            adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.85), w // 2, int(h * 0.62)))
+            time.sleep(1.0)
+            ns = parse_nodes(snap("features-menu-scrolled"))
+            vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
+    if not vt:
+        fail(1, "'Voice Toolbar' access point not found in Gboard quick menu")
+
+    tap(vt["cx"], vt["cy"], wait=1.5)
+    ns = parse_nodes(snap("floating-toolbar-vertical"))
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar:
+        fail(1, "Rambler Floating Voice Toolbar did not appear after tapping Voice Toolbar")
+    qwerty_after = count_qwerty_keys(ns)
+    RESULTS["toolbar_initial_bounds"] = list(toolbar["b"])
+    RESULTS["toolbar_initial_qwerty_keys"] = qwerty_after
+    if qwerty_after != 0:
+        fail(1, "Full QWERTY keyboard remained visible in Floating Toolbar mode (keys=%d)" % qwerty_after)
+    return toolbar
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    ime = ""
+    for _ in range(20):
+        ime = sh("adb shell ime list -a -s | tr -d '\\r' | grep -m1 '^%s/'" % PKG).strip()
+        if ime:
+            break
+        time.sleep(3)
+    if not ime:
+        fail(2, "IME not registered")
+    adb("shell ime enable " + ime)
+    adb("shell ime set " + ime)
+    adb("logcat -c")
+
+    # 1. Verify v40.5.0 Orb settings & enable Always-visible twin quick chips
+    configure_orb_settings()
+
+    # 2. Best-effort enable Bangla (Bangladesh) MIX + Pure Bangla for multi-lang checks
+    bangla_enabled = try_enable_bangla_keyboards()
+    RESULTS["bangla_enabled"] = bangla_enabled
+
+    # 3. Open text field and enter Floating Voice Toolbar
+    field = open_text_field()
+    if not field:
+        fail(2, "No EditText field found")
+    field_res = field["res"]
+    toolbar = open_floating_voice_toolbar(field)
+
+    # 4. Verify Vertical <-> Horizontal orientation flip (zero QWERTY leakage)
+    is_vert = toolbar["h"] > toolbar["w"]
+    if not is_vert:
+        fail(1, "Expected default vertical toolbar (h > w), got %dx%d" % (toolbar["w"], toolbar["h"]))
+    fx, fy = toolbar_button_center(toolbar["b"], True, "flip")
+    tap(fx, fy, wait=1.0)
+    ns = parse_nodes(snap("floating-toolbar-horizontal"))
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar or toolbar["w"] <= toolbar["h"]:
+        fail(1, "Toolbar did not flip to horizontal orientation")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard flashed after flipping to horizontal")
+    RESULTS["orientation_flip_horizontal"] = True
+
+    fx, fy = toolbar_button_center(toolbar["b"], False, "flip")
+    tap(fx, fy, wait=1.0)
+    ns = parse_nodes(snap("floating-toolbar-vertical-restored"))
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar or toolbar["h"] <= toolbar["w"]:
+        fail(1, "Toolbar did not flip back to vertical orientation")
+    RESULTS["orientation_flip_vertical"] = True
+
+    # 5. Type live text and verify Toolbar Backspace deletes 1 character
+    adb("shell input text rambler")
+    time.sleep(0.6)
+    bx, by = toolbar_button_center(toolbar["b"], True, "backspace")
+    tap(bx, by, wait=0.9)
+    ns = parse_nodes(snap("after-toolbar-backspace"))
+    txt = read_first_edit_text(ns, field_res)
+    RESULTS["text_after_toolbar_backspace"] = txt
+    if txt != "ramble":
+        fail(1, "Expected 'ramble' after Toolbar backspace, got %r" % txt)
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared during Toolbar backspace")
+
+    # 6. Language cycle + zero-flash full keyboard suppression (immediate + delayed)
+    cycles = 3 if bangla_enabled else 1
+    pills_seen = []
+    for idx in range(cycles):
+        toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+        if not toolbar:
+            fail(1, "Floating toolbar vanished before language cycle %d" % idx)
+        lx, ly = toolbar_button_center(toolbar["b"], True, "language")
+        adb("shell input tap %d %d" % (lx, ly))
+        time.sleep(0.35)
+        ns_fast = parse_nodes(snap("toolbar-lang-fast-%d" % idx))
+        pills_seen.extend(p for p in extract_mode_pills(ns_fast) if p not in pills_seen)
+        if count_qwerty_keys(ns_fast) != 0:
+            fail(1, "Full QWERTY keyboard popped up immediately after language cycle %d!" % idx)
+        time.sleep(1.0)
+        ns = parse_nodes(snap("toolbar-lang-settled-%d" % idx))
+        if count_qwerty_keys(ns) != 0:
+            fail(1, "Full QWERTY keyboard popped up after delayed language switch pass %d!" % idx)
+        if not find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG):
+            fail(1, "Floating toolbar lost after language cycle %d" % idx)
+    RESULTS["toolbar_lang_cycles_zero_flash"] = cycles
+    RESULTS["mode_pills_seen"] = pills_seen
+
+    # 7. Shrink to Circular Orb Mode 2.0 + verify Twin Satellite Chips (⌫ & ➤)
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    sx, sy = toolbar_button_center(toolbar["b"], True, "shrink")
+    tap(sx, sy, wait=1.1)
+    ns = parse_nodes(snap("shrunk-orb-with-chips"))
+    orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb:
+        fail(1, "Circular Rambler Voice Orb did not appear after tapping Shrink")
+    if abs(orb["w"] - orb["h"]) > 16 or orb["w"] > 320:
+        fail(1, "Circular Orb has unexpected bounds: %dx%d" % (orb["w"], orb["h"]))
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared when shrinking to Circular Orb")
+    del_chip = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    send_chip = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    RESULTS["orb_bounds"] = list(orb["b"])
+    RESULTS["orb_backspace_chip_visible"] = bool(del_chip)
+    RESULTS["orb_send_chip_visible"] = bool(send_chip)
+    if not del_chip:
+        fail(1, "Orb 'Delete character' satellite chip not visible in Always mode")
+    if not send_chip:
+        fail(1, "Orb 'Send or submit' satellite chip not visible in Always mode")
+
+    # Tap ⌫ satellite chip -> deletes one more char ('ramble' -> 'rambl')
+    tap(del_chip["cx"], del_chip["cy"], wait=0.9)
+    ns = parse_nodes(snap("after-orb-chip-backspace"))
+    txt = read_first_edit_text(ns, field_res)
+    RESULTS["text_after_orb_chip_backspace"] = txt
+    if txt != "rambl":
+        fail(1, "Expected 'rambl' after Orb ⌫ chip tap, got %r" % txt)
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared after Orb ⌫ chip tap")
+
+    # 8. Free 2D drag of Circular Orb to center of screen (prepares clean room for Radial Wheel)
+    orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    sw, sh_px = get_screen_size()
+    target_x = sw // 2
+    target_y = int(sh_px * 0.50)
+    if math.hypot(target_x - orb["cx"], target_y - orb["cy"]) < 140:
+        target_x = int(sw * 0.70)
+        target_y = int(sh_px * 0.42)
+    fast_drag(orb["cx"], orb["cy"], target_x, target_y, duration_ms=240, wait=1.0)
+    ns = parse_nodes(snap("orb-after-drag"))
+    orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb_moved:
+        fail(1, "Circular Orb disappeared after drag")
+    moved_dist = math.hypot(orb_moved["cx"] - orb["cx"], orb_moved["cy"] - orb["cy"])
+    RESULTS["orb_drag_distance_px"] = round(moved_dist, 1)
+    if moved_dist < 60:
+        fail(1, "Circular Orb did not move enough during drag (dist=%.1fpx)" % moved_dist)
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared after dragging Orb")
+
+    # 9. GTA 5 Radial Wheel: zero-flash language switch (left 9 o'clock wedge when Bangla enabled)
+    wheel_radius = max(160, int(round(orb_moved["w"] * 1.15)))
+    captured_wheel = False
+    if bangla_enabled:
+        radial_wheel_gesture(
+            orb_moved["cx"],
+            orb_moved["cy"],
+            orb_moved["cx"] - wheel_radius,
+            orb_moved["cy"],
+            hold_secs=0.45,
+            capture_name="radial-wheel-open",
+        )
+        captured_wheel = True
+        time.sleep(0.35)
+        ns_fast = parse_nodes(snap("orb-wheel-lang-fast"))
+        for p in extract_mode_pills(ns_fast):
+            if p not in pills_seen:
+                pills_seen.append(p)
+        if count_qwerty_keys(ns_fast) != 0:
+            fail(1, "Full QWERTY keyboard popped up immediately after Radial Wheel language switch!")
+        time.sleep(1.0)
+        ns = parse_nodes(snap("orb-wheel-lang-settled"))
+        if count_qwerty_keys(ns) != 0:
+            fail(1, "Full QWERTY keyboard popped up after delayed Radial Wheel language switch!")
+        orb_moved = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+        if not orb_moved:
+            fail(1, "Circular Orb disappeared after Radial Wheel language switch")
+        RESULTS["radial_wheel_lang_switch_zero_flash"] = True
+        RESULTS["mode_pills_seen"] = pills_seen
+
+    # 10. GTA 5 Radial Wheel: 12 o'clock Expand Toolbar
+    radial_wheel_gesture(
+        orb_moved["cx"],
+        orb_moved["cy"],
+        orb_moved["cx"],
+        orb_moved["cy"] - wheel_radius,
+        hold_secs=0.45,
+        capture_name=None if captured_wheel else "radial-wheel-open",
+    )
+    time.sleep(1.1)
+    ns = parse_nodes(snap("after-wheel-expand"))
+    toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar:
+        fail(1, "Radial Wheel 12 o'clock did not expand Circular Orb back to Floating Toolbar")
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared after Radial Wheel Expand Toolbar")
+    RESULTS["radial_wheel_expand_toolbar"] = True
+
+    # 11. Shrink back -> Radial Wheel 6 o'clock Full Keyboard restores stock QWERTY cleanly
+    sx, sy = toolbar_button_center(toolbar["b"], toolbar["h"] > toolbar["w"], "shrink")
+    tap(sx, sy, wait=1.0)
+    ns = parse_nodes(snap("orb-before-full-kb"))
+    orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb_end:
+        fail(1, "Could not re-shrink to Circular Orb before Full Keyboard restore test")
+    radial_wheel_gesture(
+        orb_end["cx"],
+        orb_end["cy"],
+        orb_end["cx"],
+        orb_end["cy"] + wheel_radius,
+        hold_secs=0.45,
+    )
+    time.sleep(1.5)
+    ns = parse_nodes(snap("after-wheel-full-keyboard"))
+    restored_keys = count_qwerty_keys(ns)
+    RESULTS["restored_qwerty_keys"] = restored_keys
+    if restored_keys < 10:
+        fail(1, "Radial Wheel 6 o'clock did not restore Full QWERTY keyboard (keys=%d)" % restored_keys)
+    if find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG) or find_node(
+        ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG
+    ):
+        fail(1, "Floating Voice overlay remained visible after restoring Full Keyboard")
+    RESULTS["radial_wheel_restore_full_keyboard"] = True
+
+    log("RESULT PASS")
+    finish(0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as exc:
+        import traceback
+
+        log("DRIVER EXCEPTION", traceback.format_exc())
+        RESULTS["failure"] = "driver exception: %r" % exc
+        finish(2)
