@@ -3425,33 +3425,44 @@ public final class RamblerVoiceOrbRuntime {
         return new RectF(left, top, right, bottom);
     }
 
-    private static Rect computeWidgetBoundsInOverlay(RamblerFloatingVoiceToolbarView toolbar) {
-        int[] pref = new int[2];
-        toolbar.computePreferredSizePx(pref);
-        boolean layoutPending = toolbar.isLayoutRequested();
-        int w = (!layoutPending && toolbar.getWidth() > 0) ? toolbar.getWidth() : pref[0];
-        int h = (!layoutPending && toolbar.getHeight() > 0) ? toolbar.getHeight() : pref[1];
+    private static Rect computeWidgetBoundsInOverlay(View widget) {
+        int prefW;
+        int prefH;
+        if (widget instanceof RamblerFloatingVoiceToolbarView toolbar) {
+            int[] pref = new int[2];
+            toolbar.computePreferredSizePx(pref);
+            prefW = pref[0];
+            prefH = pref[1];
+        } else if (widget instanceof OrbEdgeHandleView handle) {
+            prefW = handle.getPreferredWidthPx();
+            prefH = handle.getPreferredHeightPx();
+        } else {
+            prefW = widget.getMeasuredWidth();
+            prefH = widget.getMeasuredHeight();
+        }
+        boolean layoutPending = widget.isLayoutRequested();
+        int w = (!layoutPending && widget.getWidth() > 0) ? widget.getWidth() : prefW;
+        int h = (!layoutPending && widget.getHeight() > 0) ? widget.getHeight() : prefH;
 
-        int tx = Math.round(toolbar.getTranslationX());
-        int ty = Math.round(toolbar.getTranslationY());
+        int tx = Math.round(widget.getTranslationX());
+        int ty = Math.round(widget.getTranslationY());
         int childLeft;
         int childTop;
-        ViewGroup.LayoutParams rawLp = toolbar.getLayoutParams();
+        ViewGroup.LayoutParams rawLp = widget.getLayoutParams();
         if (rawLp instanceof ViewGroup.MarginLayoutParams mlp) {
             childLeft = mlp.leftMargin;
             childTop = mlp.topMargin;
         } else {
-            childLeft = toolbar.getLeft();
-            childTop = toolbar.getTop();
+            childLeft = widget.getLeft();
+            childTop = widget.getTop();
         }
         int left = childLeft + tx;
         int top = childTop + ty;
         return new Rect(left, top, left + w, top + h);
     }
 
-    private static Rect computeWidgetBoundsInDecor(
-            FrameLayout overlay, RamblerFloatingVoiceToolbarView toolbar) {
-        Rect inOverlay = computeWidgetBoundsInOverlay(toolbar);
+    private static Rect computeWidgetBoundsInDecor(FrameLayout overlay, View widget) {
+        Rect inOverlay = computeWidgetBoundsInOverlay(widget);
         inOverlay.offset(overlay.getLeft(), overlay.getTop());
         return inOverlay;
     }
