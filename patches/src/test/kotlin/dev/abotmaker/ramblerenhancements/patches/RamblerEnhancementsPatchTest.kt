@@ -3593,6 +3593,34 @@ class RamblerEnhancementsPatchTest {
                 listOf(
                     makeVoidMethod("Lphr;", "onStartInputView", listOf("Landroid/view/inputmethod/EditorInfo;", "Z"), 24),
                     makeVoidMethod("Lphr;", "onUpdateSelection", listOf("I", "I", "I", "I", "I", "I"), 8),
+                    makeVoidMethod("Lphr;", "onViewClicked", listOf("Z"), 3),
+                    app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                            "Lphr;",
+                            "onShowInputRequested",
+                            listOf(
+                                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("I", emptySet(), null),
+                                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Z", emptySet(), null),
+                            ),
+                            "Z",
+                            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                            emptySet(),
+                            emptySet(),
+                            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                                7,
+                                listOf(
+                                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                                        com.android.tools.smali.dexlib2.Opcode.CONST_4, 0, 1,
+                                    ),
+                                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                                        com.android.tools.smali.dexlib2.Opcode.RETURN, 0,
+                                    ),
+                                ),
+                                emptyList(),
+                                emptyList(),
+                            ),
+                        ),
+                    ),
                     makeVoidMethod("Lphr;", "onWindowHidden", emptyList(), 4),
                     makeVoidMethod("Lphr;", "onFinishInputView", listOf("Z"), 13),
                 ),
@@ -3606,11 +3634,15 @@ class RamblerEnhancementsPatchTest {
         installInputViewLifecycleHooksOnClass(imeClass)
         val onStart = imeClass.methods.single { it.name == "onStartInputView" }
         val onUpdate = imeClass.methods.single { it.name == "onUpdateSelection" }
+        val onViewClicked = imeClass.methods.single { it.name == "onViewClicked" }
+        val onShowRequested = imeClass.methods.single { it.name == "onShowInputRequested" }
         val onHidden = imeClass.methods.single { it.name == "onWindowHidden" }
         val onFinish = imeClass.methods.single { it.name == "onFinishInputView" }
         assertEquals(1, countCalls(onStart, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputViewStarted"))
         assertEquals(1, countCalls(onUpdate, "Lphr;", "ramblerBanglaVoiceOrbSelection"))
         assertEquals(1, countCalls(onUpdate, "Lphr;", "ramblerBanglaAtMentionSelection"))
+        assertEquals(1, countCalls(onViewClicked, "Lphr;", "ramblerBanglaVoiceOrbViewClicked"))
+        assertEquals(1, countCalls(onShowRequested, "Lphr;", "ramblerBanglaVoiceOrbShowRequested"))
         assertEquals(1, countCalls(onHidden, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputWindowHidden"))
         assertEquals(1, countCalls(onFinish, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputViewFinished"))
 

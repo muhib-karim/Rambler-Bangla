@@ -889,6 +889,89 @@ internal fun installInputViewLifecycleHooksOnClass(imeClass: MutableClass) {
             )
         }
     }
+
+    // 5. Hook onViewClicked(Z)V if present so tapping the EXACT same cursor offset after split
+    //    wings auto-hid wakes and blooms the Orb quick wings again (Android skips onUpdateSelection
+    //    whenever oldSel == newSel).
+    val onViewClicked = imeClass.methods.firstOrNull {
+        it.name == "onViewClicked" &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("Z") &&
+            it.returnType == "V"
+    }
+    val clickInsns = onViewClicked?.implementation?.instructions
+    if (clickInsns != null) {
+        val orbClickHelperName = "ramblerBanglaVoiceOrbViewClicked"
+        val orbClickHelperRef = "${imeClass.type}->$orbClickHelperName(Z)V"
+        imeClass.addHelperMethodIfMissing(
+            name = orbClickHelperName,
+            parameterTypes = listOf("Z"),
+            returnType = "V",
+            accessFlags = AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+            registerCount = 2,
+            body = """
+                invoke-static {p0, p1}, $VOICE_ORB_RUNTIME_TYPE->onEditorViewClicked(Ljava/lang/Object;Z)V
+                return-void
+            """.trimIndent(),
+        )
+        val alreadyHasOrbClick = clickInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString() == orbClickHelperRef
+        }
+        if (!alreadyHasOrbClick) {
+            val useRange = (onViewClicked.implementation?.registerCount ?: 4) > 16
+            if (useRange) {
+                throw PatchException(
+                    "FAIL-CLOSED: Unexpected registerCount > 16 in ${imeClass.type}->onViewClicked",
+                )
+            }
+            val insertAt = findLeadingInvokeInsertIndex(clickInsns, skipStatic = false, skipDirect = true)
+            onViewClicked.addInstructions(
+                insertAt,
+                "invoke-direct {p0, p1}, $orbClickHelperRef",
+            )
+        }
+    }
+
+    // 6. Hook onShowInputRequested(IZ)Z as a companion tap-to-wake path for custom editors/WebViews
+    //    that call showSoftInput on same-cursor taps without firing onViewClicked.
+    val onShowInputRequested = imeClass.methods.firstOrNull {
+        it.name == "onShowInputRequested" &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("I", "Z") &&
+            it.returnType == "Z"
+    }
+    val showInsns = onShowInputRequested?.implementation?.instructions
+    if (showInsns != null) {
+        val orbShowHelperName = "ramblerBanglaVoiceOrbShowRequested"
+        val orbShowHelperRef = "${imeClass.type}->$orbShowHelperName(Z)V"
+        imeClass.addHelperMethodIfMissing(
+            name = orbShowHelperName,
+            parameterTypes = listOf("Z"),
+            returnType = "V",
+            accessFlags = AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+            registerCount = 2,
+            body = """
+                invoke-static {p0, p1}, $VOICE_ORB_RUNTIME_TYPE->onShowInputRequested(Ljava/lang/Object;Z)V
+                return-void
+            """.trimIndent(),
+        )
+        val alreadyHasOrbShow = showInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString() == orbShowHelperRef
+        }
+        if (!alreadyHasOrbShow) {
+            val useRange = (onShowInputRequested.implementation?.registerCount ?: 8) > 16
+            if (useRange) {
+                throw PatchException(
+                    "FAIL-CLOSED: Unexpected registerCount > 16 in ${imeClass.type}->onShowInputRequested",
+                )
+            }
+            val insertAt = findLeadingInvokeInsertIndex(showInsns, skipStatic = false, skipDirect = true)
+            onShowInputRequested.addInstructions(
+                insertAt,
+                "invoke-direct {p0, p2}, $orbShowHelperRef",
+            )
+        }
+    }
 }
 
 internal fun installAtMentionLifecycleHooksOnClass(

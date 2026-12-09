@@ -764,6 +764,42 @@ public final class RamblerBorderWaveformRendererTest {
                 -7, 0.016f, 0.5f, false, 2000L));
     }
 
+    @Test
+    public void aiBrandBorderStylesCacheSweepGradientsWithZeroPerFrameRebuilds() {
+        String[][] pairs = {
+                {RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT, RamblerWaveformSettings.COLOR_BRAND_GEMINI},
+                {RamblerWaveformSettings.LISTENING_CLAUDE_SPARK, RamblerWaveformSettings.COLOR_BRAND_CLAUDE},
+                {RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR, RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY},
+        };
+        for (String[] pair : pairs) {
+            RamblerBorderWaveformRenderer renderer = new RamblerBorderWaveformRenderer();
+            RamblerWaveformSettings.SettingsSnapshot snap = snapshot(
+                    pair[0], pair[0], pair[1], pair[1],
+                    RamblerWaveformSettings.GLOW_LOOK_IOS_HALO, 3.2f, 1.3f, 1.1f);
+            RecordingCanvas canvas = new RecordingCanvas();
+            long t = 1000L;
+            for (int f = 0; f < 20; f++) {
+                t += 16L;
+                assertTrue(renderer.drawBorder(
+                        canvas, CIRCULAR_ORB, CIRCULAR_ORB_RADIUS, 2.0f, true, THEME_ACCENT, snap,
+                        RamblerBorderWaveformRenderer.STAGE_LISTENING, 1f / 60f, 0.65f, false, t));
+            }
+            assertEquals("Expected single cached SweepGradient build across 20 listening frames for " + pair[0],
+                    1, renderer.getGradientRebuildCountForTesting());
+            assertTrue("Expected SweepGradient draw ops for " + pair[0], canvas.sweepGradientOps > 0);
+
+            int beforeProc = renderer.getGradientRebuildCountForTesting();
+            for (int f = 0; f < 20; f++) {
+                t += 16L;
+                assertTrue(renderer.drawBorder(
+                        canvas, CIRCULAR_ORB, CIRCULAR_ORB_RADIUS, 2.0f, true, THEME_ACCENT, snap,
+                        RamblerBorderWaveformRenderer.STAGE_PROCESSING, 1f / 60f, 0.0f, false, t));
+            }
+            assertEquals("Expected zero gradient rebuilds during 20 processing frames for " + pair[0],
+                    beforeProc, renderer.getGradientRebuildCountForTesting());
+        }
+    }
+
     private static RamblerWaveformSettings.SettingsSnapshot snapshot(
             String listeningStyle,
             String processingStyle,

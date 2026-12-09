@@ -98,7 +98,15 @@ public final class RamblerWaveformSettings {
 
     public static final String COLOR_HEX_DEFAULT = "HEX_DEFAULT";
     public static final String COLOR_THEME_AUTO = "AUTO";
+    public static final String COLOR_BRAND_GEMINI = "BRAND_GEMINI";
+    public static final String COLOR_BRAND_CLAUDE = "BRAND_CLAUDE";
+    public static final String COLOR_BRAND_PERPLEXITY = "BRAND_PERPLEXITY";
     public static final String COLOR_SELECTION_CUSTOM = "CUSTOM";
+
+    public static final String THEME_PACK_GEMINI = "gemini";
+    public static final String THEME_PACK_CLAUDE = "claude";
+    public static final String THEME_PACK_PERPLEXITY = "perplexity";
+    public static final String THEME_PACK_HEX = "hex";
 
     public static final String PRESET_PEARL = "#DBD4C4";
     public static final String PRESET_AGENT_BLUE = "#7FA6E8";
@@ -955,6 +963,174 @@ public final class RamblerWaveformSettings {
         return COLOR_THEME_AUTO.equals(normalizeColorValue(value));
     }
 
+    public static boolean isBrandColor(String value) {
+        String normalized = normalizeColorValue(value);
+        return COLOR_BRAND_GEMINI.equals(normalized)
+                || COLOR_BRAND_CLAUDE.equals(normalized)
+                || COLOR_BRAND_PERPLEXITY.equals(normalized);
+    }
+
+    public static boolean isBrandStyle(String style) {
+        return LISTENING_GEMINI_STARLIGHT.equals(style)
+                || LISTENING_CLAUDE_SPARK.equals(style)
+                || LISTENING_PERPLEXITY_SONAR.equals(style);
+    }
+
+    public static String brandColorForStyle(String style) {
+        if (LISTENING_GEMINI_STARLIGHT.equals(style)) {
+            return COLOR_BRAND_GEMINI;
+        }
+        if (LISTENING_CLAUDE_SPARK.equals(style)) {
+            return COLOR_BRAND_CLAUDE;
+        }
+        if (LISTENING_PERPLEXITY_SONAR.equals(style)) {
+            return COLOR_BRAND_PERPLEXITY;
+        }
+        return null;
+    }
+
+    public static String brandIdForStyle(String style) {
+        if (LISTENING_GEMINI_STARLIGHT.equals(style)) {
+            return THEME_PACK_GEMINI;
+        }
+        if (LISTENING_CLAUDE_SPARK.equals(style)) {
+            return THEME_PACK_CLAUDE;
+        }
+        if (LISTENING_PERPLEXITY_SONAR.equals(style)) {
+            return THEME_PACK_PERPLEXITY;
+        }
+        return null;
+    }
+
+    public static String brandIdForColor(String colorValue) {
+        String normalized = normalizeColorValue(colorValue);
+        if (COLOR_BRAND_GEMINI.equals(normalized)) {
+            return THEME_PACK_GEMINI;
+        }
+        if (COLOR_BRAND_CLAUDE.equals(normalized)) {
+            return THEME_PACK_CLAUDE;
+        }
+        if (COLOR_BRAND_PERPLEXITY.equals(normalized)) {
+            return THEME_PACK_PERPLEXITY;
+        }
+        return null;
+    }
+
+    /**
+     * Resolves the effective AI brand color theme for a style + color slot.
+     * Explicit {@code BRAND_*} color themes always win; {@code HEX_DEFAULT} inherits the brand
+     * theme whenever a brand animation is selected; explicit custom/preset colors override it.
+     */
+    public static String resolveEffectiveBrand(String style, String colorValue) {
+        String fromColor = brandIdForColor(colorValue);
+        if (fromColor != null) {
+            return fromColor;
+        }
+        if (isHexDefault(colorValue)) {
+            return brandIdForStyle(style);
+        }
+        return null;
+    }
+
+    public static String detectActiveThemePack(SettingsSnapshot snap) {
+        if (snap == null) {
+            return null;
+        }
+        String lStyle = snap.getListeningStyle();
+        String pStyle = snap.getProcessingStyle();
+        String lBrand = resolveEffectiveBrand(lStyle, snap.getListeningColorValue());
+        String pBrand = resolveEffectiveBrand(pStyle, snap.getProcessingColorValue());
+        if (LISTENING_GEMINI_STARLIGHT.equals(lStyle)
+                && PROCESSING_GEMINI_STARLIGHT.equals(pStyle)
+                && THEME_PACK_GEMINI.equals(lBrand)
+                && THEME_PACK_GEMINI.equals(pBrand)) {
+            return THEME_PACK_GEMINI;
+        }
+        if (LISTENING_CLAUDE_SPARK.equals(lStyle)
+                && PROCESSING_CLAUDE_SPARK.equals(pStyle)
+                && THEME_PACK_CLAUDE.equals(lBrand)
+                && THEME_PACK_CLAUDE.equals(pBrand)) {
+            return THEME_PACK_CLAUDE;
+        }
+        if (LISTENING_PERPLEXITY_SONAR.equals(lStyle)
+                && PROCESSING_PERPLEXITY_SONAR.equals(pStyle)
+                && THEME_PACK_PERPLEXITY.equals(lBrand)
+                && THEME_PACK_PERPLEXITY.equals(pBrand)) {
+            return THEME_PACK_PERPLEXITY;
+        }
+        if (LISTENING_HEX_DOT_SCOPE.equals(lStyle)
+                && (PROCESSING_FLOW.equals(pStyle) || PROCESSING_COMET_ORBIT.equals(pStyle))
+                && isHexDefault(snap.getListeningColorValue())
+                && isHexDefault(snap.getProcessingColorValue())) {
+            return THEME_PACK_HEX;
+        }
+        return null;
+    }
+
+    /**
+     * One-tap AI Brand Theme Pack applier (Gemini / Claude / Perplexity / Hex Classic).
+     * Atomically writes listening style, processing style, and brand color theme slots.
+     */
+    public static boolean applyThemePack(Context context, String packId, boolean orbOnly) {
+        String listening;
+        String processing;
+        String color;
+        String glowLook;
+        if (THEME_PACK_GEMINI.equals(packId)) {
+            listening = LISTENING_GEMINI_STARLIGHT;
+            processing = PROCESSING_GEMINI_STARLIGHT;
+            color = COLOR_BRAND_GEMINI;
+            glowLook = GLOW_LOOK_IOS_HALO;
+        } else if (THEME_PACK_CLAUDE.equals(packId)) {
+            listening = LISTENING_CLAUDE_SPARK;
+            processing = PROCESSING_CLAUDE_SPARK;
+            color = COLOR_BRAND_CLAUDE;
+            glowLook = GLOW_LOOK_IOS_HALO;
+        } else if (THEME_PACK_PERPLEXITY.equals(packId)) {
+            listening = LISTENING_PERPLEXITY_SONAR;
+            processing = PROCESSING_PERPLEXITY_SONAR;
+            color = COLOR_BRAND_PERPLEXITY;
+            glowLook = GLOW_LOOK_IOS_HALO;
+        } else if (THEME_PACK_HEX.equals(packId)) {
+            listening = LISTENING_HEX_DOT_SCOPE;
+            processing = orbOnly ? DEFAULT_ORB_PROCESSING_STYLE : DEFAULT_PROCESSING_STYLE;
+            color = COLOR_HEX_DEFAULT;
+            glowLook = DEFAULT_GLOW_LOOK;
+        } else {
+            return false;
+        }
+        try {
+            RamblerWaveformRuntime.seedApplicationContext(context);
+            SharedPreferences preferences = preferencesOrNull(context);
+            if (preferences == null) {
+                return false;
+            }
+            SharedPreferences.Editor editor = preferences.edit();
+            if (orbOnly) {
+                editor.putString(PREF_KEY_ORB_LISTENING_STYLE, listening)
+                        .putString(PREF_KEY_ORB_PROCESSING_STYLE, processing)
+                        .putString(PREF_KEY_ORB_LISTENING_COLOR, color)
+                        .putString(PREF_KEY_ORB_LISTENING_COLOR_SELECTION, color)
+                        .putString(PREF_KEY_ORB_PROCESSING_COLOR, color)
+                        .putString(PREF_KEY_ORB_PROCESSING_COLOR_SELECTION, color);
+            } else {
+                editor.putString(PREF_KEY_LISTENING_STYLE, listening)
+                        .putString(PREF_KEY_PROCESSING_STYLE, processing)
+                        .putString(PREF_KEY_LISTENING_COLOR, color)
+                        .putString(PREF_KEY_LISTENING_COLOR_SELECTION, color)
+                        .putString(PREF_KEY_PROCESSING_COLOR, color)
+                        .putString(PREF_KEY_PROCESSING_COLOR_SELECTION, color)
+                        .putString(PREF_KEY_GLOW_LOOK, glowLook);
+            }
+            boolean ok = editor.commit();
+            invalidateCache();
+            return ok;
+        } catch (Throwable throwable) {
+            logWarningSafely("Failed to apply AI brand theme pack", throwable);
+            return false;
+        }
+    }
+
     public static String normalizeColorValue(String value) {
         String trimmed = value == null ? "" : value.trim();
         if (trimmed.isEmpty() || COLOR_HEX_DEFAULT.equalsIgnoreCase(trimmed)) {
@@ -962,6 +1138,15 @@ public final class RamblerWaveformSettings {
         }
         if (COLOR_THEME_AUTO.equalsIgnoreCase(trimmed)) {
             return COLOR_THEME_AUTO;
+        }
+        if (COLOR_BRAND_GEMINI.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_GEMINI;
+        }
+        if (COLOR_BRAND_CLAUDE.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_CLAUDE;
+        }
+        if (COLOR_BRAND_PERPLEXITY.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_PERPLEXITY;
         }
         String hex = tryNormalizeColorHex(trimmed);
         return hex != null ? hex : COLOR_HEX_DEFAULT;
@@ -1005,6 +1190,15 @@ public final class RamblerWaveformSettings {
         if (COLOR_THEME_AUTO.equalsIgnoreCase(trimmed)) {
             return COLOR_THEME_AUTO;
         }
+        if (COLOR_BRAND_GEMINI.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_GEMINI;
+        }
+        if (COLOR_BRAND_CLAUDE.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_CLAUDE;
+        }
+        if (COLOR_BRAND_PERPLEXITY.equalsIgnoreCase(trimmed)) {
+            return COLOR_BRAND_PERPLEXITY;
+        }
         String hex = tryNormalizeColorHex(trimmed);
         return isPresetColor(hex) ? hex : null;
     }
@@ -1015,6 +1209,9 @@ public final class RamblerWaveformSettings {
         }
         if (isThemeAuto(value)) {
             return COLOR_THEME_AUTO;
+        }
+        if (isBrandColor(value)) {
+            return normalizeColorValue(value);
         }
         return isPresetColor(value) ? value : COLOR_SELECTION_CUSTOM;
     }

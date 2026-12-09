@@ -29,6 +29,8 @@ public final class RamblerBorderWaveformPreviewView extends View {
     private final float density;
     private final RamblerBorderWaveformRenderer orbRenderer = new RamblerBorderWaveformRenderer();
     private final RamblerBorderWaveformRenderer pillRenderer = new RamblerBorderWaveformRenderer();
+    private final RamblerAiBrandWaveformRenderer.OrbBrandAnimator orbBrandAnimator =
+            new RamblerAiBrandWaveformRenderer.OrbBrandAnimator();
 
     // Pre-allocated paints & geometry (zero allocations in onDraw)
     private final Paint cardBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -119,6 +121,8 @@ public final class RamblerBorderWaveformPreviewView extends View {
 
     /** Updates the waveform settings snapshot and active preview stage (Listening or Processing). */
     public void setPreviewState(RamblerWaveformSettings.SettingsSnapshot snapshot, int stage) {
+        String prevListen = this.snapshot != null ? this.snapshot.getListeningStyle() : null;
+        String prevProc = this.snapshot != null ? this.snapshot.getProcessingStyle() : null;
         if (snapshot != null) {
             this.snapshot = snapshot;
         }
@@ -126,6 +130,12 @@ public final class RamblerBorderWaveformPreviewView extends View {
                 || stage == RamblerBorderWaveformRenderer.STAGE_IDLE)
                 ? stage
                 : RamblerBorderWaveformRenderer.STAGE_LISTENING;
+        if (normalizedStage == RamblerBorderWaveformRenderer.STAGE_IDLE
+                || (this.snapshot != null
+                        && (!this.snapshot.getListeningStyle().equals(prevListen)
+                                || !this.snapshot.getProcessingStyle().equals(prevProc)))) {
+            orbBrandAnimator.reset();
+        }
         this.previewStage = normalizedStage;
         invalidate();
         if (attached && isAttachedToWindow()) {
@@ -243,20 +253,7 @@ public final class RamblerBorderWaveformPreviewView extends View {
             int shadowColor = isDark ? 0x5A000000 : 0x22000000;
             boolean activeStage = previewStage != RamblerBorderWaveformRenderer.STAGE_IDLE;
 
-            // 3. Draw Circular Rambler+ Orb base & interior
-            float orbRadius = orbD * 0.5f;
-            drawWidgetBackdrop(canvas, orbRect, orbRadius, shadowColor, widgetSurface, widgetRim);
-            drawOrbInterior(
-                    canvas, orbRect, isDark, activeStage, accent, widgetElevated, widgetRim, fgNormal);
-
-            // 4. Draw Horizontal Floating Pill base & interior
-            float pillRadius = pillH * 0.5f;
-            drawWidgetBackdrop(canvas, pillRect, pillRadius, shadowColor, widgetSurface, widgetRim);
-            drawPillInterior(
-                    canvas, pillRect, isDark, activeStage, accent, onAccent,
-                    widgetElevated, widgetRim, fgNormal, fgMuted);
-
-            // 5. Advance synthetic smooth voice-RMS envelope & render BOTH live borders
+            // 3. Advance synthetic smooth voice-RMS envelope first so Orb interior & borders share one clock
             long nowNanos = SystemClock.elapsedRealtimeNanos();
             float dt;
             if (lastNanos == 0L) {
@@ -279,6 +276,20 @@ public final class RamblerBorderWaveformPreviewView extends View {
                     ? (reduceMotion ? 0.62f : HexDotScopeSimulation.demoLevel(demoTime))
                     : 0f;
             long nowUptimeMs = SystemClock.uptimeMillis();
+
+            // 4. Draw Circular Rambler+ Orb base & interior (with live AI Brand hero centerpiece when active!)
+            float orbRadius = orbD * 0.5f;
+            drawWidgetBackdrop(canvas, orbRect, orbRadius, shadowColor, widgetSurface, widgetRim);
+            drawOrbInterior(
+                    canvas, orbRect, isDark, activeStage, accent, widgetElevated, widgetRim, fgNormal,
+                    dt, level01, reduceMotion);
+
+            // 5. Draw Horizontal Floating Pill base & interior
+            float pillRadius = pillH * 0.5f;
+            drawWidgetBackdrop(canvas, pillRect, pillRadius, shadowColor, widgetSurface, widgetRim);
+            drawPillInterior(
+                    canvas, pillRect, isDark, activeStage, accent, onAccent,
+                    widgetElevated, widgetRim, fgNormal, fgMuted);
 
             boolean keepOrb = orbRenderer.drawBorder(
                     canvas,
@@ -347,17 +358,25 @@ public final class RamblerBorderWaveformPreviewView extends View {
             int accent,
             int badgeBg,
             int rimColor,
-            int fgNormal) {
+            int fgNormal,
+            float dt,
+            float level01,
+            boolean reduceMotion) {
         float cx = rect.centerX();
         float cy = rect.centerY();
 
-        if (activeStage) {
-            accentWellPaint.setColor(applyAlpha(accent, isDark ? 0.22f : 0.14f));
-            canvas.drawCircle(cx, cy, rect.width() * 0.44f, accentWellPaint);
-        }
+        boolean drewBrandHero = activeStage && orbBrandAnimator.drawActiveOrbCenterpiece(
+                canvas, rect, density, isDark, accent, snapshot, previewStage, dt, level01, reduceMotion);
 
-        int iconColor = activeStage ? (isDark ? Color.WHITE : accent) : fgNormal;
-        drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.2f), rect.width() * 0.205f, iconColor);
+        if (!drewBrandHero) {
+            if (activeStage) {
+                accentWellPaint.setColor(applyAlpha(accent, isDark ? 0.22f : 0.14f));
+                canvas.drawCircle(cx, cy, rect.width() * 0.44f, accentWellPaint);
+            }
+
+            int iconColor = activeStage ? (isDark ? Color.WHITE : accent) : fgNormal;
+            drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.2f), rect.width() * 0.205f, iconColor);
+        }
 
         // Micro-badge pill ("বাং") at bottom rim
         badgeTextPaint.setTextSize(dp(8.4f));
@@ -431,9 +450,9 @@ public final class RamblerBorderWaveformPreviewView extends View {
         float bsCx = innerLeft + innerW * 0.76f;
         drawMiniBackspaceIcon(canvas, bsCx, cy, dp(7.4f), fgNormal);
 
-        // 5. Enter/Send icon on far right
+        // 5. Enter icon on far right
         float enterCx = innerLeft + innerW * 0.92f;
-        drawMiniSendIcon(canvas, enterCx, cy, dp(6.8f), fgMuted);
+        drawMiniEnterIcon(canvas, enterCx, cy, dp(6.8f), fgMuted);
     }
 
     private void drawRamblerMicSparkleIcon(Canvas canvas, float cx, float cy, float size, int color) {
@@ -500,16 +519,26 @@ public final class RamblerBorderWaveformPreviewView extends View {
         canvas.drawLine(xCx + xr, cy - xr, xCx - xr, cy + xr, iconStrokePaint);
     }
 
-    private void drawMiniSendIcon(Canvas canvas, float cx, float cy, float size, int color) {
+    private void drawMiniEnterIcon(Canvas canvas, float cx, float cy, float size, int color) {
         iconStrokePaint.setColor(color);
         iconStrokePaint.setStrokeWidth(dp(1.45f));
 
+        float right = cx + size * 0.65f;
+        float left = cx - size * 0.65f;
+        float top = cy - size * 0.46f;
+        float midY = cy + size * 0.16f;
+        float head = size * 0.34f;
+
         iconPath.reset();
-        iconPath.moveTo(cx - size * 0.72f, cy - size * 0.62f);
-        iconPath.lineTo(cx + size * 0.80f, cy);
-        iconPath.lineTo(cx - size * 0.72f, cy + size * 0.62f);
-        iconPath.lineTo(cx - size * 0.40f, cy);
-        iconPath.close();
+        iconPath.moveTo(right, top);
+        iconPath.lineTo(right, midY);
+        iconPath.lineTo(left, midY);
+        canvas.drawPath(iconPath, iconStrokePaint);
+
+        iconPath.reset();
+        iconPath.moveTo(left + head, midY - head);
+        iconPath.lineTo(left, midY);
+        iconPath.lineTo(left + head, midY + head);
         canvas.drawPath(iconPath, iconStrokePaint);
     }
 

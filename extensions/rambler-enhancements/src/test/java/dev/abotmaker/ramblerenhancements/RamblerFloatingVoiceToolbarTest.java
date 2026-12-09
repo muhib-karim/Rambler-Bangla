@@ -1341,20 +1341,21 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertNotNull(feedbackPill);
         assertEquals("\u21a9 Undid", feedbackPill.getText().toString());
 
-        // Hold 220ms -> slide onto ACTION_SEND_ENTER -> performs IME_ACTION_SEND & shows Sent pill!
+        // Hold 220ms -> slide onto ACTION_SEND_ENTER ("Enter") -> performs IME_ACTION_SEND & shows Enter pill!
         t += 500L;
         dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
         ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
         RamblerRadialWheelView.Sector sendSector = findSectorByType(
                 runtimeWheel.getSectorsForTesting(), RamblerRadialWheelView.ACTION_SEND_ENTER);
         assertNotNull("Wheel must include ACTION_SEND_ENTER when quick actions enabled", sendSector);
+        assertEquals("Radial wheel Enter sector must be labeled Enter", "Enter", sendSector.shortLabel);
         slideAndReleaseOnSector(orb, runtimeWheel, sendSector, t, cx, cy);
         ShadowLooper.idleMainLooper();
 
         assertEquals(EditorInfo.IME_ACTION_SEND, ime.ic.lastEditorAction);
         feedbackPill = RamblerVoiceOrbRuntime.getFeedbackPillViewForTesting();
         assertNotNull(feedbackPill);
-        assertEquals("\u27a4 Sent", feedbackPill.getText().toString());
+        assertEquals("\u21b5 Enter", feedbackPill.getText().toString());
     }
 
     @Test
@@ -2705,5 +2706,131 @@ public final class RamblerFloatingVoiceToolbarTest {
         } finally {
             RamblerVoiceOrbRuntime.setActivityLaunchHookForTesting(null);
         }
+    }
+
+    @Test
+    public void v4090OrbEnterNamingSameCursorTapWakeAndAiBrandStudioOrbRendering() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.ic.committedTextBuffer.append("Hello world");
+        ime.editorInfo.initialSelStart = 11;
+        ime.editorInfo.initialSelEnd = 11;
+        ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+
+        // 1. Open Floating Toolbar and shrink to Circular Orb onto existing sentence
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        assertNotNull(orb);
+        tapButton(orb, RamblerFloatingVoiceToolbarView.BTN_SHRINK);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        View enterChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertNotNull(bsChip);
+        assertNotNull(enterChip);
+        assertEquals("Right Orb wing accessibility label must be Enter", "Enter",
+                enterChip.getContentDescription().toString());
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, enterChip.getVisibility());
+
+        // 2. Let Auto-Hide fold both wings after 7s idle while cursor stays at end of sentence (11, 11)
+        ShadowLooper.idleMainLooper(7500L, TimeUnit.MILLISECONDS);
+        assertEquals("Left wing must fold after 7s idle", View.GONE, bsChip.getVisibility());
+        assertEquals("Right wing must fold after 7s idle", View.GONE, enterChip.getVisibility());
+
+        // 3. Tap EXACT SAME cursor spot (Android fires onViewClicked(false) without onUpdateSelection!)
+        RamblerVoiceOrbRuntime.onEditorViewClicked(ime.service, false);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Tapping same cursor spot must wake ⌫ wing", View.VISIBLE, bsChip.getVisibility());
+        assertEquals("Tapping same cursor spot must wake ↵ Enter wing", View.VISIBLE, enterChip.getVisibility());
+        assertEquals("Same-cursor tap must wake Orb from idle dim", 1.0f, orb.getAlpha(), 0.02f);
+
+        // 4. Fold again -> onShowInputRequested(configChange=true) MUST ignore; configChange=false MUST wake!
+        ShadowLooper.idleMainLooper(7500L, TimeUnit.MILLISECONDS);
+        assertEquals(View.GONE, bsChip.getVisibility());
+        assertEquals(View.GONE, enterChip.getVisibility());
+
+        RamblerVoiceOrbRuntime.onShowInputRequested(ime.service, true);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Config-change showSoftInput must NOT wake folded wings", View.GONE, bsChip.getVisibility());
+        assertEquals("Config-change showSoftInput must NOT wake folded wings", View.GONE, enterChip.getVisibility());
+
+        RamblerVoiceOrbRuntime.onShowInputRequested(ime.service, false);
+        ShadowLooper.idleMainLooper();
+        assertEquals("User showSoftInput tap must wake ⌫ wing", View.VISIBLE, bsChip.getVisibility());
+        assertEquals("User showSoftInput tap must wake ↵ Enter wing", View.VISIBLE, enterChip.getVisibility());
+
+        // 5. Clear text to empty -> fold -> tapping same empty cursor spot MUST stay cleanly hidden!
+        ime.ic.committedTextBuffer.setLength(0);
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper(300L, TimeUnit.MILLISECONDS);
+        assertEquals(View.GONE, bsChip.getVisibility());
+        assertEquals(View.GONE, enterChip.getVisibility());
+
+        RamblerVoiceOrbRuntime.onEditorViewClicked(ime.service, false);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Tapping empty box must NOT show ⌫ wing", View.GONE, bsChip.getVisibility());
+        assertEquals("Tapping empty box must NOT show ↵ wing", View.GONE, enterChip.getVisibility());
+
+        // 6. 1-Tap AI Brand Theme Packs + Brand Color Backup Round-Trip + Live Circular Orb & Preview Canvas Render
+        String[] packs = {
+                RamblerWaveformSettings.THEME_PACK_GEMINI,
+                RamblerWaveformSettings.THEME_PACK_CLAUDE,
+                RamblerWaveformSettings.THEME_PACK_PERPLEXITY
+        };
+        RamblerBorderWaveformPreviewView preview = new RamblerBorderWaveformPreviewView(app);
+        preview.measure(
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(192, View.MeasureSpec.EXACTLY));
+        preview.layout(0, 0, 640, 192);
+
+        for (String pack : packs) {
+            assertTrue("applyThemePack must succeed for " + pack,
+                    RamblerWaveformSettings.applyThemePack(app, pack, false));
+            RamblerWaveformSettings.SettingsSnapshot snap = RamblerWaveformSettings.snapshot(app);
+            assertEquals("detectActiveThemePack must recognize " + pack,
+                    pack, RamblerWaveformSettings.detectActiveThemePack(snap));
+
+            // Render live Circular Orb & Preview in BOTH Listening (Gemini sparkle / Mini Clawd / Perplexity prism)
+            // and Processing (Gemini spin / Claude 12-petal starburst / Perplexity orbital scanner)
+            Bitmap orbBmp = Bitmap.createBitmap(
+                    Math.max(1, orb.getWidth()), Math.max(1, orb.getHeight()), Bitmap.Config.ARGB_8888);
+            Canvas orbCanvas = new Canvas(orbBmp);
+            Bitmap prevBmp = Bitmap.createBitmap(640, 192, Bitmap.Config.ARGB_8888);
+            Canvas prevCanvas = new Canvas(prevBmp);
+
+            for (int stage : new int[]{
+                    RamblerBorderWaveformRenderer.STAGE_LISTENING,
+                    RamblerBorderWaveformRenderer.STAGE_PROCESSING}) {
+                orb.setVoiceStage(stage);
+                orb.setSpeechLevel(stage == RamblerBorderWaveformRenderer.STAGE_LISTENING ? 75 : 0);
+                orb.draw(orbCanvas);
+
+                preview.setPreviewState(snap, stage);
+                preview.draw(prevCanvas);
+            }
+        }
+
+        // Verify BRAND_* color themes round-trip cleanly through Backup & Restore
+        assertTrue(RamblerWaveformSettings.applyThemePack(app, RamblerWaveformSettings.THEME_PACK_CLAUDE, false));
+        assertTrue(RamblerWaveformSettings.writeOrbBorderFollowsWaveform(app, false));
+        assertTrue(RamblerWaveformSettings.applyThemePack(app, RamblerWaveformSettings.THEME_PACK_PERPLEXITY, true));
+        String exported = RamblerBackupManager.exportJson(app);
+        RamblerWaveformSettings.preferencesOrNull(app).edit().clear().commit();
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, exported);
+        assertTrue("Brand theme backup import must succeed: " + res.message, res.success);
+        assertEquals(RamblerWaveformSettings.COLOR_BRAND_CLAUDE,
+                RamblerWaveformSettings.snapshot(app).getListeningColorValue());
+        assertEquals(RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY,
+                RamblerWaveformSettings.orbCustomSnapshot(app).getListeningColorValue());
+        assertEquals(RamblerWaveformSettings.THEME_PACK_CLAUDE,
+                RamblerWaveformSettings.detectActiveThemePack(RamblerWaveformSettings.snapshot(app)));
+        assertEquals(RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
+                RamblerWaveformSettings.detectActiveThemePack(RamblerWaveformSettings.orbCustomSnapshot(app)));
     }
 }

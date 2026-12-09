@@ -828,8 +828,8 @@ public final class RamblerRadialWheelView extends View {
         float sendSweep = sideArcSweep - rightLangCount * rightStep;
         result.add(new Sector(
                 ACTION_SEND_ENTER,
-                "Send",
-                "Send / Enter",
+                "Enter",
+                "Enter / Submit",
                 null,
                 false,
                 rightStart + rightLangCount * rightStep,
@@ -1052,7 +1052,7 @@ public final class RamblerRadialWheelView extends View {
             labelPaint.setTextSize(dp(compactLabelDp));
             canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
         } else if (sector.type == ACTION_SEND_ENTER) {
-            drawSendIcon(canvas, cx, cy - dp(6.0f), dp(iconHalfDp), fg);
+            drawEnterIcon(canvas, cx, cy - dp(6.0f), dp(iconHalfDp), fg);
             labelPaint.setColor(fg);
             labelPaint.setTextSize(dp(compactLabelDp));
             canvas.drawText(sector.shortLabel, cx, cy + dp(12.0f), labelPaint);
@@ -1183,17 +1183,27 @@ public final class RamblerRadialWheelView extends View {
         canvas.drawPath(iconPath, iconStrokePaint);
     }
 
-    private void drawSendIcon(Canvas canvas, float cx, float cy, float halfSize, int color) {
+    private void drawEnterIcon(Canvas canvas, float cx, float cy, float halfSize, int color) {
         iconStrokePaint.setColor(color);
-        iconStrokePaint.setStrokeWidth(dp(1.7f));
+        iconStrokePaint.setStrokeWidth(dp(1.75f));
 
-        // Crisp paper-plane / send vector arrow pointing right
+        // Crisp Enter return arrow (matches Floating Toolbar Enter key)
+        float right = cx + halfSize * 0.72f;
+        float left = cx - halfSize * 0.72f;
+        float top = cy - halfSize * 0.52f;
+        float midY = cy + halfSize * 0.18f;
+        float head = halfSize * 0.36f;
+
         iconPath.reset();
-        iconPath.moveTo(cx - halfSize * 0.78f, cy - halfSize * 0.66f);
-        iconPath.lineTo(cx + halfSize * 0.86f, cy);
-        iconPath.lineTo(cx - halfSize * 0.78f, cy + halfSize * 0.66f);
-        iconPath.lineTo(cx - halfSize * 0.44f, cy);
-        iconPath.close();
+        iconPath.moveTo(right, top);
+        iconPath.lineTo(right, midY);
+        iconPath.lineTo(left, midY);
+        canvas.drawPath(iconPath, iconStrokePaint);
+
+        iconPath.reset();
+        iconPath.moveTo(left + head, midY - head);
+        iconPath.lineTo(left, midY);
+        iconPath.lineTo(left + head, midY + head);
         canvas.drawPath(iconPath, iconStrokePaint);
     }
 

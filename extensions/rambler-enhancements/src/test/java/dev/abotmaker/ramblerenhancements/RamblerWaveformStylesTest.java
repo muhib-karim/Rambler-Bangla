@@ -407,6 +407,27 @@ public final class RamblerWaveformStylesTest {
             preview.setPreviewState(chosen, HexDotScopeSimulation.Stage.PROCESSING);
             preview.draw(canvas);
         }
+
+        // Verify all 3 AI Brand color themes render cleanly on both brand & classic animations
+        String[] brandColors = {
+                RamblerWaveformSettings.COLOR_BRAND_GEMINI,
+                RamblerWaveformSettings.COLOR_BRAND_CLAUDE,
+                RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY
+        };
+        for (String brandColor : brandColors) {
+            assertTrue(RamblerWaveformSettings.isBrandColor(brandColor));
+            assertEquals(brandColor, RamblerWaveformSettings.normalizeColorValue(brandColor));
+            RamblerWaveformSettings.SettingsSnapshot classicWithBrand = snapshot(
+                    RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+                    RamblerWaveformSettings.PROCESSING_FLOW,
+                    brandColor,
+                    brandColor,
+                    RamblerWaveformSettings.GLOW_LOOK_IOS_HALO);
+            preview.setPreviewState(classicWithBrand, HexDotScopeSimulation.Stage.RECORDING);
+            preview.draw(canvas);
+            preview.setPreviewState(classicWithBrand, HexDotScopeSimulation.Stage.PROCESSING);
+            preview.draw(canvas);
+        }
     }
 
     @Test

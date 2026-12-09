@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.9.0] - 2026-12-09
+
+**AI Brand Studio & Orb Mode 3.1 — 1-Tap Google Gemini, Claude Code & Perplexity Company Theme Packs (Animation + Color Theme Together & Mix-and-Matchable), Live Animated Orb Interior Centerpieces (Morphing Google Gemini Sparkle, Animated Mini Clawd & 12-Petal Starburst, Perplexity Liquid Teal Sonar Prism), Unified Orb `Enter` (`↵`) Naming, and Same-Cursor Tap Wake for Auto-Hidden Split Wings (`onViewClicked` + `onShowInputRequested`).**
+
+### AI Brand Studio — Authentic Company Animations & Selectable Color Themes
+- **1-Tap AI Brand Theme Studio (Keyboard Bar + Floating Orb & Toolbar):** Added a 2×2 visual **1-Tap AI Brand Themes** studio (`Gemini`, `Claude`, `Perplexity`, `Hex Classic`) right beneath the live animated preview in both **Waveform & Orb Animations** and **Floating Voice Toolbar & Orb** — applying each company's full authentic animation + signature color palette in 1 tap (and immediately refreshing both the keyboard waveform preview and the live Circular Orb/Toolbar preview).
+- **Selectable Brand Color Themes (`Gemini`, `Claude`, `Perplexity`) for Any Animation:** Added first-class `BRAND_GEMINI` (Google Blue → Indigo → Violet → Rose → Cyan), `BRAND_CLAUDE` (Anthropic Terracotta → Copper → Warm Cream), and `BRAND_PERPLEXITY` (Perplexity Ocean Teal → Electric Cyan → Mint → Ice) color palettes with multi-stop gradient swatches in the Color Picker — usable on **any** of the 22 animations (even Hex Dot Scope, Liquid Ribbon, or Aurora Wave), synced in Backup & Restore, and auto-matched cleanly when switching brand animations.
+- **Super-Advanced Live Animations on Both the Dictation Bar & Inside the Circular Orb (`OrbBrandAnimator`):**
+  - **Google Gemini:** Velvety 3-layer 5-stop Android Gemini plasma aurora glow around the Orb/Toolbar and keyboard bar + a **live animated, voice-morphing 4-point Google Gemini sparkle (`✦`)** shaded with a live rotating 5-stop Gemini gradient and twinkling stardust motes right inside the Orb and dictation bar.
+  - **Claude Code:** Replaced the old radial border lines with a silky warm terracotta-to-cream **Claude Code shimmer aurora** (`SweepGradient` + counter-gliding ember arcs) + an **adorable procedural pixel-art Mini Clawd companion** that bounces, perks its arms, steps its legs, and blinks in real time to your voice while listening — smoothly morphing into **Claude Code's rotating 12-petal Anthropic starburst (`✳`)** while processing.
+  - **Perplexity:** Replaced cluttered ruler ticks with a sleek **Perplexity Liquid-Teal Voice Shader** (layered Fresnel teal-cyan-mint harmonic waves + soft expanding sonar blooms + **geometric faceted Perplexity sonar prism** pulsing live inside the Orb and bar, transitioning to a focused dual-arc cyan-ice orbital scanner while processing).
+
+### Orb Mode 3.1 — Unified `Enter` (`↵`) & Same-Cursor Tap Wake
+- **Unified `Enter` (`↵`) Naming & Iconography:** Renamed the Orb's right split wing, radial wheel quick-action wedge (`Enter`), Settings toggles (`Orb quick chips (⌫ & ↵)`, `Show 1-tap Enter wing on right`, `Quick Undo & Enter in radial wheel`), and feedback pill (`↵ Enter` / `🔍 Search`) back to **Enter** — matching the Floating Toolbar's `Enter` key while keeping full smart IME action dispatch.
+- **Wake Auto-Hidden Split Wings on Exact Same-Cursor Tap (`onViewClicked` + `onShowInputRequested`):** Hooked `InputMethodService.onViewClicked(Z)V` and `onShowInputRequested(IZ)Z` in `RamblerSharedPatches.kt` (fail-closed, idempotent, ignoring `configChange=true` and debounced at `120 ms`), so after Auto-Hide folds `[ ⌫ ]` and `[ ↵ ]` after `7 s` idle at the end of a sentence, tapping again on the **exact same cursor position** immediately wakes the Orb and blooms both wings back out (while staying cleanly hidden on empty boxes).
+
 ## [40.8.0] - 2026-12-09
 
 **Orb Mode 3.0 — Auto-Hide Split Wings Default, Settings in Both the Orb Radial Wheel (Top-Split Alongside Toolbar) & Floating Toolbar, Idle Orb Dim Level Slider (20%–95%), Perplexity Sonar / Claude Spark / Gemini Starlight Animations (Keyboard Bar & Orb Perimeter), Long-Tap & Drag Toolbar Button Reordering, and Language Button Hold → Direct `+ Langs` Jump to Gboard Languages.**

@@ -143,6 +143,8 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private final Paint badgeBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RamblerAiBrandWaveformRenderer.OrbBrandAnimator orbBrandAnimator =
+            new RamblerAiBrandWaveformRenderer.OrbBrandAnimator();
 
     private final RectF contourRect = new RectF();
     private final RectF tempRect = new RectF();
@@ -546,6 +548,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         this.voiceStage = clamped;
         if (clamped == RamblerBorderWaveformRenderer.STAGE_IDLE) {
             this.speechLevel = 0;
+            orbBrandAnimator.reset();
         }
         lastFrameNanos = 0L;
         invalidate();
@@ -589,6 +592,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         speechLevel = 0;
         lastFrameNanos = 0L;
         borderRenderer.reset();
+        orbBrandAnimator.reset();
         invalidate();
     }
 
@@ -1311,25 +1315,32 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         surfacePaint.setColor(surfaceColor);
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, surfacePaint);
 
-        // 3. Subtle hairline border when idle (accent border in Reorder Mode)
-        idleRimPaint.setColor(reorderMode ? palette.accent : palette.border);
-        idleRimPaint.setStrokeWidth(reorderMode ? dp(1.8f) : dp(1.1f));
+        // 3. Subtle hairline border when idle (accent border in Reorder Mode, or brand accent tint on Orb)
+        long nowUptimeMs = SystemClock.uptimeMillis();
+        RamblerWaveformSettings.SettingsSnapshot settings = resolveWaveformSettingsCached(nowUptimeMs);
+        int idleBrandAccent = shrunk
+                ? RamblerAiBrandWaveformRenderer.OrbBrandAnimator.resolveIdleBrandAccentArgb(settings, palette.dark)
+                : 0;
+        int rimColor = reorderMode
+                ? palette.accent
+                : (idleBrandAccent != 0 ? applyAlpha(idleBrandAccent, palette.dark ? 0.56f : 0.44f) : palette.border);
+        idleRimPaint.setColor(rimColor);
+        idleRimPaint.setStrokeWidth(reorderMode ? dp(1.8f) : (idleBrandAccent != 0 ? dp(1.35f) : dp(1.1f)));
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, idleRimPaint);
+
+        boolean needsBorder = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE
+                || borderRenderer.isAnimating(voiceStage, nowUptimeMs);
+        float frameDt = needsBorder ? computeFrameDtSeconds() : 0f;
 
         // 4. Content (Circular Orb OR Full Floating Toolbar controls)
         if (shrunk) {
-            drawShrunkOrbContent(canvas, palette);
+            drawShrunkOrbContent(canvas, palette, settings, frameDt);
         } else {
             drawFullToolbarControls(canvas, palette);
         }
 
         // 5. Live Animated Perimeter Waveform Border (Listening / Processing / 280ms Commit Sweep)
-        long nowUptimeMs = SystemClock.uptimeMillis();
-        boolean needsBorder = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE
-                || borderRenderer.isAnimating(voiceStage, nowUptimeMs);
         if (needsBorder) {
-            float dt = computeFrameDtSeconds();
-            RamblerWaveformSettings.SettingsSnapshot settings = resolveWaveformSettingsCached(nowUptimeMs);
             boolean keepDrawing = borderRenderer.drawBorder(
                     canvas,
                     contourRect,
@@ -1339,7 +1350,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                     palette.accent,
                     settings,
                     voiceStage,
-                    dt,
+                    frameDt,
                     speechLevel / 100f,
                     reduceMotion,
                     nowUptimeMs);
@@ -1363,34 +1374,56 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     }
 
     private void drawShrunkOrbContent(
-            Canvas canvas, RamblerKeyboardThemeSampler.KeyboardPalette palette) {
+            Canvas canvas,
+            RamblerKeyboardThemeSampler.KeyboardPalette palette,
+            RamblerWaveformSettings.SettingsSnapshot waveformSettings,
+            float dtSeconds) {
         float cx = contourRect.centerX();
         float cy = contourRect.centerY();
         boolean activeVoice = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE;
 
-        // Subtle inner active glow wash while Listening / Processing
-        if (activeVoice) {
-            int wash = applyAlpha(palette.accent, palette.dark ? 0.24f : 0.16f);
-            buttonBgPaint.setColor(wash);
-            canvas.drawCircle(cx, cy, contourRect.width() * 0.44f, buttonBgPaint);
-        }
+        boolean drewBrandHero = activeVoice && orbBrandAnimator.drawActiveOrbCenterpiece(
+                canvas,
+                contourRect,
+                density,
+                palette.dark,
+                palette.accent,
+                waveformSettings,
+                voiceStage,
+                dtSeconds,
+                speechLevel / 100f,
+                reduceMotion);
 
-        // Rambler+ Mic + 4-point AI Sparkle shifted gently up to make room for micro-badge
-        int iconColor;
-        if (activeVoice) {
-            if (palette.dark) {
-                iconColor = RamblerKeyboardThemeSampler.contrastRatio(Color.WHITE, palette.surface) >= 4.5
-                        ? Color.WHITE
-                        : palette.foreground;
-            } else {
-                iconColor = RamblerKeyboardThemeSampler.contrastRatio(palette.accent, palette.surface) >= 3.0
-                        ? palette.accent
-                        : palette.foreground;
+        if (!drewBrandHero) {
+            // Subtle inner active glow wash while Listening / Processing
+            if (activeVoice) {
+                int wash = applyAlpha(palette.accent, palette.dark ? 0.24f : 0.16f);
+                buttonBgPaint.setColor(wash);
+                canvas.drawCircle(cx, cy, contourRect.width() * 0.44f, buttonBgPaint);
             }
-        } else {
-            iconColor = palette.foreground;
+
+            // Rambler+ Mic + 4-point AI Sparkle shifted gently up to make room for micro-badge
+            int idleBrandAccent = RamblerAiBrandWaveformRenderer.OrbBrandAnimator
+                    .resolveIdleBrandAccentArgb(waveformSettings, palette.dark);
+            int iconColor;
+            if (activeVoice) {
+                if (palette.dark) {
+                    iconColor = RamblerKeyboardThemeSampler.contrastRatio(Color.WHITE, palette.surface) >= 4.5
+                            ? Color.WHITE
+                            : palette.foreground;
+                } else {
+                    iconColor = RamblerKeyboardThemeSampler.contrastRatio(palette.accent, palette.surface) >= 3.0
+                            ? palette.accent
+                            : palette.foreground;
+                }
+            } else if (idleBrandAccent != 0
+                    && RamblerKeyboardThemeSampler.contrastRatio(idleBrandAccent, palette.surface) >= 3.0) {
+                iconColor = idleBrandAccent;
+            } else {
+                iconColor = palette.foreground;
+            }
+            drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.5f), dp(12f), iconColor);
         }
-        drawRamblerMicSparkleIcon(canvas, cx, cy - dp(4.5f), dp(12f), iconColor);
 
         // Sleek bottom-rim language micro-badge pill ("EN" / "বাংলা" / "MIX") with mode tint
         String compactBadge = compactOrbBadge(activeLanguageBadge);
@@ -1714,16 +1747,6 @@ public final class RamblerFloatingVoiceToolbarView extends View {
                     gx + r * 0.72f, gy + r * 0.72f,
                     cx + size * 0.78f, cy + size * 0.78f,
                     iconStrokePaint);
-            return;
-        }
-        if (currentImeAction == EditorInfo.IME_ACTION_SEND) {
-            iconPath.reset();
-            iconPath.moveTo(cx - size * 0.75f, cy - size * 0.65f);
-            iconPath.lineTo(cx + size * 0.82f, cy);
-            iconPath.lineTo(cx - size * 0.75f, cy + size * 0.65f);
-            iconPath.lineTo(cx - size * 0.42f, cy);
-            iconPath.close();
-            canvas.drawPath(iconPath, iconStrokePaint);
             return;
         }
 

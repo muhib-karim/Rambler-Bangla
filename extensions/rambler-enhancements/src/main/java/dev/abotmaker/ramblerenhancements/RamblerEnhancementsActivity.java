@@ -125,9 +125,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Flowing luminous aurora curtains crowned by a razor-sharp horizon spline.",
             "Analog CRT phosphor oscilloscope spline with dual fading ghost-echo trails.",
             "Center-emitting stardust embers with velocity micro-streaks and soft halos.",
-            "Teal-cyan concentric sonar rings, radar ticks & twin scanning beams (Perplexity-inspired).",
-            "Warm terracotta 8-ray organic starburst radiating breathing silk waves (Claude-inspired).",
-            "Iridescent blue-violet-cyan-rose ribbon with twinkling 4-point starlight glints (Gemini-inspired).",
+            "Perplexity liquid teal-cyan voice orb, Fresnel waves & geometric sonar prism.",
+            "Claude Code terracotta-cream shimmer with live animated mini Clawd & starburst.",
+            "Google Gemini 5-stop plasma aurora glow & live morphing 4-point Gemini sparkle.",
             "Disable custom animations and use Gboard's stock Rambler light bar.",
             "Gboard's stock bar in its four-colour GLIF gradient look, which Gboard itself "
                     + "switches to while it listens."
@@ -165,14 +165,17 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Calm breathing dual silk ribbon with a bright traveling phase crest.",
             "Symmetrical center-out cosine ripple gliding across rounded studio bars.",
             "Translucent AI thinking capsule with dual counter-traveling shimmer highlights.",
-            "Analytical teal-cyan sonar ripples with sweeping dual radar beams (Perplexity-inspired).",
-            "Serene rotating warm terracotta 8-ray thinking starburst with silk halo (Claude-inspired).",
-            "Iridescent 4-color Gemini sweep with rotating 4-point starlight sparkles (Gemini-inspired)."
+            "Perplexity liquid teal-cyan orbital scanner & rotating faceted sonar prism.",
+            "Claude Code rotating 12-petal terracotta starburst & warm copper-cream shimmer.",
+            "Google Gemini 5-stop iridescent plasma sweep & spinning 4-point Gemini sparkle."
     };
 
     private static final String[] COLOR_VALUES = {
             RamblerWaveformSettings.COLOR_HEX_DEFAULT,
             RamblerWaveformSettings.COLOR_THEME_AUTO,
+            RamblerWaveformSettings.COLOR_BRAND_GEMINI,
+            RamblerWaveformSettings.COLOR_BRAND_CLAUDE,
+            RamblerWaveformSettings.COLOR_BRAND_PERPLEXITY,
             RamblerWaveformSettings.PRESET_PEARL,
             RamblerWaveformSettings.PRESET_AGENT_BLUE,
             RamblerWaveformSettings.PRESET_CORAL,
@@ -184,12 +187,12 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.COLOR_SELECTION_CUSTOM
     };
     private static final String[] LISTENING_COLOR_LABELS = {
-            "Hex Pearl", "Theme accent", "Pearl", "Agent Blue", "Coral",
-            "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
+            "Hex Pearl", "Theme accent", "Gemini", "Claude", "Perplexity",
+            "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
     private static final String[] PROCESSING_COLOR_LABELS = {
-            "Hex Blue", "Theme accent", "Pearl", "Agent Blue", "Coral",
-            "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
+            "Hex Blue", "Theme accent", "Gemini", "Claude", "Perplexity",
+            "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
 
     public static final String EXTRA_SECTION = "section";
@@ -2598,9 +2601,11 @@ public final class RamblerEnhancementsActivity extends Activity {
         previewParams.bottomMargin = dp(12);
         contentContainer.addView(preview, previewParams);
 
+        addAiBrandThemeStudio(snapshot, false);
+
         addRow(
                 "Listening animation",
-                "9 Listening + 7 Processing styles · also animates the Floating Toolbar & Orb",
+                "12 Listening + 10 Processing styles · also animates the Floating Toolbar & Orb",
                 displayListening(snapshot.getListeningStyle()),
                 true,
                 () -> RamblerWaveformDialogs.showAnimationChoiceDialog(
@@ -2615,6 +2620,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                         false,
                         selected -> {
                             RamblerWaveformSettings.writeListeningStyle(this, selected);
+                            String matchedBrand = RamblerWaveformSettings.brandColorForStyle(selected);
+                            String prevColor = snapshot.getListeningColorValue();
+                            if (matchedBrand != null
+                                    && (RamblerWaveformSettings.isHexDefault(prevColor)
+                                            || RamblerWaveformSettings.isBrandColor(prevColor))) {
+                                RamblerWaveformSettings.writeListeningColor(this, matchedBrand);
+                            }
                             refreshUi();
                         }));
 
@@ -2637,6 +2649,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                         true,
                         selected -> {
                             RamblerWaveformSettings.writeProcessingStyle(this, selected);
+                            String matchedBrand = RamblerWaveformSettings.brandColorForStyle(selected);
+                            String prevColor = snapshot.getProcessingColorValue();
+                            if (matchedBrand != null
+                                    && (RamblerWaveformSettings.isHexDefault(prevColor)
+                                            || RamblerWaveformSettings.isBrandColor(prevColor))) {
+                                RamblerWaveformSettings.writeProcessingColor(this, matchedBrand);
+                            }
                             refreshUi();
                         }));
 
@@ -2970,6 +2989,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         // 2. Orb & Toolbar Border Animation controls
         addSectionHeader("Orb & toolbar border animation");
         boolean followsWaveform = RamblerWaveformSettings.readOrbBorderFollowsWaveform(this);
+        addAiBrandThemeStudio(activeOrbSnap, !followsWaveform);
         addToggleRow(
                 "Match keyboard waveform",
                 "Use the same listening/processing styles and colors as the keyboard waveform.",
@@ -3000,6 +3020,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                             false,
                             selected -> {
                                 RamblerWaveformSettings.writeOrbListeningStyle(this, selected);
+                                String matchedBrand = RamblerWaveformSettings.brandColorForStyle(selected);
+                                String prevColor = orbCustom.getListeningColorValue();
+                                if (matchedBrand != null
+                                        && (RamblerWaveformSettings.isHexDefault(prevColor)
+                                                || RamblerWaveformSettings.isBrandColor(prevColor))) {
+                                    RamblerWaveformSettings.writeOrbListeningColor(this, matchedBrand);
+                                }
                                 refreshUi();
                             }));
 
@@ -3020,6 +3047,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                             true,
                             selected -> {
                                 RamblerWaveformSettings.writeOrbProcessingStyle(this, selected);
+                                String matchedBrand = RamblerWaveformSettings.brandColorForStyle(selected);
+                                String prevColor = orbCustom.getProcessingColorValue();
+                                if (matchedBrand != null
+                                        && (RamblerWaveformSettings.isHexDefault(prevColor)
+                                                || RamblerWaveformSettings.isBrandColor(prevColor))) {
+                                    RamblerWaveformSettings.writeOrbProcessingColor(this, matchedBrand);
+                                }
                                 refreshUi();
                             }));
 
@@ -3075,7 +3109,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         String chipMode = RamblerEnhancementsSettings.readOrbBackspaceChipMode(this);
         addRow(
-                "Orb quick chips (⌫ & ➤)",
+                "Orb quick chips (⌫ & ↵)",
                 describeOrbBackspaceChipMode(chipMode),
                 displayOrbBackspaceChipMode(chipMode),
                 true,
@@ -3083,8 +3117,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         if (!RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(chipMode)) {
             addToggleRow(
-                    "Show 1-tap Send / Search wing on right",
-                    "Places ⌫ on the left and a context-aware ➤ Send, Search, or Enter wing on the right — auto-hiding cleanly when the box is empty or while speaking.",
+                    "Show 1-tap Enter wing on right",
+                    "Places ⌫ on the left and a 1-tap ↵ Enter wing on the right (switches to Search in search bars) — auto-hiding cleanly when the box is empty or while speaking.",
                     RamblerEnhancementsSettings.readOrbSendChipEnabled(this),
                     checked -> {
                         RamblerEnhancementsSettings.writeOrbSendChipEnabled(this, checked);
@@ -3127,8 +3161,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 });
 
         addToggleRow(
-                "Quick Undo & Send in radial wheel",
-                "Adds ↩ Undo & ➤ Send alongside Expand, Keyboard & Languages.",
+                "Quick Undo & Enter in radial wheel",
+                "Adds ↩ Undo & ↵ Enter alongside Toolbar, Settings, Keyboard & Languages.",
                 RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(this),
                 checked -> {
                     RamblerEnhancementsSettings.writeRadialWheelQuickActionsEnabled(this, checked);
@@ -3346,20 +3380,178 @@ public final class RamblerEnhancementsActivity extends Activity {
         return "Auto-hide";
     }
 
+    private void addAiBrandThemeStudio(
+            RamblerWaveformSettings.SettingsSnapshot activeSnap, boolean orbOnly) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        String activePack = RamblerWaveformSettings.detectActiveThemePack(activeSnap);
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        TextView header = new TextView(this);
+        header.setText("1-Tap AI Brand Themes");
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        header.setTypeface(Typeface.DEFAULT_BOLD);
+        header.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hLp.bottomMargin = dp(6);
+        wrapper.addView(header, hLp);
+
+        String[][] packs = {
+                {
+                        RamblerWaveformSettings.THEME_PACK_GEMINI,
+                        "\u2726 Gemini",
+                        "Plasma glow & live sparkle"
+                },
+                {
+                        RamblerWaveformSettings.THEME_PACK_CLAUDE,
+                        "\u2733 Claude",
+                        "Mini Clawd & terracotta"
+                },
+                {
+                        RamblerWaveformSettings.THEME_PACK_PERPLEXITY,
+                        "\u25ce Perplexity",
+                        "Liquid teal & sonar prism"
+                },
+                {
+                        RamblerWaveformSettings.THEME_PACK_HEX,
+                        "\u25cf Hex Classic",
+                        "Dot Scope, Flow & Pearl"
+                }
+        };
+        int[][] gradients = {
+                {
+                        RamblerAiBrandWaveformRenderer.GEMINI_BLUE,
+                        RamblerAiBrandWaveformRenderer.GEMINI_VIOLET,
+                        RamblerAiBrandWaveformRenderer.GEMINI_ROSE,
+                        RamblerAiBrandWaveformRenderer.GEMINI_CYAN
+                },
+                {
+                        RamblerAiBrandWaveformRenderer.CLAUDE_DEEP_ARGB,
+                        RamblerAiBrandWaveformRenderer.CLAUDE_TERRA_ARGB,
+                        RamblerAiBrandWaveformRenderer.CLAUDE_AMBER_ARGB
+                },
+                {
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_DEEP_ARGB,
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
+                        RamblerAiBrandWaveformRenderer.PERPLEXITY_MINT_ARGB
+                },
+                {
+                        0xFFDBD4C4,
+                        0xFF7FA6E8
+                }
+        };
+        int[] accents = {
+                RamblerAiBrandWaveformRenderer.GEMINI_BLUE,
+                RamblerAiBrandWaveformRenderer.CLAUDE_TERRA_ARGB,
+                RamblerAiBrandWaveformRenderer.PERPLEXITY_CYAN_ARGB,
+                pal.accent
+        };
+
+        for (int rowIdx = 0; rowIdx < 2; rowIdx++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int colIdx = 0; colIdx < 2; colIdx++) {
+                int idx = rowIdx * 2 + colIdx;
+                final String packId = packs[idx][0];
+                final String packTitle = packs[idx][1];
+                final String packSub = packs[idx][2];
+                boolean selected = packId.equals(activePack);
+
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                card.setClickable(true);
+                card.setFocusable(true);
+                card.setSelected(selected);
+
+                GradientDrawable cardBg = new GradientDrawable();
+                cardBg.setColor(selected ? pal.selected : pal.surface);
+                cardBg.setCornerRadius(dp(14));
+                cardBg.setStroke(dp(selected ? 2 : 1), selected ? accents[idx] : pal.stroke);
+                card.setBackground(cardBg);
+
+                LinearLayout topRow = new LinearLayout(this);
+                topRow.setOrientation(LinearLayout.HORIZONTAL);
+                topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                View swatch = new View(this);
+                GradientDrawable sw = new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR, gradients[idx]);
+                sw.setShape(GradientDrawable.OVAL);
+                swatch.setBackground(sw);
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+                swLp.rightMargin = dp(7);
+                topRow.addView(swatch, swLp);
+
+                TextView titleView = new TextView(this);
+                titleView.setText(packTitle);
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                titleView.setTypeface(Typeface.DEFAULT_BOLD);
+                titleView.setTextColor(pal.primary);
+                topRow.addView(titleView, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                if (selected) {
+                    TextView checkView = new TextView(this);
+                    checkView.setText("\u2713");
+                    checkView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    checkView.setTypeface(Typeface.DEFAULT_BOLD);
+                    checkView.setTextColor(accents[idx]);
+                    topRow.addView(checkView);
+                }
+                card.addView(topRow);
+
+                TextView subView = new TextView(this);
+                subView.setText(packSub);
+                subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+                subView.setTextColor(pal.secondary);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                sLp.topMargin = dp(3);
+                card.addView(subView, sLp);
+
+                card.setOnClickListener(v -> {
+                    RamblerWaveformSettings.applyThemePack(this, packId, orbOnly);
+                    refreshUi();
+                });
+
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (colIdx == 0) {
+                    cLp.rightMargin = dp(4);
+                } else {
+                    cLp.leftMargin = dp(4);
+                }
+                row.addView(card, cLp);
+            }
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rLp.bottomMargin = dp(8);
+            wrapper.addView(row, rLp);
+        }
+
+        LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wrapLp.bottomMargin = dp(6);
+        contentContainer.addView(wrapper, wrapLp);
+    }
+
     private static String describeOrbBackspaceChipMode(String mode) {
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
-            return "Auto-hide (Recommended) — ⌫ and ➤ glide out on text or dictation, and auto-fold when empty, speaking, or after 7s idle.";
+            return "Auto-hide (Recommended) — ⌫ and ↵ glide out on text, cursor tap, or dictation, and auto-fold when empty, speaking, or after 7s idle.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
-            return "Smart (when box has text) — keeps ⌫ and ➤ out whenever text is in the box, hiding cleanly when empty or speaking.";
+            return "Smart (when box has text) — keeps ⌫ and ↵ out whenever text is in the box, hiding cleanly when empty or speaking.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
-            return "Always visible — keeps ⌫ on the left and ➤ on the right whenever the Orb is open.";
+            return "Always visible — keeps ⌫ on the left and ↵ on the right whenever the Orb is open.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Hide both Orb quick wings completely.";
         }
-        return "Auto-hide (Recommended) — ⌫ and ➤ glide out on text or dictation, and auto-fold when empty, speaking, or after 7s idle.";
+        return "Auto-hide (Recommended) — ⌫ and ↵ glide out on text, cursor tap, or dictation, and auto-fold when empty, speaking, or after 7s idle.";
     }
 
     private void showOrbBackspaceChipDialog(String currentMode) {
@@ -3384,7 +3576,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             checkedIndex = 3;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Orb quick chips (⌫ & ➤)")
+                .setTitle("Orb quick chips (⌫ & ↵)")
                 .setSingleChoiceItems(items, checkedIndex, (dialog, which) -> {
                     if (which >= 0 && which < values.length) {
                         RamblerEnhancementsSettings.writeOrbBackspaceChipMode(this, values[which]);
@@ -4848,8 +5040,11 @@ public final class RamblerEnhancementsActivity extends Activity {
         String[] summaries = {
                 "Adaptive Hex palette",
                 "System accent",
-                COLOR_VALUES[2], COLOR_VALUES[3], COLOR_VALUES[4], COLOR_VALUES[5],
-                COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8], COLOR_VALUES[9],
+                "Blue · Violet · Cyan",
+                "Terracotta · Cream",
+                "Teal · Cyan · Ice",
+                COLOR_VALUES[5], COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8],
+                COLOR_VALUES[9], COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12],
                 customColor == null ? "" : customColor
         };
         String[] labels = isProcessingSlot ? PROCESSING_COLOR_LABELS : LISTENING_COLOR_LABELS;
@@ -4914,8 +5109,11 @@ public final class RamblerEnhancementsActivity extends Activity {
         String[] summaries = {
                 "Adaptive Hex palette",
                 "System accent",
-                COLOR_VALUES[2], COLOR_VALUES[3], COLOR_VALUES[4], COLOR_VALUES[5],
-                COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8], COLOR_VALUES[9],
+                "Blue · Violet · Cyan",
+                "Terracotta · Cream",
+                "Teal · Cyan · Ice",
+                COLOR_VALUES[5], COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8],
+                COLOR_VALUES[9], COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12],
                 customColor == null ? "" : customColor
         };
         String[] labels = isProcessingSlot ? PROCESSING_COLOR_LABELS : LISTENING_COLOR_LABELS;
