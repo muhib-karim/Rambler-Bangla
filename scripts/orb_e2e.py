@@ -545,6 +545,177 @@ def read_first_edit_text(ns, target_res=None):
     return edits[0]["text"] if edits else ""
 
 
+STRIP_EXCLUDED_RE = re.compile(
+    r"^(open|close)\s+features\s+menu$|^voice\s+(typing|input|toolbar)$|"
+    r"dictat|use\s+voice|back\s+to\s+keyboard|close\s+menu|hide\s+keyboard|"
+    r"^(back|done|edit|dismiss|close|search)$",
+    re.I,
+)
+PANEL_EXCLUDED_RE = re.compile(r"^(back|close|done|edit|dismiss)$", re.I)
+
+
+def _prefer_tile_node(candidate, existing):
+    if existing is None:
+        return True
+    cand_rank = (candidate["clickable"], bool(candidate["desc"]), candidate["w"] * candidate["h"])
+    prev_rank = (existing["clickable"], bool(existing["desc"]), existing["w"] * existing["h"])
+    return cand_rank > prev_rank
+
+
+def find_toolbar_strip_icons(ns, more_btn, screen_w, pkg=PKG):
+    """Return deduplicated draggable access-point icons currently sitting on Gboard's top strip."""
+    if not more_btn:
+        return []
+    strip_cy = more_btn["cy"]
+    y_tol = max(45, more_btn["h"] // 2 + 12)
+    min_x = more_btn["b"][2] - 8
+    max_x = max(min_x + 80, screen_w - 110)
+    max_icon_w = max(280, int(screen_w * 0.42))
+    by_label = {}
+    for n in ns:
+        if n["pkg"] != pkg:
+            continue
+        if n["w"] < 36 or n["h"] < 36 or n["w"] > max_icon_w:
+            continue
+        if abs(n["cy"] - strip_cy) > y_tol:
+            continue
+        if n["b"][0] < min_x or n["b"][2] > max_x:
+            continue
+        label = (n["desc"] or n["text"] or "").strip()
+        if not label or STRIP_EXCLUDED_RE.search(label):
+            continue
+        key = label.lower()
+        if _prefer_tile_node(n, by_label.get(key)):
+            item = dict(n)
+            item["label"] = label
+            by_label[key] = item
+    return sorted(by_label.values(), key=lambda item: item["cx"])
+
+
+def find_menu_panel_icons(ns, more_btn, screen_w=1080, pkg=PKG):
+    """Return deduplicated access-point tiles visible inside Gboard's 4-square menu panel."""
+    if not more_btn:
+        return []
+    panel_top = more_btn["b"][3] + 8
+    max_tile_w = max(380, int(screen_w * 0.48))
+    by_label = {}
+    for n in ns:
+        if n["pkg"] != pkg:
+            continue
+        if n["w"] < 36 or n["h"] < 36 or n["w"] > max_tile_w:
+            continue
+        if n["b"][1] < panel_top:
+            continue
+        label = (n["desc"] or n["text"] or "").strip()
+        if not label or PANEL_EXCLUDED_RE.search(label):
+            continue
+        key = label.lower()
+        if _prefer_tile_node(n, by_label.get(key)):
+            item = dict(n)
+            item["label"] = label
+            by_label[key] = item
+    return sorted(by_label.values(), key=lambda item: (item["cy"], item["cx"]))
+
+
+def verify_toolbar_strip_drag_remove(ns, more_btn):
+    """Verify dragging an icon OFF Gboard's top toolbar strip into the 4-square menu AND back onto the strip."""
+    sw, sh = get_screen_size()
+    strip_anchor = find_node(ns, r"^(open|close)\s+features\s+menu$", pkg=PKG) or more_btn
+    strip_before = find_toolbar_strip_icons(ns, strip_anchor, sw)
+    panel_before = find_menu_panel_icons(ns, strip_anchor, screen_w=sw)
+    RESULTS["toolbar_strip_icons_before"] = [i["label"] for i in strip_before]
+    log("toolbar_strip_icons_before:", RESULTS["toolbar_strip_icons_before"])
+    if not strip_before:
+        fail(1, "No draggable icons found on Gboard top toolbar strip to test drag-to-remove")
+    if not panel_before:
+        fail(1, "No tiles found inside Gboard 4-square features menu panel")
+
+    target = strip_before[0]
+    target_label = target["label"]
+    RESULTS["toolbar_strip_drag_target"] = target_label
+    panel_min_y = min(i["b"][1] for i in panel_before)
+    panel_max_y = max(i["b"][3] for i in panel_before)
+    drop_x = sw // 2
+    drop_y = max(strip_anchor["b"][3] + 180, min(sh - 120, (panel_min_y + panel_max_y) // 2))
+
+    log("Dragging strip icon %r from (%d,%d) down to panel (%d,%d)" % (
+        target_label, target["cx"], target["cy"], drop_x, drop_y
+    ))
+    radial_wheel_gesture(
+        target["cx"],
+        target["cy"],
+        drop_x,
+        drop_y,
+        hold_secs=0.75,
+        capture_name="strip-drag-removing",
+        steps=10,
+    )
+    time.sleep(1.0)
+    ns_after = parse_nodes(snap("strip-after-drag-remove"))
+    strip_after = find_toolbar_strip_icons(ns_after, strip_anchor, sw)
+    panel_after = find_menu_panel_icons(ns_after, strip_anchor, screen_w=sw)
+    strip_after_labels = [i["label"] for i in strip_after]
+    RESULTS["toolbar_strip_icons_after_remove"] = strip_after_labels
+    log("toolbar_strip_icons_after_remove:", strip_after_labels)
+    removed_from_strip = target_label.lower() not in {lbl.lower() for lbl in strip_after_labels}
+    RESULTS["toolbar_strip_icon_removed"] = removed_from_strip
+    if not removed_from_strip:
+        fail(
+            1,
+            "Dragging %r off Gboard's top toolbar strip into the 4-square menu failed — icon stayed on top strip (%r)"
+            % (target_label, strip_after_labels),
+        )
+
+    scrolled_panel = False
+    moved_tile = next((i for i in panel_after if i["label"].lower() == target_label.lower()), None)
+    if not moved_tile:
+        # Scroll panel gently in case the dropped tile landed below the fold
+        scrolled_panel = True
+        adb("shell input swipe %d %d %d %d 300" % (sw // 2, int(sh * 0.85), sw // 2, int(sh * 0.62)))
+        time.sleep(0.9)
+        ns_after = parse_nodes(snap("strip-after-drag-remove-scrolled"))
+        panel_after = find_menu_panel_icons(ns_after, strip_anchor, screen_w=sw)
+        moved_tile = next((i for i in panel_after if i["label"].lower() == target_label.lower()), None)
+    if not moved_tile:
+        fail(1, "Removed strip icon %r not found inside 4-square menu panel" % target_label)
+
+    # Press in the upper icon-holder zone of the panel tile so AccessPointDragPopupView's icon
+    # anchor tracks the finger cleanly into AccessPointsBar without vertical overshoot above bar.top.
+    readd_start_y = moved_tile["b"][1] + max(24, moved_tile["h"] // 3)
+    readd_target_y = strip_anchor["cy"] + 6
+    log("Dragging %r back from panel (%d,%d) onto top strip (%d,%d)" % (
+        target_label, moved_tile["cx"], readd_start_y, target["cx"], readd_target_y
+    ))
+    radial_wheel_gesture(
+        moved_tile["cx"],
+        readd_start_y,
+        target["cx"],
+        readd_target_y,
+        hold_secs=0.75,
+        capture_name="strip-drag-readding",
+        steps=10,
+    )
+    time.sleep(1.0)
+    ns_readded = parse_nodes(snap("strip-after-drag-readd"))
+    strip_readded = find_toolbar_strip_icons(ns_readded, strip_anchor, sw)
+    strip_readded_labels = [i["label"] for i in strip_readded]
+    RESULTS["toolbar_strip_icons_after_readd"] = strip_readded_labels
+    readded = target_label.lower() in {lbl.lower() for lbl in strip_readded_labels}
+    RESULTS["toolbar_strip_icon_readded"] = readded
+    if not readded:
+        fail(
+            1,
+            "Dragging %r back from 4-square menu onto Gboard's top toolbar strip failed (%r)"
+            % (target_label, strip_readded_labels),
+        )
+    if scrolled_panel:
+        # Scroll panel back to top so subsequent searches for Voice Toolbar start from row 1
+        adb("shell input swipe %d %d %d %d 300" % (sw // 2, int(sh * 0.62), sw // 2, int(sh * 0.88)))
+        time.sleep(0.8)
+        ns_readded = parse_nodes(snap("strip-after-drag-readd-scroll-top"))
+    return ns_readded
+
+
 def open_floating_voice_toolbar(field):
     tap(field["cx"], field["cy"], wait=1.2)
     ns = parse_nodes(snap("baseline-qwerty"))
@@ -553,20 +724,26 @@ def open_floating_voice_toolbar(field):
     if baseline_keys < 10:
         fail(2, "Baseline stock QWERTY keyboard did not appear (keys=%d)" % baseline_keys)
 
-    vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
-    if not vt:
-        more = find_node(ns, r"open features menu", pkg=PKG)
-        if not more:
-            fail(2, "Could not find 'open features menu' button on Gboard toolbar")
+    more = find_node(ns, r"open features menu", pkg=PKG)
+    if more:
         tap(more["cx"], more["cy"], wait=1.2)
         ns = parse_nodes(snap("features-menu"))
+        ns = verify_toolbar_strip_drag_remove(ns, more)
+    else:
+        fail(2, "Could not find 'open features menu' button on Gboard toolbar")
+
+    vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
+    if not vt:
+        # Scroll the features grid down, then back up if needed, in case Voice Toolbar sits off-fold
+        w, h = get_screen_size()
+        adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.85), w // 2, int(h * 0.62)))
+        time.sleep(1.0)
+        ns = parse_nodes(snap("features-menu-scrolled"))
         vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
         if not vt:
-            # Scroll the features grid once in case Voice Toolbar sits on row 2+
-            w, h = get_screen_size()
-            adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.85), w // 2, int(h * 0.62)))
+            adb("shell input swipe %d %d %d %d 300" % (w // 2, int(h * 0.62), w // 2, int(h * 0.88)))
             time.sleep(1.0)
-            ns = parse_nodes(snap("features-menu-scrolled"))
+            ns = parse_nodes(snap("features-menu-scrolled-up"))
             vt = find_node(ns, r"^Voice Toolbar$", pkg=PKG)
     if not vt:
         fail(1, "'Voice Toolbar' access point not found in Gboard quick menu")

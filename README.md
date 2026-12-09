@@ -160,7 +160,7 @@ Full technical details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Suite | Verification Scope |
 | --- | --- |
-| **208 Python unit tests** (`tests/python/`, stdlib only) | Patcher helpers, AXML UTF-16 safety, lexicon/`RBLM v5`/`RBLR v2` sync, V37–V40 benchmark scorers, live stats card generator (`test_stats_card.py`), Orb E2E driver/workflow guards (`test_orb_e2e.py`), release metadata parity (`test_release_metadata.py`), README/Pages integrity (`test_docs_homepage.py`), workflow SHA-pinning & privacy guards |
+| **209 Python unit tests** (`tests/python/`, stdlib only) | Patcher helpers, AXML UTF-16 safety, lexicon/`RBLM v5`/`RBLR v2` sync, V37–V40 benchmark scorers, live stats card generator (`test_stats_card.py`), Orb E2E driver/workflow guards (`test_orb_e2e.py`), release metadata parity (`test_release_metadata.py`), README/Pages integrity (`test_docs_homepage.py`), workflow SHA-pinning & privacy guards |
 | **6,726-Case Production Benchmarks** (`V37`–`V40`) | `46/46` hard gates (`0.00%` pure-English FP, `100%` NFC/idempotent, `<1 ms` mean) + 3,150 fuzz & 1,600 idempotency tests + `RamblerDexAbiVerificationTest` |
 | **Static suite, 22 checks** (`tests/run_tests.sh`) | 51 JVM policy assertions, zero-Google fixture APK build, fail-closed negative tests, v2 signing, astral-label round-trip & `scripts/verify_apk.sh` |
 | **Morphe & Android Extensions** (`./gradlew ...`) | `:patches:verifyGboardCapabilityWiring`, `:patches:test`, Calculator/Extension/Rambler unit tests + `lintDebug`, `:patches:buildAndroid` & `generatePatchesList` |
