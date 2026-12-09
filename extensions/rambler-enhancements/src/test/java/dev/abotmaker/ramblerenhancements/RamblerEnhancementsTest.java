@@ -2564,7 +2564,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void versionIs3710AndBackupRoundTripsSlashCommandsWith5MbCap() throws Exception {
-        assertEquals("40.6.0", RamblerAutoUpdater.CURRENT_VERSION);
+        assertEquals("40.7.0", RamblerAutoUpdater.CURRENT_VERSION);
 
         Context context = RuntimeEnvironment.getApplication();
         RamblerAtMentionStore.resetCacheForTesting();
@@ -2657,7 +2657,7 @@ public final class RamblerEnhancementsTest {
                     RamblerEnhancementsSettings.readFloatingToolbarOrientation(context));
             assertFalse(RamblerEnhancementsSettings.readFloatingToolbarShrunk(context));
             assertFalse(RamblerEnhancementsSettings.readFloatingToolbarAutoStart(context));
-            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                     RamblerEnhancementsSettings.readOrbBackspaceChipMode(context));
             assertTrue(RamblerEnhancementsSettings.readOrbSideDockEnabled(context));
             assertFalse(RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(context));
@@ -2667,7 +2667,7 @@ public final class RamblerEnhancementsTest {
             assertFalse(RamblerEnhancementsSettings.readAutoCollapseOnMic(null));
             assertFalse(RamblerEnhancementsSettings.readDirectToVoiceToolbar(null));
             assertTrue(RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(null));
-            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                     RamblerEnhancementsSettings.readOrbBackspaceChipMode(null));
             assertTrue(RamblerEnhancementsSettings.readOrbSideDockEnabled(null));
             assertFalse(RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(null));

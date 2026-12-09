@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.7.0] - 2026-12-09
+
+**Orb Mode 2.6 — Smart Dynamic Split Wings (Auto-Appear When Text Is Present, Auto-Hide When Empty or Speaking, Asymmetric Cursor-0 Intelligence, Smooth Behind-Orb Wing Glide, and Optional Idle Auto-Hide).**
+
+### Orb Mode 2.6 — Smart Dynamic Split Wings (`RamblerVoiceOrbRuntime` + `onUpdateSelection` Hook)
+- **Editor-Aware Auto-Appear & Auto-Hide (New Default — `Smart`):** Hooked `InputMethodService.onUpdateSelection` directly in `RamblerSharedPatches` (`ramblerBanglaVoiceOrbSelection`) and added fast 1-IPC `InputConnection` text probing in `RamblerVoiceOrbRuntime` so the Circular Orb stays a **clean, minimalist single Orb** whenever the text field is empty or while you are actively speaking/transcribing — then smoothly **glides `[ ⌫ ]` (left) and `[ ➤ ]` Send / Search / Enter (right) out from behind the Orb** the instant text is present (on existing drafts/search bars, cursor taps, typing, or dictation commit), and **folds both wings cleanly back inside the Orb** the moment you tap `➤ Send` or backspace to empty.
+- **Asymmetric Per-Wing Intelligence & Quirky-App Safety:** When the cursor sits at index `0` before existing text (`|hello`) with no selection, left `[ ⌫ ]` stays tucked (since nothing is deletable before the cursor) while right `[ ➤ ]` remains available; highlighting text or moving past char `0` glides `[ ⌫ ]` right back out. Apps that refuse `InputConnection` text queries (`null` before & after, e.g. raw terminals) automatically keep wings available so you are never stranded.
+- **Behind-Orb Glide Physics & Zero Hitbox Clipping:** Placed both wings underneath the Orb in overlay z-order so they literally slide out from behind the Orb with generation-guarded `165–180 ms` bloom and `130 ms` fold animations (resisting mid-bloom cancellation on rapid typing/resume), while reserving full resting wing bounds in `TOUCHABLE_INSETS_REGION` from frame 0 and dropping folded touch rects immediately.
+- **4 Clean Wing Modes in Settings:** Upgraded **Floating Voice Toolbar & Orb → Orb quick chips (`⌫` & `➤`)** to **Smart — when box has text *(Recommended default)***, **Smart + auto-hide when idle** (also folds after `7 s` idle and wakes on cursor tap, Orb drag-nudge, or dictation), **Always visible**, and **Off**.
+
 ## [40.6.0] - 2026-12-09
 
 **Orb Mode 2.5 — Split Wings (`[ ⌫ ]  ( 🎙️ )  [ ➤ ]`, Always Ready from First Open), Swipe-to-Edge Side-Dock Handle for Both Orb & Floating Voice Toolbar (Samsung Edge Panel Style, Back-Gesture Safe), and Live Android 15 KVM Emulator Release Verification.**

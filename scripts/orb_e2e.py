@@ -3,8 +3,8 @@
 
 Verifies the real signed production APK live on a KVM-accelerated API 35 AVD:
   1. Registers, enables, and selects the Rambler Bangla IME.
-  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.6.0
-     Orb Mode 2.5 controls (`Orb quick chips` defaulting to `Always ready`,
+  2. Launches RamblerEnhancementsActivity (`section=voice_orb`) to verify v40.7.0
+     Orb Mode 2.6 controls (`Orb quick chips` defaulting to `Smart`,
      `Send / Search wing on right`, `Swipe to dock on screen edge`, `Auto-dim`,
      `Magnetic edge snap`).
   3. Attempts to add Bangla (Bangladesh) keyboards (`abc → বাংলা` MIX + `বাংলা`)
@@ -319,7 +319,7 @@ def dismiss_system_dialogs(ns, prefix="dismiss-dialog", max_attempts=4):
 
 
 def configure_orb_settings():
-    """Verify v40.6.0 Orb Mode 2.5 settings (Always ready default + Side-Dock toggle)."""
+    """Verify v40.7.0 Orb Mode 2.6 settings (Smart text-aware wings default + Side-Dock toggle)."""
     adb("root")
     time.sleep(2)
     adb("wait-for-device")
@@ -358,12 +358,12 @@ def configure_orb_settings():
         chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
-        fail(1, "v40.6.0 'Orb quick chips' control not found in voice_orb settings")
-    # v40.6.0 defaults directly to 'Always ready' — verify out of the box without changing settings!
-    always_ready = bool(find_node(ns, r"^Always ready$", pkg=PKG))
-    RESULTS["orb_chips_default_always_ready"] = always_ready
-    if not always_ready:
-        fail(1, "v40.6.0 'Orb quick chips' should default to 'Always ready'")
+        fail(1, "v40.7.0 'Orb quick chips' control not found in voice_orb settings")
+    # v40.7.0 defaults directly to 'Smart' (text-aware dynamic wings) — verify out of the box!
+    smart_default = bool(find_node(ns, r"^Smart$", pkg=PKG))
+    RESULTS["orb_chips_default_smart"] = smart_default
+    if not smart_default:
+        fail(1, "v40.7.0 'Orb quick chips' should default to 'Smart'")
     RESULTS["orb_send_chip_toggle_visible"] = bool(find_node(ns, r"Send / Search", pkg=PKG))
     side_dock_visible = bool(find_node(ns, r"Swipe to dock on screen edge", pkg=PKG))
     idle_dim_visible = bool(find_node(ns, r"Auto-dim idle Orb", pkg=PKG))
@@ -379,7 +379,7 @@ def configure_orb_settings():
     RESULTS["orb_idle_dim_toggle_visible"] = idle_dim_visible
     RESULTS["orb_edge_snap_toggle_visible"] = edge_visible
     if not side_dock_visible:
-        fail(1, "v40.6.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
+        fail(1, "v40.7.0 'Swipe to dock on screen edge' toggle not found in voice_orb settings")
 
 
 def try_enable_bangla_keyboards():
@@ -664,6 +664,41 @@ def main():
         fail(1, "Expected 'rambl' after Orb ⌫ chip tap, got %r" % txt)
     if count_qwerty_keys(ns) != 0:
         fail(1, "Full QWERTY keyboard appeared after Orb ⌫ chip tap")
+
+    # 7b. Smart Dynamic Wings auto-hide on empty box & auto-appear on new text!
+    # Delete first 4 chars of 'rambl' via KEYCODE_DEL (never risks tapping through to Contacts UI),
+    # then tap the live ⌫ wing once for the final character 'r' -> box becomes empty -> wings auto-fold!
+    adb("shell input keyevent 67 67 67 67")
+    time.sleep(0.45)
+    tap(del_chip["cx"], del_chip["cy"], wait=0.85)
+    ns = parse_nodes(snap("orb-smart-wings-empty-auto-hidden"))
+    empty_txt = read_first_edit_text(ns, field_res)
+    del_after_empty = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    send_after_empty = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    RESULTS["text_after_empty_delete"] = empty_txt
+    RESULTS["orb_smart_wings_auto_hide_empty"] = (del_after_empty is None and send_after_empty is None)
+    if not RESULTS["orb_smart_wings_auto_hide_empty"]:
+        fail(
+            1,
+            "Smart wings did not auto-hide when box became empty (txt=%r, del=%s, send=%s)"
+            % (empty_txt, bool(del_after_empty), bool(send_after_empty)),
+        )
+    if count_qwerty_keys(ns) != 0:
+        fail(1, "Full QWERTY keyboard appeared when Smart wings folded on empty box")
+
+    # Re-enter text via Android IME -> Smart wings MUST automatically bloom right back out!
+    adb("shell input text hi")
+    time.sleep(0.95)
+    ns = parse_nodes(snap("orb-smart-wings-reappeared-on-text"))
+    del_reappeared = find_node(ns, BACKSPACE_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    send_reappeared = find_node(ns, SEND_CHIP_DESC_RE, fields=("desc",), pkg=PKG)
+    RESULTS["orb_smart_wings_auto_appear_on_text"] = bool(del_reappeared and send_reappeared)
+    if not RESULTS["orb_smart_wings_auto_appear_on_text"]:
+        fail(
+            1,
+            "Smart wings did not auto-appear after text entered field (del=%s, send=%s)"
+            % (bool(del_reappeared), bool(send_reappeared)),
+        )
 
     # 8. Free 2D drag of Circular Orb to center of screen & verify symmetrical [ ⌫ ] ( 🎙️ ) [ ➤ ]
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
