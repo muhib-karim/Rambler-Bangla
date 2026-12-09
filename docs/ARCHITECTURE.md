@@ -44,7 +44,7 @@ Mic tap / Keyboard change
 Voice commit (RamblerTextPipeline.processCommitText — also traceable live in RamblerPlaygroundSection)
   ├─ 1. Sensitive/incognito guard (EditorInfo password / IME_FLAG_NO_PERSONALIZED_LEARNING)
   ├─ 2. GboardRamblerScriptFix.processVoice() (100% offline, <1 ms mean, 14.43 MB flat arrays, zero native .so)
-  │     ├─ Protected spans (#hashtags, @handles, TLD-verified URLs, emails, times like 5pm, alphanumeric codes like v40.7.0/500mg/mp3)
+  │     ├─ Protected spans (#hashtags, @handles, TLD-verified URLs, emails, times like 5pm, alphanumeric codes like v40.8.0/500mg/mp3)
   │     ├─ GboardRamblerSentenceLang + GboardRamblerCodeSwitchModel (RBCS v2 Viterbi CRF: 8,192 char buckets, 1,500 lexical priors, 2x2 transitions, 13.5 KB gz)
   │     ├─ GboardRamblerLoanSpell + GboardRamblerLoanRepair (RBLR v2: 16,412 zero-FP pairs) + GboardRamblerEnglishG2P + GboardRamblerPhoneticDecoder
   │     │     (compressed Tier1 2,264 pairs + 20,607 CMUdict-verified loanwords + contractions + beam decoder + derivational/Germanic hard-G G2P)

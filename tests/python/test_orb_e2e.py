@@ -15,18 +15,18 @@ _SPEC.loader.exec_module(orb_e2e)
 
 class OrbE2eHelperTests(unittest.TestCase):
     def test_vertical_and_horizontal_slot_geometry_monotonic_and_bounded(self):
-        vb = (100, 200, 287, 1030)  # 302dp vertical pill @ ~2.75 density
+        vb = (100, 200, 287, 1064)  # 314dp vertical pill @ ~2.75 density
         prev_y = vb[1]
-        for slot in ("drag", "mic", "backspace", "enter", "language", "flip", "shrink", "keyboard"):
+        for slot in ("drag", "mic", "backspace", "enter", "language", "settings", "flip", "shrink", "keyboard"):
             x, y = orb_e2e.toolbar_button_center(vb, True, slot)
             self.assertEqual(x, (vb[0] + vb[2]) // 2)
             self.assertGreater(y, prev_y)
             self.assertLess(y, vb[3])
             prev_y = y
 
-        hb = (80, 900, 938, 1087)  # 312dp horizontal pill @ ~2.75 density
+        hb = (80, 900, 960, 1087)  # 320dp horizontal pill @ ~2.75 density
         prev_x = hb[0]
-        for slot in ("drag", "keyboard", "language", "mic", "backspace", "enter", "flip", "shrink"):
+        for slot in ("drag", "mic", "backspace", "enter", "language", "settings", "flip", "shrink", "keyboard"):
             x, y = orb_e2e.toolbar_button_center(hb, False, slot)
             self.assertEqual(y, (hb[1] + hb[3]) // 2)
             self.assertGreater(x, prev_x)

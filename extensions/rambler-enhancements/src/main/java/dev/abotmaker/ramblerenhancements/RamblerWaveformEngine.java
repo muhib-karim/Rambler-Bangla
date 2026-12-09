@@ -27,6 +27,7 @@ final class RamblerWaveformEngine {
     private RamblerAuroraWaveRenderer auroraWaveRenderer;
     private RamblerVoiceFilamentRenderer voiceFilamentRenderer;
     private RamblerParticleStreamRenderer particleStreamRenderer;
+    private RamblerAiBrandWaveformRenderer aiBrandRenderer;
     private RamblerProcessingEffectsRenderer processingEffectsRenderer;
 
     // Pre-allocated commit sweep overlay primitives (zero alloc/frame)
@@ -76,6 +77,9 @@ final class RamblerWaveformEngine {
             }
             if (particleStreamRenderer != null) {
                 particleStreamRenderer.reset();
+            }
+            if (aiBrandRenderer != null) {
+                aiBrandRenderer.reset();
             }
         }
         if (processingChanged) {
@@ -191,6 +195,15 @@ final class RamblerWaveformEngine {
                         isDark, themeAccent, settings, dtSeconds, level01,
                         clampedOpacity, reduceMotion);
                 lastFrameUsedDotScope = false;
+            } else if (RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR.equals(listening)
+                    || RamblerWaveformSettings.LISTENING_CLAUDE_SPARK.equals(listening)
+                    || RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT.equals(listening)) {
+                painted = ensureAiBrandRenderer().drawListening(
+                        canvas, bounds, density, cornerRadiusPx,
+                        leadingInsetDp, trailingInsetDp, windowFadeDp,
+                        isDark, themeAccent, settings, dtSeconds, level01,
+                        clampedOpacity, reduceMotion);
+                lastFrameUsedDotScope = false;
             } else {
                 painted = drawDotScope(
                         canvas, bounds, density, cornerRadiusPx,
@@ -279,14 +292,24 @@ final class RamblerWaveformEngine {
             RamblerWaveformSettings.SettingsSnapshot settings,
             float externalOpacity,
             float progress) {
-        float slotAlpha = HexDotScopeRenderer.resolveSlotColors(
-                settings.getProcessingColorValue(),
-                isDark,
-                themeAccent,
-                true,
-                sweepBaseRgb,
-                sweepCoreRgb,
-                sweepHsvScratch);
+        float slotAlpha;
+        String procStyle = settings.getProcessingStyle();
+        if (RamblerWaveformSettings.isHexDefault(settings.getProcessingColorValue())
+                && (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(procStyle)
+                        || RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(procStyle)
+                        || RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(procStyle))) {
+            RamblerAiBrandWaveformRenderer.resolveBrandPalette(procStyle, isDark, sweepBaseRgb, sweepCoreRgb);
+            slotAlpha = 1.0f;
+        } else {
+            slotAlpha = HexDotScopeRenderer.resolveSlotColors(
+                    settings.getProcessingColorValue(),
+                    isDark,
+                    themeAccent,
+                    true,
+                    sweepBaseRgb,
+                    sweepCoreRgb,
+                    sweepHsvScratch);
+        }
         int coreRgb = HexDotScopeRenderer.packRgb(sweepCoreRgb[0], sweepCoreRgb[1], sweepCoreRgb[2]);
         float envelope = (float) Math.sin(progress * Math.PI);
         float peakAlpha = HexDotScopeSimulation.clamp(
@@ -402,6 +425,13 @@ final class RamblerWaveformEngine {
             particleStreamRenderer = new RamblerParticleStreamRenderer();
         }
         return particleStreamRenderer;
+    }
+
+    private RamblerAiBrandWaveformRenderer ensureAiBrandRenderer() {
+        if (aiBrandRenderer == null) {
+            aiBrandRenderer = new RamblerAiBrandWaveformRenderer();
+        }
+        return aiBrandRenderer;
     }
 
     private RamblerProcessingEffectsRenderer ensureProcessingEffectsRenderer() {

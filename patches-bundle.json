@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-09T04:00:21",
-  "description": "Rambler Bangla v40.7.0 \u2014 Orb Mode 2.6: Smart Dynamic Split Wings ([ \u232b ] & [ \u27a4 ] glide out from behind the Orb automatically whenever text is in the box, hide cleanly when empty or actively speaking, with asymmetric cursor-0 intelligence, behind-Orb spring glide, and Smart + idle auto-hide option) on the 68-Patch Morphe 2.6.0 Suite.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.7.0/patches-40.7.0.mpp",
+  "created_at": "2026-12-09T06:00:00",
+  "description": "Rambler Bangla v40.8.0 \u2014 Orb Mode 3.0: Auto-Hide Split Wings Default, Top-Split Radial Wheel (Toolbar + Settings) & Toolbar Settings Button, Idle Orb Dim Slider (20%\u201395%), Perplexity Sonar / Claude Spark / Gemini Starlight Animations (Keyboard Bar + Orb Perimeter), Drag-to-Reorder All 8 Toolbar Buttons, and Language Hold -> + Langs Direct Jump on the 68-Patch Morphe 2.6.0 Suite.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.8.0/patches-40.8.0.mpp",
   "signature_download_url": "",
-  "version": "40.7.0"
+  "version": "40.8.0"
 }

@@ -44,6 +44,18 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     public static final int BTN_LANGUAGE = 5;
     public static final int BTN_FLIP_ORIENTATION = 6;
     public static final int BTN_SHRINK = 7;
+    public static final int BTN_SETTINGS = 8;
+
+    public static final int[] DEFAULT_BUTTON_ORDER = {
+            BTN_MIC,
+            BTN_BACKSPACE,
+            BTN_ENTER,
+            BTN_LANGUAGE,
+            BTN_SETTINGS,
+            BTN_FLIP_ORIENTATION,
+            BTN_SHRINK,
+            BTN_KEYBOARD
+    };
 
     public static final float AURA_MARGIN_DP = 7f;
     public static final float ORB_DIAMETER_DP = 58f;
@@ -57,6 +69,8 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     public static final long LONG_PRESS_DELAY_MS = 185L;
     public static final long BACKSPACE_INITIAL_DELAY_MS = 380L;
     public static final long BACKSPACE_REPEAT_INTERVAL_MS = 55L;
+    public static final long REORDER_HOLD_DELAY_MS = 420L;
+    public static final long REORDER_IDLE_TIMEOUT_MS = 4500L;
     static final float EDGE_DOCK_PUSH_DP = 16f;
     static final float EDGE_DOCK_MAX_OVERSCROLL_DP = 28f;
     static final float EDGE_DOCK_FLING_DP_PER_SEC = 1200f;
@@ -83,6 +97,15 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         void onFlipOrientationClicked();
 
         void onShrinkToOrbClicked();
+
+        default void onSettingsClicked() {
+        }
+
+        default void onButtonOrderChanged(int[] newOrder) {
+        }
+
+        default void onReorderModeChanged(boolean active) {
+        }
 
         boolean onOpenRadialWheel(
                 int mode,
@@ -126,8 +149,9 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private final Path iconPath = new Path();
     private final RectF dragBounds = new RectF();
 
-    // Button hit rects indexed by BTN_* constants (0..7)
-    private final RectF[] buttonRects = new RectF[8];
+    // Button hit rects indexed by BTN_* constants (0..8)
+    private final RectF[] buttonRects = new RectF[9];
+    private final int[] buttonOrder = DEFAULT_BUTTON_ORDER.clone();
 
     // Visual & layout state
     private boolean shrunk = false;
@@ -166,6 +190,32 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private float dragVyPxPerSec = 0f;
     private boolean sideDockEnabled = true;
     private int edgeDockPreviewSide = EDGE_DOCK_NONE;
+    private boolean reorderMode = false;
+    private int reorderDraggedButton = BTN_NONE;
+    private float reorderDragOffsetPx = 0f;
+    private boolean reorderOrderDirty = false;
+
+    private final Runnable reorderHoldRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!touchActive || dragging || wheelOpen || shrunk || reorderMode) {
+                return;
+            }
+            if (!isReorderHoldTriggerButton(pressedButton)) {
+                return;
+            }
+            enterReorderModeInternal(pressedButton == BTN_DRAG_HANDLE ? BTN_NONE : pressedButton);
+        }
+    };
+
+    private final Runnable reorderIdleExitRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (reorderMode && reorderDraggedButton == BTN_NONE) {
+                exitReorderMode();
+            }
+        }
+    };
 
     private final Runnable orbWheelRunnable = new Runnable() {
         @Override
@@ -342,6 +392,122 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         return new RectF(buttonRects[buttonId]);
     }
 
+    public void setButtonOrder(int[] order) {
+        int[] sanitized = sanitizeButtonOrder(order);
+        boolean changed = false;
+        for (int i = 0; i < buttonOrder.length; i++) {
+            if (buttonOrder[i] != sanitized[i]) {
+                buttonOrder[i] = sanitized[i];
+                changed = true;
+            }
+        }
+        if (changed) {
+            layoutContourAndButtons(
+                    getWidth() > 0 ? getWidth() : getMeasuredWidth(),
+                    getHeight() > 0 ? getHeight() : getMeasuredHeight());
+            invalidate();
+        }
+    }
+
+    public int[] getButtonOrder() {
+        return buttonOrder.clone();
+    }
+
+    public boolean isReorderMode() {
+        return reorderMode;
+    }
+
+    public void exitReorderMode() {
+        mainHandler.removeCallbacks(reorderIdleExitRunnable);
+        if (!reorderMode) {
+            return;
+        }
+        reorderMode = false;
+        reorderDraggedButton = BTN_NONE;
+        reorderDragOffsetPx = 0f;
+        reorderOrderDirty = false;
+        Listener current = listener;
+        if (current != null) {
+            current.onReorderModeChanged(false);
+        }
+        invalidate();
+    }
+
+    private void enterReorderModeInternal(int grabbedButton) {
+        if (shrunk) {
+            return;
+        }
+        cancelPendingRunnables();
+        boolean wasReorder = reorderMode;
+        reorderMode = true;
+        reorderDraggedButton = isReorderableButton(grabbedButton) ? grabbedButton : BTN_NONE;
+        reorderDragOffsetPx = 0f;
+        reorderOrderDirty = false;
+        pressedButton = BTN_NONE;
+        try {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        } catch (Throwable ignored) {
+            // Haptics optional.
+        }
+        if (!wasReorder && listener != null) {
+            listener.onReorderModeChanged(true);
+        }
+        if (reorderDraggedButton == BTN_NONE) {
+            scheduleReorderIdleExit();
+        }
+        invalidate();
+    }
+
+    private void scheduleReorderIdleExit() {
+        mainHandler.removeCallbacks(reorderIdleExitRunnable);
+        if (reorderMode) {
+            mainHandler.postDelayed(reorderIdleExitRunnable, REORDER_IDLE_TIMEOUT_MS);
+        }
+    }
+
+    private static boolean isReorderableButton(int id) {
+        return id == BTN_MIC
+                || id == BTN_BACKSPACE
+                || id == BTN_ENTER
+                || id == BTN_LANGUAGE
+                || id == BTN_SETTINGS
+                || id == BTN_FLIP_ORIENTATION
+                || id == BTN_SHRINK
+                || id == BTN_KEYBOARD;
+    }
+
+    private static boolean isReorderHoldTriggerButton(int id) {
+        // Preserve Backspace hold-repeat and Language hold-for-wheel; all other controls enter Reorder Mode.
+        return id == BTN_SETTINGS
+                || id == BTN_FLIP_ORIENTATION
+                || id == BTN_SHRINK
+                || id == BTN_KEYBOARD
+                || id == BTN_ENTER
+                || id == BTN_MIC
+                || id == BTN_DRAG_HANDLE;
+    }
+
+    private static int[] sanitizeButtonOrder(int[] raw) {
+        int[] out = new int[DEFAULT_BUTTON_ORDER.length];
+        boolean[] used = new boolean[9];
+        int count = 0;
+        if (raw != null) {
+            for (int id : raw) {
+                if (isReorderableButton(id) && !used[id] && count < out.length) {
+                    used[id] = true;
+                    out[count++] = id;
+                }
+            }
+        }
+        for (int def : DEFAULT_BUTTON_ORDER) {
+            if (!used[def] && count < out.length) {
+                used[def] = true;
+                out[count++] = def;
+            }
+        }
+        return out;
+    }
+
     public void setMode(boolean shrunkMode, boolean verticalMode) {
         if (this.shrunk == shrunkMode && this.vertical == verticalMode) {
             return;
@@ -456,7 +622,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
     public void cancelTransientInteractions() {
         cancelPendingRunnables();
+        mainHandler.removeCallbacks(reorderIdleExitRunnable);
         boolean wasWheel = wheelOpen;
+        boolean wasReorder = reorderMode;
+        boolean wasOrderDirty = reorderOrderDirty;
         touchActive = false;
         dragging = false;
         wheelOpen = false;
@@ -464,6 +633,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         pressedButton = BTN_NONE;
         orbPressed = false;
         edgeDockPreviewSide = EDGE_DOCK_NONE;
+        reorderMode = false;
+        reorderDraggedButton = BTN_NONE;
+        reorderDragOffsetPx = 0f;
+        reorderOrderDirty = false;
         dragVxPxPerSec = 0f;
         dragVyPxPerSec = 0f;
         setAlpha(1.0f);
@@ -471,6 +644,12 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         setTranslationY(0f);
         if (wasWheel && listener != null) {
             listener.onCancelRadialWheel();
+        }
+        if (wasOrderDirty && listener != null) {
+            listener.onButtonOrderChanged(getButtonOrder());
+        }
+        if (wasReorder && listener != null) {
+            listener.onReorderModeChanged(false);
         }
         invalidate();
     }
@@ -487,16 +666,38 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             return;
         }
         float aura2 = dp(AURA_MARGIN_DP * 2f);
+        float slotsSumDp = 6f + 14f + 6f; // padding + drag handle
+        for (int id : buttonOrder) {
+            slotsSumDp += buttonSlotSpanDp(id, vertical);
+        }
         if (vertical) {
             float pillW = dp(PILL_THICKNESS_DP);
-            float pillH = dp(6f + 14f + 44f + 38f + 38f + 36f + 34f + 34f + 38f + 6f); // 288dp
+            float pillH = dp(slotsSumDp);
             outWidthHeight[0] = Math.round(pillW + aura2);
             outWidthHeight[1] = Math.round(pillH + aura2);
         } else {
-            float pillW = dp(6f + 14f + 38f + 46f + 44f + 38f + 38f + 34f + 34f + 6f); // 298dp
+            float pillW = dp(slotsSumDp);
             float pillH = dp(PILL_THICKNESS_DP);
             outWidthHeight[0] = Math.round(pillW + aura2);
             outWidthHeight[1] = Math.round(pillH + aura2);
+        }
+    }
+
+    private static float buttonSlotSpanDp(int buttonId, boolean verticalMode) {
+        switch (buttonId) {
+            case BTN_MIC:
+                return 42f;
+            case BTN_LANGUAGE:
+                return verticalMode ? 34f : 40f;
+            case BTN_BACKSPACE:
+            case BTN_ENTER:
+            case BTN_KEYBOARD:
+                return 34f;
+            case BTN_SETTINGS:
+            case BTN_FLIP_ORIENTATION:
+            case BTN_SHRINK:
+            default:
+                return 32f;
         }
     }
 
@@ -531,12 +732,18 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         cancelPendingRunnables();
+        mainHandler.removeCallbacks(reorderIdleExitRunnable);
         touchActive = false;
         dragging = false;
         wheelOpen = false;
+        backspaceRepeated = false;
         pressedButton = BTN_NONE;
         orbPressed = false;
         edgeDockPreviewSide = EDGE_DOCK_NONE;
+        reorderMode = false;
+        reorderDraggedButton = BTN_NONE;
+        reorderDragOffsetPx = 0f;
+        reorderOrderDirty = false;
         dragVxPxPerSec = 0f;
         dragVyPxPerSec = 0f;
     }
@@ -558,25 +765,17 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             float right = contourRect.right;
             float y = contourRect.top + pad;
             y = placeVerticalSlot(BTN_DRAG_HANDLE, left, right, y, dp(14f));
-            y = placeVerticalSlot(BTN_MIC, left, right, y, dp(44f));
-            y = placeVerticalSlot(BTN_BACKSPACE, left, right, y, dp(38f));
-            y = placeVerticalSlot(BTN_ENTER, left, right, y, dp(38f));
-            y = placeVerticalSlot(BTN_LANGUAGE, left, right, y, dp(36f));
-            y = placeVerticalSlot(BTN_FLIP_ORIENTATION, left, right, y, dp(34f));
-            y = placeVerticalSlot(BTN_SHRINK, left, right, y, dp(34f));
-            placeVerticalSlot(BTN_KEYBOARD, left, right, y, dp(38f));
+            for (int id : buttonOrder) {
+                y = placeVerticalSlot(id, left, right, y, dp(buttonSlotSpanDp(id, true)));
+            }
         } else {
             float top = contourRect.top;
             float bottom = contourRect.bottom;
             float x = contourRect.left + pad;
             x = placeHorizontalSlot(BTN_DRAG_HANDLE, top, bottom, x, dp(14f));
-            x = placeHorizontalSlot(BTN_KEYBOARD, top, bottom, x, dp(38f));
-            x = placeHorizontalSlot(BTN_LANGUAGE, top, bottom, x, dp(46f));
-            x = placeHorizontalSlot(BTN_MIC, top, bottom, x, dp(44f));
-            x = placeHorizontalSlot(BTN_BACKSPACE, top, bottom, x, dp(38f));
-            x = placeHorizontalSlot(BTN_ENTER, top, bottom, x, dp(38f));
-            x = placeHorizontalSlot(BTN_FLIP_ORIENTATION, top, bottom, x, dp(34f));
-            placeHorizontalSlot(BTN_SHRINK, top, bottom, x, dp(34f));
+            for (int id : buttonOrder) {
+                x = placeHorizontalSlot(id, top, bottom, x, dp(buttonSlotSpanDp(id, false)));
+            }
         }
     }
 
@@ -659,10 +858,30 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
         orbPressed = false;
         pressedButton = hitTestToolbarButton(event.getX(), event.getY());
+        if (reorderMode) {
+            mainHandler.removeCallbacks(reorderIdleExitRunnable);
+            if (pressedButton == BTN_DRAG_HANDLE) {
+                reorderDraggedButton = BTN_NONE;
+                reorderDragOffsetPx = 0f;
+            } else if (isReorderableButton(pressedButton)) {
+                reorderDraggedButton = pressedButton;
+                reorderDragOffsetPx = 0f;
+                reorderOrderDirty = false;
+                try {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } catch (Throwable ignored) {
+                    // Haptics optional.
+                }
+            }
+            invalidate();
+            return true;
+        }
         if (pressedButton == BTN_BACKSPACE) {
             mainHandler.postDelayed(backspaceRepeatRunnable, BACKSPACE_INITIAL_DELAY_MS);
         } else if (pressedButton == BTN_LANGUAGE) {
             mainHandler.postDelayed(langWheelRunnable, LONG_PRESS_DELAY_MS);
+        } else if (isReorderHoldTriggerButton(pressedButton)) {
+            mainHandler.postDelayed(reorderHoldRunnable, REORDER_HOLD_DELAY_MS);
         }
         invalidate();
         return true;
@@ -692,6 +911,13 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             Listener current = listener;
             if (current != null) {
                 current.onUpdateRadialWheelPointer(downOverlayX + dx, downOverlayY + dy);
+            }
+            return true;
+        }
+
+        if (reorderMode) {
+            if (reorderDraggedButton != BTN_NONE) {
+                handleReorderDragMove(event.getX(), event.getY(), dx, dy);
             }
             return true;
         }
@@ -735,6 +961,25 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             if (current != null) {
                 current.onCommitRadialWheel();
             }
+            return true;
+        }
+
+        if (reorderMode) {
+            int tapped = pressedButton;
+            boolean dirty = reorderOrderDirty;
+            reorderDraggedButton = BTN_NONE;
+            reorderDragOffsetPx = 0f;
+            reorderOrderDirty = false;
+            pressedButton = BTN_NONE;
+            if (tapped == BTN_DRAG_HANDLE) {
+                exitReorderMode();
+                return true;
+            }
+            if (dirty && listener != null) {
+                listener.onButtonOrderChanged(getButtonOrder());
+            }
+            scheduleReorderIdleExit();
+            invalidate();
             return true;
         }
 
@@ -814,9 +1059,97 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             case BTN_SHRINK:
                 current.onShrinkToOrbClicked();
                 break;
+            case BTN_SETTINGS:
+                current.onSettingsClicked();
+                break;
             default:
                 break;
         }
+    }
+
+    private void handleReorderDragMove(float localX, float localY, float dx, float dy) {
+        int draggedId = reorderDraggedButton;
+        int curIndex = -1;
+        for (int i = 0; i < buttonOrder.length; i++) {
+            if (buttonOrder[i] == draggedId) {
+                curIndex = i;
+                break;
+            }
+        }
+        if (curIndex < 0) {
+            return;
+        }
+        RectF curRect = buttonRects[draggedId];
+        float curCenter = vertical ? curRect.centerY() : curRect.centerX();
+        float fingerAxis = vertical ? localY : localX;
+        float firstCenter = vertical
+                ? buttonRects[buttonOrder[0]].centerY()
+                : buttonRects[buttonOrder[0]].centerX();
+        float lastCenter = vertical
+                ? buttonRects[buttonOrder[buttonOrder.length - 1]].centerY()
+                : buttonRects[buttonOrder[buttonOrder.length - 1]].centerX();
+        float clampedAxis = Math.max(firstCenter, Math.min(lastCenter, fingerAxis));
+        reorderDragOffsetPx = clampedAxis - curCenter;
+
+        while (curIndex > 0) {
+            int prevId = buttonOrder[curIndex - 1];
+            float prevCenter = vertical ? buttonRects[prevId].centerY() : buttonRects[prevId].centerX();
+            if (fingerAxis < prevCenter) {
+                buttonOrder[curIndex - 1] = draggedId;
+                buttonOrder[curIndex] = prevId;
+                curIndex--;
+                reorderOrderDirty = true;
+                layoutContourAndButtons(
+                        getWidth() > 0 ? getWidth() : getMeasuredWidth(),
+                        getHeight() > 0 ? getHeight() : getMeasuredHeight());
+                curCenter = vertical ? buttonRects[draggedId].centerY() : buttonRects[draggedId].centerX();
+                firstCenter = vertical
+                        ? buttonRects[buttonOrder[0]].centerY()
+                        : buttonRects[buttonOrder[0]].centerX();
+                lastCenter = vertical
+                        ? buttonRects[buttonOrder[buttonOrder.length - 1]].centerY()
+                        : buttonRects[buttonOrder[buttonOrder.length - 1]].centerX();
+                clampedAxis = Math.max(firstCenter, Math.min(lastCenter, fingerAxis));
+                reorderDragOffsetPx = clampedAxis - curCenter;
+                try {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } catch (Throwable ignored) {
+                    // Haptics optional.
+                }
+            } else {
+                break;
+            }
+        }
+        while (curIndex < buttonOrder.length - 1) {
+            int nextId = buttonOrder[curIndex + 1];
+            float nextCenter = vertical ? buttonRects[nextId].centerY() : buttonRects[nextId].centerX();
+            if (fingerAxis > nextCenter) {
+                buttonOrder[curIndex + 1] = draggedId;
+                buttonOrder[curIndex] = nextId;
+                curIndex++;
+                reorderOrderDirty = true;
+                layoutContourAndButtons(
+                        getWidth() > 0 ? getWidth() : getMeasuredWidth(),
+                        getHeight() > 0 ? getHeight() : getMeasuredHeight());
+                curCenter = vertical ? buttonRects[draggedId].centerY() : buttonRects[draggedId].centerX();
+                firstCenter = vertical
+                        ? buttonRects[buttonOrder[0]].centerY()
+                        : buttonRects[buttonOrder[0]].centerX();
+                lastCenter = vertical
+                        ? buttonRects[buttonOrder[buttonOrder.length - 1]].centerY()
+                        : buttonRects[buttonOrder[buttonOrder.length - 1]].centerX();
+                clampedAxis = Math.max(firstCenter, Math.min(lastCenter, fingerAxis));
+                reorderDragOffsetPx = clampedAxis - curCenter;
+                try {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } catch (Throwable ignored) {
+                    // Haptics optional.
+                }
+            } else {
+                break;
+            }
+        }
+        invalidate();
     }
 
     private void applyClampedDragTranslation(float rawDx, float rawDy) {
@@ -942,6 +1275,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         mainHandler.removeCallbacks(orbWheelRunnable);
         mainHandler.removeCallbacks(langWheelRunnable);
         mainHandler.removeCallbacks(backspaceRepeatRunnable);
+        mainHandler.removeCallbacks(reorderHoldRunnable);
     }
 
     // ---- Rendering ----
@@ -977,8 +1311,9 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         surfacePaint.setColor(surfaceColor);
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, surfacePaint);
 
-        // 3. Subtle hairline border when idle (crisp contrast on AMOLED, colored & Light themes)
-        idleRimPaint.setColor(palette.border);
+        // 3. Subtle hairline border when idle (accent border in Reorder Mode)
+        idleRimPaint.setColor(reorderMode ? palette.accent : palette.border);
+        idleRimPaint.setStrokeWidth(reorderMode ? dp(1.8f) : dp(1.1f));
         canvas.drawRoundRect(contourRect, cornerRadius, cornerRadius, idleRimPaint);
 
         // 4. Content (Circular Orb OR Full Floating Toolbar controls)
@@ -1108,85 +1443,146 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         int pressedBg = applyAlpha(palette.foreground, palette.dark ? 0.18f : 0.12f);
         boolean activeVoice = voiceStage != RamblerBorderWaveformRenderer.STAGE_IDLE;
 
-        // 1. Drag Handle
+        // 1. Drag Handle (shows crisp accent '✓' Done button while in Reorder Mode!)
         RectF handleRect = buttonRects[BTN_DRAG_HANDLE];
-        handlePaint.setColor(applyAlpha(palette.foreground, palette.dark ? 0.34f : 0.24f));
-        if (vertical) {
-            float hw = dp(18f);
-            float hh = dp(3.2f);
-            tempRect.set(
-                    handleRect.centerX() - hw * 0.5f,
-                    handleRect.centerY() - hh * 0.5f,
-                    handleRect.centerX() + hw * 0.5f,
-                    handleRect.centerY() + hh * 0.5f);
-            canvas.drawRoundRect(tempRect, hh * 0.5f, hh * 0.5f, handlePaint);
+        if (reorderMode) {
+            iconStrokePaint.setColor(palette.accent);
+            iconStrokePaint.setStrokeWidth(dp(2.0f));
+            float hcx = handleRect.centerX();
+            float hcy = handleRect.centerY();
+            iconPath.reset();
+            iconPath.moveTo(hcx - dp(4.5f), hcy + dp(0.2f));
+            iconPath.lineTo(hcx - dp(1.2f), hcy + dp(3.4f));
+            iconPath.lineTo(hcx + dp(5.0f), hcy - dp(3.0f));
+            canvas.drawPath(iconPath, iconStrokePaint);
         } else {
-            float hw = dp(3.2f);
-            float hh = dp(18f);
-            tempRect.set(
-                    handleRect.centerX() - hw * 0.5f,
-                    handleRect.centerY() - hh * 0.5f,
-                    handleRect.centerX() + hw * 0.5f,
-                    handleRect.centerY() + hh * 0.5f);
-            canvas.drawRoundRect(tempRect, hw * 0.5f, hw * 0.5f, handlePaint);
+            handlePaint.setColor(applyAlpha(palette.foreground, palette.dark ? 0.34f : 0.24f));
+            if (vertical) {
+                float hw = dp(18f);
+                float hh = dp(3.2f);
+                tempRect.set(
+                        handleRect.centerX() - hw * 0.5f,
+                        handleRect.centerY() - hh * 0.5f,
+                        handleRect.centerX() + hw * 0.5f,
+                        handleRect.centerY() + hh * 0.5f);
+                canvas.drawRoundRect(tempRect, hh * 0.5f, hh * 0.5f, handlePaint);
+            } else {
+                float hw = dp(3.2f);
+                float hh = dp(18f);
+                tempRect.set(
+                        handleRect.centerX() - hw * 0.5f,
+                        handleRect.centerY() - hh * 0.5f,
+                        handleRect.centerX() + hw * 0.5f,
+                        handleRect.centerY() + hh * 0.5f);
+                canvas.drawRoundRect(tempRect, hw * 0.5f, hw * 0.5f, handlePaint);
+            }
         }
 
-        // 2. Hero Rambler+ Mic button
-        RectF micRect = buttonRects[BTN_MIC];
-        float micR = dp(19.5f);
-        int heroFill;
-        int heroFg;
-        if (activeVoice) {
-            heroFill = palette.accent;
-            heroFg = palette.onAccent;
-        } else if (pressedButton == BTN_MIC) {
-            heroFill = blendColor(palette.surfaceElevated, palette.accent, 0.25f);
-            heroFg = fgNormal;
-        } else {
-            heroFill = palette.surfaceElevated;
-            heroFg = fgNormal;
+        // Draw non-dragged buttons first, then currently dragged button on top during Reorder Mode!
+        for (int pass = 0; pass < 2; pass++) {
+            boolean drawDraggedPass = (pass == 1);
+            for (int id : buttonOrder) {
+                boolean isDragged = reorderMode && id == reorderDraggedButton;
+                if (isDragged != drawDraggedPass) {
+                    continue;
+                }
+                canvas.save();
+                if (isDragged) {
+                    float dx = vertical ? 0f : reorderDragOffsetPx;
+                    float dy = vertical ? reorderDragOffsetPx : 0f;
+                    canvas.translate(dx, dy);
+                    RectF r = buttonRects[id];
+                    buttonBgPaint.setColor(applyAlpha(palette.accent, palette.dark ? 0.28f : 0.20f));
+                    canvas.drawCircle(r.centerX(), r.centerY(), dp(17.5f), buttonBgPaint);
+                } else if (reorderMode) {
+                    RectF r = buttonRects[id];
+                    buttonBgPaint.setColor(applyAlpha(palette.foreground, palette.dark ? 0.08f : 0.06f));
+                    canvas.drawCircle(r.centerX(), r.centerY(), dp(14.5f), buttonBgPaint);
+                }
+                drawToolbarButtonById(canvas, id, palette, fgNormal, fgMuted, pressedBg, activeVoice);
+                canvas.restore();
+            }
         }
-        buttonBgPaint.setColor(heroFill);
-        canvas.drawCircle(micRect.centerX(), micRect.centerY(), micR, buttonBgPaint);
-        drawRamblerMicSparkleIcon(canvas, micRect.centerX(), micRect.centerY(), dp(10.8f), heroFg);
+    }
 
-        // 3. Backspace
-        drawButtonPressCircle(canvas, BTN_BACKSPACE, pressedBg);
-        drawBackspaceIcon(canvas, buttonRects[BTN_BACKSPACE].centerX(), buttonRects[BTN_BACKSPACE].centerY(), dp(9.5f), fgNormal);
+    private void drawToolbarButtonById(
+            Canvas canvas,
+            int buttonId,
+            RamblerKeyboardThemeSampler.KeyboardPalette palette,
+            int fgNormal,
+            int fgMuted,
+            int pressedBg,
+            boolean activeVoice) {
+        RectF r = buttonRects[buttonId];
+        switch (buttonId) {
+            case BTN_MIC: {
+                float micR = dp(18.5f);
+                int heroFill;
+                int heroFg;
+                if (activeVoice) {
+                    heroFill = palette.accent;
+                    heroFg = palette.onAccent;
+                } else if (pressedButton == BTN_MIC) {
+                    heroFill = blendColor(palette.surfaceElevated, palette.accent, 0.25f);
+                    heroFg = fgNormal;
+                } else {
+                    heroFill = palette.surfaceElevated;
+                    heroFg = fgNormal;
+                }
+                buttonBgPaint.setColor(heroFill);
+                canvas.drawCircle(r.centerX(), r.centerY(), micR, buttonBgPaint);
+                drawRamblerMicSparkleIcon(canvas, r.centerX(), r.centerY(), dp(10.5f), heroFg);
+                break;
+            }
+            case BTN_BACKSPACE:
+                drawButtonPressCircle(canvas, BTN_BACKSPACE, pressedBg);
+                drawBackspaceIcon(canvas, r.centerX(), r.centerY(), dp(9.2f), fgNormal);
+                break;
+            case BTN_ENTER:
+                drawButtonPressCircle(canvas, BTN_ENTER, pressedBg);
+                drawEnterActionIcon(canvas, r.centerX(), r.centerY(), dp(9.2f), fgNormal);
+                break;
+            case BTN_LANGUAGE:
+                drawLanguageButton(canvas, r, pressedButton == BTN_LANGUAGE, palette);
+                break;
+            case BTN_SETTINGS:
+                drawButtonPressCircle(canvas, BTN_SETTINGS, pressedBg);
+                drawSettingsGearIcon(canvas, r.centerX(), r.centerY(), dp(8.5f), fgMuted);
+                break;
+            case BTN_FLIP_ORIENTATION:
+                drawButtonPressCircle(canvas, BTN_FLIP_ORIENTATION, pressedBg);
+                drawOrientationFlipIcon(canvas, r.centerX(), r.centerY(), dp(8.3f), fgMuted);
+                break;
+            case BTN_SHRINK:
+                drawButtonPressCircle(canvas, BTN_SHRINK, pressedBg);
+                drawShrinkOrbIcon(canvas, r.centerX(), r.centerY(), dp(8.3f), fgMuted);
+                break;
+            case BTN_KEYBOARD:
+                drawButtonPressCircle(canvas, BTN_KEYBOARD, pressedBg);
+                drawKeyboardIcon(canvas, r.centerX(), r.centerY(), dp(9.2f), fgNormal);
+                break;
+            default:
+                break;
+        }
+    }
 
-        // 4. Enter / IME Action
-        drawButtonPressCircle(canvas, BTN_ENTER, pressedBg);
-        drawEnterActionIcon(canvas, buttonRects[BTN_ENTER].centerX(), buttonRects[BTN_ENTER].centerY(), dp(9.5f), fgNormal);
-
-        // 5. Language badge chip
-        drawLanguageButton(canvas, buttonRects[BTN_LANGUAGE], pressedButton == BTN_LANGUAGE, palette);
-
-        // 6. Orientation Flip
-        drawButtonPressCircle(canvas, BTN_FLIP_ORIENTATION, pressedBg);
-        drawOrientationFlipIcon(
-                canvas,
-                buttonRects[BTN_FLIP_ORIENTATION].centerX(),
-                buttonRects[BTN_FLIP_ORIENTATION].centerY(),
-                dp(8.5f),
-                fgMuted);
-
-        // 7. Shrink to Circular Orb
-        drawButtonPressCircle(canvas, BTN_SHRINK, pressedBg);
-        drawShrinkOrbIcon(
-                canvas,
-                buttonRects[BTN_SHRINK].centerX(),
-                buttonRects[BTN_SHRINK].centerY(),
-                dp(8.5f),
-                fgMuted);
-
-        // 8. Full Keyboard
-        drawButtonPressCircle(canvas, BTN_KEYBOARD, pressedBg);
-        drawKeyboardIcon(
-                canvas,
-                buttonRects[BTN_KEYBOARD].centerX(),
-                buttonRects[BTN_KEYBOARD].centerY(),
-                dp(9.5f),
-                fgNormal);
+    private void drawSettingsGearIcon(Canvas canvas, float cx, float cy, float size, int color) {
+        iconStrokePaint.setColor(color);
+        iconStrokePaint.setStrokeWidth(dp(1.55f));
+        float outerR = size * 0.62f;
+        float toothInner = size * 0.56f;
+        float toothOuter = size * 0.88f;
+        canvas.drawCircle(cx, cy, outerR * 0.46f, iconStrokePaint);
+        canvas.drawCircle(cx, cy, outerR, iconStrokePaint);
+        for (int i = 0; i < 8; i++) {
+            double rad = i * (Math.PI * 0.25);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+            canvas.drawLine(
+                    cx + cos * toothInner, cy + sin * toothInner,
+                    cx + cos * toothOuter, cy + sin * toothOuter,
+                    iconStrokePaint);
+        }
     }
 
     private void drawButtonPressCircle(Canvas canvas, int buttonId, int pressedBg) {

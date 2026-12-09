@@ -40,6 +40,7 @@ public final class RamblerBorderWaveformRenderer {
     private static final int GRADIENT_KIND_GLIF = 1;
     private static final int GRADIENT_KIND_AURORA = 2;
     private static final int GRADIENT_KIND_PRISM = 3;
+    private static final int GRADIENT_KIND_GEMINI = 4;
 
     // Google 4-color GLIF palette (seamless closed 5-stop loop)
     private static final int GLIF_BLUE = 0xFF4285F4;
@@ -62,6 +63,7 @@ public final class RamblerBorderWaveformRenderer {
     private final Path contourPath = new Path();
     private final Path segmentPath = new Path();
     private final Path wavePath = new Path();
+    private final Path starPath = new Path();
     private final PathMeasure contourMeasure = new PathMeasure();
     private final RectF contourRect = new RectF();
     private final RectF scratchRect = new RectF();
@@ -314,14 +316,7 @@ public final class RamblerBorderWaveformRenderer {
         float smoothAlpha = 0.35f * opacity + 0.65f * smoothstep(0.0f, 1.0f, opacity);
         if (opacity > MIN_VISIBLE_OPACITY) {
             float listenAlpha = resolveListeningPalette(snap, isDark, themeAccent);
-            float processAlpha = HexDotScopeRenderer.resolveSlotColors(
-                    snap.getProcessingColorValue(),
-                    isDark,
-                    themeAccent,
-                    true,
-                    processBaseRgb,
-                    processCoreRgb,
-                    hsvScratch);
+            float processAlpha = resolveProcessingPalette(snap, isDark, themeAccent);
 
             for (int c = 0; c < 3; c++) {
                 frameBaseRgb[c] = listenBaseRgb[c] + (processBaseRgb[c] - listenBaseRgb[c]) * stageMix;
@@ -378,8 +373,18 @@ public final class RamblerBorderWaveformRenderer {
             boolean isDark,
             int themeAccent) {
         String listeningColor = snap.getListeningColorValue();
+        String listeningStyle = snap.getListeningStyle();
+        // Authentic AI brand palettes when slot color is kept at HEX_DEFAULT
+        if (RamblerWaveformSettings.isHexDefault(listeningColor)
+                && (RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR.equals(listeningStyle)
+                        || RamblerWaveformSettings.LISTENING_CLAUDE_SPARK.equals(listeningStyle)
+                        || RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT.equals(listeningStyle))) {
+            RamblerAiBrandWaveformRenderer.resolveBrandPalette(
+                    listeningStyle, isDark, listenBaseRgb, listenCoreRgb);
+            return 1.0f;
+        }
         // For stock Google Material ring, default to themeAccent (or Google Blue) when HEX_DEFAULT.
-        if (RamblerWaveformSettings.LISTENING_STOCK.equals(snap.getListeningStyle())
+        if (RamblerWaveformSettings.LISTENING_STOCK.equals(listeningStyle)
                 && RamblerWaveformSettings.isHexDefault(listeningColor)) {
             int accent = themeAccent != 0 ? themeAccent : GLIF_BLUE;
             float alpha = clamp(Color.alpha(accent) / 255.0f, 0.25f, 1.0f);
@@ -399,6 +404,30 @@ public final class RamblerBorderWaveformRenderer {
                 false,
                 listenBaseRgb,
                 listenCoreRgb,
+                hsvScratch);
+    }
+
+    private float resolveProcessingPalette(
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            boolean isDark,
+            int themeAccent) {
+        String processingColor = snap.getProcessingColorValue();
+        String processingStyle = snap.getProcessingStyle();
+        if (RamblerWaveformSettings.isHexDefault(processingColor)
+                && (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(processingStyle)
+                        || RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(processingStyle)
+                        || RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(processingStyle))) {
+            RamblerAiBrandWaveformRenderer.resolveBrandPalette(
+                    processingStyle, isDark, processBaseRgb, processCoreRgb);
+            return 1.0f;
+        }
+        return HexDotScopeRenderer.resolveSlotColors(
+                processingColor,
+                isDark,
+                themeAccent,
+                true,
+                processBaseRgb,
+                processCoreRgb,
                 hsvScratch);
     }
 
@@ -433,6 +462,23 @@ public final class RamblerBorderWaveformRenderer {
                 glowPaint.setStrokeWidth(coreStrokePx + 2.6f * density);
                 drawParallelContour(canvas, 0.5f * density, glowPaint);
             }
+        }
+
+        boolean isGemini = (listening
+                && RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT.equals(snap.getListeningStyle()))
+                || (!listening
+                && RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(snap.getProcessingStyle()));
+        if (isGemini) {
+            boolean useBrand = RamblerWaveformSettings.isHexDefault(
+                    listening ? snap.getListeningColorValue() : snap.getProcessingColorValue());
+            SweepGradient gem = ensureGeminiGradient(useBrand, baseRgb, coreRgb);
+            shaderMatrix.reset();
+            gem.setLocalMatrix(shaderMatrix);
+            shaderPaint.setShader(gem);
+            shaderPaint.setStrokeWidth(coreStrokePx);
+            shaderPaint.setAlpha(toAlphaByte((0.82f + 0.16f * voiceLift) * effectiveOpacity, 1.0f));
+            canvas.drawPath(contourPath, shaderPaint);
+            return;
         }
 
         if (listening && RamblerWaveformSettings.LISTENING_STOCK_GRADIENT.equals(snap.getListeningStyle())) {
@@ -498,6 +544,12 @@ public final class RamblerBorderWaveformRenderer {
             drawListeningVoiceFilament(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
         } else if (RamblerWaveformSettings.LISTENING_PARTICLE_STREAM.equals(style)) {
             drawListeningParticleStream(canvas, density, isDark, snap, dt, compactScale, effectiveOpacity, baseRgb, coreRgb);
+        } else if (RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR.equals(style)) {
+            drawListeningPerplexitySonar(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
+        } else if (RamblerWaveformSettings.LISTENING_CLAUDE_SPARK.equals(style)) {
+            drawListeningClaudeSpark(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
+        } else if (RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT.equals(style)) {
+            drawListeningGeminiStarlight(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
         } else if (RamblerWaveformSettings.LISTENING_STOCK.equals(style)) {
             drawListeningStock(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
         } else if (RamblerWaveformSettings.LISTENING_STOCK_GRADIENT.equals(style)) {
@@ -1093,6 +1145,174 @@ public final class RamblerBorderWaveformRenderer {
         canvas.drawPath(contourPath, shaderPaint);
     }
 
+    /** 10. Perplexity Sonar (Listening): concentric teal-cyan sonar pulses + dual rotating radar beams. */
+    private void drawListeningPerplexitySonar(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        drawSubtleBaseTrack(canvas, density, isDark, effectiveOpacity * 0.30f, baseRgb);
+        float glowScale = snap.getGlowIntensity();
+        float maxRippleOutPx = (3.0f + 2.6f * clamp(envelope, 0.0f, 1.0f)) * compactScale * density;
+
+        // 3 voice-accelerated expanding sonar waves outward from the Orb/Toolbar perimeter
+        float speed = 0.56f + 0.72f * envelope;
+        for (int r = 0; r < 3; r++) {
+            float p = positiveMod(time * speed + (r / 3.0f), 1.0f);
+            float easeOut = 1.0f - (1.0f - p) * (1.0f - p);
+            float fade = smoothstep(0.0f, 0.14f, p) * (1.0f - smoothstep(0.22f, 1.0f, p));
+            float a = fade * (0.48f + 0.48f * envelope) * effectiveOpacity;
+            int ra = toAlphaByte(a, 0.88f);
+            if (ra >= 2) {
+                int rgb = lerpRgb(frameBaseRgb, frameCoreRgb, 1.0f - p);
+                strokePaint.setColor((ra << 24) | rgb);
+                strokePaint.setStrokeWidth((2.0f - 0.9f * p) * density);
+                drawParallelContour(canvas, easeOut * maxRippleOutPx, strokePaint);
+            }
+        }
+
+        // Dual diametrically opposed rotating sonar radar arcs with crisp leading pips
+        float arcLen = perimeterLength * (0.20f + 0.10f * envelope);
+        float travel = (time * (0.58f + 0.45f * slowEnvelope)) * perimeterLength;
+        for (int b = 0; b < 2; b++) {
+            float startD = travel + b * (perimeterLength * 0.5f);
+            if (extractWrappedSegment(startD, arcLen, segmentPath)) {
+                if (glowScale > 0.01f) {
+                    int ga = toAlphaByte((isDark ? 0.30f : 0.18f) * Math.min(1.6f, glowScale) * effectiveOpacity, 0.70f);
+                    if (ga >= 2) {
+                        glowPaint.setColor((ga << 24) | baseRgb);
+                        glowPaint.setStrokeWidth(4.8f * density);
+                        canvas.drawPath(segmentPath, glowPaint);
+                    }
+                }
+                int sa = toAlphaByte((0.76f + 0.22f * envelope) * effectiveOpacity, 1.0f);
+                if (sa >= 2) {
+                    strokePaint.setColor((sa << 24) | coreRgb);
+                    strokePaint.setStrokeWidth((1.85f + 0.85f * envelope) * density);
+                    canvas.drawPath(segmentPath, strokePaint);
+                }
+            }
+            sampleContour(startD + arcLen, posScratch, normalScratch);
+            int pa = toAlphaByte(0.95f * effectiveOpacity, 1.0f);
+            if (pa >= 2) {
+                fillPaint.setColor((pa << 24) | coreRgb);
+                canvas.drawCircle(posScratch[0], posScratch[1], (1.85f + 0.85f * envelope) * density, fillPaint);
+            }
+        }
+    }
+
+    /** 11. Claude Spark (Listening): warm terracotta breathing ring with 8 radiant voice-reactive spark rays. */
+    private void drawListeningClaudeSpark(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        float glowScale = snap.getGlowIntensity();
+        float pulse = clamp(0.18f + 0.82f * envelope, 0.18f, 1.15f);
+
+        // Warm ambient halo & solid breathing terracotta base contour
+        if (glowScale > 0.01f) {
+            int ga = toAlphaByte((isDark ? 0.30f : 0.18f) * (0.62f + 0.45f * pulse)
+                    * Math.min(1.7f, glowScale) * effectiveOpacity, 0.72f);
+            if (ga >= 2) {
+                glowPaint.setColor((ga << 24) | baseRgb);
+                glowPaint.setStrokeWidth((4.4f + 2.2f * pulse) * density);
+                drawParallelContour(canvas, 0.6f * compactScale * density, glowPaint);
+            }
+        }
+        int baseA = toAlphaByte((0.66f + 0.30f * pulse) * effectiveOpacity, 0.96f);
+        if (baseA >= 2) {
+            strokePaint.setColor((baseA << 24) | baseRgb);
+            strokePaint.setStrokeWidth((1.95f + 0.95f * pulse) * density);
+            canvas.drawPath(contourPath, strokePaint);
+        }
+
+        // 8 equidistant radiant Claude starburst rays flaring radially along the contour
+        int rays = 8;
+        float rotDist = (time * (0.24f + 0.32f * slowEnvelope)) * perimeterLength;
+        float maxRayOut = (2.2f + 2.8f * clamp(pulse, 0.0f, 1.0f)) * compactScale * density;
+        for (int r = 0; r < rays; r++) {
+            float d = rotDist + (r * perimeterLength) / rays;
+            sampleContour(d, posScratch, normalScratch);
+            float rayMod = 0.65f + 0.35f * (float) Math.sin(time * 4.5f + r * 1.4f);
+            float outLen = maxRayOut * rayMod;
+            float x0 = posScratch[0];
+            float y0 = posScratch[1];
+            float x1 = x0 + normalScratch[0] * outLen;
+            float y1 = y0 + normalScratch[1] * outLen;
+            int ra = toAlphaByte((0.72f + 0.28f * rayMod) * effectiveOpacity, 1.0f);
+            if (ra >= 2) {
+                strokePaint.setColor((ra << 24) | (r % 2 == 0 ? coreRgb : baseRgb));
+                strokePaint.setStrokeWidth((r % 2 == 0 ? 2.15f : 1.65f) * density);
+                canvas.drawLine(x0, y0, x1, y1, strokePaint);
+                fillPaint.setColor((ra << 24) | coreRgb);
+                canvas.drawCircle(x1, y1, (r % 2 == 0 ? 1.45f : 1.15f) * density, fillPaint);
+            }
+        }
+    }
+
+    /** 12. Gemini Starlight (Listening): rotating 4-stop Gemini SweepGradient + twinkling 4-point star glints. */
+    private void drawListeningGeminiStarlight(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        boolean useBrand = RamblerWaveformSettings.isHexDefault(snap.getListeningColorValue());
+        int slotBaseRgb = HexDotScopeRenderer.packRgb(listenBaseRgb[0], listenBaseRgb[1], listenBaseRgb[2]);
+        int slotCoreRgb = HexDotScopeRenderer.packRgb(listenCoreRgb[0], listenCoreRgb[1], listenCoreRgb[2]);
+        SweepGradient gem = ensureGeminiGradient(useBrand, slotBaseRgb, slotCoreRgb);
+        float angleDeg = (time * (82.0f + 115.0f * slowEnvelope)) % 360.0f;
+        shaderMatrix.setRotate(angleDeg, cachedCx, cachedCy);
+        gem.setLocalMatrix(shaderMatrix);
+        shaderPaint.setShader(gem);
+
+        float pulse = clamp(0.18f + 0.82f * envelope, 0.18f, 1.15f);
+        float glowScale = snap.getGlowIntensity();
+        float coreStrokePx = (2.15f + 1.35f * pulse) * density;
+
+        if (glowScale > 0.01f) {
+            shaderPaint.setStrokeWidth(coreStrokePx + 4.0f * density);
+            shaderPaint.setAlpha(toAlphaByte(
+                    (isDark ? 0.34f : 0.20f) * (0.62f + 0.45f * pulse)
+                            * Math.min(1.7f, glowScale) * effectiveOpacity,
+                    0.78f));
+            drawParallelContour(canvas, (0.5f + 0.9f * pulse) * compactScale * density, shaderPaint);
+        }
+
+        shaderPaint.setStrokeWidth(coreStrokePx);
+        shaderPaint.setAlpha(toAlphaByte((0.86f + 0.14f * pulse) * effectiveOpacity, 1.0f));
+        canvas.drawPath(contourPath, shaderPaint);
+
+        // 3 orbiting 4-point Gemini starlight glints pulsing with speech
+        int glintRgb = useBrand ? (isDark ? 0xEEF6FF : 0x3B62D6) : coreRgb;
+        for (int s = 0; s < 3; s++) {
+            float d = (time * (0.48f + 0.24f * slowEnvelope) + s / 3.0f) * perimeterLength;
+            sampleContour(d, posScratch, normalScratch);
+            float twinkle = 0.55f + 0.45f * (float) Math.sin(time * 5.2f + s * 2.1f);
+            float starR = (3.0f + 2.4f * pulse * twinkle) * compactScale * density;
+            float sx = posScratch[0] + normalScratch[0] * (1.2f * compactScale * density);
+            float sy = posScratch[1] + normalScratch[1] * (1.2f * compactScale * density);
+            int sa = toAlphaByte((0.76f + 0.24f * twinkle) * effectiveOpacity, 1.0f);
+            if (sa >= 2) {
+                RamblerAiBrandWaveformRenderer.buildFourPointStarPath(starPath, sx, sy, starR);
+                fillPaint.setColor((sa << 24) | glintRgb);
+                canvas.drawPath(starPath, fillPaint);
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Processing Styles Dispatch (ALL 7 Styles)
     // -------------------------------------------------------------------------
@@ -1121,6 +1341,12 @@ public final class RamblerBorderWaveformRenderer {
             drawProcessingHarmonicRipple(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
         } else if (RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER.equals(style)) {
             drawProcessingPrismShimmer(canvas, density, isDark, snap, compactScale, effectiveOpacity, coreRgb);
+        } else if (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(style)) {
+            drawProcessingPerplexitySonar(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
+        } else if (RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(style)) {
+            drawProcessingClaudeSpark(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
+        } else if (RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(style)) {
+            drawProcessingGeminiStarlight(canvas, density, isDark, snap, compactScale, effectiveOpacity, baseRgb, coreRgb);
         } else {
             drawProcessingFlow(canvas, density, isDark, snap, effectiveOpacity, baseRgb, coreRgb);
         }
@@ -1453,6 +1679,153 @@ public final class RamblerBorderWaveformRenderer {
         }
     }
 
+    /** 8. Perplexity Sonar (Processing): analytical radar sweep + calm concentric sonar ripples. */
+    private void drawProcessingPerplexitySonar(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        drawSubtleBaseTrack(canvas, density, isDark, effectiveOpacity * 0.28f, baseRgb);
+        float glowScale = snap.getGlowIntensity();
+        float maxRippleOutPx = 5.0f * compactScale * density;
+
+        for (int r = 0; r < 2; r++) {
+            float p = positiveMod(time * 0.54f + r * 0.5f, 1.0f);
+            float easeOut = 1.0f - (1.0f - p) * (1.0f - p);
+            float fade = smoothstep(0.0f, 0.16f, p) * (1.0f - smoothstep(0.24f, 1.0f, p));
+            int ra = toAlphaByte(fade * 0.64f * effectiveOpacity, 0.82f);
+            if (ra >= 2) {
+                strokePaint.setColor((ra << 24) | lerpRgb(frameBaseRgb, frameCoreRgb, 1.0f - p));
+                strokePaint.setStrokeWidth((1.85f - 0.8f * p) * density);
+                drawParallelContour(canvas, easeOut * maxRippleOutPx, strokePaint);
+            }
+        }
+
+        float arcLen = perimeterLength * 0.28f;
+        float travel = (time * 0.64f) * perimeterLength;
+        for (int b = 0; b < 2; b++) {
+            float startD = travel + b * (perimeterLength * 0.5f);
+            if (extractWrappedSegment(startD, arcLen, segmentPath)) {
+                if (glowScale > 0.01f) {
+                    int ga = toAlphaByte((isDark ? 0.28f : 0.16f) * Math.min(1.6f, glowScale) * effectiveOpacity, 0.68f);
+                    if (ga >= 2) {
+                        glowPaint.setColor((ga << 24) | baseRgb);
+                        glowPaint.setStrokeWidth(4.6f * density);
+                        canvas.drawPath(segmentPath, glowPaint);
+                    }
+                }
+                int sa = toAlphaByte(0.90f * effectiveOpacity, 1.0f);
+                if (sa >= 2) {
+                    strokePaint.setColor((sa << 24) | coreRgb);
+                    strokePaint.setStrokeWidth(2.1f * density);
+                    canvas.drawPath(segmentPath, strokePaint);
+                }
+            }
+        }
+    }
+
+    /** 9. Claude Spark (Processing): serene rotating warm terracotta thinking flares + breathing halo. */
+    private void drawProcessingClaudeSpark(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        float glowScale = snap.getGlowIntensity();
+        float breath = 0.64f + 0.36f * (float) Math.sin(time * 2.3f);
+
+        if (glowScale > 0.01f) {
+            int ga = toAlphaByte((isDark ? 0.28f : 0.16f) * breath * Math.min(1.6f, glowScale) * effectiveOpacity, 0.68f);
+            if (ga >= 2) {
+                glowPaint.setColor((ga << 24) | baseRgb);
+                glowPaint.setStrokeWidth((4.2f + 1.4f * breath) * density);
+                drawParallelContour(canvas, 0.7f * compactScale * density, glowPaint);
+            }
+        }
+        int baseA = toAlphaByte((0.68f + 0.22f * breath) * effectiveOpacity, 0.94f);
+        if (baseA >= 2) {
+            strokePaint.setColor((baseA << 24) | baseRgb);
+            strokePaint.setStrokeWidth(2.0f * density);
+            canvas.drawPath(contourPath, strokePaint);
+        }
+
+        int flares = 6;
+        float rotDist = (time * 0.32f) * perimeterLength;
+        float rayLen = (3.4f + 1.8f * breath) * compactScale * density;
+        for (int i = 0; i < flares; i++) {
+            float d = rotDist + (i * perimeterLength) / flares;
+            sampleContour(d, posScratch, normalScratch);
+            float mod = 0.70f + 0.30f * (float) Math.sin(time * 3.4f + i * 1.1f);
+            float x0 = posScratch[0];
+            float y0 = posScratch[1];
+            float x1 = x0 + normalScratch[0] * rayLen * mod;
+            float y1 = y0 + normalScratch[1] * rayLen * mod;
+            int fa = toAlphaByte((0.76f + 0.22f * mod) * effectiveOpacity, 1.0f);
+            if (fa >= 2) {
+                strokePaint.setColor((fa << 24) | coreRgb);
+                strokePaint.setStrokeWidth(2.0f * density);
+                canvas.drawLine(x0, y0, x1, y1, strokePaint);
+                fillPaint.setColor((fa << 24) | coreRgb);
+                canvas.drawCircle(x1, y1, 1.4f * density, fillPaint);
+            }
+        }
+    }
+
+    /** 10. Gemini Starlight (Processing): silky rotating 4-color Gemini sweep + 3 orbiting 4-point stars. */
+    private void drawProcessingGeminiStarlight(
+            Canvas canvas,
+            float density,
+            boolean isDark,
+            RamblerWaveformSettings.SettingsSnapshot snap,
+            float compactScale,
+            float effectiveOpacity,
+            int baseRgb,
+            int coreRgb) {
+        boolean useBrand = RamblerWaveformSettings.isHexDefault(snap.getProcessingColorValue());
+        int slotBaseRgb = HexDotScopeRenderer.packRgb(processBaseRgb[0], processBaseRgb[1], processBaseRgb[2]);
+        int slotCoreRgb = HexDotScopeRenderer.packRgb(processCoreRgb[0], processCoreRgb[1], processCoreRgb[2]);
+        SweepGradient gem = ensureGeminiGradient(useBrand, slotBaseRgb, slotCoreRgb);
+        float glowScale = snap.getGlowIntensity();
+        float angleDeg = (time * 96.0f) % 360.0f;
+
+        shaderMatrix.setRotate(angleDeg, cachedCx, cachedCy);
+        gem.setLocalMatrix(shaderMatrix);
+        shaderPaint.setShader(gem);
+
+        if (glowScale > 0.01f) {
+            shaderPaint.setStrokeWidth(5.2f * density);
+            shaderPaint.setAlpha(toAlphaByte((isDark ? 0.32f : 0.19f) * Math.min(1.7f, glowScale) * effectiveOpacity, 0.72f));
+            drawParallelContour(canvas, 0.8f * compactScale * density, shaderPaint);
+        }
+
+        shaderPaint.setStrokeWidth(2.35f * density);
+        shaderPaint.setAlpha(toAlphaByte(0.92f * effectiveOpacity, 1.0f));
+        canvas.drawPath(contourPath, shaderPaint);
+
+        int glintRgb = useBrand ? (isDark ? 0xEEF6FF : 0x3B62D6) : coreRgb;
+        for (int s = 0; s < 3; s++) {
+            float d = (time * 0.56f + s / 3.0f) * perimeterLength;
+            sampleContour(d, posScratch, normalScratch);
+            float twinkle = 0.60f + 0.40f * (float) Math.sin(time * 4.2f + s * 2.1f);
+            float starR = (3.2f + 1.8f * twinkle) * compactScale * density;
+            float sx = posScratch[0] + normalScratch[0] * (1.2f * compactScale * density);
+            float sy = posScratch[1] + normalScratch[1] * (1.2f * compactScale * density);
+            int sa = toAlphaByte((0.80f + 0.20f * twinkle) * effectiveOpacity, 1.0f);
+            if (sa >= 2) {
+                RamblerAiBrandWaveformRenderer.buildFourPointStarPath(starPath, sx, sy, starR);
+                fillPaint.setColor((sa << 24) | glintRgb);
+                canvas.drawPath(starPath, fillPaint);
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // 280 ms Celebratory Commit Sweep
     // -------------------------------------------------------------------------
@@ -1465,14 +1838,24 @@ public final class RamblerBorderWaveformRenderer {
             RamblerWaveformSettings.SettingsSnapshot snap,
             float progress,
             boolean reduceMotion) {
-        float slotAlpha = HexDotScopeRenderer.resolveSlotColors(
-                snap.getProcessingColorValue(),
-                isDark,
-                themeAccent,
-                true,
-                sweepBaseRgb,
-                sweepCoreRgb,
-                hsvScratch);
+        float slotAlpha;
+        String procStyle = snap.getProcessingStyle();
+        if (RamblerWaveformSettings.isHexDefault(snap.getProcessingColorValue())
+                && (RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR.equals(procStyle)
+                        || RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK.equals(procStyle)
+                        || RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT.equals(procStyle))) {
+            RamblerAiBrandWaveformRenderer.resolveBrandPalette(procStyle, isDark, sweepBaseRgb, sweepCoreRgb);
+            slotAlpha = 1.0f;
+        } else {
+            slotAlpha = HexDotScopeRenderer.resolveSlotColors(
+                    snap.getProcessingColorValue(),
+                    isDark,
+                    themeAccent,
+                    true,
+                    sweepBaseRgb,
+                    sweepCoreRgb,
+                    hsvScratch);
+        }
         int baseRgb = HexDotScopeRenderer.packRgb(sweepBaseRgb[0], sweepBaseRgb[1], sweepBaseRgb[2]);
         int coreRgb = HexDotScopeRenderer.packRgb(sweepCoreRgb[0], sweepCoreRgb[1], sweepCoreRgb[2]);
 
@@ -1954,6 +2337,42 @@ public final class RamblerBorderWaveformRenderer {
         cachedGradKind = GRADIENT_KIND_PRISM;
         cachedGradColorA = baseRgb;
         cachedGradColorB = coreRgb;
+        cachedGradCx = cachedCx;
+        cachedGradCy = cachedCy;
+        gradientRebuildCount++;
+        return cachedGradient;
+    }
+
+    private SweepGradient ensureGeminiGradient(boolean useBrandPalette, int baseRgb, int coreRgb) {
+        int keyA = useBrandPalette ? RamblerAiBrandWaveformRenderer.GEMINI_BLUE : baseRgb;
+        int keyB = useBrandPalette ? RamblerAiBrandWaveformRenderer.GEMINI_ROSE : coreRgb;
+        if (cachedGradient != null
+                && cachedGradKind == GRADIENT_KIND_GEMINI
+                && cachedGradColorA == keyA
+                && cachedGradColorB == keyB
+                && Math.abs(cachedCx - cachedGradCx) < 0.05f
+                && Math.abs(cachedCy - cachedGradCy) < 0.05f) {
+            return cachedGradient;
+        }
+        if (useBrandPalette) {
+            gradColors5[0] = RamblerAiBrandWaveformRenderer.GEMINI_BLUE;
+            gradColors5[1] = RamblerAiBrandWaveformRenderer.GEMINI_VIOLET;
+            gradColors5[2] = RamblerAiBrandWaveformRenderer.GEMINI_CYAN;
+            gradColors5[3] = RamblerAiBrandWaveformRenderer.GEMINI_ROSE;
+            gradColors5[4] = RamblerAiBrandWaveformRenderer.GEMINI_BLUE;
+        } else {
+            int baseArgb = 0xFF000000 | baseRgb;
+            int coreArgb = 0xFF000000 | coreRgb;
+            gradColors5[0] = baseArgb;
+            gradColors5[1] = shiftColorHue(baseArgb, 42.0f, 1.12f, 1.04f);
+            gradColors5[2] = coreArgb;
+            gradColors5[3] = shiftColorHue(baseArgb, -44.0f, 1.12f, 1.02f);
+            gradColors5[4] = baseArgb;
+        }
+        cachedGradient = new SweepGradient(cachedCx, cachedCy, gradColors5, GLIF_POSITIONS);
+        cachedGradKind = GRADIENT_KIND_GEMINI;
+        cachedGradColorA = keyA;
+        cachedGradColorB = keyB;
         cachedGradCx = cachedCx;
         cachedGradCy = cachedCy;
         gradientRebuildCount++;

@@ -2,6 +2,23 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.8.0] - 2026-12-09
+
+**Orb Mode 3.0 — Auto-Hide Split Wings Default, Settings in Both the Orb Radial Wheel (Top-Split Alongside Toolbar) & Floating Toolbar, Idle Orb Dim Level Slider (20%–95%), Perplexity Sonar / Claude Spark / Gemini Starlight Animations (Keyboard Bar & Orb Perimeter), Long-Tap & Drag Toolbar Button Reordering, and Language Button Hold → Direct `+ Langs` Jump to Gboard Languages.**
+
+### Orb Mode 3.0 — Personalization, Power Controls & AI Animations
+- **Auto-Hide Split Wings Default (`Smart + auto-hide when idle`):** Promoted **Auto-hide** (`ORB_BACKSPACE_CHIP_AUTO`) to the out-of-the-box default (listed #1 in Settings, followed by `Smart`, `Always visible`, and `Off`): stays a clean single Circular Orb on empty boxes or while speaking, blooms `[ ⌫ ]` (left) and `[ ➤ ]` Send / Search / Enter (right) immediately when text is present (existing drafts, cursor taps, dictation commits, or Orb nudges), and gently folds both wings back inside the Orb after `7 s` idle.
+- **Settings in BOTH the Orb Radial Wheel & Floating Voice Toolbar:**
+  - Split the top `12 o'clock` area of the Circular Orb's GTA 5 Radial Wheel cleanly into **`11 o'clock` `Toolbar`** (`Expand Toolbar`) and **`1 o'clock` `Settings`** (`Orb Settings`, opening `RamblerEnhancementsActivity` straight to `Floating Voice Toolbar & Orb`) with gap-free `360°` angle coverage across `0–6` languages (both standard and Quick Actions modes).
+  - Added a dedicated **`⚙` Settings** button (`BTN_SETTINGS`) directly on the Floating Voice Toolbar pill (both Vertical and Horizontal).
+- **Idle Orb Dim Level Slider (`20%`–`95%`):** Added an inline Material `SeekBar` right under **Auto-dim idle Orb** with a live `%` badge (default `72%`, clamped `20%–95%`), scaling idle dimming across the shrunk Orb, visible side wings (`× 0.62`), and docked edge handle (`× 0.94`) — persisted cleanly in Backup & Restore.
+- **Perplexity Sonar, Claude Spark & Gemini Starlight Voice Animations (22 Total Styles — Keyboard Bar + Floating Orb/Toolbar Perimeter):**
+  - Added **3 zero-per-frame-allocation AI-signature animation styles** for **both Listening (voice-reactive) and Processing (thinking)** — **`Perplexity Sonar`** (teal-cyan concentric sonar rings, radar ticks & dual scanning beams), **`Claude Spark`** (warm terracotta 8-ray organic starburst with breathing silk waves), and **`Gemini Starlight`** (iridescent 4-stop blue-violet-cyan-rose flowing ribbon / rotating `SweepGradient` with twinkling 4-point diamond stars) — bringing the suite to **12 Listening + 10 Processing** styles with live previews in both Keyboard Waveform and Orb Border pickers, authentic brand palettes on `HEX_DEFAULT` (and custom/Material You color override support), reduced-motion fallbacks, and brand-matched Commit Sweeps.
+- **Long-Tap & Drag to Rearrange All 8 Floating Voice Toolbar Buttons (`Reorder Mode`):**
+  - Long-press (`420 ms`) any non-hold button (`Settings`, `Flip`, `Shrink`, `Enter`, `Keyboard`, `Mic`, or the drag handle) to enter iOS-style **Reorder Mode** without conflicting with `Backspace` hold-repeat, `Language` hold-for-wheel, or normal toolbar dragging/edge-docking.
+  - While active, drag **any of the 8 buttons (including `Backspace` and `Language`)** along the pill axis to swap live with haptic ticks, tap the `✓` Done badge (or wait `4.5 s` idle) to lock, persist seamlessly across Vertical ↔ Horizontal flips and Backup & Restore, or restore defaults anytime via **Reset toolbar button order** in Settings.
+- **Language Button Long-Press → `+ Langs` Straight to Gboard Languages:** Holding the Floating Voice Toolbar's **Language** button opens the language radial wheel with a dedicated `6 o'clock` **`+ Langs`** wedge (always available even with `0` or `1` enabled languages) that jumps directly to Gboard's native **Languages** screen (`android.view.inputmethod.action.IME_LANGUAGE_SETTINGS` → `SettingsActivity`, with safe fallback) to add or manage keyboards in 1 gesture.
+
 ## [40.7.0] - 2026-12-09
 
 **Orb Mode 2.6 — Smart Dynamic Split Wings (Auto-Appear When Text Is Present, Auto-Hide When Empty or Speaking, Asymmetric Cursor-0 Intelligence, Smooth Behind-Orb Wing Glide, and Optional Idle Auto-Hide).**

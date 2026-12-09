@@ -295,24 +295,47 @@ public final class RamblerFloatingVoiceToolbarTest {
             List<RamblerRadialWheelView.Sector> sectors =
                     RamblerRadialWheelView.buildSectors(RamblerRadialWheelView.MODE_ORB_WHEEL, langs);
 
-            assertEquals("Expected langCount + 2 sectors for N=" + langCount,
-                    langCount + 2, sectors.size());
+            assertEquals("Expected langCount + 3 sectors for N=" + langCount,
+                    langCount + 3, sectors.size());
 
             // Deadzone at center MUST always return -1
             assertEquals(-1, RamblerRadialWheelView.computeSectorIndex(0f, 0f, deadzone, sectors));
             assertEquals(-1, RamblerRadialWheelView.computeSectorIndex(15f, -15f, deadzone, sectors));
 
-            // 12 o'clock (straight up: dx=0, dy=-probeDist) MUST ALWAYS hit Expand Toolbar
-            int topIdx = RamblerRadialWheelView.computeSectorIndex(0f, -probeDist, deadzone, sectors);
-            assertTrue("12 o'clock must hit a sector for N=" + langCount, topIdx >= 0);
-            assertEquals("12 o'clock must be Expand Toolbar for N=" + langCount,
-                    RamblerRadialWheelView.TYPE_EXPAND_TOOLBAR, sectors.get(topIdx).type);
+            // Top area split: 11 o'clock (up-left) = Expand Toolbar, 1 o'clock (up-right) = Orb Settings
+            int topLeftIdx = RamblerRadialWheelView.computeSectorIndex(
+                    -probeDist * 0.42f, -probeDist * 0.91f, deadzone, sectors);
+            assertTrue("11 o'clock must hit a sector for N=" + langCount, topLeftIdx >= 0);
+            assertEquals("11 o'clock must be Expand Toolbar for N=" + langCount,
+                    RamblerRadialWheelView.TYPE_EXPAND_TOOLBAR, sectors.get(topLeftIdx).type);
+
+            int topRightIdx = RamblerRadialWheelView.computeSectorIndex(
+                    probeDist * 0.42f, -probeDist * 0.91f, deadzone, sectors);
+            assertTrue("1 o'clock must hit a sector for N=" + langCount, topRightIdx >= 0);
+            assertEquals("1 o'clock must be Orb Settings for N=" + langCount,
+                    RamblerRadialWheelView.TYPE_OPEN_SETTINGS, sectors.get(topRightIdx).type);
 
             // 6 o'clock (straight down: dx=0, dy=+probeDist) MUST ALWAYS hit Full Keyboard
             int botIdx = RamblerRadialWheelView.computeSectorIndex(0f, probeDist, deadzone, sectors);
             assertTrue("6 o'clock must hit a sector for N=" + langCount, botIdx >= 0);
             assertEquals("6 o'clock must be Full Keyboard for N=" + langCount,
                     RamblerRadialWheelView.TYPE_FULL_KEYBOARD, sectors.get(botIdx).type);
+
+            // Every single degree 0..359 must hit a sector with zero gaps/overlaps!
+            float totalSweep = 0f;
+            for (RamblerRadialWheelView.Sector s : sectors) {
+                totalSweep += s.sweepDeg;
+            }
+            assertEquals("Full 360 degree coverage required for N=" + langCount, 360f, totalSweep, 0.05f);
+            for (int deg = 0; deg < 360; deg++) {
+                double rad = Math.toRadians(deg + 0.37);
+                assertTrue("Degree " + deg + " must hit a sector for N=" + langCount,
+                        RamblerRadialWheelView.computeSectorIndex(
+                                (float) (Math.cos(rad) * probeDist),
+                                (float) (Math.sin(rad) * probeDist),
+                                deadzone,
+                                sectors) >= 0);
+            }
 
             // Every single language sector is reachable at its own midDeg!
             int langHits = 0;
@@ -330,15 +353,25 @@ public final class RamblerFloatingVoiceToolbarTest {
             assertEquals(langCount, langHits);
         }
 
-        // MODE_LANGUAGES_ONLY distributes all languages evenly around 360°
+        // MODE_LANGUAGES_ONLY includes 6 o'clock "+ Langs" alongside all enabled languages around 360°
         List<RamblerVoiceOrbLanguageBridge.LanguageOption> fourLangs = createSampleLanguages(4);
         List<RamblerRadialWheelView.Sector> langOnly = RamblerRadialWheelView.buildSectors(
                 RamblerRadialWheelView.MODE_LANGUAGES_ONLY, fourLangs);
-        assertEquals(4, langOnly.size());
-        for (RamblerRadialWheelView.Sector s : langOnly) {
-            assertEquals(RamblerRadialWheelView.TYPE_LANGUAGE, s.type);
-            assertEquals(90f, s.sweepDeg, 0.01f);
+        assertEquals(5, langOnly.size());
+        assertEquals(RamblerRadialWheelView.TYPE_ADD_LANGUAGES, langOnly.get(0).type);
+        int addIdx = RamblerRadialWheelView.computeSectorIndex(0f, probeDist, deadzone, langOnly);
+        assertEquals("6 o'clock in MODE_LANGUAGES_ONLY must hit + Langs",
+                RamblerRadialWheelView.TYPE_ADD_LANGUAGES, langOnly.get(addIdx).type);
+        for (int i = 1; i < langOnly.size(); i++) {
+            assertEquals(RamblerRadialWheelView.TYPE_LANGUAGE, langOnly.get(i).type);
+            assertEquals(72f, langOnly.get(i).sweepDeg, 0.01f);
         }
+        // Even with 0 enabled languages, MODE_LANGUAGES_ONLY exposes "+ Langs" cleanly
+        List<RamblerRadialWheelView.Sector> zeroLangOnly = RamblerRadialWheelView.buildSectors(
+                RamblerRadialWheelView.MODE_LANGUAGES_ONLY,
+                Collections.<RamblerVoiceOrbLanguageBridge.LanguageOption>emptyList());
+        assertEquals(1, zeroLangOnly.size());
+        assertEquals(RamblerRadialWheelView.TYPE_ADD_LANGUAGES, zeroLangOnly.get(0).type);
     }
 
     @Test
@@ -387,10 +420,19 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertEquals(-1, wheel.getHoveredIndex());
         assertNull(wheel.getHoveredSector());
 
-        // Sliding up onto 12 o'clock of the shifted wheel selects Expand Toolbar!
-        wheel.updatePointer(wheel.getWheelCenterX(), wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.75f);
+        // Sliding up-left onto 11 o'clock of the shifted wheel selects Expand Toolbar!
+        wheel.updatePointer(
+                wheel.getWheelCenterX() - wheel.getEffectiveOuterRadiusPx() * 0.35f,
+                wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.72f);
         assertNotNull(wheel.getHoveredSector());
         assertEquals(RamblerRadialWheelView.TYPE_EXPAND_TOOLBAR, wheel.getHoveredSector().type);
+
+        // Sliding up-right onto 1 o'clock selects Orb Settings!
+        wheel.updatePointer(
+                wheel.getWheelCenterX() + wheel.getEffectiveOuterRadiusPx() * 0.35f,
+                wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.72f);
+        assertNotNull(wheel.getHoveredSector());
+        assertEquals(RamblerRadialWheelView.TYPE_OPEN_SETTINGS, wheel.getHoveredSector().type);
 
         // Rendering wheel on Canvas completes cleanly without crashing
         Bitmap bmp = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888);
@@ -503,13 +545,13 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertEquals(targetLangSector.languageOption.badge, langBackend.active.badge);
         assertEquals(targetLangSector.languageOption.badge, orb.getActiveLanguageBadge());
 
-        // 4. Hold 220ms -> slide UP (12 o'clock) -> release expands back to Full Floating Toolbar!
+        // 4. Hold 220ms -> slide UP-LEFT (11 o'clock) -> release expands back to Full Floating Toolbar!
         t += 500L;
         dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
         ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
         assertTrue(RamblerVoiceOrbRuntime.isRadialWheelOpen());
-        float expandOverlayX = wheel.getWheelCenterX();
-        float expandOverlayY = wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.75f;
+        float expandOverlayX = wheel.getWheelCenterX() - wheel.getEffectiveOuterRadiusPx() * 0.35f;
+        float expandOverlayY = wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.72f;
         float expandLocalX = cx + (expandOverlayX - (orb.getLeft() + cx));
         float expandLocalY = cy + (expandOverlayY - (orb.getTop() + cy));
         dispatchLocalTouch(orb, t, t + 260L, MotionEvent.ACTION_MOVE, expandLocalX, expandLocalY);
@@ -788,13 +830,13 @@ public final class RamblerFloatingVoiceToolbarTest {
                 RamblerVoiceOrbRuntime.isShrunkOrbMode());
         assertEquals("US", langBackend.active.badge);
 
-        // Now hold 220ms again and deliberately slide > 15dp onto 12 o'clock Expand Toolbar -> commits!
+        // Now hold 220ms again and deliberately slide > 15dp onto 11 o'clock Expand Toolbar -> commits!
         t += 500L;
         dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, touchX, touchY);
         ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
         assertTrue(RamblerVoiceOrbRuntime.isRadialWheelOpen());
-        float expandOverlayX = wheel.getWheelCenterX();
-        float expandOverlayY = wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.75f;
+        float expandOverlayX = wheel.getWheelCenterX() - wheel.getEffectiveOuterRadiusPx() * 0.35f;
+        float expandOverlayY = wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.72f;
         float downOverlayX = orb.getLeft() + touchX;
         float downOverlayY = orb.getTop() + touchY;
         float moveX = touchX + (expandOverlayX - downOverlayX);
@@ -826,14 +868,18 @@ public final class RamblerFloatingVoiceToolbarTest {
         FrameLayout.LayoutParams widgetLp = (FrameLayout.LayoutParams) toolbar.getLayoutParams();
         assertEquals(Gravity.TOP | Gravity.LEFT, widgetLp.gravity);
 
-        // P2 #14: Holding Language button with 0 enabled languages must NOT stick wheelOpen = true
+        // Holding Language button with 0 enabled languages opens "+ Langs" wheel and closes cleanly on center release
         RectF langRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_LANGUAGE);
         long t = SystemClock.uptimeMillis();
         dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, langRect.centerX(), langRect.centerY());
         ShadowLooper.idleMainLooper(260L, TimeUnit.MILLISECONDS);
+        assertTrue("0-language wheel should open with + Langs wedge", RamblerVoiceOrbRuntime.isRadialWheelOpen());
+        assertEquals(1, RamblerVoiceOrbRuntime.getRadialWheelViewForTesting().getSectorsForTesting().size());
+        assertEquals(RamblerRadialWheelView.TYPE_ADD_LANGUAGES,
+                RamblerVoiceOrbRuntime.getRadialWheelViewForTesting().getSectorsForTesting().get(0).type);
+        dispatchLocalTouch(toolbar, t, t + 280L, MotionEvent.ACTION_UP, langRect.centerX(), langRect.centerY());
         assertFalse(RamblerVoiceOrbRuntime.isRadialWheelOpen());
         assertFalse(toolbar.isWheelOpenForTesting());
-        dispatchLocalTouch(toolbar, t, t + 280L, MotionEvent.ACTION_UP, langRect.centerX(), langRect.centerY());
 
         // P1 #3: Shrink-to-orb 1-time hint pill MUST also use explicit Gravity.TOP | Gravity.LEFT
         tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SHRINK);
@@ -1032,10 +1078,10 @@ public final class RamblerFloatingVoiceToolbarTest {
         FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
 
-        // Place Circular Orb on the RIGHT edge of screen; default v40.7.0 mode is Smart (text-aware)
+        // Place Circular Orb on the RIGHT edge of screen; default v40.8.0 mode is Auto-hide ("auto")
         RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
         RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.96f, 0.50f);
-        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
                 RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
         // Explicitly test Auto (Smart + auto-hide when idle) lifecycle first
         RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
@@ -1179,23 +1225,27 @@ public final class RamblerFloatingVoiceToolbarTest {
         for (int langCount = 0; langCount <= 6; langCount++) {
             List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs = createSampleLanguages(langCount);
 
-            // Standard mode (includeQuickActions = false) stays completely unchanged
+            // Standard mode (includeQuickActions = false): Top-split Toolbar + Settings + Keyboard + langs
             List<RamblerRadialWheelView.Sector> standard =
                     RamblerRadialWheelView.buildSectors(RamblerRadialWheelView.MODE_ORB_WHEEL, langs, false);
-            assertEquals(langCount + 2, standard.size());
+            assertEquals(langCount + 3, standard.size());
             for (RamblerRadialWheelView.Sector s : standard) {
                 assertNotEquals(RamblerRadialWheelView.ACTION_UNDO_LAST, s.type);
                 assertNotEquals(RamblerRadialWheelView.ACTION_SEND_ENTER, s.type);
             }
 
-            // Quick Actions mode (includeQuickActions = true): Expand 12h, Keyboard 6h, Undo lower-left, Send lower-right
+            // Quick Actions mode (includeQuickActions = true): Toolbar 11h, Settings 1h, Keyboard 6h, Undo lower-left, Send lower-right
             List<RamblerRadialWheelView.Sector> qa =
                     RamblerRadialWheelView.buildSectors(RamblerRadialWheelView.MODE_ORB_WHEEL, langs, true);
-            assertEquals("Expected langCount + 4 sectors for N=" + langCount, langCount + 4, qa.size());
+            assertEquals("Expected langCount + 5 sectors for N=" + langCount, langCount + 5, qa.size());
 
             assertEquals(-1, RamblerRadialWheelView.computeSectorIndex(0f, 0f, deadzone, qa));
-            int topIdx = RamblerRadialWheelView.computeSectorIndex(0f, -probeDist, deadzone, qa);
-            assertEquals(RamblerRadialWheelView.ACTION_EXPAND_TOOLBAR, qa.get(topIdx).type);
+            int topLeftIdx = RamblerRadialWheelView.computeSectorIndex(
+                    -probeDist * 0.42f, -probeDist * 0.91f, deadzone, qa);
+            assertEquals(RamblerRadialWheelView.ACTION_EXPAND_TOOLBAR, qa.get(topLeftIdx).type);
+            int topRightIdx = RamblerRadialWheelView.computeSectorIndex(
+                    probeDist * 0.42f, -probeDist * 0.91f, deadzone, qa);
+            assertEquals(RamblerRadialWheelView.ACTION_OPEN_SETTINGS, qa.get(topRightIdx).type);
             int botIdx = RamblerRadialWheelView.computeSectorIndex(0f, probeDist, deadzone, qa);
             assertEquals(RamblerRadialWheelView.ACTION_FULL_KEYBOARD, qa.get(botIdx).type);
 
@@ -1247,7 +1297,7 @@ public final class RamblerFloatingVoiceToolbarTest {
                 createSampleLanguages(3),
                 "\u09ac\u09be\u0982\u09b2\u09be",
                 true));
-        assertEquals(7, wheelView.getSectorsForTesting().size());
+        assertEquals(8, wheelView.getSectorsForTesting().size());
         Bitmap wheelBmp = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888);
         wheelView.draw(new Canvas(wheelBmp));
 
@@ -1400,6 +1450,9 @@ public final class RamblerFloatingVoiceToolbarTest {
                 RamblerWaveformSettings.LISTENING_AURORA_WAVE,
                 RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
                 RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+                RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+                RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+                RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
                 RamblerWaveformSettings.LISTENING_STOCK,
                 RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
         };
@@ -1419,7 +1472,10 @@ public final class RamblerFloatingVoiceToolbarTest {
                 RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
                 RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
                 RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
-                RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER
+                RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+                RamblerWaveformSettings.PROCESSING_PERPLEXITY_SONAR,
+                RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+                RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT
         };
         for (String style : processingStyles) {
             RamblerWaveformSettings.SettingsSnapshot snap =
@@ -2145,6 +2201,11 @@ public final class RamblerFloatingVoiceToolbarTest {
         RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.50f, 0.50f);
         RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, true);
         RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, true);
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
+        // Explicitly select Smart mode to verify non-auto-hiding Smart lifecycle below
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART);
         assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                 RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
 
@@ -2431,5 +2492,218 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertEquals(0f, bsChip.getTranslationX(), 0.5f);
         assertEquals(1.0f, bsChip.getAlpha(), 0.02f);
         dialog.dismiss();
+    }
+
+    @Test
+    public void orbMode30AutoHideDefaultDimSliderSettingsWheelAddLanguagesAndToolbarReorder() throws Exception {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+
+        final List<android.content.Intent> launchedIntents = new java.util.ArrayList<android.content.Intent>();
+        RamblerVoiceOrbRuntime.setActivityLaunchHookForTesting(new RamblerVoiceOrbRuntime.ActivityLaunchHook() {
+            @Override
+            public boolean launch(Context ctx, android.content.Intent intent) {
+                launchedIntents.add(intent);
+                return true;
+            }
+        });
+        try {
+            // 1. Default chip mode is Auto-hide ("auto"), default dim alpha is 0.72f, default order has 8 buttons
+            assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                    RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
+            assertEquals(0.72f, RamblerEnhancementsSettings.readOrbIdleDimAlpha(app), 0.001f);
+            assertEquals(8, RamblerEnhancementsSettings.parseToolbarButtonOrderIds(
+                    RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(app)).length);
+
+            // Custom dim level slider (35%) persists and drives Orb + wings + edge handle idle dimming
+            RamblerEnhancementsSettings.writeOrbIdleDimAlpha(app, 0.35f);
+            assertEquals(0.35f, RamblerEnhancementsSettings.readOrbIdleDimAlpha(app), 0.001f);
+            RamblerEnhancementsSettings.writeOrbIdleDimAlpha(app, 0.05f); // clamps to 0.20f
+            assertEquals(0.20f, RamblerEnhancementsSettings.readOrbIdleDimAlpha(app), 0.001f);
+            RamblerEnhancementsSettings.writeOrbIdleDimAlpha(app, 0.38f);
+
+            // 2. Open Floating Voice Toolbar & test Settings button (BTN_SETTINGS)
+            TestImeHarness ime = createImeHarness(1080, 2400);
+            ime.ic.committedTextBuffer.append("draft");
+            RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+            ShadowLooper.idleMainLooper();
+            measureAndLayoutOverlay(ime);
+
+            RamblerFloatingVoiceToolbarView toolbar = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+            assertNotNull(toolbar);
+            assertFalse(toolbar.isShrunk());
+            assertTrue("Toolbar must allocate non-empty hit rect for BTN_SETTINGS",
+                    !toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_SETTINGS).isEmpty());
+
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
+            ShadowLooper.idleMainLooper();
+            assertEquals("Tapping Toolbar Settings gear must launch RamblerEnhancementsActivity",
+                    1, launchedIntents.size());
+            assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
+                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+            launchedIntents.clear();
+
+            // 3. Long-press Language button -> slide down to 6 o'clock "+ Langs" -> launches Gboard Languages tab!
+            RectF langRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_LANGUAGE);
+            long t = SystemClock.uptimeMillis();
+            dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, langRect.centerX(), langRect.centerY());
+            ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
+            assertTrue("Holding Toolbar Language button must open language radial wheel",
+                    RamblerVoiceOrbRuntime.isRadialWheelOpen());
+            RamblerRadialWheelView wheel = RamblerVoiceOrbRuntime.getRadialWheelViewForTesting();
+            assertNotNull(wheel);
+            float addOverlayX = wheel.getWheelCenterX();
+            float addOverlayY = wheel.getWheelCenterY() + wheel.getEffectiveOuterRadiusPx() * 0.75f;
+            float downOverlayX = toolbar.getLeft() + langRect.centerX();
+            float downOverlayY = toolbar.getTop() + langRect.centerY();
+            float addLocalX = langRect.centerX() + (addOverlayX - downOverlayX);
+            float addLocalY = langRect.centerY() + (addOverlayY - downOverlayY);
+            dispatchLocalTouch(toolbar, t, t + 260L, MotionEvent.ACTION_MOVE, addLocalX, addLocalY);
+            assertNotNull(wheel.getHoveredSector());
+            assertEquals("6 o'clock on Language wheel must select + Langs",
+                    RamblerRadialWheelView.TYPE_ADD_LANGUAGES, wheel.getHoveredSector().type);
+            dispatchLocalTouch(toolbar, t, t + 290L, MotionEvent.ACTION_UP, addLocalX, addLocalY);
+            ShadowLooper.idleMainLooper();
+            assertEquals("Releasing on + Langs must launch Gboard IME_LANGUAGE_SETTINGS intent",
+                    1, launchedIntents.size());
+            assertEquals("android.view.inputmethod.action.IME_LANGUAGE_SETTINGS",
+                    launchedIntents.get(0).getAction());
+            assertEquals("com.google.android.apps.inputmethod.latin.preference.SettingsActivity",
+                    launchedIntents.get(0).getComponent().getClassName());
+            launchedIntents.clear();
+
+            // 4. Long-tap & drag Reorder Mode on Floating Voice Toolbar (including moving Backspace & Language!)
+            int[] initialOrder = toolbar.getButtonOrder();
+            assertEquals(RamblerFloatingVoiceToolbarView.BTN_MIC, initialOrder[0]);
+            assertEquals(RamblerFloatingVoiceToolbarView.BTN_BACKSPACE, initialOrder[1]);
+            RectF settingsRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_SETTINGS);
+            RectF micRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_MIC);
+            t = SystemClock.uptimeMillis();
+            dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, settingsRect.centerX(), settingsRect.centerY());
+            ShadowLooper.idleMainLooper(RamblerFloatingVoiceToolbarView.REORDER_HOLD_DELAY_MS + 40L,
+                    TimeUnit.MILLISECONDS);
+            assertTrue("Long-pressing Settings button for 420ms must enter Reorder Mode",
+                    toolbar.isReorderMode());
+            // Drag Settings all the way up to slot 0 (Mic's position)
+            dispatchLocalTouch(toolbar, t, t + 500L, MotionEvent.ACTION_MOVE,
+                    settingsRect.centerX(), micRect.centerY() - 4f);
+            dispatchLocalTouch(toolbar, t, t + 540L, MotionEvent.ACTION_UP,
+                    settingsRect.centerX(), micRect.centerY() - 4f);
+            ShadowLooper.idleMainLooper();
+            int[] reordered = toolbar.getButtonOrder();
+            assertEquals("Settings button must now sit at slot 0 after drag-reorder",
+                    RamblerFloatingVoiceToolbarView.BTN_SETTINGS, reordered[0]);
+            assertTrue("Reordered sequence must persist to SharedPreferences",
+                    RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(app).startsWith("settings,"));
+
+            // While still in Reorder Mode, drag Backspace down past Enter -> succeeds with zero backspace delete!
+            int deletesBefore = ime.ic.deleteCount;
+            RectF bsRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_BACKSPACE);
+            RectF enterRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_ENTER);
+            t = SystemClock.uptimeMillis();
+            dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, bsRect.centerX(), bsRect.centerY());
+            dispatchLocalTouch(toolbar, t, t + 40L, MotionEvent.ACTION_MOVE, bsRect.centerX(), enterRect.centerY() + 4f);
+            dispatchLocalTouch(toolbar, t, t + 80L, MotionEvent.ACTION_UP, bsRect.centerX(), enterRect.centerY() + 4f);
+            ShadowLooper.idleMainLooper();
+            assertEquals("Dragging Backspace in Reorder Mode must NOT fire character deletions",
+                    deletesBefore, ime.ic.deleteCount);
+
+            // Tapping drag handle (✓ Done badge) exits Reorder Mode immediately
+            RectF handleRect = toolbar.getButtonBoundsForTesting(RamblerFloatingVoiceToolbarView.BTN_DRAG_HANDLE);
+            t = SystemClock.uptimeMillis();
+            dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, handleRect.centerX(), handleRect.centerY());
+            dispatchLocalTouch(toolbar, t, t + 30L, MotionEvent.ACTION_UP, handleRect.centerX(), handleRect.centerY());
+            assertFalse("Tapping ✓ Done handle must exit Reorder Mode", toolbar.isReorderMode());
+
+            // Render reordered Vertical & Horizontal toolbars cleanly on Canvas
+            Bitmap vBmp = Bitmap.createBitmap(
+                    Math.max(1, toolbar.getWidth()), Math.max(1, toolbar.getHeight()), Bitmap.Config.ARGB_8888);
+            toolbar.draw(new Canvas(vBmp));
+
+            // Reset button order via settings + live runtime refresh restores default immediately
+            RamblerEnhancementsSettings.resetFloatingToolbarButtonOrder(app);
+            RamblerVoiceOrbRuntime.refreshToolbarButtonOrderFromSettings(app);
+            ShadowLooper.idleMainLooper();
+            assertEquals(RamblerFloatingVoiceToolbarView.BTN_MIC, toolbar.getButtonOrder()[0]);
+
+            // 5. Shrink to Circular Orb onto existing text "draft" -> default Auto-hide blooms wings immediately,
+            //    then folds after 7s idle, AND dims Orb to configured 38% dim slider value after 5s!
+            tapButton(toolbar, RamblerFloatingVoiceToolbarView.BTN_SHRINK);
+            ShadowLooper.idleMainLooper();
+            measureAndLayoutOverlay(ime);
+            assertTrue(RamblerVoiceOrbRuntime.isShrunkOrbMode());
+            View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+            View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+            assertEquals("Default Auto-hide must bloom ⌫ wing immediately when shrinking onto existing draft",
+                    View.VISIBLE, bsChip.getVisibility());
+            assertEquals("Default Auto-hide must bloom ➤ wing immediately when shrinking onto existing draft",
+                    View.VISIBLE, sendChip.getVisibility());
+
+            // After 5.2s idle -> Orb dims to custom 0.38f slider level (and wings to 0.38f * 0.62f)!
+            ShadowLooper.idleMainLooper(5300L, TimeUnit.MILLISECONDS);
+            assertEquals("Orb must dim to custom 38% slider alpha after 5s idle",
+                    0.38f, toolbar.getAlpha(), 0.03f);
+            // After 7.2s idle -> Auto-hide folds wings away cleanly!
+            ShadowLooper.idleMainLooper(2200L, TimeUnit.MILLISECONDS);
+            assertEquals("Default Auto-hide must fold ⌫ wing after 7s idle", View.GONE, bsChip.getVisibility());
+            assertEquals("Default Auto-hide must fold ➤ wing after 7s idle", View.GONE, sendChip.getVisibility());
+
+            // 6. Orb Radial Wheel 1 o'clock (top-right) opens Settings directly!
+            t = SystemClock.uptimeMillis();
+            float orbCx = toolbar.getWidth() * 0.5f;
+            float orbCy = toolbar.getHeight() * 0.5f;
+            dispatchLocalTouch(toolbar, t, t, MotionEvent.ACTION_DOWN, orbCx, orbCy);
+            ShadowLooper.idleMainLooper(240L, TimeUnit.MILLISECONDS);
+            assertTrue(RamblerVoiceOrbRuntime.isRadialWheelOpen());
+            float setOverlayX = wheel.getWheelCenterX() + wheel.getEffectiveOuterRadiusPx() * 0.35f;
+            float setOverlayY = wheel.getWheelCenterY() - wheel.getEffectiveOuterRadiusPx() * 0.72f;
+            float orbDownOverlayX = toolbar.getLeft() + orbCx;
+            float orbDownOverlayY = toolbar.getTop() + orbCy;
+            float setLocalX = orbCx + (setOverlayX - orbDownOverlayX);
+            float setLocalY = orbCy + (setOverlayY - orbDownOverlayY);
+            dispatchLocalTouch(toolbar, t, t + 260L, MotionEvent.ACTION_MOVE, setLocalX, setLocalY);
+            assertNotNull(wheel.getHoveredSector());
+            assertEquals("1 o'clock on Orb Radial Wheel must hover Settings",
+                    RamblerRadialWheelView.TYPE_OPEN_SETTINGS, wheel.getHoveredSector().type);
+            dispatchLocalTouch(toolbar, t, t + 290L, MotionEvent.ACTION_UP, setLocalX, setLocalY);
+            ShadowLooper.idleMainLooper();
+            assertEquals("Releasing on 1 o'clock Settings wedge must launch Orb Settings",
+                    1, launchedIntents.size());
+            assertEquals(RamblerEnhancementsActivity.SECTION_VOICE_ORB,
+                    launchedIntents.get(0).getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+
+            // 7. Backup & Restore round-trip of orbIdleDimAlpha, floatingToolbarButtonOrder & AI waveform styles
+            RamblerEnhancementsSettings.writeOrbIdleDimAlpha(app, 0.45f);
+            RamblerEnhancementsSettings.writeFloatingToolbarButtonOrder(
+                    app, "settings,mic,backspace,enter,language,flip,shrink,keyboard");
+            RamblerWaveformSettings.writeListeningStyle(
+                    app, RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT);
+            RamblerWaveformSettings.writeProcessingStyle(
+                    app, RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK);
+            RamblerWaveformSettings.writeOrbBorderFollowsWaveform(app, false);
+            RamblerWaveformSettings.writeOrbListeningStyle(
+                    app, RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR);
+            RamblerWaveformSettings.writeOrbProcessingStyle(
+                    app, RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT);
+
+            String exported = RamblerBackupManager.exportJson(app);
+            RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
+            RamblerWaveformSettings.preferencesOrNull(app).edit().clear().commit();
+            RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, exported);
+            assertTrue("Backup import must succeed: " + res.message, res.success);
+            assertEquals(0.45f, RamblerEnhancementsSettings.readOrbIdleDimAlpha(app), 0.001f);
+            assertEquals("settings,mic,backspace,enter,language,flip,shrink,keyboard",
+                    RamblerEnhancementsSettings.readFloatingToolbarButtonOrder(app));
+            assertEquals(RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+                    RamblerWaveformSettings.snapshot(app).getListeningStyle());
+            assertEquals(RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK,
+                    RamblerWaveformSettings.snapshot(app).getProcessingStyle());
+            assertEquals(RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+                    RamblerWaveformSettings.orbCustomSnapshot(app).getListeningStyle());
+            assertEquals(RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT,
+                    RamblerWaveformSettings.orbCustomSnapshot(app).getProcessingStyle());
+        } finally {
+            RamblerVoiceOrbRuntime.setActivityLaunchHookForTesting(null);
+        }
     }
 }
