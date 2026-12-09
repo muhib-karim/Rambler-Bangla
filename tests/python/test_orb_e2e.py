@@ -45,6 +45,16 @@ class OrbE2eHelperTests(unittest.TestCase):
         ns = orb_e2e.parse_nodes(xml)
         self.assertEqual(orb_e2e.count_qwerty_keys(ns), 3)
         self.assertEqual(orb_e2e.extract_mode_pills(ns), ["MIX · Bangla + English"])
+        self.assertIsNone(orb_e2e.find_system_anr_action(ns))
+
+        anr_xml = """<hierarchy rotation="0">
+          <node package="android" text="Pixel Launcher isn't responding" content-desc="" class="android.widget.TextView" bounds="[137,1033][943,1100]" />
+          <node package="android" text="Close app" content-desc="" class="android.widget.Button" bounds="[71,1141][1009,1273]" />
+          <node package="android" text="Wait" content-desc="" class="android.widget.Button" bounds="[71,1273][1009,1405]" />
+        </hierarchy>"""
+        anr_btn = orb_e2e.find_system_anr_action(orb_e2e.parse_nodes(anr_xml))
+        self.assertIsNotNone(anr_btn)
+        self.assertEqual(anr_btn["text"], "Close app")
 
     def test_logcat_error_scanner_detects_fatal_anr_and_art_errors(self):
         clean = "12-09 01:00:00.000  1000  1000 I RamblerVoiceOrb: entered floating mode\n"

@@ -293,27 +293,64 @@ def finish(code):
     sys.exit(code)
 
 
+def find_system_anr_action(ns):
+    if not find_node(ns, r"(isn't responding|keeps stopping)"):
+        return None
+    return (
+        find_node(ns, r"^Close app$", fields=("text",))
+        or find_node(ns, r"^Wait$", fields=("text",))
+        or find_node(ns, r"^OK$", fields=("text",))
+    )
+
+
+def dismiss_system_dialogs(ns, prefix="dismiss-dialog", max_attempts=4):
+    for attempt in range(max_attempts):
+        btn = find_system_anr_action(ns)
+        if not btn:
+            return ns
+        log("dismissing system dialog via:", btn["text"])
+        tap(btn["cx"], btn["cy"], wait=1.5)
+        ns = parse_nodes(snap("%s-%d" % (prefix, attempt)))
+    return ns
+
+
 def configure_orb_settings():
     """Verify v40.5.0 Orb settings screen and set quick chips to Always visible."""
     adb("root")
     time.sleep(2)
     adb("wait-for-device")
-    out = adb(
+    adb("shell settings put secure anr_show_background 0")
+    adb("shell wm dismiss-keyguard")
+    # Clear any cold-boot system ANR dialog (e.g. Pixel Launcher) before launching settings
+    boot_ns = parse_nodes(snap("pre-launch"))
+    dismiss_system_dialogs(boot_ns, prefix="pre-launch-anr")
+
+    launch_cmd = (
         "shell am start -W -n %s/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity "
         "--es section voice_orb" % PKG
     )
+    out = adb(launch_cmd)
     log("orb_settings_launch:", out.strip().replace("\n", " | "))
     if re.search(r"(Error type|SecurityException|Exception occurred|unable to resolve intent)", out):
         fail(1, "Failed to launch RamblerEnhancementsActivity voice_orb section")
     time.sleep(2.5)
-    ns = parse_nodes(snap("orb-settings"))
+    ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings")), prefix="orb-settings-anr")
+    if not any(n["pkg"] == PKG for n in ns):
+        adb(launch_cmd)
+        time.sleep(2.5)
+        ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-relaunch")), prefix="orb-settings-anr2")
+
     chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
-    if not chips_row:
-        # Scroll down once in case preview card takes the upper viewport
-        w, h = get_screen_size()
+    w, h = get_screen_size()
+    for scroll_idx in range(5):
+        if chips_row:
+            break
         adb("shell input swipe %d %d %d %d 350" % (w // 2, int(h * 0.78), w // 2, int(h * 0.25)))
         time.sleep(1.0)
-        ns = parse_nodes(snap("orb-settings-scrolled"))
+        ns = dismiss_system_dialogs(
+            parse_nodes(snap("orb-settings-scrolled-%d" % scroll_idx)),
+            prefix="orb-scroll-anr",
+        )
         chips_row = find_node(ns, r"Orb quick chips", pkg=PKG)
     RESULTS["orb_settings_controls_visible"] = bool(chips_row)
     if not chips_row:
@@ -323,12 +360,12 @@ def configure_orb_settings():
     RESULTS["orb_edge_snap_toggle_visible"] = bool(find_node(ns, r"Magnetic edge snap", pkg=PKG))
 
     tap(chips_row["cx"], chips_row["cy"], wait=1.0)
-    dlg_ns = parse_nodes(snap("orb-chips-dialog"))
+    dlg_ns = dismiss_system_dialogs(parse_nodes(snap("orb-chips-dialog")), prefix="orb-dlg-anr")
     always_opt = find_node(dlg_ns, r"^Always visible$")
     if not always_opt:
         fail(1, "'Always visible' option missing in Orb backspace chip dialog")
     tap(always_opt["cx"], always_opt["cy"], wait=1.0)
-    after_ns = parse_nodes(snap("orb-settings-always"))
+    after_ns = dismiss_system_dialogs(parse_nodes(snap("orb-settings-always")), prefix="orb-always-anr")
     RESULTS["orb_chips_set_always"] = bool(find_node(after_ns, r"^Always$", pkg=PKG))
     if not RESULTS["orb_chips_set_always"]:
         fail(1, "Orb quick chips did not update to 'Always'")
@@ -339,7 +376,7 @@ def try_enable_bangla_keyboards():
     try:
         adb("shell monkey -p %s -c android.intent.category.LAUNCHER 1" % PKG)
         time.sleep(3.5)
-        ns = parse_nodes(snap("gboard-settings-home"))
+        ns = dismiss_system_dialogs(parse_nodes(snap("gboard-settings-home")), prefix="gboard-home-anr")
         # Dismiss onboarding Done/Skip if shown
         for _ in range(3):
             if find_node(ns, r"^Languages$"):
