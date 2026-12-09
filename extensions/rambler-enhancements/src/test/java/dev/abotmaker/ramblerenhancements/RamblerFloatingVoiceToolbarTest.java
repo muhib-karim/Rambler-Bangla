@@ -1032,12 +1032,12 @@ public final class RamblerFloatingVoiceToolbarTest {
         FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
         RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
 
-        // Place Circular Orb on the RIGHT edge of screen; default v40.6.0 mode is Always Ready
+        // Place Circular Orb on the RIGHT edge of screen; default v40.7.0 mode is Smart (text-aware)
         RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
         RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.96f, 0.50f);
-        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                 RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
-        // Explicitly test Auto (After dictation) lifecycle first
+        // Explicitly test Auto (Smart + auto-hide when idle) lifecycle first
         RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
                 app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO);
         assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
@@ -1053,11 +1053,12 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertNotNull(orb);
         assertNotNull(chip);
 
-        // Auto mode: hidden while Orb is idle
+        // Auto mode: hidden while Orb is idle on an empty box
         assertEquals("Auto mode must hide backspace chip while Orb is idle",
                 View.GONE, chip.getVisibility());
 
         // Dictation commit -> pops in on INWARD (LEFT) side of right-docked Orb!
+        ime.ic.committedTextBuffer.append("hello world");
         RamblerVoiceOrbRuntime.onDictationCommitted();
         ShadowLooper.idleMainLooper();
         measureAndLayoutOverlay(ime);
@@ -1640,6 +1641,9 @@ public final class RamblerFloatingVoiceToolbarTest {
         int lastEditorAction = EditorInfo.IME_ACTION_NONE;
         boolean enterKeySent = false;
         final StringBuilder committedTextBuffer = new StringBuilder();
+        final StringBuilder textAfterCursorBuffer = new StringBuilder();
+        String selectedTextOverride = null;
+        boolean returnNullText = false;
 
         RecordingInputConnection(View targetView) {
             super(targetView, false);
@@ -1647,16 +1651,31 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         @Override
         public CharSequence getSelectedText(int flags) {
-            return null;
+            return selectedTextOverride;
         }
 
         @Override
         public CharSequence getTextBeforeCursor(int n, int flags) {
+            if (returnNullText) {
+                return null;
+            }
             if (n <= 0 || committedTextBuffer.length() == 0) {
                 return "";
             }
             int start = Math.max(0, committedTextBuffer.length() - n);
             return committedTextBuffer.substring(start);
+        }
+
+        @Override
+        public CharSequence getTextAfterCursor(int n, int flags) {
+            if (returnNullText) {
+                return null;
+            }
+            if (n <= 0 || textAfterCursorBuffer.length() == 0) {
+                return "";
+            }
+            int end = Math.min(textAfterCursorBuffer.length(), n);
+            return textAfterCursorBuffer.substring(0, end);
         }
 
         @Override
@@ -1964,6 +1983,8 @@ public final class RamblerFloatingVoiceToolbarTest {
 
         TestImeHarness ime = createImeHarness(1080, 2400);
         ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+        // Seed existing draft text so default Smart Dynamic Split Wings bloom immediately without dictation
+        ime.ic.committedTextBuffer.append("hello world");
         RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
         ShadowLooper.idleMainLooper();
         measureAndLayoutOverlay(ime);
@@ -1972,12 +1993,17 @@ public final class RamblerFloatingVoiceToolbarTest {
         View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
         View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
         View handle = RamblerVoiceOrbRuntime.getEdgeHandleViewForTesting();
+        FrameLayout overlay = RamblerVoiceOrbRuntime.getOverlayContainerForTesting();
         assertNotNull(orb);
         assertNotNull(bsChip);
         assertNotNull(sendChip);
         assertNotNull(handle);
+        assertNotNull(overlay);
+        assertTrue("Split wings must sit underneath the Circular Orb for clean behind-Orb wing glide",
+                overlay.indexOfChild(bsChip) < overlay.indexOfChild(orb)
+                        && overlay.indexOfChild(sendChip) < overlay.indexOfChild(orb));
 
-        // 1. Default Always-Ready Split Wings: [ ⌫ ] ( 🎙️ ) [ ➤ ] immediately visible without dictation!
+        // 1. Default Smart Split Wings: [ ⌫ ] ( 🎙️ ) [ ➤ ] immediately visible on existing text without dictation!
         assertEquals(View.VISIBLE, bsChip.getVisibility());
         assertEquals(View.VISIBLE, sendChip.getVisibility());
         assertEquals(View.GONE, handle.getVisibility());
@@ -2109,5 +2135,301 @@ public final class RamblerFloatingVoiceToolbarTest {
         assertFalse("Starting voice dictation while docked must auto-undock",
                 RamblerVoiceOrbRuntime.isEdgeDocked());
         assertEquals(View.VISIBLE, orb.getVisibility());
+    }
+
+    @Test
+    public void orbMode26SmartDynamicSplitWingsLifecycleAndAsymmetricStates() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.50f, 0.50f);
+        RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, true);
+        RamblerEnhancementsSettings.writeOrbIdleDimEnabled(app, true);
+        assertEquals(RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
+                RamblerEnhancementsSettings.readOrbBackspaceChipMode(app));
+
+        TestImeHarness ime = createImeHarness(1080, 2400);
+        ime.editorInfo.imeOptions = EditorInfo.IME_ACTION_SEND;
+
+        // 1. Empty text box -> clean single Circular Orb (BOTH wings hidden, touchableRects == 1)!
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(app);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+
+        RamblerFloatingVoiceToolbarView orb = RamblerVoiceOrbRuntime.getToolbarViewForTesting();
+        View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertNotNull(orb);
+        assertNotNull(bsChip);
+        assertNotNull(sendChip);
+        assertEquals("Empty box must hide left ⌫ wing in Smart mode", View.GONE, bsChip.getVisibility());
+        assertEquals("Empty box must hide right ➤ wing in Smart mode", View.GONE, sendChip.getVisibility());
+        InputMethodService.Insets emptyInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, emptyInsets);
+        assertEquals("Empty box must only intercept touches over the Circular Orb",
+                1, RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting().size());
+
+        // 2. Text enters box (e.g. cursor/typing/existing draft) -> BOTH wings auto-appear symmetrically!
+        ime.ic.committedTextBuffer.append("hi");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 2, 2);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertEquals("Non-empty box must show left ⌫ wing", View.VISIBLE, bsChip.getVisibility());
+        assertEquals("Non-empty box must show right ➤ wing", View.VISIBLE, sendChip.getVisibility());
+        InputMethodService.Insets bothInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, bothInsets);
+        assertEquals("Both wings visible -> 3 touchable rects (Orb + ⌫ + ➤)",
+                3, RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting().size());
+
+        // 3. Asymmetric intelligence: cursor at index 0 before text ("|hi") -> hide ⌫, keep ➤ on RIGHT!
+        ime.ic.committedTextBuffer.setLength(0);
+        ime.ic.textAfterCursorBuffer.append("hi");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        measureAndLayoutOverlay(ime);
+        assertEquals("Cursor at index 0 must hide unusable left ⌫ wing", View.GONE, bsChip.getVisibility());
+        assertEquals("Cursor at index 0 with text after must still show right ➤ wing",
+                View.VISIBLE, sendChip.getVisibility());
+        FrameLayout.LayoutParams orbLp = (FrameLayout.LayoutParams) orb.getLayoutParams();
+        FrameLayout.LayoutParams sendLp = (FrameLayout.LayoutParams) sendChip.getLayoutParams();
+        assertTrue("Right-only ➤ wing must remain strictly to the right of the Orb",
+                sendLp.leftMargin >= orbLp.leftMargin + orb.getWidth() - 2);
+        InputMethodService.Insets rightOnlyInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(ime.service, rightOnlyInsets);
+        assertEquals("Right-only wing -> 2 touchable rects (Orb + ➤)",
+                2, RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting().size());
+
+        // 4. Selecting text at index 0 ("[hi]") -> ⌫ glides right back out!
+        ime.ic.selectedTextOverride = "hi";
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 2);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Active text selection must show ⌫ wing even at start=0",
+                View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+        ime.ic.selectedTextOverride = null;
+        ime.ic.textAfterCursorBuffer.setLength(0);
+        ime.ic.committedTextBuffer.append("hi");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 2, 2);
+        ShadowLooper.idleMainLooper();
+
+        // 5. Voice listening & processing -> BOTH wings fold away cleanly, then restore on onVoiceStop!
+        RamblerVoiceOrbRuntime.onVoiceSessionStart();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Listening must hide ⌫ wing in Smart mode", View.GONE, bsChip.getVisibility());
+        assertEquals("Listening must hide ➤ wing in Smart mode", View.GONE, sendChip.getVisibility());
+        RamblerVoiceOrbRuntime.onVoiceProcessing();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, bsChip.getVisibility());
+        assertEquals(View.GONE, sendChip.getVisibility());
+        RamblerVoiceOrbRuntime.onVoiceStop();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Stopping voice with text still in box must restore ⌫ wing",
+                View.VISIBLE, bsChip.getVisibility());
+        assertEquals("Stopping voice with text still in box must restore ➤ wing",
+                View.VISIBLE, sendChip.getVisibility());
+
+        // 6. Tapping ➤ Send when app clears box -> BOTH wings immediately fold away!
+        long t = SystemClock.uptimeMillis();
+        ime.ic.committedTextBuffer.setLength(0);
+        dispatchLocalTouch(sendChip, t, t, MotionEvent.ACTION_DOWN, sendChip.getWidth() * 0.5f, sendChip.getHeight() * 0.5f);
+        dispatchLocalTouch(sendChip, t, t + 25L, MotionEvent.ACTION_UP, sendChip.getWidth() * 0.5f, sendChip.getHeight() * 0.5f);
+        ShadowLooper.idleMainLooper(120L, TimeUnit.MILLISECONDS);
+        assertEquals(EditorInfo.IME_ACTION_SEND, ime.ic.lastEditorAction);
+        assertEquals("Send clearing the box must auto-hide ⌫ wing", View.GONE, bsChip.getVisibility());
+        assertEquals("Send clearing the box must auto-hide ➤ wing", View.GONE, sendChip.getVisibility());
+
+        // 7. Backspacing down to empty ("a" -> "") -> stays stable while thumb holds, folds cleanly on release!
+        ime.ic.committedTextBuffer.append("a");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 1, 1);
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(bsChip, t, t, MotionEvent.ACTION_DOWN, bsChip.getWidth() * 0.5f, bsChip.getHeight() * 0.5f);
+        // Simulate onUpdateSelection(0, 0) arriving while thumb is still down
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Do not yank ⌫ out from under thumb while pressed", View.VISIBLE, bsChip.getVisibility());
+        dispatchLocalTouch(bsChip, t, t + 40L, MotionEvent.ACTION_UP, bsChip.getWidth() * 0.5f, bsChip.getHeight() * 0.5f);
+        ShadowLooper.idleMainLooper(120L, TimeUnit.MILLISECONDS);
+        assertEquals("Releasing ⌫ on empty box must auto-hide ⌫ wing", View.GONE, bsChip.getVisibility());
+        assertEquals("Releasing ⌫ on empty box must auto-hide ➤ wing", View.GONE, sendChip.getVisibility());
+
+        // 8. Quirky app returning null from getTextBeforeCursor & getTextAfterCursor -> never strand user!
+        ime.ic.returnNullText = true;
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, -1, -1);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Unknown-IC apps (null before/after) must keep ⌫ available",
+                View.VISIBLE, bsChip.getVisibility());
+        assertEquals("Unknown-IC apps (null before/after) must keep ➤ available",
+                View.VISIBLE, sendChip.getVisibility());
+        ime.ic.returnNullText = false;
+
+        // 9. Smart + auto-hide when idle ("auto") wakes on cursor tap & Orb drag-nudge, hides after 7s or empty
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO);
+        ime.ic.committedTextBuffer.append("draft");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 5, 5);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Smart+idle must wake on cursor selection in non-empty box",
+                View.VISIBLE, bsChip.getVisibility());
+        ShadowLooper.idleMainLooper(7200L, TimeUnit.MILLISECONDS);
+        assertEquals("Smart+idle must auto-hide after 7s idle even with draft text",
+                View.GONE, bsChip.getVisibility());
+        // Nudging/moving the Orb wakes Smart+idle wings without triggering mic!
+        float cx = orb.getWidth() * 0.5f;
+        float cy = orb.getHeight() * 0.5f;
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(orb, t, t, MotionEvent.ACTION_DOWN, cx, cy);
+        dispatchLocalTouch(orb, t, t + 40L, MotionEvent.ACTION_MOVE, cx + 60f, cy);
+        dispatchLocalTouch(orb, t, t + 80L, MotionEvent.ACTION_UP, cx + 60f, cy);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Dragging/nudging Orb with text in box must wake Smart+idle wings",
+                View.VISIBLE, bsChip.getVisibility());
+        // Clearing text must immediately hide Smart+idle wings
+        ime.ic.committedTextBuffer.setLength(0);
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Clearing text must immediately hide Smart+idle wings",
+                View.GONE, bsChip.getVisibility());
+
+        // 10. Smart+idle ("auto") respects asymmetric cursor-at-0 ("|hi") -> right ➤ only, NOT left ⌫!
+        ime.ic.textAfterCursorBuffer.append("hi");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Smart+idle at cursor index 0 must NOT force unusable ⌫ visible",
+                View.GONE, bsChip.getVisibility());
+        assertEquals("Smart+idle at cursor index 0 must show right ➤ wing",
+                View.VISIBLE, sendChip.getVisibility());
+        ime.ic.textAfterCursorBuffer.setLength(0);
+
+        // 11. External voice start while thumb is holding ⌫ must NOT lock Smart wings stuck!
+        RamblerEnhancementsSettings.writeOrbBackspaceChipMode(
+                app, RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART);
+        ime.ic.committedTextBuffer.append("abc");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 3, 3);
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        t = SystemClock.uptimeMillis();
+        dispatchLocalTouch(bsChip, t, t, MotionEvent.ACTION_DOWN, bsChip.getWidth() * 0.5f, bsChip.getHeight() * 0.5f);
+        RamblerVoiceOrbRuntime.onVoiceSessionStart();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, bsChip.getVisibility());
+        RamblerVoiceOrbRuntime.onVoiceStop();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        ime.ic.committedTextBuffer.setLength(0);
+        RamblerVoiceOrbRuntime.onSelectionUpdated(ime.service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        assertEquals("Smart wings must still respond after interrupted ⌫ press",
+                View.GONE, bsChip.getVisibility());
+    }
+
+    @Test
+    public void orbMode26AttachedWindowAnimatedBloomResistsRapidSelectionAndPreservesRestingHitbox() {
+        FakeLanguageBackend langBackend = new FakeLanguageBackend(createSampleLanguages(3));
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(langBackend);
+        RamblerEnhancementsSettings.writeFloatingToolbarShrunk(app, true);
+        RamblerEnhancementsSettings.writeFloatingOrbPosition(app, 0.50f, 0.50f);
+        RamblerEnhancementsSettings.writeOrbSendChipEnabled(app, true);
+
+        // Attach the IME Dialog to a real Activity window so wing.isAttachedToWindow() == true!
+        android.app.Activity host = Robolectric.buildActivity(android.app.Activity.class).setup().get();
+        TestFloatingImeService service =
+                Robolectric.buildService(TestFloatingImeService.class).create().get();
+        Dialog dialog = new Dialog(host);
+        FrameLayout inputArea = new FrameLayout(host);
+        inputArea.setId(android.R.id.inputArea);
+        View primaryInput = new View(host);
+        inputArea.addView(primaryInput, new FrameLayout.LayoutParams(1080, 600));
+        dialog.setContentView(inputArea);
+        dialog.show();
+        ViewGroup decorView = (ViewGroup) dialog.getWindow().getDecorView();
+        decorView.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+        decorView.layout(0, 0, 1080, 2400);
+
+        RecordingInputConnection ic = new RecordingInputConnection(primaryInput);
+        EditorInfo info = new EditorInfo();
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        service.fakeDialog = dialog;
+        service.fakeIc = ic;
+        service.fakeEditorInfo = info;
+        RamblerVoiceOrbRuntime.onInputViewStarted(service, info);
+        ShadowLooper.idleMainLooper();
+
+        RamblerVoiceOrbRuntime.toggleVoiceToolbarMode(host);
+        ShadowLooper.idleMainLooper();
+        FrameLayout overlay = RamblerVoiceOrbRuntime.getOverlayContainerForTesting();
+        assertNotNull(overlay);
+        overlay.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+        overlay.layout(0, 0, 1080, 2400);
+
+        View bsChip = RamblerVoiceOrbRuntime.getBackspaceChipViewForTesting();
+        View sendChip = RamblerVoiceOrbRuntime.getSendChipViewForTesting();
+        assertNotNull(bsChip);
+        assertNotNull(sendChip);
+        assertTrue("Overlay must be attached to window to exercise real animated bloom/fold paths",
+                bsChip.isAttachedToWindow());
+        assertEquals(View.GONE, bsChip.getVisibility());
+
+        // Simulate rapid 2-character typing ("h" then "i" 10ms later, mid-bloom!)
+        ic.committedTextBuffer.append("h");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(service, 1, 1);
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+
+        // Even at t=0ms mid-bloom (when translationX != 0), resting outer edges of both wings must be clickable!
+        overlay.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+        overlay.layout(0, 0, 1080, 2400);
+        InputMethodService.Insets bloomInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(service, bloomInsets);
+        List<Rect> bloomRects = RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting();
+        assertEquals(3, bloomRects.size());
+        assertTrue("Outer-left edge of ⌫ wing must be inside touchableRegion from frame 0",
+                anyRectContains(bloomRects, bsChip.getLeft() + 2, bsChip.getTop() + bsChip.getHeight() / 2));
+        assertTrue("Outer-right edge of ➤ wing must be inside touchableRegion from frame 0",
+                anyRectContains(bloomRects, sendChip.getRight() - 2, sendChip.getTop() + sendChip.getHeight() / 2));
+
+        // Second keystroke arrives 10ms later mid-bloom — MUST NOT cancel bloom at alpha ~0!
+        ic.committedTextBuffer.append("i");
+        RamblerVoiceOrbRuntime.onSelectionUpdated(service, 2, 2);
+        ShadowLooper.idleMainLooper(250L, TimeUnit.MILLISECONDS);
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals(View.VISIBLE, sendChip.getVisibility());
+        assertEquals("⌫ wing must finish bloom at full alpha=1.0 after rapid typing", 1.0f, bsChip.getAlpha(), 0.02f);
+        assertEquals("➤ wing must finish bloom at full alpha=1.0 after rapid typing", 1.0f, sendChip.getAlpha(), 0.02f);
+        assertEquals(0f, bsChip.getTranslationX(), 0.5f);
+        assertEquals(0f, sendChip.getTranslationX(), 0.5f);
+
+        // Editor resume (onInputViewStarted + schedulePostStartInputPass 0ms later) must also finish at alpha=1.0!
+        RamblerVoiceOrbRuntime.onInputViewStarted(service, info);
+        ShadowLooper.idleMainLooper(250L, TimeUnit.MILLISECONDS);
+        assertEquals(View.VISIBLE, bsChip.getVisibility());
+        assertEquals("⌫ wing must stay alpha=1.0 after onInputViewStarted + postStartInputPass",
+                1.0f, bsChip.getAlpha(), 0.02f);
+        assertEquals("➤ wing must stay alpha=1.0 after onInputViewStarted + postStartInputPass",
+                1.0f, sendChip.getAlpha(), 0.02f);
+
+        // Animated fold when box clears -> immediately drops touch rects at t=0, becomes View.GONE after 130ms!
+        ic.committedTextBuffer.setLength(0);
+        RamblerVoiceOrbRuntime.onSelectionUpdated(service, 0, 0);
+        ShadowLooper.idleMainLooper();
+        InputMethodService.Insets foldingInsets = new InputMethodService.Insets();
+        RamblerVoiceOrbRuntime.adjustComputeInsets(service, foldingInsets);
+        assertEquals("Folding wings must drop touchable rects immediately at t=0",
+                1, RamblerVoiceOrbRuntime.getLastTouchableRectsForTesting().size());
+        ShadowLooper.idleMainLooper(200L, TimeUnit.MILLISECONDS);
+        assertEquals(View.GONE, bsChip.getVisibility());
+        assertEquals(View.GONE, sendChip.getVisibility());
+        assertEquals(0f, bsChip.getTranslationX(), 0.5f);
+        assertEquals(1.0f, bsChip.getAlpha(), 0.02f);
+        dialog.dismiss();
     }
 }

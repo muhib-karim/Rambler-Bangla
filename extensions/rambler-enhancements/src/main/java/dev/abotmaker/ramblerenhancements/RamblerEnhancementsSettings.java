@@ -386,10 +386,11 @@ public final class RamblerEnhancementsSettings {
     public static final float DEFAULT_FLOATING_ORB_X_FRAC = -1f;
     public static final float DEFAULT_FLOATING_ORB_Y_FRAC = -1f;
     public static final boolean DEFAULT_FLOATING_ORB_HINT_SHOWN = false;
+    public static final String ORB_BACKSPACE_CHIP_SMART = "smart";
     public static final String ORB_BACKSPACE_CHIP_AUTO = "auto";
     public static final String ORB_BACKSPACE_CHIP_ALWAYS = "always";
     public static final String ORB_BACKSPACE_CHIP_OFF = "off";
-    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_ALWAYS;
+    public static final String DEFAULT_ORB_BACKSPACE_CHIP_MODE = ORB_BACKSPACE_CHIP_SMART;
     public static final boolean DEFAULT_ORB_SEND_CHIP_ENABLED = true;
     public static final boolean DEFAULT_ORB_IDLE_DIM_ENABLED = true;
     public static final boolean DEFAULT_ORB_EDGE_SNAP_ENABLED = false;
@@ -1498,14 +1499,17 @@ public final class RamblerEnhancementsSettings {
             return DEFAULT_ORB_BACKSPACE_CHIP_MODE;
         }
         String trimmed = mode.trim();
+        if (ORB_BACKSPACE_CHIP_SMART.equalsIgnoreCase(trimmed)) {
+            return ORB_BACKSPACE_CHIP_SMART;
+        }
+        if (ORB_BACKSPACE_CHIP_AUTO.equalsIgnoreCase(trimmed)) {
+            return ORB_BACKSPACE_CHIP_AUTO;
+        }
         if (ORB_BACKSPACE_CHIP_ALWAYS.equalsIgnoreCase(trimmed)) {
             return ORB_BACKSPACE_CHIP_ALWAYS;
         }
         if (ORB_BACKSPACE_CHIP_OFF.equalsIgnoreCase(trimmed)) {
             return ORB_BACKSPACE_CHIP_OFF;
-        }
-        if (ORB_BACKSPACE_CHIP_AUTO.equalsIgnoreCase(trimmed)) {
-            return ORB_BACKSPACE_CHIP_AUTO;
         }
         return DEFAULT_ORB_BACKSPACE_CHIP_MODE;
     }

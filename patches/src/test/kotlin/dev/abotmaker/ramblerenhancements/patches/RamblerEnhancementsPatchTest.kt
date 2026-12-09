@@ -3605,9 +3605,12 @@ class RamblerEnhancementsPatchTest {
         )
         installInputViewLifecycleHooksOnClass(imeClass)
         val onStart = imeClass.methods.single { it.name == "onStartInputView" }
+        val onUpdate = imeClass.methods.single { it.name == "onUpdateSelection" }
         val onHidden = imeClass.methods.single { it.name == "onWindowHidden" }
         val onFinish = imeClass.methods.single { it.name == "onFinishInputView" }
         assertEquals(1, countCalls(onStart, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputViewStarted"))
+        assertEquals(1, countCalls(onUpdate, "Lphr;", "ramblerBanglaVoiceOrbSelection"))
+        assertEquals(1, countCalls(onUpdate, "Lphr;", "ramblerBanglaAtMentionSelection"))
         assertEquals(1, countCalls(onHidden, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputWindowHidden"))
         assertEquals(1, countCalls(onFinish, AT_MENTION_STRIP_RUNTIME_TYPE, "onInputViewFinished"))
 

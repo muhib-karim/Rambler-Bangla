@@ -3065,7 +3065,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (!RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(chipMode)) {
             addToggleRow(
                     "Show 1-tap Send / Search wing on right",
-                    "Places ⌫ on the left of the Orb and a context-aware ➤ Send, Search, or Enter button on the right so you never tap Send by mistake.",
+                    "Places ⌫ on the left and a context-aware ➤ Send, Search, or Enter wing on the right — auto-hiding cleanly when the box is empty or while speaking.",
                     RamblerEnhancementsSettings.readOrbSendChipEnabled(this),
                     checked -> {
                         RamblerEnhancementsSettings.writeOrbSendChipEnabled(this, checked);
@@ -3201,41 +3201,57 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private static String displayOrbBackspaceChipMode(String mode) {
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
+            return "Smart";
+        }
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
+            return "Smart · auto-hide";
+        }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
-            return "Always ready";
+            return "Always visible";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Off";
         }
-        return "After dictation";
+        return "Smart";
     }
 
     private static String describeOrbBackspaceChipMode(String mode) {
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART.equals(mode)) {
+            return "Smart (Recommended) — ⌫ and ➤ glide out automatically when text is in the box, and fold away when empty or speaking.";
+        }
+        if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(mode)) {
+            return "Smart + auto-hide when idle — also folds wings back into the Orb after 7s idle (wakes on cursor tap, drag, or dictation).";
+        }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(mode)) {
-            return "Always ready (Recommended) — ⌫ on left, ➤ on right whenever the Orb is open.";
+            return "Always visible — keeps ⌫ on the left and ➤ on the right whenever the Orb is open.";
         }
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(mode)) {
             return "Hide both Orb quick wings completely.";
         }
-        return "After dictation only — blooms out briefly after speaking.";
+        return "Smart (Recommended) — ⌫ and ➤ glide out automatically when text is in the box, and fold away when empty or speaking.";
     }
 
     private void showOrbBackspaceChipDialog(String currentMode) {
         final String[] values = {
-                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
+                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_SMART,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO,
+                RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS,
                 RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF
         };
         final String[] items = {
-                "Always ready (Recommended)",
-                "After dictation only",
+                "Smart — when box has text (Recommended)",
+                "Smart + auto-hide when idle",
+                "Always visible",
                 "Off"
         };
         int checkedIndex = 0;
         if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_AUTO.equals(currentMode)) {
             checkedIndex = 1;
-        } else if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(currentMode)) {
+        } else if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_ALWAYS.equals(currentMode)) {
             checkedIndex = 2;
+        } else if (RamblerEnhancementsSettings.ORB_BACKSPACE_CHIP_OFF.equals(currentMode)) {
+            checkedIndex = 3;
         }
         new AlertDialog.Builder(this)
                 .setTitle("Orb quick chips (⌫ & ➤)")

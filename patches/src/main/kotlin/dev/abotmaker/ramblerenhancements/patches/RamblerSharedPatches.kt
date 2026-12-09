@@ -847,6 +847,48 @@ internal fun installInputViewLifecycleHooksOnClass(imeClass: MutableClass) {
             )
         }
     }
+
+    // 4. Hook onUpdateSelection(IIIIII)V if present so Voice Orb Smart Dynamic Split Wings react
+    //    immediately to cursor movement, text entry, and empty-field transitions even when
+    //    AtMentionStrip is disabled.
+    val onUpdate = imeClass.methods.firstOrNull {
+        it.name == "onUpdateSelection" &&
+            it.parameterTypes.map { p -> p.toString() } == listOf("I", "I", "I", "I", "I", "I") &&
+            it.returnType == "V"
+    }
+    val updateInsns = onUpdate?.implementation?.instructions
+    if (updateInsns != null) {
+        val orbSelHelperName = "ramblerBanglaVoiceOrbSelection"
+        val orbSelHelperRef = "${imeClass.type}->$orbSelHelperName(II)V"
+        imeClass.addHelperMethodIfMissing(
+            name = orbSelHelperName,
+            parameterTypes = listOf("I", "I"),
+            returnType = "V",
+            accessFlags = AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+            registerCount = 3,
+            body = """
+                invoke-static {p0, p1, p2}, $VOICE_ORB_RUNTIME_TYPE->onSelectionUpdated(Ljava/lang/Object;II)V
+                return-void
+            """.trimIndent(),
+        )
+        val alreadyHasOrbSel = updateInsns.any {
+            (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference?.toString() == orbSelHelperRef
+        }
+        if (!alreadyHasOrbSel) {
+            val useRange = (onUpdate.implementation?.registerCount ?: 8) > 16
+            if (useRange) {
+                throw PatchException(
+                    "FAIL-CLOSED: Unexpected registerCount > 16 in ${imeClass.type}->onUpdateSelection",
+                )
+            }
+            val insertAt = findLeadingInvokeInsertIndex(updateInsns, skipStatic = false, skipDirect = true)
+            onUpdate.addInstructions(
+                insertAt,
+                "invoke-direct {p0, p3, p4}, $orbSelHelperRef",
+            )
+        }
+    }
 }
 
 internal fun installAtMentionLifecycleHooksOnClass(
