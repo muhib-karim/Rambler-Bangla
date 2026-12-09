@@ -37,6 +37,7 @@ public final class GboardTopRowSwipeAndChoiceApiTest {
         GboardScriptChoiceDialog.setPresenterForTests(null);
         GboardScriptChoiceDialog.dismissActiveAndCancel();
         GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
+        GboardTopRowSwipeRuntime.clearTouchSessionsForTests();
         GboardTopRowSwipeRuntime.setCurrentPage(
                 GboardTopRowSwipeRuntime.TopRowLayoutKind.ENGLISH_QWERTY,
                 GboardTopRowSwipeRuntime.TopRowPage.STOCK);
@@ -251,6 +252,33 @@ public final class GboardTopRowSwipeAndChoiceApiTest {
         assertNotNull(badged);
         assertTrue(badged.startsWith("#1 · "));
         assertEquals("#11", strings.actionRowTitle(10, "Script", 10, true));
+    }
+
+    @Test
+    public void touchSwipeMoveGeometryAllowsHorizontalFlipWhileYieldingToTapsAndDiagonalGlide() {
+        float trigger = 60f;
+        float maxDown = 75f;
+        float maxUp = 60f;
+        float vSlop = 35f;
+
+        // Small tap jitter -> pass through
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_SWIPE_PASS_THROUGH,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(12f, 4f, trigger, maxDown, maxUp, vSlop));
+        // Clean horizontal swipe right across top row -> trigger flip
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_SWIPE_TRIGGER_FLIP,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(85f, 8f, trigger, maxDown, maxUp, vSlop));
+        // Clean horizontal swipe left across top row -> trigger flip
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_SWIPE_TRIGGER_FLIP,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(-85f, -6f, trigger, maxDown, maxUp, vSlop));
+        // Diagonal downward glide typing starting from top row -> disqualify so Glide Typing handles it
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_MOVE_DISQUALIFIED,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(38f, 44f, trigger, maxDown, maxUp, vSlop));
+        // Downward drift past row height -> disqualify
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_MOVE_DISQUALIFIED,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(40f, 82f, trigger, maxDown, maxUp, vSlop));
+        // Upward flick -> disqualify (preserves English Up-Flick Uppercase)
+        assertEquals(GboardTopRowSwipeRuntime.TOUCH_MOVE_DISQUALIFIED,
+                GboardTopRowSwipeRuntime.evaluateTouchSwipeMove(10f, -65f, trigger, maxDown, maxUp, vSlop));
     }
 
     @FunctionalInterface

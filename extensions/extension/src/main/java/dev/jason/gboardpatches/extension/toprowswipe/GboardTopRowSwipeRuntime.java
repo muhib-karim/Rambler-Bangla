@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -45,8 +46,19 @@ public final class GboardTopRowSwipeRuntime {
     static final String QUICK_JS_PAYLOAD_PREFIX = "__hc_qjs__:";
     static final float HORIZONTAL_TRIGGER_DP = 10f;
     static final float HORIZONTAL_TRIGGER_KEY_WIDTHS = 0.5f;
+    static final float TOUCH_HORIZONTAL_TRIGGER_DP = 16f;
+    static final float TOUCH_HORIZONTAL_TRIGGER_KEY_WIDTHS = 0.55f;
+    static final float TOUCH_VERTICAL_DISQUALIFY_SLOP_DP = 14f;
     static final float MAX_DOWNWARD_DRIFT_DP = 72f;
     static final float MAX_UPWARD_DRIFT_DP = 24f;
+    public static final int TOUCH_SWIPE_PASS_THROUGH = 0;
+    public static final int TOUCH_SWIPE_SWALLOW = 1;
+    public static final int TOUCH_SWIPE_TRIGGER_FLIP = 2;
+    static final int TOUCH_MOVE_DISQUALIFIED = -1;
+    private static final String SOFT_KEY_VIEW_CLASS_NAME =
+            "com.google.android.libraries.inputmethod.widgets.SoftKeyView";
+    private static final Map<View, TouchSwipeSession> TOUCH_SESSIONS =
+            Collections.synchronizedMap(new WeakHashMap<View, TouchSwipeSession>());
     static final long ROW_TRANSITION_DURATION_MS = 160L;
     static final long SETTINGS_CACHE_WINDOW_MS = 1_000L;
     static final long CONSUMED_SESSION_RECYCLE_WINDOW_MS = 250L;
@@ -136,6 +148,30 @@ public final class GboardTopRowSwipeRuntime {
         SwipeSession(Object anchorSoftKeyView, float startX, float startY,
                 TopRowLayoutKind layoutKind, int rowIndex) {
             this.anchorSoftKeyView = anchorSoftKeyView;
+            this.startX = startX;
+            this.startY = startY;
+            this.layoutKind = layoutKind;
+            this.rowIndex = rowIndex;
+        }
+    }
+
+    static final class TouchSwipeSession {
+        final View anchorSoftKeyView;
+        final int pointerId;
+        final float startX;
+        final float startY;
+        final TopRowLayoutKind layoutKind;
+        final int rowIndex;
+        boolean consumed;
+        boolean disqualified;
+        boolean finishOnCommit;
+        TopRowPage pendingPage;
+        int swipeDirectionSign;
+
+        TouchSwipeSession(View anchorSoftKeyView, int pointerId, float startX, float startY,
+                TopRowLayoutKind layoutKind, int rowIndex) {
+            this.anchorSoftKeyView = anchorSoftKeyView;
+            this.pointerId = pointerId;
             this.startX = startX;
             this.startY = startY;
             this.layoutKind = layoutKind;
@@ -499,6 +535,308 @@ public final class GboardTopRowSwipeRuntime {
             return;
         }
         clearSwipeSession(tracker);
+    }
+
+    /**
+     * Touch-level top-row horizontal swipe detector called from the wrapped
+     * {@code SoftKeyboardView.dispatchTouchEvent(MotionEvent)} path so top-row page flipping
+     * works reliably even when Gboard's Glide Typing is enabled.
+     *
+     * @return {@link #TOUCH_SWIPE_PASS_THROUGH} (0), {@link #TOUCH_SWIPE_SWALLOW} (1), or
+     *         {@link #TOUCH_SWIPE_TRIGGER_FLIP} (2, caller must dispatch synthetic
+     *         {@code ACTION_CANCEL} and then call {@link #commitPendingTouchSwipe(View)}).
+     */
+    public static int handleKeyboardTouchEvent(View keyboardView, MotionEvent event) {
+        if (keyboardView == null || event == null) {
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            TOUCH_SESSIONS.remove(keyboardView);
+            if (event.getPointerCount() != 1 || keyboardView.getVisibility() != View.VISIBLE) {
+                return TOUCH_SWIPE_PASS_THROUGH;
+            }
+            try {
+                SettingsSnapshot snapshot = settingsSnapshot(keyboardView.getContext());
+                if (!snapshot.enabled) {
+                    return TOUCH_SWIPE_PASS_THROUGH;
+                }
+                View hitKey = findHitSoftKeyView(keyboardView, event.getX(0), event.getY(0));
+                if (hitKey == null || isDisallowedTopRowSurface(hitKey)) {
+                    return TOUCH_SWIPE_PASS_THROUGH;
+                }
+                ClassLoader classLoader = hitKey.getClass().getClassLoader();
+                if (classLoader == null) {
+                    return TOUCH_SWIPE_PASS_THROUGH;
+                }
+                GboardTopRowSwipeRuntimeSupport.ReflectionHandles handles =
+                        GboardTopRowSwipeRuntimeSupport.reflectionHandles(classLoader);
+                Object currentKeyMetadata = handles.softKeyMetadataField.get(hitKey);
+                Object originalKeyMetadata = resolveOriginalKeyMetadata(currentKeyMetadata);
+                GboardTopRowSwipeRuntimeSupport.KeyBehavior behavior =
+                        GboardTopRowSwipeRuntimeSupport.inspectKeyBehavior(
+                                handles, originalKeyMetadata);
+                TopRowSlot slot = topRowSlotFromVisibleCache(hitKey);
+                if (slot == null) {
+                    slot = topRowSlotForViewAndBehavior(hitKey, behavior);
+                }
+                if (slot == null) {
+                    slot = recoverMarkerSlot(
+                            topRowSlotFromVisibleState(hitKey),
+                            viewSlotIndex(hitKey),
+                            hasQuickJsMarkerPayload(handles, null, currentKeyMetadata),
+                            inferLayoutKind(hitKey, handles),
+                            snapshot);
+                }
+                if (slot == null || !isLayoutEnabled(snapshot, slot.layoutKind)) {
+                    return TOUCH_SWIPE_PASS_THROUGH;
+                }
+                int hydratedRowIndex = switch (slot.layoutKind) {
+                    case ZHUYIN -> hydrateConfirmedZhuyinRow(handles, hitKey);
+                    case ENGLISH_QWERTY -> hydrateConfirmedEnglishQwertyRow(handles, hitKey);
+                    case NONE -> -1;
+                };
+                if (hydratedRowIndex != slot.rowIndex) {
+                    return TOUCH_SWIPE_PASS_THROUGH;
+                }
+                TOUCH_SESSIONS.put(keyboardView, new TouchSwipeSession(
+                        hitKey,
+                        event.getPointerId(0),
+                        event.getX(0),
+                        event.getY(0),
+                        slot.layoutKind,
+                        slot.rowIndex));
+            } catch (Throwable ignored) {
+                TOUCH_SESSIONS.remove(keyboardView);
+            }
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        TouchSwipeSession session = TOUCH_SESSIONS.get(keyboardView);
+        if (session == null) {
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (session.consumed) {
+                return TOUCH_SWIPE_SWALLOW;
+            }
+            session.disqualified = true;
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        if (action == MotionEvent.ACTION_CANCEL) {
+            boolean wasConsumed = session.consumed;
+            TOUCH_SESSIONS.remove(keyboardView);
+            return wasConsumed ? TOUCH_SWIPE_SWALLOW : TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        if (action == MotionEvent.ACTION_UP) {
+            if (session.consumed) {
+                TOUCH_SESSIONS.remove(keyboardView);
+                return TOUCH_SWIPE_SWALLOW;
+            }
+            if (!session.disqualified && event.getPointerCount() == 1) {
+                int pointerIndex = event.findPointerIndex(session.pointerId);
+                if (pointerIndex >= 0) {
+                    float dx = event.getX(pointerIndex) - session.startX;
+                    float dy = event.getY(pointerIndex) - session.startY;
+                    int eval = evaluateTouchSwipeMoveForView(session.anchorSoftKeyView, dx, dy);
+                    if (eval == TOUCH_SWIPE_TRIGGER_FLIP) {
+                        armTouchSwipeTrigger(session, dx, true);
+                        return TOUCH_SWIPE_TRIGGER_FLIP;
+                    }
+                }
+            }
+            TOUCH_SESSIONS.remove(keyboardView);
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        if (action != MotionEvent.ACTION_MOVE) {
+            return session.consumed ? TOUCH_SWIPE_SWALLOW : TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        if (session.consumed) {
+            return TOUCH_SWIPE_SWALLOW;
+        }
+        if (session.disqualified || event.getPointerCount() != 1
+                || keyboardView.getVisibility() != View.VISIBLE) {
+            session.disqualified = true;
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+        int pointerIndex = event.findPointerIndex(session.pointerId);
+        if (pointerIndex < 0) {
+            session.disqualified = true;
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+
+        int historySize = event.getHistorySize();
+        for (int h = 0; h < historySize; h++) {
+            float dx = event.getHistoricalX(pointerIndex, h) - session.startX;
+            float dy = event.getHistoricalY(pointerIndex, h) - session.startY;
+            int eval = evaluateTouchSwipeMoveForView(session.anchorSoftKeyView, dx, dy);
+            if (eval == TOUCH_MOVE_DISQUALIFIED) {
+                session.disqualified = true;
+                return TOUCH_SWIPE_PASS_THROUGH;
+            }
+            if (eval == TOUCH_SWIPE_TRIGGER_FLIP) {
+                armTouchSwipeTrigger(session, dx, false);
+                return TOUCH_SWIPE_TRIGGER_FLIP;
+            }
+        }
+        float dx = event.getX(pointerIndex) - session.startX;
+        float dy = event.getY(pointerIndex) - session.startY;
+        int eval = evaluateTouchSwipeMoveForView(session.anchorSoftKeyView, dx, dy);
+        if (eval == TOUCH_MOVE_DISQUALIFIED) {
+            session.disqualified = true;
+            return TOUCH_SWIPE_PASS_THROUGH;
+        }
+        if (eval == TOUCH_SWIPE_TRIGGER_FLIP) {
+            armTouchSwipeTrigger(session, dx, false);
+            return TOUCH_SWIPE_TRIGGER_FLIP;
+        }
+        return TOUCH_SWIPE_PASS_THROUGH;
+    }
+
+    /** Applies the pending page flip after synthetic {@code ACTION_CANCEL} has aborted Glide Typing. */
+    public static void commitPendingTouchSwipe(View keyboardView) {
+        if (keyboardView == null) {
+            return;
+        }
+        TouchSwipeSession session = TOUCH_SESSIONS.get(keyboardView);
+        if (session == null) {
+            return;
+        }
+        TopRowPage pending = session.pendingPage;
+        boolean removeAfter = session.finishOnCommit;
+        session.pendingPage = null;
+        if (removeAfter) {
+            TOUCH_SESSIONS.remove(keyboardView);
+        }
+        if (pending == null) {
+            return;
+        }
+        SwipeSession synthetic = new SwipeSession(
+                session.anchorSoftKeyView,
+                session.startX,
+                session.startY,
+                session.layoutKind,
+                session.rowIndex);
+        synthetic.consumed = true;
+        synthetic.pendingPage = pending;
+        synthetic.swipeDirectionSign = session.swipeDirectionSign;
+        logLimited(SESSION_CONSUME_LOG_COUNT,
+                "touch-consume layout=" + session.layoutKind + " pendingPage=" + pending);
+        applyPendingPageIfNeeded(synthetic);
+    }
+
+    static void clearTouchSessionsForTests() {
+        TOUCH_SESSIONS.clear();
+    }
+
+    private static void armTouchSwipeTrigger(TouchSwipeSession session, float dx,
+            boolean finishOnCommit) {
+        TopRowPage visiblePage = currentPage(session.layoutKind);
+        try {
+            ClassLoader cl = session.anchorSoftKeyView.getClass().getClassLoader();
+            if (cl != null) {
+                GboardTopRowSwipeRuntimeSupport.ReflectionHandles handles =
+                        GboardTopRowSwipeRuntimeSupport.reflectionHandles(cl);
+                Object meta = handles.softKeyMetadataField.get(session.anchorSoftKeyView);
+                if (meta != null) {
+                    visiblePage = isTopRowCustomPatchedMetadata(meta)
+                            ? TopRowPage.CUSTOM : TopRowPage.STOCK;
+                    setCurrentPage(session.layoutKind, visiblePage);
+                }
+            }
+        } catch (Throwable ignored) {
+            // Fall back to tracked page state.
+        }
+        session.consumed = true;
+        session.finishOnCommit = finishOnCommit;
+        session.pendingPage = toggledPage(visiblePage);
+        session.swipeDirectionSign = dx >= 0f ? 1 : -1;
+    }
+
+    private static int evaluateTouchSwipeMoveForView(View anchorView, float dx, float dy) {
+        if (anchorView == null) {
+            return TOUCH_MOVE_DISQUALIFIED;
+        }
+        float horizontalTriggerPx = Math.max(
+                dpToPx(anchorView, TOUCH_HORIZONTAL_TRIGGER_DP),
+                anchorView.getWidth() * TOUCH_HORIZONTAL_TRIGGER_KEY_WIDTHS);
+        float maxDownPx = Math.min(
+                dpToPx(anchorView, MAX_DOWNWARD_DRIFT_DP),
+                Math.max(dpToPx(anchorView, 28f), anchorView.getHeight() * 0.58f));
+        float maxUpPx = dpToPx(anchorView, MAX_UPWARD_DRIFT_DP);
+        float verticalDisqualifySlopPx = dpToPx(anchorView, TOUCH_VERTICAL_DISQUALIFY_SLOP_DP);
+        return evaluateTouchSwipeMove(
+                dx, dy, horizontalTriggerPx, maxDownPx, maxUpPx, verticalDisqualifySlopPx);
+    }
+
+    static int evaluateTouchSwipeMove(
+            float dx,
+            float dy,
+            float horizontalTriggerPx,
+            float maxDownPx,
+            float maxUpPx,
+            float verticalDisqualifySlopPx) {
+        float absX = Math.abs(dx);
+        float absY = Math.abs(dy);
+        if (dy > maxDownPx || -dy > maxUpPx
+                || (absY > verticalDisqualifySlopPx && absY > absX * 0.85f)) {
+            return TOUCH_MOVE_DISQUALIFIED;
+        }
+        if (absX >= horizontalTriggerPx && absX >= absY * 1.5f) {
+            return TOUCH_SWIPE_TRIGGER_FLIP;
+        }
+        return TOUCH_SWIPE_PASS_THROUGH;
+    }
+
+    private static boolean isSoftKeyView(View view) {
+        for (Class<?> c = view.getClass(); c != null && c != View.class; c = c.getSuperclass()) {
+            if (SOFT_KEY_VIEW_CLASS_NAME.equals(c.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static View findHitSoftKeyView(View root, float x, float y) {
+        if (root == null || root.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        if (isSoftKeyView(root)) {
+            return root;
+        }
+        if (!(root instanceof ViewGroup group)) {
+            return null;
+        }
+        String className = root.getClass().getName();
+        if (ACCESS_POINTS_BAR_VIEW.equals(className)
+                || PROACTIVE_SUGGESTIONS_HOLDER_VIEW.equals(className)
+                || className.endsWith(CANDIDATES_HOLDER_SUFFIX)) {
+            return null;
+        }
+        int scrollX = group.getScrollX();
+        int scrollY = group.getScrollY();
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            float childX = x + scrollX - child.getLeft() - child.getTranslationX();
+            float childY = y + scrollY - child.getTop() - child.getTranslationY();
+            if (childX < 0f || childX >= child.getWidth()
+                    || childY < 0f || childY >= child.getHeight()) {
+                continue;
+            }
+            View hit = findHitSoftKeyView(child, childX, childY);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        return null;
     }
 
     public static boolean maybeConsumeTopRowSwipe(Object gestureDispatcher, Object tracker,
