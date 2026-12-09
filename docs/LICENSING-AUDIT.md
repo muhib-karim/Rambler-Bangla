@@ -1,6 +1,6 @@
-# Licensing audit (`v40.10.0`)
+# Licensing audit (`v40.11.0`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v40.10.0`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `standalone-patcher/`, `extension-src/`, scripts, and data) and all upstream open-source dependencies integrated through `v40.11.0`.
 
 ## Open-source & third-party compliance
 

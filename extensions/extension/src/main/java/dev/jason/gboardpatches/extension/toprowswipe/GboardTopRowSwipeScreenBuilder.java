@@ -65,6 +65,12 @@ final class GboardTopRowSwipeScreenBuilder {
             SharedPreferences preferences = GboardTopRowSwipeSettings.preferences(context);
 
             boolean enabled = GboardTopRowSwipeSettings.readEnabled(preferences);
+            boolean swipeGestureEnabled =
+                    GboardTopRowSwipeSettings.readSwipeGestureEnabled(preferences);
+            boolean englishQwertyEnabled =
+                    GboardTopRowSwipeSettings.readEnglishQwertyEnabled(preferences);
+            boolean zhuyinEnabled =
+                    GboardTopRowSwipeSettings.readZhuyinEnabled(preferences);
             boolean toolbarPanelEnabled =
                     GboardTopRowSwipeSettings.readToolbarPanelEnabled(preferences);
             boolean panelAutoClose =
@@ -101,6 +107,14 @@ final class GboardTopRowSwipeScreenBuilder {
                             toolbarPanelEnabled,
                             panelAutoClose,
                             panelColumns);
+            List<GboardPatchesSettingsContract.Row> topRowSwipeRows =
+                    GboardTopRowSwipeSlotRows.buildTopRowSwipeRows(
+                            context,
+                            strings,
+                            enabled,
+                            swipeGestureEnabled,
+                            englishQwertyEnabled,
+                            zhuyinEnabled);
             List<GboardPatchesSettingsContract.Row> javaScriptRows =
                     GboardTopRowSwipeSlotRows.buildJavaScriptRows(
                             context,
@@ -132,6 +146,9 @@ final class GboardTopRowSwipeScreenBuilder {
                             new GboardPatchesSettingsContract.Section(
                                     strings.sectionFloatingPanel,
                                     floatingPanelRows),
+                            new GboardPatchesSettingsContract.Section(
+                                    strings.swipeGestureTitle,
+                                    topRowSwipeRows),
                             new GboardPatchesSettingsContract.Section(
                                     strings.sectionJavaScript,
                                     javaScriptRows),

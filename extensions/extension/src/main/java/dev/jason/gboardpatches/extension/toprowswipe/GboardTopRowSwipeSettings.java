@@ -16,7 +16,7 @@ public class GboardTopRowSwipeSettings {
     public static final int MIN_PANEL_COLUMNS = 1;
     public static final int MAX_PANEL_COLUMNS = 10;
     public static final boolean DEFAULT_ENABLED = true;
-    public static final boolean DEFAULT_SWIPE_GESTURE_ENABLED = true;
+    public static final boolean DEFAULT_SWIPE_GESTURE_ENABLED = false;
     public static final boolean DEFAULT_TOOLBAR_PANEL_ENABLED = true;
     public static final boolean DEFAULT_PANEL_AUTO_CLOSE = true;
     public static final boolean DEFAULT_ZHUYIN_ENABLED = true;
@@ -48,6 +48,12 @@ public class GboardTopRowSwipeSettings {
 
     public static final String PREF_KEY_SNIPPETS_SCRIPTS_ENABLED =
             "pref_snippets_scripts_enabled";
+    public static final String PREF_KEY_SNIPPETS_SCRIPTS_GESTURE_ENABLED =
+            "pref_snippets_scripts_gesture_enabled";
+    public static final String PREF_KEY_SNIPPETS_SCRIPTS_ZHUYIN_ENABLED =
+            "pref_snippets_scripts_zhuyin_enabled";
+    public static final String PREF_KEY_SNIPPETS_SCRIPTS_ENGLISH_QWERTY_ENABLED =
+            "pref_snippets_scripts_english_qwerty_enabled";
     public static final String PREF_KEY_SNIPPETS_SCRIPTS_TOOLBAR_PANEL_ENABLED =
             "pref_snippets_scripts_toolbar_panel_enabled";
     public static final String PREF_KEY_SNIPPETS_SCRIPTS_PANEL_AUTO_CLOSE =
@@ -76,7 +82,7 @@ public class GboardTopRowSwipeSettings {
     public static final String PREF_KEY_TOP_ROW_SWIPE_ENABLED =
             PREF_KEY_SNIPPETS_SCRIPTS_ENABLED;
     public static final String PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED =
-            "pref_top_row_swipe_gesture_enabled";
+            PREF_KEY_SNIPPETS_SCRIPTS_GESTURE_ENABLED;
     public static final String PREF_KEY_TOP_ROW_SWIPE_TOOLBAR_PANEL_ENABLED =
             PREF_KEY_SNIPPETS_SCRIPTS_TOOLBAR_PANEL_ENABLED;
     public static final String PREF_KEY_TOP_ROW_SWIPE_PANEL_AUTO_CLOSE =
@@ -88,9 +94,9 @@ public class GboardTopRowSwipeSettings {
     public static final String PREF_KEY_TOP_ROW_SWIPE_ACTIONS_JSON =
             PREF_KEY_SNIPPETS_SCRIPTS_ACTIONS_JSON;
     public static final String PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED =
-            "pref_top_row_swipe_zhuyin_enabled";
+            PREF_KEY_SNIPPETS_SCRIPTS_ZHUYIN_ENABLED;
     public static final String PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED =
-            "pref_top_row_swipe_english_qwerty_enabled";
+            PREF_KEY_SNIPPETS_SCRIPTS_ENGLISH_QWERTY_ENABLED;
     public static final String PREF_KEY_TOP_ROW_SWIPE_GLOBAL_JAVA_SCRIPT =
             PREF_KEY_SNIPPETS_SCRIPTS_GLOBAL_JAVA_SCRIPT;
     public static final String PREF_KEY_TOP_ROW_SWIPE_JS_RESPONSE_BODY_LIMIT_BYTES =
@@ -107,15 +113,7 @@ public class GboardTopRowSwipeSettings {
             PREF_KEY_SNIPPETS_SCRIPTS_JS_STORAGE_JSON;
 
     public static boolean isObsoleteSwipePreferenceKey(String key) {
-        if (key == null) {
-            return false;
-        }
-        return "pref_top_row_swipe_gesture_enabled".equals(key)
-                || "pref_top_row_swipe_zhuyin_enabled".equals(key)
-                || "pref_top_row_swipe_english_qwerty_enabled".equals(key)
-                || "pref_snippets_scripts_gesture_enabled".equals(key)
-                || "pref_snippets_scripts_zhuyin_enabled".equals(key)
-                || "pref_snippets_scripts_english_qwerty_enabled".equals(key);
+        return false;
     }
 
     public static boolean isLegacySlotPreferenceKey(String key) {
@@ -179,6 +177,8 @@ public class GboardTopRowSwipeSettings {
             "top_row_swipe_script_texts";
     public static final String BUNDLE_KEY_TOP_ROW_SWIPE_TIMEOUTS_MS =
             "top_row_swipe_timeouts_ms";
+    public static final String BUNDLE_KEY_TOP_ROW_SWIPE_AUTO_USE_ALL_INPUT =
+            "top_row_swipe_auto_use_all_input";
     public static final String BUNDLE_KEY_TOP_ROW_SWIPE_GLOBAL_JAVA_SCRIPT =
             "top_row_swipe_global_java_script";
     public static final String BUNDLE_KEY_TOP_ROW_SWIPE_JS_RESPONSE_BODY_LIMIT_BYTES =
@@ -809,6 +809,23 @@ public class GboardTopRowSwipeSettings {
                 scripts,
                 timeouts,
                 timeoutMaxMs);
+    }
+
+    public static List<SlotText> sanitizeSlots(List<String> displays, List<String> commits,
+            List<Boolean> isJavaScripts, List<String> scripts, List<Integer> timeouts,
+            List<Boolean> autoUseAllInputs, int timeoutMaxMs) {
+        return GboardTopRowSwipeSettingsPreviewData.sanitizeSlots(
+                displays,
+                commits,
+                isJavaScripts,
+                scripts,
+                timeouts,
+                autoUseAllInputs,
+                timeoutMaxMs);
+    }
+
+    public static List<SlotText> sanitizeSlotTexts(List<SlotText> slots, int timeoutMaxMs) {
+        return GboardTopRowSwipeSettingsPreviewData.sanitizeSlotTexts(slots, timeoutMaxMs);
     }
 
     public static String displayPreferenceKey(int index) {

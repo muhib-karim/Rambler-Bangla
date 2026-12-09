@@ -98,6 +98,7 @@ final class GboardTopRowSwipeSettingsImportExport {
                 javaScriptRuntimeLimits.storageLimitBytes);
         GboardTopRowSwipeSettingsStore.removeLegacyKeys(preferences, editor);
         editor.apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeImportedSettings(Context context, ExportedSettings importedSettings) {

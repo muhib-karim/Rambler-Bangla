@@ -1,9 +1,9 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.10.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.11.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 68 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
 <p align="center"><b>On-device Bangla voice typing, a free-floating Voice Orb &amp; 68 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</b></p>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.10.0%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.10.0 Signed APK"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.11.0%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.11.0 Signed APK"></a>
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Morphe-Add%20Source-3B82F6?style=for-the-badge&logo=android&logoColor=white&labelColor=0B192E" alt="Add Patch Source to Morphe"></a>
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><img src="https://img.shields.io/badge/Website-Live%20Docs-34D399?style=for-the-badge&logoColor=071222&labelColor=0B192E" alt="Live Project Site"></a>
 </p>
@@ -27,7 +27,7 @@
   <a href="#links"><b>Docs</b></a>
 </p>
 
-> **Project Status — Completed (`v40.10.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured).
+> **Project Status — Completed (`v40.11.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured).
 
 ---
 
@@ -35,7 +35,7 @@
 
 Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (own **`র`** icon):
 
-- **Signed APK (recommended):** Download `RamblerBangla-v40.10.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
+- **Signed APK (recommended):** Download `RamblerBangla-v40.11.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
 - **Self-patch via Morphe Manager:** Add **[this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), select official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**.
 
 ---
@@ -43,7 +43,7 @@ Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (o
 ## Floating Voice Toolbar, Orb & GTA 5 Wheel
 
 <p align="center">
-  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.10.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%">
+  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.11.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%">
 </p>
 
 | Control | Capabilities |
@@ -58,7 +58,7 @@ Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (o
 ## 3-Keyboard Bangla Dictation
 
 <p align="center">
-  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.10.0 — 3-Mode On-Device Bangla Engine &amp; 26 Zero-Alloc Waveforms" width="100%">
+  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.11.0 — 3-Mode On-Device Bangla Engine &amp; 26 Zero-Alloc Waveforms" width="100%">
 </p>
 
 Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboards** under **Languages** (`<1 ms` on-device, zero extra downloads):
@@ -67,21 +67,21 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 | --- | --- | --- |
 | **`বাংলা (বাংলাদেশ)` · `বাংলা`** | **Pure Bangla** (`০-৯` / `0-9`) | `আজকে ৩টা ৩০ মিনিটে অফিসের মিটিং আছে।` |
 | **`বাংলা (বাংলাদেশ)` · `abc → বাংলা`** | **Mixed Bangla + English** | `আজকে অফিসের GitHub update test করবো।` |
-| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.10 release today.` |
+| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.11 release today.` |
 
 ---
 
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.10.0 — 6-pillar visual feature overview" width="100%">
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.11.0 — 6-pillar visual feature overview" width="100%">
 </p>
 
 | Area | Highlights |
 | --- | --- |
 | **Voice & Visuals** | Floating Toolbar & Circular Orb, 1-Tap AI Studio 2.0 (26 zero-alloc animations + 5 procedural sounds), Bluetooth low-latency audio, custom instructions, Fix & Learn 2.0, Live Dictation Playground. |
 | **Offline Bangla ML** | `150,887`-word BD lexicon, `RBLM v5` Context LM, `RBLR v2` loan repairs, `RBCS v2` & `RBPN v2` Viterbi CRFs, Spoken Bangla ITN — all in `14.43 MB` flat arrays (`<1 ms`, `0.00%` EN FP). |
-| **Toolbar & Scripting** | Second Toolbar Row, QuickJS-NG `v0.18` Snippets & Scripts (`32` APIs), top-toolbar strip drag-to-remove & live Legacy/Modern sync, Emoji Kitchen Browse, Unlimited Undo & Translate. |
+| **Toolbar & Scripting** | Second Toolbar Row, QuickJS-NG `v0.18` Snippets & Scripts (`34` APIs incl. interactive radio/checkbox pop-ups), restored **Top-Row Horizontal Swipe**, top-toolbar strip drag-to-remove & live Legacy/Modern sync, Emoji Kitchen Browse, Unlimited Undo & Translate. |
 | **Productivity & Typing** | Personalized Strip 2.0 (`@`, `#`, `/snippets`, live macros), inline Calculator 2.0, Per-App Autocorrect Disable, Unlimited Clipboard + drag reorder, Row Swipe Undo/Redo, Ridmik Spacebar swipe, opt-in SwiftKey Mode. |
 | **Privacy & OTA** | Zero telemetry, fail-closed password/PIN/OTP/incognito & Direct Boot CE isolation, AMOLED `#000000`, 1-tap JSON/ZIP backup, and `SHA256SUMS.txt`-verified in-app updates. |
 
@@ -117,16 +117,18 @@ Auto-refreshed daily and on every release via [`.github/workflows/update-stats.y
 
 ## Roadmap
 
-**Project Status: Completed (`v40.10.0` — 2026-12-09)** — Final production milestone for Gboard `18.5.4`:
+**Project Status: Completed (`v40.11.0` — 2026-12-09)** — Final production milestone for Gboard `18.5.4`:
 
-- **AI Studio 2.0 (26 Animations):** Whole-bar Perplexity Liquid wave shader + 3D particle orb, editorial Gaussian Google Gemini plasma mesh, Claude Mini Clawd, Siri Aura, Liquid Glass, and Full-Bar Toolbar Glow.
-- **Customizable `⚙` Settings Target:** Orb & Toolbar Settings now default to normal **Gboard Settings** (configurable to Rambler+ Hub or Orb Settings).
-- **Top Toolbar Strip Drag-to-Remove:** Restored dragging icons out of Gboard's top strip (`AccessPointsBar`) in legacy menu mode with live Legacy ↔ Modern sync.
+- **Restored Top-Row Horizontal Swipe:** Opt-in classic swipe across the top key row (`STOCK ↔ CUSTOM`) for instant emojis/snippets alongside the **Snippets & Scripts** toolbar panel.
+- **Interactive Script Pop-ups (`34` Host APIs, `15` Examples):** Native radio (`showSingleChoice`) and checkbox (`showMultiChoice`) pickers with multi-step chaining over the keyboard.
+- **AI Studio 2.0, Customizable `⚙` Settings & Strip Drag-Remove:** 26 zero-alloc animations (Perplexity Liquid, Gemini plasma mesh, Claude Mini Clawd, Siri Aura, Liquid Glass), Gboard Settings default, and full top-toolbar strip drag-to-remove.
 
 Full release log: [`CHANGELOG.md`](CHANGELOG.md).
 
 <details>
-<summary><b>Release archive (v40.9.0 → v37.1.0)</b></summary>
+<summary><b>Release archive (v40.10.0 → v37.1.0)</b></summary>
+
+- **[`v40.10.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.10.0):** AI Studio 2.0 (Perplexity Liquid + 3D particle orb, Gemini plasma mesh, Siri Aura, Liquid Glass, Full-Bar Glow), customizable `⚙` Settings target, and restored top-toolbar strip drag-to-remove.
 
 - **[`v40.9.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.9.0):** AI Brand Studio (1-tap Gemini/Claude/Perplexity themes + animated Orb centerpieces), unified `Enter` (`↵`) naming, same-cursor tap wake for auto-hidden split wings.
 - **[`v40.8.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.8.0):** Orb Mode 3.0 — Auto-hide Split Wings default, top-split Toolbar + Settings wheel, `20%–95%` dim slider, drag-to-reorder toolbar buttons, `+ Langs` hold shortcut.

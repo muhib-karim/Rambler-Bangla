@@ -1217,8 +1217,173 @@ def main():
         fail(1, "Floating Voice overlay remained visible after restoring Full Keyboard")
     RESULTS["radial_wheel_restore_full_keyboard"] = True
 
+    # 12. v40.11.0: Snippets & Scripts — Top-Row Swipe (#138) + Choice Pop-up APIs (#139) live E2E!
+    verify_v4011_top_row_swipe_and_choice_apis(field_res)
+
     log("RESULT PASS")
     finish(0)
+
+
+def verify_v4011_top_row_swipe_and_choice_apis(field_res):
+    """Live Android 15 verification of restored Top-Row Swipe (#138) and Choice APIs (#139)."""
+    w, h = get_screen_size()
+    # Open Gboard Settings -> Patches -> Keyboard -> Typing Tools & Gestures -> Snippets & Scripts
+    adb(
+        "shell am start -W --activity-clear-task -n "
+        "%s/com.google.android.libraries.inputmethod.launcher.LauncherActivity" % PKG
+    )
+    time.sleep(2.4)
+    ns = dismiss_system_dialogs(parse_nodes(snap("v4011-gboard-home")), prefix="v4011-home-anr")
+
+    def tap_row_with_scroll(pattern, label, max_scrolls=6):
+        cur_ns = dismiss_system_dialogs(parse_nodes(snap("v4011-find-%s-0" % label)), prefix="v4011-anr")
+        for s_idx in range(max_scrolls + 1):
+            node = find_node(cur_ns, pattern, pkg=PKG)
+            if node:
+                tap(node["cx"], node["cy"], wait=1.5)
+                return True
+            if s_idx < max_scrolls:
+                adb("shell input swipe %d %d %d %d 450" % (w // 2, int(h * 0.74), w // 2, int(h * 0.34)))
+                time.sleep(0.8)
+                cur_ns = dismiss_system_dialogs(
+                    parse_nodes(snap("v4011-find-%s-%d" % (label, s_idx + 1))),
+                    prefix="v4011-anr",
+                )
+        return False
+
+    if not tap_row_with_scroll(r"^Patches$", "patches"):
+        fail(1, "v40.11.0 E2E: Could not open Patches row from Gboard Settings")
+    if not tap_row_with_scroll(r"Typing Tools", "typing-tools"):
+        # Older group layout nests Typing Tools under Keyboard
+        if not tap_row_with_scroll(r"^Keyboard$", "keyboard") or not tap_row_with_scroll(
+            r"Typing Tools", "typing-tools-nested"
+        ):
+            fail(1, "v40.11.0 E2E: Could not navigate to Typing Tools & Gestures")
+    if not tap_row_with_scroll(r"Snippets\s*&\s*Scripts", "snippets-scripts"):
+        fail(1, "v40.11.0 E2E: Could not open Snippets & Scripts settings screen")
+
+    # Verify Top-row horizontal swipe toggle is visible (match summary to skip non-clickable section header!)
+    swipe_node = None
+    ns_ss = dismiss_system_dialogs(parse_nodes(snap("v4011-snippets-top")), prefix="v4011-ss-anr")
+    for s_idx in range(5):
+        swipe_node = find_node(ns_ss, r"Swipe horizontally across the top row", pkg=PKG)
+        if swipe_node:
+            break
+        adb("shell input swipe %d %d %d %d 450" % (w // 2, int(h * 0.74), w // 2, int(h * 0.36)))
+        time.sleep(0.8)
+        ns_ss = dismiss_system_dialogs(
+            parse_nodes(snap("v4011-snippets-scroll-%d" % s_idx)), prefix="v4011-ss-anr"
+        )
+    RESULTS["top_row_swipe_toggle_visible"] = bool(swipe_node)
+    if not swipe_node:
+        fail(1, "v40.11.0 E2E: 'Top-row horizontal swipe' toggle not found in Snippets & Scripts")
+    tap(swipe_node["cx"], swipe_node["cy"], wait=1.0)
+    ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4011-snippets-swipe-on")), prefix="v4011-on-anr")
+    qwerty_node = find_node(ns_ss_on, r"English QWERTY", pkg=PKG)
+    qwerty_enabled = bool(qwerty_node and qwerty_node.get("enabled", True))
+    RESULTS["top_row_swipe_layout_toggles_visible"] = qwerty_enabled
+    if not qwerty_enabled:
+        fail(1, "v40.11.0 E2E: 'English QWERTY' layout toggle missing or still disabled after toggling swipe ON")
+
+    # Verify #139 Choice Pop-up APIs in Host API Reference & Examples
+    if not tap_row_with_scroll(r"Host API|JavaScript API", "host-apis"):
+        fail(1, "v40.11.0 E2E: Could not open JavaScript Host API Reference screen")
+    ns_api = dismiss_system_dialogs(parse_nodes(snap("v4011-host-apis")), prefix="v4011-api-anr")
+    found_single = bool(find_node(ns_api, r"showSingleChoice", pkg=PKG))
+    found_multi = bool(find_node(ns_api, r"showMultiChoice", pkg=PKG))
+    for s_idx in range(6):
+        if found_single and found_multi:
+            break
+        adb("shell input swipe %d %d %d %d 420" % (w // 2, int(h * 0.76), w // 2, int(h * 0.28)))
+        time.sleep(0.75)
+        ns_api = dismiss_system_dialogs(
+            parse_nodes(snap("v4011-host-apis-scroll-%d" % s_idx)), prefix="v4011-api-anr"
+        )
+        found_single = found_single or bool(find_node(ns_api, r"showSingleChoice", pkg=PKG))
+        found_multi = found_multi or bool(find_node(ns_api, r"showMultiChoice", pkg=PKG))
+    RESULTS["choice_popup_apis_in_docs"] = bool(found_single and found_multi)
+    if not (found_single and found_multi):
+        fail(1, "v40.11.0 E2E: showSingleChoice/showMultiChoice missing from Host API Reference")
+    adb("shell input keyevent 4")
+    time.sleep(1.0)
+
+    if not tap_row_with_scroll(r"JavaScript Examples|Examples", "examples"):
+        fail(1, "v40.11.0 E2E: Could not open JavaScript Examples screen")
+    ns_ex = dismiss_system_dialogs(parse_nodes(snap("v4011-examples")), prefix="v4011-ex-anr")
+    found_prompt_ex = bool(find_node(ns_ex, r"Interactive Study / AI Prompt", pkg=PKG))
+    for s_idx in range(8):
+        if found_prompt_ex:
+            break
+        adb("shell input swipe %d %d %d %d 420" % (w // 2, int(h * 0.76), w // 2, int(h * 0.28)))
+        time.sleep(0.75)
+        ns_ex = dismiss_system_dialogs(
+            parse_nodes(snap("v4011-examples-scroll-%d" % s_idx)), prefix="v4011-ex-anr"
+        )
+        found_prompt_ex = found_prompt_ex or bool(
+            find_node(ns_ex, r"Interactive Study / AI Prompt", pkg=PKG)
+        )
+    RESULTS["choice_popup_example_visible"] = found_prompt_ex
+    if not found_prompt_ex:
+        fail(1, "v40.11.0 E2E: 'Interactive Study / AI Prompt' starter example missing")
+
+    # Return to Contacts text field and test LIVE Top-Row Horizontal Swipe (Q..P <-> 😀..😊)!
+    field_live = open_text_field()
+    if not field_live:
+        fail(1, "v40.11.0 E2E: Could not reopen text field for live Top-Row Swipe test")
+    live_field_res = field_live.get("res") or field_res
+    ns_kb = parse_nodes(snap("v4011-kb-before-top-swipe"))
+    q_key = find_node(ns_kb, r"^q$", fields=("desc", "text"), pkg=PKG)
+    t_key = find_node(ns_kb, r"^t$", fields=("desc", "text"), pkg=PKG)
+    for lang_try in range(4):
+        if q_key and t_key:
+            break
+        globe = find_node(
+            ns_kb,
+            r"switch\s+to\s+next\s+language|next\s+language|language|globe",
+            fields=("desc", "text"),
+            pkg=PKG,
+        )
+        if not globe:
+            break
+        tap(globe["cx"], globe["cy"], wait=0.9)
+        ns_kb = parse_nodes(snap("v4011-kb-lang-cycle-%d" % lang_try))
+        q_key = find_node(ns_kb, r"^q$", fields=("desc", "text"), pkg=PKG)
+        t_key = find_node(ns_kb, r"^t$", fields=("desc", "text"), pkg=PKG)
+    if not q_key or not t_key:
+        fail(1, "v40.11.0 E2E: Stock QWERTY top-row keys 'q'/'t' not found before swipe")
+    # Horizontal swipe along top row from 'q' to 't' -> flips top row to custom emojis!
+    adb(
+        "shell input swipe %d %d %d %d 220"
+        % (q_key["cx"], q_key["cy"], t_key["cx"], q_key["cy"])
+    )
+    time.sleep(0.85)
+    ns_custom = parse_nodes(snap("v4011-kb-after-top-swipe-custom"))
+    emoji_key = find_node(ns_custom, r"😀|😁|😂", fields=("text", "desc"), pkg=PKG)
+    RESULTS["top_row_swipe_flipped_to_custom"] = bool(emoji_key)
+    if not emoji_key:
+        fail(1, "v40.11.0 E2E: Swiping top row (q->t) did not flip top row to custom emojis")
+    # Tap the custom emoji key -> commits emoji into text box!
+    tap(emoji_key["cx"], emoji_key["cy"], wait=0.75)
+    ns_after_emoji = parse_nodes(snap("v4011-kb-after-emoji-tap"))
+    txt_after_emoji = read_first_edit_text(ns_after_emoji, live_field_res)
+    RESULTS["top_row_swipe_emoji_committed"] = any(e in txt_after_emoji for e in ("😀", "😁", "😂"))
+    if not RESULTS["top_row_swipe_emoji_committed"]:
+        fail(
+            1,
+            "v40.11.0 E2E: Tapping custom top-row emoji did not commit emoji (text=%r)"
+            % txt_after_emoji,
+        )
+    # Swipe top row back (t -> q) -> restores stock QWERTY top row!
+    adb(
+        "shell input swipe %d %d %d %d 220"
+        % (t_key["cx"], q_key["cy"], q_key["cx"], q_key["cy"])
+    )
+    time.sleep(0.85)
+    ns_stock_again = parse_nodes(snap("v4011-kb-after-top-swipe-back"))
+    q_restored = find_node(ns_stock_again, r"^q$", fields=("desc", "text"), pkg=PKG)
+    RESULTS["top_row_swipe_flipped_back_to_stock"] = bool(q_restored)
+    if not q_restored:
+        fail(1, "v40.11.0 E2E: Swiping top row back did not restore stock QWERTY keys")
 
 
 if __name__ == "__main__":

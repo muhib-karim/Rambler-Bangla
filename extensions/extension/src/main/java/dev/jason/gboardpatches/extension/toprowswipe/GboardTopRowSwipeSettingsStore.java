@@ -70,6 +70,27 @@ final class GboardTopRowSwipeSettingsStore {
                     GboardTopRowSwipeSettings.DEFAULT_TOOLBAR_PANEL_ENABLED);
         }
         if (!preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED)) {
+            editor = ensureEditor(editor, preferences);
+            editor.putBoolean(
+                    GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED,
+                    GboardTopRowSwipeSettings.DEFAULT_SWIPE_GESTURE_ENABLED);
+        }
+        if (!preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED)) {
+            editor = ensureEditor(editor, preferences);
+            editor.putBoolean(
+                    GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED,
+                    GboardTopRowSwipeSettings.DEFAULT_ZHUYIN_ENABLED);
+        }
+        if (!preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED)) {
+            editor = ensureEditor(editor, preferences);
+            editor.putBoolean(
+                    GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED,
+                    GboardTopRowSwipeSettings.DEFAULT_ENGLISH_QWERTY_ENABLED);
+        }
+        if (!preferences.contains(
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_PANEL_AUTO_CLOSE)) {
             editor = ensureEditor(editor, preferences);
             editor.putBoolean(
@@ -499,6 +520,7 @@ final class GboardTopRowSwipeSettingsStore {
         preferences.edit()
                 .putBoolean(GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENABLED, enabled)
                 .apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeSwipeGestureEnabled(Context context, boolean enabled) {
@@ -514,6 +536,7 @@ final class GboardTopRowSwipeSettingsStore {
                 preferences,
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED,
                 enabled);
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeToolbarPanelEnabled(Context context, boolean enabled) {
@@ -592,6 +615,7 @@ final class GboardTopRowSwipeSettingsStore {
                         actions, sanitizedGroups, timeoutMaxMs));
         removeLegacyKeys(preferences, editor);
         editor.apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeActions(Context context, List<SlotText> actions) {
@@ -617,6 +641,7 @@ final class GboardTopRowSwipeSettingsStore {
                         sanitized, groups, timeoutMaxMs));
         removeLegacyKeys(preferences, editor);
         editor.apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeJavaScriptStorageJson(Context context, String json) {
@@ -660,6 +685,7 @@ final class GboardTopRowSwipeSettingsStore {
                 preferences,
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED,
                 enabled);
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeEnglishQwertyEnabled(Context context, boolean enabled) {
@@ -676,6 +702,7 @@ final class GboardTopRowSwipeSettingsStore {
                 preferences,
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED,
                 enabled);
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeGlobalJavaScript(Context context, String globalJavaScript) {
@@ -696,6 +723,7 @@ final class GboardTopRowSwipeSettingsStore {
                         GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GLOBAL_JAVA_SCRIPT,
                         globalJavaScript != null ? globalJavaScript : "")
                 .apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeJavaScriptRuntimeLimits(Context context,
@@ -732,6 +760,7 @@ final class GboardTopRowSwipeSettingsStore {
                         GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_JS_STORAGE_LIMIT_BYTES,
                         sanitized.storageLimitBytes)
                 .apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static List<SlotText> readSlots(Context context) {
@@ -846,6 +875,18 @@ final class GboardTopRowSwipeSettingsStore {
         if (enabled == null) {
             return unavailableRuntimeSettings();
         }
+        Boolean swipeGestureEnabled = strictOptionalBooleanValue(
+                values,
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED,
+                GboardTopRowSwipeSettings.DEFAULT_SWIPE_GESTURE_ENABLED);
+        Boolean zhuyinEnabled = strictOptionalBooleanValue(
+                values,
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED,
+                GboardTopRowSwipeSettings.DEFAULT_ZHUYIN_ENABLED);
+        Boolean englishQwertyEnabled = strictOptionalBooleanValue(
+                values,
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED,
+                GboardTopRowSwipeSettings.DEFAULT_ENGLISH_QWERTY_ENABLED);
         Boolean toolbarPanelEnabled = strictOptionalBooleanValue(
                 values,
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_TOOLBAR_PANEL_ENABLED,
@@ -863,7 +904,10 @@ final class GboardTopRowSwipeSettingsStore {
         String globalJavaScript = rawGlobalJs == null ? "" : strictStringValue(rawGlobalJs);
         JavaScriptRuntimeLimits javaScriptRuntimeLimits =
                 strictJavaScriptRuntimeLimitsFromValues(values);
-        if (toolbarPanelEnabled == null
+        if (swipeGestureEnabled == null
+                || zhuyinEnabled == null
+                || englishQwertyEnabled == null
+                || toolbarPanelEnabled == null
                 || panelAutoClose == null
                 || panelColumns == null
                 || globalJavaScript == null
@@ -908,12 +952,12 @@ final class GboardTopRowSwipeSettingsStore {
         return new RuntimeSettings(
                 true,
                 enabled.booleanValue(),
-                false,
+                swipeGestureEnabled.booleanValue(),
                 toolbarPanelEnabled.booleanValue(),
                 panelAutoClose.booleanValue(),
                 GboardTopRowSwipeSettingsPreviewData.sanitizePanelColumns(panelColumns.intValue()),
-                false,
-                false,
+                zhuyinEnabled.booleanValue(),
+                englishQwertyEnabled.booleanValue(),
                 globalJavaScript,
                 javaScriptRuntimeLimits,
                 groups,
@@ -1005,6 +1049,7 @@ final class GboardTopRowSwipeSettingsStore {
             }
         }
         editor.apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void writeSlots(Context context, List<SlotText> slots) {
@@ -1053,6 +1098,7 @@ final class GboardTopRowSwipeSettingsStore {
                             sanitized, groups, timeoutMaxMs));
         }
         editor.apply();
+        GboardTopRowSwipeRuntime.clearSettingsSnapshotCache();
     }
 
     static void resetSlot(Context context, int index) {
@@ -1159,6 +1205,15 @@ final class GboardTopRowSwipeSettingsStore {
         desired.put(
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENABLED,
                 Boolean.toString(runtimeSettings.enabled));
+        desired.put(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GESTURE_ENABLED,
+                Boolean.toString(runtimeSettings.swipeGestureEnabled));
+        desired.put(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ZHUYIN_ENABLED,
+                Boolean.toString(runtimeSettings.zhuyinEnabled));
+        desired.put(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_ENGLISH_QWERTY_ENABLED,
+                Boolean.toString(runtimeSettings.englishQwertyEnabled));
         desired.put(
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_TOOLBAR_PANEL_ENABLED,
                 Boolean.toString(runtimeSettings.toolbarPanelEnabled));

@@ -95,6 +95,8 @@ public final class GboardTopRowSwipeActionsFeature
                     GboardTopRowSwipeSettings.readGroups(preferences);
             List<GboardTopRowSwipeSettings.SlotText> allActions =
                     GboardTopRowSwipeSettings.readActions(preferences);
+            boolean swipeGestureEnabled =
+                    GboardTopRowSwipeSettings.readSwipeGestureEnabled(preferences);
 
             GboardTopRowSwipeSettings.ActionGroup activeGroup = resolveActiveGroup(groups);
             selectedGroupId = activeGroup.id;
@@ -152,7 +154,8 @@ public final class GboardTopRowSwipeActionsFeature
                     String title = strings.actionRowTitle(
                             localIndex,
                             entry.slot.displayText,
-                            entry.globalIndex);
+                            entry.globalIndex,
+                            swipeGestureEnabled);
                     actionRows.add(new GboardPatchesSettingsContract.CommandRow(
                             title,
                             strings.slotSummary(entry.slot),

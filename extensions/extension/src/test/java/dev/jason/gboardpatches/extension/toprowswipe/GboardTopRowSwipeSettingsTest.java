@@ -72,6 +72,13 @@ public final class GboardTopRowSwipeSettingsTest {
                 GboardTopRowSwipeSettings.PREF_KEY_SNIPPETS_SCRIPTS_JS_MEMORY_LIMIT_BYTES));
         assertTrue(preferences.contains(
                 GboardTopRowSwipeSettings.PREF_KEY_SNIPPETS_SCRIPTS_JS_MAX_STACK_BYTES));
+        assertTrue(preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_SNIPPETS_SCRIPTS_GESTURE_ENABLED));
+        assertFalse(GboardTopRowSwipeSettings.readSwipeGestureEnabled(preferences));
+        assertTrue(preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_SNIPPETS_SCRIPTS_ZHUYIN_ENABLED));
+        assertTrue(preferences.contains(
+                GboardTopRowSwipeSettings.PREF_KEY_SNIPPETS_SCRIPTS_ENGLISH_QWERTY_ENABLED));
         assertFalse(preferences.contains("pref_top_row_swipe_gesture_enabled"));
         assertFalse(preferences.contains("pref_top_row_swipe_zhuyin_enabled"));
         assertFalse(preferences.contains("pref_top_row_swipe_english_qwerty_enabled"));
@@ -88,6 +95,8 @@ public final class GboardTopRowSwipeSettingsTest {
                 .apply();
         GboardTopRowSwipeSettings.ensureDefaults(legacy);
         assertFalse(GboardTopRowSwipeSettings.readEnabled(legacy));
+        assertTrue(GboardTopRowSwipeSettings.readSwipeGestureEnabled(legacy));
+        assertTrue(GboardTopRowSwipeSettings.readZhuyinEnabled(legacy));
         assertEquals(3, GboardTopRowSwipeSettings.readPanelColumns(legacy));
         assertEquals("const migrated = 1;", GboardTopRowSwipeSettings.readGlobalJavaScript(legacy));
         assertFalse(legacy.contains("pref_top_row_swipe_enabled"));
@@ -415,13 +424,14 @@ public final class GboardTopRowSwipeSettingsTest {
         GboardPatchesSettingsContract.Screen screen = feature.buildScreen(
                 new TestHost(preferences));
 
-        assertEquals(5, screen.getSections().size());
+        assertEquals(6, screen.getSections().size());
         assertEquals("General", screen.getSections().get(0).getTitle());
         assertEquals("Floating panel", screen.getSections().get(1).getTitle());
-        assertEquals("JavaScript", screen.getSections().get(2).getTitle());
-        assertEquals("Transfer", screen.getSections().get(3).getTitle());
-        assertEquals("JavaScript Guide", screen.getSections().get(4).getTitle());
-        assertNull(screen.getSections().get(4).getDescription());
+        assertEquals("Top-row horizontal swipe", screen.getSections().get(2).getTitle());
+        assertEquals("JavaScript", screen.getSections().get(3).getTitle());
+        assertEquals("Transfer", screen.getSections().get(4).getTitle());
+        assertEquals("JavaScript Guide", screen.getSections().get(5).getTitle());
+        assertNull(screen.getSections().get(5).getDescription());
         assertEquals("Enabled", screen.getRows().get(0).getTitle());
         assertTrue(screen.getRows().get(0).isEnabled());
         assertEquals("Manage actions & groups", screen.getRows().get(1).getTitle());
@@ -433,24 +443,27 @@ public final class GboardTopRowSwipeSettingsTest {
                 screen.getRows().get(2).getRestartKey());
         assertEquals("Auto-close panel after tap", screen.getRows().get(3).getTitle());
         assertEquals("Panel columns", screen.getRows().get(4).getTitle());
-        assertEquals("Script persistent storage", screen.getRows().get(7).getTitle());
-        for (int index = 1; index < 10; index++) {
+        assertEquals("Top-row horizontal swipe", screen.getRows().get(5).getTitle());
+        assertEquals("English QWERTY", screen.getRows().get(6).getTitle());
+        assertEquals("Zhuyin", screen.getRows().get(7).getTitle());
+        assertEquals("Script persistent storage", screen.getRows().get(10).getTitle());
+        for (int index = 1; index < 13; index++) {
             assertFalse("Row should be disabled when master switch is off: "
                     + screen.getRows().get(index).getTitle(),
                     screen.getRows().get(index).isEnabled());
         }
-        assertEquals("Host APIs", screen.getRows().get(10).getTitle());
-        assertTrue(screen.getRows().get(10) instanceof GboardPatchesSettingsContract.NavigationRow);
-        assertEquals("Examples", screen.getRows().get(11).getTitle());
-        assertTrue(screen.getRows().get(11) instanceof GboardPatchesSettingsContract.NavigationRow);
-        assertEquals("Execution Model", screen.getRows().get(12).getTitle());
+        assertEquals("Host APIs", screen.getRows().get(13).getTitle());
+        assertTrue(screen.getRows().get(13) instanceof GboardPatchesSettingsContract.NavigationRow);
+        assertEquals("Examples", screen.getRows().get(14).getTitle());
+        assertTrue(screen.getRows().get(14) instanceof GboardPatchesSettingsContract.NavigationRow);
+        assertEquals("Execution Model", screen.getRows().get(15).getTitle());
         assertEquals(
                 "Use input for selected text. Return a string to commit it. Each tap starts a fresh QuickJS runtime.",
-                screen.getRows().get(12).getSummary());
-        assertEquals("Return & Commit", screen.getRows().get(13).getTitle());
-        assertEquals("Limits & Fail-Closed", screen.getRows().get(14).getTitle());
-        assertEquals("QuickJS-NG Documentation", screen.getRows().get(15).getTitle());
-        for (int index = 10; index <= 15; index++) {
+                screen.getRows().get(15).getSummary());
+        assertEquals("Return & Commit", screen.getRows().get(16).getTitle());
+        assertEquals("Limits & Fail-Closed", screen.getRows().get(17).getTitle());
+        assertEquals("QuickJS-NG Documentation", screen.getRows().get(18).getTitle());
+        for (int index = 13; index <= 18; index++) {
             assertTrue("Guide row should stay readable when master switch is off: "
                     + screen.getRows().get(index).getTitle(),
                     screen.getRows().get(index).isEnabled());
@@ -466,15 +479,19 @@ public final class GboardTopRowSwipeSettingsTest {
         List<GboardTopRowSwipeSlotActions.JavaScriptExampleSnippet> all =
                 GboardTopRowSwipeSlotActions.buildJavaScriptExamples(
                         GboardTopRowSwipeStrings.from(null));
-        assertEquals(14, all.size());
+        assertEquals(15, all.size());
         assertEquals(2, GboardTopRowExamplesFeature.filterExamples(
                 all, GboardTopRowExamplesFeature.CATEGORY_BASICS, "").size());
-        assertEquals(6, GboardTopRowExamplesFeature.filterExamples(
+        assertEquals(7, GboardTopRowExamplesFeature.filterExamples(
                 all, GboardTopRowExamplesFeature.CATEGORY_HOST_APIS, "").size());
         assertEquals(4, GboardTopRowExamplesFeature.filterExamples(
                 all, GboardTopRowExamplesFeature.CATEGORY_NETWORK, "").size());
         assertEquals(2, GboardTopRowExamplesFeature.filterExamples(
                 all, GboardTopRowExamplesFeature.CATEGORY_UTILS, "").size());
+        assertEquals(1, GboardTopRowExamplesFeature.filterExamples(
+                all, GboardTopRowExamplesFeature.CATEGORY_HOST_APIS, "showSingleChoice").size());
+        assertEquals(1, GboardTopRowExamplesFeature.filterExamples(
+                all, GboardTopRowExamplesFeature.CATEGORY_HOST_APIS, "showMultiChoice").size());
 
         List<GboardTopRowSwipeSlotActions.JavaScriptExampleSnippet> ipMatches =
                 GboardTopRowExamplesFeature.filterExamples(
@@ -497,8 +514,8 @@ public final class GboardTopRowSwipeSettingsTest {
     public void hostApiDocsCatalogCoversAllNewApisAndUtilitiesCategory() {
         List<GboardTopRowHostApiDocsFeature.ApiDocEntry> catalog =
                 GboardTopRowHostApiDocsFeature.buildCatalog(GboardTopRowSwipeStrings.from(null));
-        assertEquals(32, catalog.size());
-        assertEquals(6, GboardTopRowHostApiDocsFeature.filterCatalog(
+        assertEquals(34, catalog.size());
+        assertEquals(8, GboardTopRowHostApiDocsFeature.filterCatalog(
                 catalog, GboardTopRowHostApiDocsFeature.CATEGORY_IO, "").size());
         assertEquals(4, GboardTopRowHostApiDocsFeature.filterCatalog(
                 catalog, GboardTopRowHostApiDocsFeature.CATEGORY_HTTP, "").size());
@@ -512,6 +529,10 @@ public final class GboardTopRowSwipeSettingsTest {
                 catalog, GboardTopRowHostApiDocsFeature.CATEGORY_ALL, "formatDate").size());
         assertEquals(1, GboardTopRowHostApiDocsFeature.filterCatalog(
                 catalog, GboardTopRowHostApiDocsFeature.CATEGORY_ALL, "getEditorInfo").size());
+        assertEquals(1, GboardTopRowHostApiDocsFeature.filterCatalog(
+                catalog, GboardTopRowHostApiDocsFeature.CATEGORY_IO, "showSingleChoice").size());
+        assertEquals(1, GboardTopRowHostApiDocsFeature.filterCatalog(
+                catalog, GboardTopRowHostApiDocsFeature.CATEGORY_IO, "showMultiChoice").size());
     }
 
     @Test
@@ -697,7 +718,8 @@ public final class GboardTopRowSwipeSettingsTest {
                 panelPreviewImage.getAssetPath());
         assertEquals("", panelPreviewImage.getCaption());
 
-        assertEquals("JavaScript", screen.getSections().get(2).getTitle());
+        assertEquals("Top-row horizontal swipe", screen.getSections().get(2).getTitle());
+        assertEquals("JavaScript", screen.getSections().get(3).getTitle());
     }
 
     @Test
@@ -1428,7 +1450,7 @@ public final class GboardTopRowSwipeSettingsTest {
         assertTrue(english.contains(
                 "<string name=\"gboard_patches_top_row_js_guide_http_title\">Host APIs</string>"));
         assertTrue(english.contains(
-                "Browse all 32 built-in Host APIs covering I/O, HTTP, clipboard, cursor, "
+                "Browse all 34 built-in Host APIs covering I/O, interactive pop-ups, HTTP, clipboard, cursor, "
                         + "persistent storage, and offline utilities."));
         assertTrue(english.contains(
                 "Beyond standard QuickJS features, this patch provides these extra host APIs:"));
@@ -1479,7 +1501,7 @@ public final class GboardTopRowSwipeSettingsTest {
             throws Exception {
         List<?> examples = buildJavaScriptExamples();
 
-        assertEquals(14, examples.size());
+        assertEquals(15, examples.size());
         assertEquals("Hello World", readExampleField(examples.get(0), "title"));
         assertEquals("return \"Hello World!\";", readExampleField(examples.get(0), "code"));
         assertEquals("Return Input", readExampleField(examples.get(1), "title"));
