@@ -747,6 +747,34 @@ public final class GboardTopRowSwipeSettingsTest {
         assertTrue(runtime.available);
         assertEquals("scripts", runtime.swipeGroupId);
         assertEquals("AI", runtime.slots.get(0).displayText);
+
+        // Importing a hand-crafted backup whose custom group ID collides with SWIPE_GROUP_ID_ALL ("__all__")
+        // migrates that custom group to a disjoint ID so it remains independently selectable.
+        String collidingBackup = "{\n"
+                + "  \"format\": \"gboardpatches.snippets-scripts\",\n"
+                + "  \"version\": 1,\n"
+                + "  \"swipeGroupId\": \"__all__\",\n"
+                + "  \"groups\": [\n"
+                + "    {\"id\": \"default\", \"name\": \"\"},\n"
+                + "    {\"id\": \"__all__\", \"name\": \"CustomAll\"}\n"
+                + "  ],\n"
+                + "  \"actions\": [\n"
+                + "    {\"id\": \"d1\", \"groupId\": \"default\", \"displayText\": \"D1\", \"commitText\": \"D1\"},\n"
+                + "    {\"id\": \"c1\", \"groupId\": \"__all__\", \"displayText\": \"C1\", \"commitText\": \"C1\"}\n"
+                + "  ]\n"
+                + "}";
+        GboardTopRowSwipeSettings.ExportedSettings migrated =
+                GboardTopRowSwipeSettings.parseExportedSettings(collidingBackup);
+        assertEquals(2, migrated.groups.size());
+        String customGroupId = migrated.groups.get(1).id;
+        assertFalse(GboardTopRowSwipeSettings.SWIPE_GROUP_ID_ALL.equals(customGroupId));
+        assertEquals("CustomAll", migrated.groups.get(1).name);
+        assertEquals(customGroupId, migrated.slots.get(1).groupId);
+        assertEquals(GboardTopRowSwipeSettings.SWIPE_GROUP_ID_ALL, migrated.swipeGroupId);
+        List<GboardTopRowSwipeSettings.SlotText> customOnly =
+                GboardTopRowSwipeSettings.resolveSwipeSlots(
+                        migrated.slots, migrated.groups, customGroupId, 30_000);
+        assertEquals("C1", customOnly.get(0).displayText);
     }
 
     @Test

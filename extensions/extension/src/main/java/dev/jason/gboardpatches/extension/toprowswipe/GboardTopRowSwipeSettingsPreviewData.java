@@ -117,7 +117,7 @@ final class GboardTopRowSwipeSettingsPreviewData {
                     continue;
                 }
                 String id = group.id.trim();
-                if (!seenIds.add(id)) {
+                if (GboardTopRowSwipeSettings.SWIPE_GROUP_ID_ALL.equals(id) || !seenIds.add(id)) {
                     continue;
                 }
                 String name = group.name != null ? group.name.trim() : "";
