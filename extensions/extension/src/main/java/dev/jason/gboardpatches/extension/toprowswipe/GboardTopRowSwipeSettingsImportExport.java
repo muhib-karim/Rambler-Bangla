@@ -24,6 +24,7 @@ final class GboardTopRowSwipeSettingsImportExport {
     static final int LEGACY_EXPORT_VERSION_VALUE = 3;
     private static final String EXPORT_GLOBAL_JAVA_SCRIPT_KEY = "globalJavaScript";
     private static final String EXPORT_PANEL_COLUMNS_KEY = "panelColumns";
+    private static final String EXPORT_SWIPE_GROUP_ID_KEY = "swipeGroupId";
     private static final String EXPORT_GROUPS_KEY = "groups";
     private static final String EXPORT_GROUP_ID_KEY = "id";
     private static final String EXPORT_GROUP_NAME_KEY = "name";
@@ -74,6 +75,10 @@ final class GboardTopRowSwipeSettingsImportExport {
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_PANEL_COLUMNS,
                 GboardTopRowSwipeSettingsPreviewData.sanitizePanelColumns(
                         importedSettings.panelColumns));
+        editor.putString(
+                GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GROUP_ID,
+                GboardTopRowSwipeSettingsPreviewData.sanitizeSwipeGroupId(
+                        importedSettings.swipeGroupId, groups));
         editor.putString(
                 GboardTopRowSwipeSettings.PREF_KEY_TOP_ROW_SWIPE_GROUPS_JSON,
                 GboardTopRowSwipeSettingsPreviewData.serializeGroupsJson(groups));
@@ -138,6 +143,21 @@ final class GboardTopRowSwipeSettingsImportExport {
             List<ActionGroup> groups,
             int panelColumns,
             List<SlotText> slots) {
+        return exportSettings(
+                globalJavaScript,
+                javaScriptRuntimeLimits,
+                groups,
+                panelColumns,
+                GboardTopRowSwipeSettings.DEFAULT_SWIPE_GROUP_ID,
+                slots);
+    }
+
+    static String exportSettings(String globalJavaScript,
+            JavaScriptRuntimeLimits javaScriptRuntimeLimits,
+            List<ActionGroup> groups,
+            int panelColumns,
+            String swipeGroupId,
+            List<SlotText> slots) {
         JavaScriptRuntimeLimits sanitizedRuntimeLimits =
                 GboardTopRowSwipeSettingsPreviewData.sanitizeJavaScriptRuntimeLimits(
                         javaScriptRuntimeLimits);
@@ -145,6 +165,8 @@ final class GboardTopRowSwipeSettingsImportExport {
                 GboardTopRowSwipeSettingsPreviewData.sanitizeGroups(groups);
         int sanitizedColumns = GboardTopRowSwipeSettingsPreviewData
                 .sanitizePanelColumns(panelColumns);
+        String sanitizedSwipeGroupId = GboardTopRowSwipeSettingsPreviewData
+                .sanitizeSwipeGroupId(swipeGroupId, sanitizedGroups);
         List<SlotText> sanitized = GboardTopRowSwipeSettingsPreviewData.sanitizeDynamicActions(
                 slots,
                 sanitizedGroups,
@@ -167,6 +189,11 @@ final class GboardTopRowSwipeSettingsImportExport {
                 .append("\": ")
                 .append(sanitizedColumns)
                 .append(",\n");
+        builder.append("  \"")
+                .append(EXPORT_SWIPE_GROUP_ID_KEY)
+                .append("\": \"")
+                .append(escapeJsonString(sanitizedSwipeGroupId))
+                .append("\",\n");
         builder.append("  \"")
                 .append(EXPORT_GLOBAL_JAVA_SCRIPT_KEY)
                 .append("\": \"")
@@ -322,6 +349,11 @@ final class GboardTopRowSwipeSettingsImportExport {
                         ? rawPanelColumns.intValue()
                         : GboardTopRowSwipeSettings.DEFAULT_PANEL_COLUMNS);
         List<ActionGroup> groups = parseExportedGroups(rawObject);
+        String rawSwipeGroupId = optionalJsonStringField(rawObject,
+                EXPORT_SWIPE_GROUP_ID_KEY,
+                "Field '" + EXPORT_SWIPE_GROUP_ID_KEY + "'");
+        String swipeGroupId = GboardTopRowSwipeSettingsPreviewData.sanitizeSwipeGroupId(
+                rawSwipeGroupId, groups);
         JavaScriptRuntimeLimits javaScriptRuntimeLimits =
                 parseExportedJavaScriptRuntimeLimits(rawObject);
         Object rawSlots = isNewFormat
@@ -405,7 +437,8 @@ final class GboardTopRowSwipeSettingsImportExport {
                 GboardTopRowSwipeSettingsPreviewData.sanitizeDynamicActions(
                         parsedSlots, groups, javaScriptRuntimeLimits.timeoutMaxMs),
                 groups,
-                panelColumns);
+                panelColumns,
+                swipeGroupId);
     }
 
     private static List<ActionGroup> parseExportedGroups(Map<?, ?> rawObject) {

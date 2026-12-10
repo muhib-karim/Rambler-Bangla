@@ -1258,6 +1258,12 @@
     <string name="gboard_patches_top_row_panel_auto_close_summary">Close the floating panel automatically after tapping a custom slot.</string>
     <string name="gboard_patches_top_row_swipe_gesture_title">Top-row horizontal swipe</string>
     <string name="gboard_patches_top_row_swipe_gesture_summary">Swipe horizontally across the top row to switch pages. Turn off if you use glide typing.</string>
+    <string name="gboard_patches_top_row_swipe_group_title">Top-row swipe group</string>
+    <string name="gboard_patches_top_row_swipe_group_summary">Choose which action group appears when swiping the top row.</string>
+    <string name="gboard_patches_top_row_swipe_group_all">All groups (first 10)</string>
+    <string name="gboard_patches_top_row_js_guide_examples_add_new_title">Add as new action</string>
+    <string name="gboard_patches_top_row_js_guide_examples_add_new_summary">Add to "%1$s" without replacing existing items.</string>
+    <string name="gboard_patches_top_row_js_guide_examples_added_format">Added "%1$s" to %2$s</string>
     <string name="gboard_patches_top_row_reset_pick_group_title">Choose group to reset</string>
     <string name="gboard_patches_top_row_reset_confirm_custom_message">This clears all actions in "%1$s" while keeping the group itself. Other groups will not be affected.</string>
     <string name="gboard_patches_top_row_reset_done_format">Reset slots in "%1$s"</string>

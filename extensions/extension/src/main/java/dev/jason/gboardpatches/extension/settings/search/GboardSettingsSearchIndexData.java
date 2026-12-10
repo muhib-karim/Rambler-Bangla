@@ -246,6 +246,7 @@ final class GboardSettingsSearchIndexData {
             {36, R.string.gboard_patches_top_row_panel_auto_close_title, R.string.gboard_patches_top_row_panel_auto_close_summary, 0},
             {36, R.string.gboard_patches_top_row_panel_columns_title, R.string.gboard_patches_top_row_panel_columns_summary, 0},
             {36, R.string.gboard_patches_top_row_swipe_gesture_title, R.string.gboard_patches_top_row_swipe_gesture_summary, 0},
+            {36, R.string.gboard_patches_top_row_swipe_group_title, R.string.gboard_patches_top_row_swipe_group_summary, 0},
             {36, R.string.gboard_patches_top_row_layout_english_qwerty_title, R.string.gboard_patches_top_row_layout_english_qwerty_summary, 0},
             {36, R.string.gboard_patches_top_row_layout_zhuyin_title, R.string.gboard_patches_top_row_layout_zhuyin_summary, 0},
             {36, R.string.gboard_patches_top_row_global_javascript_title, 0, 0},

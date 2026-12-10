@@ -67,6 +67,8 @@ final class GboardTopRowSwipeScreenBuilder {
             boolean enabled = GboardTopRowSwipeSettings.readEnabled(preferences);
             boolean swipeGestureEnabled =
                     GboardTopRowSwipeSettings.readSwipeGestureEnabled(preferences);
+            String swipeGroupId =
+                    GboardTopRowSwipeSettings.readSwipeGroupId(preferences);
             boolean englishQwertyEnabled =
                     GboardTopRowSwipeSettings.readEnglishQwertyEnabled(preferences);
             boolean zhuyinEnabled =
@@ -110,9 +112,13 @@ final class GboardTopRowSwipeScreenBuilder {
             List<GboardPatchesSettingsContract.Row> topRowSwipeRows =
                     GboardTopRowSwipeSlotRows.buildTopRowSwipeRows(
                             context,
+                            host,
                             strings,
                             enabled,
                             swipeGestureEnabled,
+                            swipeGroupId,
+                            groups,
+                            slots,
                             englishQwertyEnabled,
                             zhuyinEnabled);
             List<GboardPatchesSettingsContract.Row> javaScriptRows =

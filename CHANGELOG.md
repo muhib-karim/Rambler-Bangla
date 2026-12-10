@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.12.0] - 2026-12-10
+
+**Top-Row Swipe Group Selector & Non-Destructive Example Import — Bind Horizontal Top-Row Swipe to Any Specific Action Group (Defaulting to `Default`) So Adding or Reordering Scripts in Other Groups Never Displaces Top-Row Emojis, Plus `+ Add as new action` in JavaScript Examples.**
+
+### Top-Row Swipe Group Selector (Issue #138 Follow-up)
+- **Dedicated Group Binding (`Top-row swipe group`):** Added a Material 3 selector row inside **Settings → Patches → Keyboard → Typing Tools & Gestures → Snippets & Scripts → Top-row horizontal swipe** letting you bind the swipeable top row to any specific group (defaults to **`Default`**) or **`All groups (first 10)`**. Adding scripts to other groups or reordering groups for the Floating Toolbar Panel no longer displaces or spills into your top-row emojis/snippets.
+- **Group-Scoped `Top row #1–#10` Badges & Safe Fallbacks:** Updated **Manage actions & groups** so `Top row #1–#10` badges appear strictly on the slots belonging to the chosen swipe group; deleting the currently bound group cleanly falls back to `Default`; JSON export/import and remote mirror sync preserve `swipeGroupId` while remaining backward-compatible with older backups.
+- **Non-Destructive `+ Add as new action` in Examples:** Added a **`+ Add as new action`** card at the top of the **JavaScript Guide → Examples → Apply** picker so users can append any built-in example directly into any group (including newly created empty groups) without overwriting existing top-row emojis.
+
 ## [40.11.0] - 2026-12-09
 
 **Restored Classic Top-Row Horizontal Swipe (Coexisting with Snippets & Scripts Toolbar Panel) & QuickJS Interactive Selection Pop-up APIs (`showSingleChoice` Radio + `showMultiChoice` Checkbox with Chaining).**
