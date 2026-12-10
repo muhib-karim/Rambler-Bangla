@@ -14,6 +14,7 @@ import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSlotAction
 import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSlotActions.ShowJavaScriptRuntimeLimitsAction;
 import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSlotActions.ShowJavaScriptStorageDialogAction;
 import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSlotActions.ShowPanelColumnsSelectorAction;
+import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSlotActions.ShowSwipeGroupSelectorAction;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract;
 
 final class GboardTopRowSwipeSlotRows {
@@ -91,9 +92,13 @@ final class GboardTopRowSwipeSlotRows {
 
     static List<GboardPatchesSettingsContract.Row> buildTopRowSwipeRows(
             Context context,
+            GboardPatchesSettingsContract.FeatureHost host,
             GboardTopRowSwipeStrings strings,
             boolean enabled,
             boolean swipeGestureEnabled,
+            String swipeGroupId,
+            List<GboardTopRowSwipeSettings.ActionGroup> groups,
+            List<GboardTopRowSwipeSettings.SlotText> actions,
             boolean englishQwertyEnabled,
             boolean zhuyinEnabled) {
         List<GboardPatchesSettingsContract.Row> swipeRows =
@@ -104,6 +109,12 @@ final class GboardTopRowSwipeSlotRows {
                 enabled,
                 swipeGestureEnabled,
                 value -> GboardTopRowSwipeSettings.writeSwipeGestureEnabled(context, value)));
+        swipeRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                strings.swipeGroupTitle,
+                strings.swipeGroupSummary,
+                strings.swipeGroupDisplayName(groups, swipeGroupId),
+                enabled && swipeGestureEnabled,
+                new ShowSwipeGroupSelectorAction(host, groups, actions, swipeGroupId, strings)));
         swipeRows.add(new GboardPatchesSettingsContract.ToggleRow(
                 strings.englishQwertyLayoutTitle,
                 strings.englishQwertyLayoutSummary,

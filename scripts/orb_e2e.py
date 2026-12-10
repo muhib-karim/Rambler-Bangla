@@ -1285,7 +1285,31 @@ def verify_v4011_top_row_swipe_and_choice_apis(field_res):
         fail(1, "v40.11.0 E2E: 'Top-row horizontal swipe' toggle not found in Snippets & Scripts")
     tap(swipe_node["cx"], swipe_node["cy"], wait=1.0)
     ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4011-snippets-swipe-on")), prefix="v4011-on-anr")
+    swipe_group_node = find_node(ns_ss_on, r"Top-row swipe group", pkg=PKG)
+    if not swipe_group_node:
+        adb("shell input swipe %d %d %d %d 400" % (w // 2, int(h * 0.72), w // 2, int(h * 0.45)))
+        time.sleep(0.7)
+        ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4011-snippets-swipe-on-scroll")), prefix="v4011-on-anr")
+        swipe_group_node = find_node(ns_ss_on, r"Top-row swipe group", pkg=PKG)
+    swipe_group_enabled = bool(swipe_group_node and swipe_group_node.get("enabled", True))
+    RESULTS["top_row_swipe_group_selector_visible"] = swipe_group_enabled
+    if not swipe_group_enabled:
+        fail(1, "v40.12.0 E2E: 'Top-row swipe group' selector missing or still disabled after toggling swipe ON")
+    tap(swipe_group_node["cx"], swipe_group_node["cy"], wait=1.0)
+    ns_group_sheet = dismiss_system_dialogs(parse_nodes(snap("v4012-swipe-group-sheet")), prefix="v4012-sheet-anr")
+    default_opt = find_node(ns_group_sheet, r"Default\s*\(", pkg=PKG)
+    all_opt = find_node(ns_group_sheet, r"All groups \(first 10\)", pkg=PKG)
+    RESULTS["top_row_swipe_group_sheet_verified"] = bool(default_opt and all_opt)
+    if not (default_opt and all_opt):
+        fail(1, "v40.12.0 E2E: 'Top-row swipe group' selector sheet missing Default/All groups options")
+    tap(default_opt["cx"], default_opt["cy"], wait=0.9)
+    ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4012-swipe-group-selected")), prefix="v4012-sel-anr")
     qwerty_node = find_node(ns_ss_on, r"English QWERTY", pkg=PKG)
+    if not qwerty_node:
+        adb("shell input swipe %d %d %d %d 400" % (w // 2, int(h * 0.72), w // 2, int(h * 0.45)))
+        time.sleep(0.7)
+        ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4012-swipe-qwerty-scroll")), prefix="v4012-qwerty-anr")
+        qwerty_node = find_node(ns_ss_on, r"English QWERTY", pkg=PKG)
     qwerty_enabled = bool(qwerty_node and qwerty_node.get("enabled", True))
     RESULTS["top_row_swipe_layout_toggles_visible"] = qwerty_enabled
     if not qwerty_enabled:
