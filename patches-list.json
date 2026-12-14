@@ -1,5 +1,5 @@
 {
-  "version": "40.12.0",
+  "version": "40.13.0",
   "patches": [
     {
       "name": "AI Writing Tools",
@@ -725,6 +725,18 @@
     {
       "name": "Snippets & Scripts",
       "description": "透過工具列懸浮面板輸入常用文字片段或執行 JavaScript 腳本\nInsert saved text snippets or run JavaScript scripts from the toolbar floating panel.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Stable Emoji Fast-Access Row",
+      "description": "切換語言時保留表情快速存取列，避免整列重繪閃爍\nKeep the emoji fast-access row mounted across language switches instead of re-animating it.",
       "use": true,
       "dependencies": [],
       "compatiblePackages": {

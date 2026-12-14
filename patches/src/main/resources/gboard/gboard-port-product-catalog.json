@@ -1,7 +1,7 @@
 {
   "$schema": "gboard-port-product-catalog.schema.json",
   "format": "gboard-port-product-catalog.v1",
-  "catalog_version": "1.24.0",
+  "catalog_version": "1.25.0",
   "composition": {
     "selected_only_call_chain": true,
     "runtime_feature_mask": false
@@ -933,6 +933,32 @@
             "ACCESS_POINT_CONTRIBUTIONS_INCLUDE_ORDER_CATALOG",
             "EDITING_ACCESS_POINTS_START",
             "EDITING_ACCESS_POINTS_END"
+          ]
+        }
+      ]
+    },
+    {
+      "feature_id": "emoji_fast_access_row_stability",
+      "public_patch_name": "Stable Emoji Fast-Access Row",
+      "feature_marker": "dev.jason.gboardpatches.feature.emoji_fast_access_row",
+      "target_family_ids": [
+        "emojibar"
+      ],
+      "migration_scope": "version-sensitive",
+      "consumer_files": [
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/emojibar/GboardEmojiFastAccessRowBytecodePatch.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/emojibar/GboardEmojiFastAccessRowFeatureMarkerPatch.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/registry/GboardPatchRegistry.kt"
+      ],
+      "contributions": [
+        {
+          "contribution_id": "emoji_fast_access_row_stability.bytecode",
+          "anchor_family_id": "dedicated_bytecode",
+          "phase": "dedicated",
+          "order": 1985,
+          "required_bindings": [],
+          "runtime_calls": [
+            "EMOJI_FAST_ACCESS_ROW_RUNTIME_CLOSE_UNLESS_KEYBOARD_VISIBLE"
           ]
         }
       ]
