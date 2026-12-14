@@ -43,6 +43,8 @@ import dev.jason.gboardpatches.patches.gboard.features.customtheme.gboardCustomT
 import dev.jason.gboardpatches.patches.gboard.features.customtheme.gboardCustomThemeManifestPatch
 import dev.jason.gboardpatches.patches.gboard.features.customtheme.gboardCustomThemeOfficialImportPatch
 import dev.jason.gboardpatches.patches.gboard.features.emojisize.gboardEmojiSizeFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.emojibar.gboardEmojiFastAccessRowBytecodePatch
+import dev.jason.gboardpatches.patches.gboard.features.emojibar.gboardEmojiFastAccessRowFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.emojisize.gboardEmojiSizeFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.webclipboard.gboardWebClipboardAssetsPatch
 import dev.jason.gboardpatches.patches.gboard.features.webclipboard.gboardWebClipboardCapturePatch
@@ -870,6 +872,23 @@ val gboardLatinGlobeKeyIgnoreIntervalPatch = gboardPublicResourcePatch(
 }
 
 @Suppress("unused")
+val gboardEmojiFastAccessRowPatch = gboardPublicResourcePatch(
+    featureId = "emoji_fast_access_row_stability",
+    name = "Stable Emoji Fast-Access Row",
+    description = "切換語言時保留表情快速存取列，避免整列重繪閃爍\n" +
+        "Keep the emoji fast-access row mounted across language switches instead of re-animating it.",
+    default = true
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardEmojiFastAccessRowFeatureMarkerPatch,
+        gboardEmojiFastAccessRowBytecodePatch
+    )
+}
+
+@Suppress("unused")
 val gboardZhuyinBottomRowWeightPatch = gboardPublicResourcePatch(
     featureId = "zhuyin_bottom_row_key_sizes",
     name = "Zhuyin Bottom Row Key Sizes",
@@ -1005,6 +1024,7 @@ object GboardPublishedPatchCatalog {
         gboardOcrScanTextPatch,
         gboardSettingsHomepagePatch,
         gboardLatinGlobeKeyIgnoreIntervalPatch,
+        gboardEmojiFastAccessRowPatch,
         gboardZhuyinBottomRowWeightPatch,
         gboardPackageRenamePatch,
         gboardSignatureBypassPatch,

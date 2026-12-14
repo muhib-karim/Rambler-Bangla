@@ -1,3 +1,15 @@
+## [40.13.0] - 2026-12-14
+
+**Stable Emoji Fast-Access Row & Version On The Gboard Settings First Page — the emoji fast-access strip no longer collapses and re-animates on every globe-key or spacebar language switch, and the installed Rambler Bangla version is now visible right on Gboard's first settings page.**
+
+### Stable Emoji Fast-Access Row (Issue #155)
+- **No Re-render On Language Switch:** With **Gboard → Emoji, Stickers & GIFs → emoji fast access row** enabled and two or more languages active, every language switch used to tear the strip down and animate it back in. The row now stays mounted while the keyboard itself is still on screen, so switching languages only refreshes the emoji list instead of flickering the whole strip.
+- **Collapse Still Honoured When It Should Be:** The guarded collapse only skips teardown while the keyboard view is attached and visible; closing the keyboard, leaving the app, or tapping the strip's own dismiss control still collapses it exactly like stock.
+- **New Public Patch (`Stable Emoji Fast-Access Row`):** Applies as `patches-40.13.0.mpp` patch #69, default-on, with the same fail-closed target validation as the rest of the suite.
+
+### Version On The Gboard Settings First Page (Issue #156)
+- **Installed Version At A Glance:** The **Patches** row on Gboard's first settings page now shows `Rambler Bangla v40.13.0` directly underneath, on both the modern and legacy settings layouts, so checking the installed version no longer requires navigating to **Patches → System & Preferences → App Updates**.
+
 # Changelog
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
