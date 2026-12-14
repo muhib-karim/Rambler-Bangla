@@ -19,8 +19,7 @@ import dev.jason.gboardpatches.patches.gboard.shared.runtimeabi.RuntimeCallEmitt
 import dev.jason.gboardpatches.patches.gboard.shared.runtimeabi.RuntimeCallId
 import dev.jason.gboardpatches.patches.shared.Constants.COMPATIBILITY_GBOARD
 
-private const val FAST_ACCESS_ROW_PEER_CLASS =
-    "Lcom/google/android/apps/inputmethod/libs/search/fastaccessbar/FastAccessKeyboardPeer;"
+private const val FAST_ACCESS_ROW_PEER_CLASS = "Ljlh;"
 private const val FAST_ACCESS_ROW_CONTROLLER_CLASS = "Ljlc;"
 private const val KEYBOARD_VIEW_CLASS =
     "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;"

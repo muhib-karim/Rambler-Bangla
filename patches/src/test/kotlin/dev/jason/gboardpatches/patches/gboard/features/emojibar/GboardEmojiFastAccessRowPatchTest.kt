@@ -16,8 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GboardEmojiFastAccessRowPatchTest {
-    private val peerType =
-        "Lcom/google/android/apps/inputmethod/libs/search/fastaccessbar/FastAccessKeyboardPeer;"
+    private val peerType = "Ljlh;"
     private val controllerType = "Ljlc;"
     private val keyboardViewType =
         "Lcom/google/android/libraries/inputmethod/widgets/SoftKeyboardView;"
