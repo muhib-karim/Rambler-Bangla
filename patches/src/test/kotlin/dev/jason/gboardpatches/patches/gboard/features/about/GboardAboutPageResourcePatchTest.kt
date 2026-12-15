@@ -20,8 +20,20 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 
 class GboardAboutPageResourcePatchTest {
+    private val fullOrder = listOf(
+        "gboard_about_patch_version",
+        "gboard_about_author",
+        "gboard_about_app_updates",
+        ABOUT_BUY_ME_A_COFFEE_KEY,
+    )
+    private val noUpdatesOrder = listOf(
+        "gboard_about_patch_version",
+        "gboard_about_author",
+        ABOUT_BUY_ME_A_COFFEE_KEY,
+    )
+
     @Test
-    fun `official 1853 about page inserts author and patch version after version row`() {
+    fun `stock about rows stay intact and one ordered Rambler section is appended`() {
         val fixture = readFixture()
         assertEquals(FIXTURE_SHA256, sha256(normalizeLineEndings(fixture)))
         val document = parse(fixture)
@@ -35,28 +47,34 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(8, children.size)
+        assertEquals(5, children.size)
+        for (index in 0..2) {
+            assertTrue(stockChildren[index].isEqualNode(children[index]))
+        }
         assertEquals(ABOUT_VERSION_KEY_REF, androidAttribute(children[3], "key"))
         assertTrue(originalVersion.isEqualNode(children[3]))
+        assertRamblerCategory(children[4], fullOrder)
+
+        val rows = children[4].childElements().toList()
         assertAboutRow(
-            element = children[4],
-            key = "gboard_about_author",
-            title = "Author",
-            summary = GBOARD_PATCH_AUTHOR,
-            intentUrl = GBOARD_PATCH_AUTHOR_URL,
-        )
-        assertAboutRow(
-            element = children[5],
+            element = rows[0],
             key = "gboard_about_patch_version",
             title = "Patch Version",
             summary = GBOARD_PATCH_VERSION,
             intentUrl = GBOARD_PATCH_REPOSITORY_URL,
         )
+        assertAboutRow(
+            element = rows[1],
+            key = "gboard_about_author",
+            title = "Author",
+            summary = GBOARD_PATCH_AUTHOR,
+            intentUrl = GBOARD_PATCH_AUTHOR_URL,
+        )
         assertAboutSectionRow(
-            element = children[6],
+            element = rows[2],
             key = "gboard_about_app_updates",
-            title = "App auto-updates",
-            summary = "Auto-check GitHub Releases & install verified updates in-app",
+            title = "App updates",
+            summary = "Check GitHub Releases for a newer version",
             action = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS",
             targetPackage = null,
             targetClass = "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
@@ -64,26 +82,26 @@ class GboardAboutPageResourcePatchTest {
             extraValue = "updates",
         )
         assertAboutRow(
-            element = children[7],
+            element = rows[3],
             key = ABOUT_BUY_ME_A_COFFEE_KEY,
             title = "Buy Me a Coffee",
-            summary = "Support Rambler Bangla",
+            summary = "Support Rambler Bangla development",
             intentUrl = GBOARD_PATCH_SUPPORT_URL,
         )
     }
 
     @Test
-    fun `explicit target package is written to About app auto-updates intent`() {
+    fun `explicit target package is written to About app updates intent`() {
         val document = parse(readFixture())
 
         applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla")
 
-        val children = document.documentElement.childElements().toList()
+        val rows = ramblerCategory(document).childElements().toList()
         assertAboutSectionRow(
-            element = children[6],
+            element = rows[2],
             key = "gboard_about_app_updates",
-            title = "App auto-updates",
-            summary = "Auto-check GitHub Releases & install verified updates in-app",
+            title = "App updates",
+            summary = "Check GitHub Releases for a newer version",
             action = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS",
             targetPackage = "com.aidev2024.ramblerbangla",
             targetClass = "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
@@ -93,7 +111,7 @@ class GboardAboutPageResourcePatchTest {
     }
 
     @Test
-    fun `standalone Gboard build without RamblerEnhancementsActivity omits app auto-updates row`() {
+    fun `standalone Gboard build without RamblerEnhancementsActivity omits app updates row`() {
         val manifestWithout = parse(
             """
             <manifest xmlns:android="$ANDROID_NS" package="com.aidev2024.ramblerbangla">
@@ -122,62 +140,77 @@ class GboardAboutPageResourcePatchTest {
             includeAppUpdates = false,
         )
 
-        val children = document.documentElement.childElements().toList()
-        assertEquals(7, children.size)
-        assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
-        assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
+        assertEquals(5, document.documentElement.childElements().count())
+        assertRamblerCategory(ramblerCategory(document), noUpdatesOrder)
+        val rows = ramblerCategory(document).childElements().toList()
         assertAboutRow(
-            element = children[6],
+            element = rows[2],
             key = ABOUT_BUY_ME_A_COFFEE_KEY,
             title = "Buy Me a Coffee",
-            summary = "Support Rambler Bangla",
+            summary = "Support Rambler Bangla development",
             intentUrl = GBOARD_PATCH_SUPPORT_URL,
         )
-        assertTrue(children.none { androidAttribute(it, "key") == "gboard_about_app_updates" })
-
-        // Re-running with includeAppUpdates=true then false removes any stale row cleanly.
-        applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = true)
-        assertEquals(8, document.documentElement.childElements().count())
-        applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = false)
-        assertEquals(7, document.documentElement.childElements().count())
         assertTrue(
-            document.documentElement.childElements().none {
-                androidAttribute(it, "key") == "gboard_about_app_updates"
+            document.documentElement.getElementsByTagName("*").let { nodes ->
+                (0 until nodes.length).none { index ->
+                    androidAttribute(nodes.item(index) as Element, "key") ==
+                        "gboard_about_app_updates"
+                }
             },
         )
+
+        applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = true)
+        assertRamblerCategory(ramblerCategory(document), fullOrder)
+        applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = false)
+        assertRamblerCategory(ramblerCategory(document), noUpdatesOrder)
     }
 
     @Test
-    fun `official 1853 about page transformation is idempotent`() {
+    fun `about page transformation is idempotent`() {
         val document = parse(readFixture())
 
         applyGboardAboutPagePatch(document)
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(8, children.size)
+        assertEquals(5, children.size)
         assertEquals(1, children.count {
-            androidAttribute(it, "key") == "gboard_about_author"
+            androidAttribute(it, "key") == ABOUT_RAMBLER_CATEGORY_KEY
         })
-        assertEquals(1, children.count {
-            androidAttribute(it, "key") == "gboard_about_patch_version"
+        val category = ramblerCategory(document)
+        assertRamblerCategory(category, fullOrder)
+        assertEquals(4, category.childElements().count())
+        fullOrder.forEach { key ->
+            assertEquals(
+                1,
+                document.documentElement.getElementsByTagName("*").let { nodes ->
+                    (0 until nodes.length).count { index ->
+                        androidAttribute(nodes.item(index) as Element, "key") == key
+                    }
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `legacy flat rows from 4015 are moved into the ordered section without duplicates`() {
+        val document = parse(readFixture())
+        val screen = document.documentElement
+        applyGboardAboutPagePatch(document)
+        val category = ramblerCategory(document)
+        val rows = category.childElements().toList()
+        screen.removeChild(category)
+        rows.forEach { row -> screen.appendChild(row) }
+
+        applyGboardAboutPagePatch(document)
+
+        assertEquals(5, screen.childElements().count())
+        assertRamblerCategory(ramblerCategory(document), fullOrder)
+        assertEquals(1, document.documentElement.getElementsByTagName("*").let { nodes ->
+            (0 until nodes.length).count { index ->
+                androidAttribute(nodes.item(index) as Element, "key") == ABOUT_BUY_ME_A_COFFEE_KEY
+            }
         })
-        assertEquals(1, children.count {
-            androidAttribute(it, "key") == "gboard_about_app_updates"
-        })
-        assertEquals(1, children.count {
-            androidAttribute(it, "key") == ABOUT_BUY_ME_A_COFFEE_KEY
-        })
-        assertEquals(
-            listOf(
-                ABOUT_VERSION_KEY_REF,
-                "gboard_about_author",
-                "gboard_about_patch_version",
-                "gboard_about_app_updates",
-                ABOUT_BUY_ME_A_COFFEE_KEY,
-            ),
-            children.takeLast(5).map { androidAttribute(it, "key") },
-        )
     }
 
     @Test
@@ -189,12 +222,9 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(8, children.size)
+        assertEquals(5, children.size)
         assertEquals(ABOUT_VERSION_SANITIZED_KEY_REF, androidAttribute(children[3], "key"))
-        assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
-        assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
-        assertEquals("gboard_about_app_updates", androidAttribute(children[6], "key"))
-        assertEquals(ABOUT_BUY_ME_A_COFFEE_KEY, androidAttribute(children[7], "key"))
+        assertRamblerCategory(children[4], fullOrder)
     }
 
     @Test
@@ -207,11 +237,9 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(8, children.size)
+        assertEquals(5, children.size)
         assertEquals(ABOUT_VERSION_KEY_REF, androidAttribute(children[3], "key"))
-        assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
-        assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
-        assertEquals("gboard_about_app_updates", androidAttribute(children[6], "key"))
+        assertRamblerCategory(children[4], fullOrder)
     }
 
     @Test
@@ -233,14 +261,11 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = screen.childElements().toList()
-        assertEquals(10, children.size)
+        assertEquals(7, children.size)
         assertTrue(children[3].isSameNode(titleDecoy))
         assertTrue(children[4].isSameNode(oldKeyDecoy))
         assertTrue(children[5].isSameNode(stockVersion))
-        assertEquals("gboard_about_author", androidAttribute(children[6], "key"))
-        assertEquals("gboard_about_patch_version", androidAttribute(children[7], "key"))
-        assertEquals("gboard_about_app_updates", androidAttribute(children[8], "key"))
-        assertEquals(ABOUT_BUY_ME_A_COFFEE_KEY, androidAttribute(children[9], "key"))
+        assertRamblerCategory(children[6], fullOrder)
     }
 
     @Test
@@ -319,6 +344,24 @@ class GboardAboutPageResourcePatchTest {
         assertTrue("Rejected About input must remain untouched", before.isEqualNode(document.documentElement))
     }
 
+    private fun assertRamblerCategory(
+        element: Element,
+        expectedKeys: List<String>,
+    ) {
+        assertEquals("androidx.preference.PreferenceCategory", element.tagName)
+        assertEquals(ABOUT_RAMBLER_CATEGORY_KEY, androidAttribute(element, "key"))
+        assertEquals(ABOUT_RAMBLER_CATEGORY_TITLE, androidAttribute(element, "title"))
+        assertEquals(
+            expectedKeys,
+            element.childElements().map { row -> androidAttribute(row, "key") }.toList(),
+        )
+    }
+
+    private fun ramblerCategory(document: Document): Element =
+        document.documentElement.childElements().single { element ->
+            androidAttribute(element, "key") == ABOUT_RAMBLER_CATEGORY_KEY
+        }
+
     private fun assertAboutRow(
         element: Element,
         key: String,
@@ -331,7 +374,7 @@ class GboardAboutPageResourcePatchTest {
         assertEquals(title, androidAttribute(element, "title"))
         assertEquals(summary, androidAttribute(element, "summary"))
         assertEquals("false", androidAttribute(element, "persistent"))
-        assertEquals("false", androidAttribute(element, "focusable"))
+        assertEquals("true", androidAttribute(element, "focusable"))
         assertEquals("true", androidAttribute(element, "selectable"))
         assertEquals("100", androidAttribute(element, "maxLines"))
 

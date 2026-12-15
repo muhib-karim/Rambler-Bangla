@@ -62,7 +62,7 @@
     <rect x="16" y="0" width="260" height="3" rx="1.5" fill="#F6B13E" fill-opacity="0.9"/>
     <text x="20" y="25" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#94A3B8" letter-spacing="0.9">RELEASES SHIPPED</text>
     <text x="20" y="59" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="31" font-weight="800" fill="#F8FAFC">72</text>
-    <text x="20" y="79" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#FCD34D">Latest v40.15.0 · 8 downloads</text>
+    <text x="20" y="79" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#FCD34D">Latest v40.16.0 · 8 downloads</text>
   </g>
 
   <!-- Card 3: GitHub Stars -->
@@ -111,7 +111,7 @@
     <text x="629.2" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#94A3B8">v40.14.1</text>
     <rect x="693.0" y="258.0" width="49.6" height="6.0" rx="6" fill="url(#barGold)"/>
     <text x="717.8" y="252.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#FCD34D">8</text>
-    <text x="717.8" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#F6B13E">v40.15.0</text>
+    <text x="717.8" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#F6B13E">v40.16.0</text>
 
   <!-- Bottom Right: Verified Build & Privacy Guarantees -->
   <rect x="800" y="164" width="448" height="128" rx="15" fill="url(#card)" stroke="#1E3A5F" stroke-width="1.2"/>

@@ -1,9 +1,9 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.15.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 69 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.16.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 69 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
 <p align="center"><b>On-device Bangla voice typing, a free-floating Voice Orb &amp; 69 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</b></p>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.15.0%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.15.0 Signed APK"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-v40.16.0%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download v40.16.0 Signed APK"></a>
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Morphe-Add%20Source-3B82F6?style=for-the-badge&logo=android&logoColor=white&labelColor=0B192E" alt="Add Patch Source to Morphe"></a>
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><img src="https://img.shields.io/badge/Website-Live%20Docs-34D399?style=for-the-badge&logoColor=071222&labelColor=0B192E" alt="Live Project Site"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
@@ -28,7 +28,7 @@
   <a href="#links"><b>Docs</b></a>
 </p>
 
-> **Project Status — Completed (`v40.15.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured).
+> **Project Status — Completed (`v40.16.0`):** Feature-complete production release for Gboard `18.5.4` (`arm64-v8a`), signed and verified live on Android 15. Runs on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured).
 
 ---
 
@@ -36,7 +36,7 @@
 
 Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (own **`র`** icon):
 
-- **Signed APK (recommended):** Download `RamblerBangla-v40.15.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
+- **Signed APK (recommended):** Download `RamblerBangla-v40.16.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)** and install. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
 - **Self-patch via Morphe Manager:** Add **[this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), select official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**.
 
 ---
@@ -44,7 +44,7 @@ Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (o
 ## Floating Voice Toolbar, Orb & GTA 5 Wheel
 
 <p align="center">
-  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.15.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%">
+  <img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.16.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%">
 </p>
 
 | Control | Capabilities |
@@ -59,7 +59,7 @@ Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` (o
 ## 3-Keyboard Bangla Dictation
 
 <p align="center">
-  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.15.0 — 3-Mode On-Device Bangla Engine &amp; 26 Zero-Alloc Waveforms" width="100%">
+  <img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.16.0 — 3-Mode On-Device Bangla Engine &amp; 26 Zero-Alloc Waveforms" width="100%">
 </p>
 
 Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboards** under **Languages** (`<1 ms` on-device, zero extra downloads):
@@ -75,7 +75,7 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 ## Features
 
 <p align="center">
-  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.15.0 — 6-pillar visual feature overview" width="100%">
+  <img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.16.0 — 6-pillar visual feature overview" width="100%">
 </p>
 
 | Area | Highlights |
@@ -118,9 +118,10 @@ Auto-refreshed daily and on every release via [`.github/workflows/update-stats.y
 
 ## Roadmap
 
-**Project Status: Completed (`v40.15.0` — 2026-12-15)** — Final production milestone for Gboard `18.5.4`:
+**Project Status: Completed (`v40.16.0` — 2026-12-15)** — Final production milestone for Gboard `18.5.4`:
 
 - **Emoji Row In Every App:** a new **`Show in all apps`** switch sits directly under **Gboard → Emoji, Stickers & GIFs → emoji fast access row**. Stock Gboard only shows that strip in a fixed messaging whitelist; with the switch on, the row now appears in every app while whitelisted apps keep behaving exactly like stock. The **v40.14.1** hotfix reads this switch from Gboard's own preference store, so it takes effect after reopening the keyboard.
+- **Polished About Page:** **Settings → About** now keeps Gboard's stock rows and adds one clean **Rambler Bangla** section with rows in a fixed order: **Patch Version**, **Author**, **App updates**, then **Buy Me a Coffee**.
 - **Help & Feedback → GitHub Issues:** Tapping **Help & feedback** in Gboard settings now opens `https://github.com/muhib-karim/Rambler-Bangla/issues` directly, instead of Google's support flow.
 - **Buy Me a Coffee Under About:** **Settings → About** now includes a **Buy Me a Coffee** row linking to `https://buymeacoffee.com/muhib.karim`.
 - **Stable Emoji Fast-Access Row & Version On First Page:** the emoji fast-access strip no longer collapses and re-animates on every globe-key or spacebar language switch (and the teardown patch no longer loses the row-controller reset), while the installed version keeps showing right on Gboard's first settings page.
