@@ -8,7 +8,7 @@
   "mpp_downloads": 11055,
   "apk_downloads": 601,
   "other_downloads": 333,
-  "latest_tag": "v40.14.1",
+  "latest_tag": "v40.15.0",
   "latest_downloads": 10,
   "issues_closed": 10,
   "issues_open": 0,
@@ -52,7 +52,7 @@
       "downloads": 119
     },
     {
-      "tag": "v40.14.1",
+      "tag": "v40.15.0",
       "date": "2026-12-15",
       "downloads": 10
     }

@@ -8,6 +8,7 @@ import dev.jason.gboardpatches.patches.gboard.shared.insertAfter
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_REPOSITORY_URL
+import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_SUPPORT_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_VERSION
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -20,6 +21,7 @@ private val ABOUT_VERSION_TITLE_REFS = mapOf(
 private const val ABOUT_PREFERENCE_CLASS =
     "com.google.android.libraries.inputmethod.settings.widget.ExtendedPreference"
 internal const val ABOUT_APP_UPDATES_KEY = "gboard_about_app_updates"
+internal const val ABOUT_BUY_ME_A_COFFEE_KEY = "gboard_about_buy_me_a_coffee"
 private const val ABOUT_APP_UPDATES_ACTION = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS"
 internal const val ABOUT_APP_UPDATES_TARGET_CLASS =
     "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
@@ -111,6 +113,13 @@ internal fun applyGboardAboutPagePatch(
     )
     screen.insertAfter(patchVersionPreference, authorPreference)
 
+    val supportPreference = ensureAboutPreference(
+        document = aboutDocument,
+        key = ABOUT_BUY_ME_A_COFFEE_KEY,
+        title = "Buy Me a Coffee",
+        summary = "Support Rambler Bangla",
+        intentUrl = GBOARD_PATCH_SUPPORT_URL,
+    )
     if (includeAppUpdates) {
         val appUpdatesPreference = ensureAboutSectionPreference(
             document = aboutDocument,
@@ -124,7 +133,9 @@ internal fun applyGboardAboutPagePatch(
             extraValue = ABOUT_APP_UPDATES_SECTION_VALUE,
         )
         screen.insertAfter(appUpdatesPreference, patchVersionPreference)
+        screen.insertAfter(supportPreference, appUpdatesPreference)
     } else {
+        screen.insertAfter(supportPreference, patchVersionPreference)
         screen.childElements()
             .filter { it.androidAttribute("key") == ABOUT_APP_UPDATES_KEY }
             .toList()

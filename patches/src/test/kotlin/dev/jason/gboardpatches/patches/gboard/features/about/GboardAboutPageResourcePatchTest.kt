@@ -5,6 +5,7 @@ import dev.jason.gboardpatches.patches.gboard.shared.childElements
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_REPOSITORY_URL
+import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_SUPPORT_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_VERSION
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
@@ -34,7 +35,7 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(7, children.size)
+        assertEquals(8, children.size)
         assertEquals(ABOUT_VERSION_KEY_REF, androidAttribute(children[3], "key"))
         assertTrue(originalVersion.isEqualNode(children[3]))
         assertAboutRow(
@@ -61,6 +62,13 @@ class GboardAboutPageResourcePatchTest {
             targetClass = "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
             extraName = "section",
             extraValue = "updates",
+        )
+        assertAboutRow(
+            element = children[7],
+            key = ABOUT_BUY_ME_A_COFFEE_KEY,
+            title = "Buy Me a Coffee",
+            summary = "Support Rambler Bangla",
+            intentUrl = GBOARD_PATCH_SUPPORT_URL,
         )
     }
 
@@ -115,16 +123,23 @@ class GboardAboutPageResourcePatchTest {
         )
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(6, children.size)
+        assertEquals(7, children.size)
         assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
         assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
+        assertAboutRow(
+            element = children[6],
+            key = ABOUT_BUY_ME_A_COFFEE_KEY,
+            title = "Buy Me a Coffee",
+            summary = "Support Rambler Bangla",
+            intentUrl = GBOARD_PATCH_SUPPORT_URL,
+        )
         assertTrue(children.none { androidAttribute(it, "key") == "gboard_about_app_updates" })
 
         // Re-running with includeAppUpdates=true then false removes any stale row cleanly.
         applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = true)
-        assertEquals(7, document.documentElement.childElements().count())
+        assertEquals(8, document.documentElement.childElements().count())
         applyGboardAboutPagePatch(document, "com.aidev2024.ramblerbangla", includeAppUpdates = false)
-        assertEquals(6, document.documentElement.childElements().count())
+        assertEquals(7, document.documentElement.childElements().count())
         assertTrue(
             document.documentElement.childElements().none {
                 androidAttribute(it, "key") == "gboard_about_app_updates"
@@ -140,7 +155,7 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(7, children.size)
+        assertEquals(8, children.size)
         assertEquals(1, children.count {
             androidAttribute(it, "key") == "gboard_about_author"
         })
@@ -150,14 +165,18 @@ class GboardAboutPageResourcePatchTest {
         assertEquals(1, children.count {
             androidAttribute(it, "key") == "gboard_about_app_updates"
         })
+        assertEquals(1, children.count {
+            androidAttribute(it, "key") == ABOUT_BUY_ME_A_COFFEE_KEY
+        })
         assertEquals(
             listOf(
                 ABOUT_VERSION_KEY_REF,
                 "gboard_about_author",
                 "gboard_about_patch_version",
                 "gboard_about_app_updates",
+                ABOUT_BUY_ME_A_COFFEE_KEY,
             ),
-            children.takeLast(4).map { androidAttribute(it, "key") },
+            children.takeLast(5).map { androidAttribute(it, "key") },
         )
     }
 
@@ -170,11 +189,12 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(7, children.size)
+        assertEquals(8, children.size)
         assertEquals(ABOUT_VERSION_SANITIZED_KEY_REF, androidAttribute(children[3], "key"))
         assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
         assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
         assertEquals("gboard_about_app_updates", androidAttribute(children[6], "key"))
+        assertEquals(ABOUT_BUY_ME_A_COFFEE_KEY, androidAttribute(children[7], "key"))
     }
 
     @Test
@@ -187,7 +207,7 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = document.documentElement.childElements().toList()
-        assertEquals(7, children.size)
+        assertEquals(8, children.size)
         assertEquals(ABOUT_VERSION_KEY_REF, androidAttribute(children[3], "key"))
         assertEquals("gboard_about_author", androidAttribute(children[4], "key"))
         assertEquals("gboard_about_patch_version", androidAttribute(children[5], "key"))
@@ -213,13 +233,14 @@ class GboardAboutPageResourcePatchTest {
         applyGboardAboutPagePatch(document)
 
         val children = screen.childElements().toList()
-        assertEquals(9, children.size)
+        assertEquals(10, children.size)
         assertTrue(children[3].isSameNode(titleDecoy))
         assertTrue(children[4].isSameNode(oldKeyDecoy))
         assertTrue(children[5].isSameNode(stockVersion))
         assertEquals("gboard_about_author", androidAttribute(children[6], "key"))
         assertEquals("gboard_about_patch_version", androidAttribute(children[7], "key"))
         assertEquals("gboard_about_app_updates", androidAttribute(children[8], "key"))
+        assertEquals(ABOUT_BUY_ME_A_COFFEE_KEY, androidAttribute(children[9], "key"))
     }
 
     @Test

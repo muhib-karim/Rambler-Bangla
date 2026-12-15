@@ -1,3 +1,17 @@
+## [40.15.0] - 2026-12-15
+
+**Help & Feedback Opens GitHub Issues, Buy Me a Coffee Under About, and Emoji Row In Every App.**
+
+### Help & Feedback → GitHub Issues
+- Tapping **Help & feedback** in Gboard settings now launches `https://github.com/muhib-karim/Rambler-Bangla/issues` instead of Google's support/feedback flow, via a fail-closed bytecode redirect in the settings click listener (`Lfbx;->b` cid 7) under the Settings Homepage Override patch.
+
+### Buy Me a Coffee Under About
+- The Gboard **Settings → About** page now includes a **Buy Me a Coffee** row linking to `https://buymeacoffee.com/muhib.karim`, alongside Author, Patch Version, and App auto-updates.
+
+### Included from v40.14.1
+- **Show in all apps** switch now reads Gboard's internal `qvt` preference store via the Context supplied at activation, so the emoji row appears in every app.
+- Docs, README, GitHub Pages, and release manifests updated through **v40.15.0**.
+
 ## [40.14.1] - 2026-12-15
 
 **Fix `Show in all apps` Not Taking Effect — the switch is now read from Gboard's own preference store, the same store the settings screen writes to.**

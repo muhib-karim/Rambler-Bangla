@@ -14,7 +14,7 @@ import org.w3c.dom.Element
 class GboardPatchesSettingsVersionSummaryTest {
     @Test
     fun `summary renders the installed rambler bangla version`() {
-        assertEquals("Rambler Bangla v40.14.1", patchesEntrySummary("40.14.1"))
+        assertEquals("Rambler Bangla v40.15.0", patchesEntrySummary("40.15.0"))
     }
 
     @Test
