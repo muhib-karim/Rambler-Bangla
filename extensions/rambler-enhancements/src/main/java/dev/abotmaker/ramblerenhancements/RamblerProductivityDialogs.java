@@ -69,6 +69,9 @@ final class RamblerProductivityDialogs {
             RamblerTextPipeline.SnippetRule existing,
             SnippetConsumer onSave,
             Runnable onDelete) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         String id = existing != null ? existing.id : ("snip_" + System.currentTimeMillis());
 
@@ -141,7 +144,7 @@ final class RamblerProductivityDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showReplaceRuleEditorDialog(
@@ -151,6 +154,9 @@ final class RamblerProductivityDialogs {
             Map<String, String> labelMap,
             ReplaceRuleConsumer onSave,
             Runnable onDelete) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         String id = existing != null ? existing.id : ("rep_" + System.currentTimeMillis());
         LinkedHashSet<String> scopedPackages = new LinkedHashSet<String>(
@@ -299,11 +305,14 @@ final class RamblerProductivityDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showSessionDurationDialog(
             Activity activity, int currentSeconds, IntConsumer onSelect) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         int checked = DURATION_PRESETS.length - 1;
         for (int i = 0; i < DURATION_PRESETS.length - 1; i++) {
             if (DURATION_PRESETS[i] == currentSeconds) {
@@ -311,7 +320,7 @@ final class RamblerProductivityDialogs {
                 break;
             }
         }
-        new AlertDialog.Builder(activity)
+        RamblerEnhancementsActivity.showTrackedDialog(activity, new AlertDialog.Builder(activity)
                 .setTitle("Max dictation session duration")
                 .setSingleChoiceItems(DURATION_LABELS, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -322,12 +331,14 @@ final class RamblerProductivityDialogs {
                         onSelect.accept(chosen);
                     }
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null));
     }
 
     private static void showCustomDurationDialog(
             Activity activity, int currentSeconds, IntConsumer onSelect) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 4));
@@ -373,11 +384,14 @@ final class RamblerProductivityDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showRamblerAutoStopDialog(
             Activity activity, int currentSeconds, IntConsumer onSelect) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         boolean isPreset = false;
         int checked = AUTO_STOP_PRESETS.length - 1;
         for (int i = 0; i < AUTO_STOP_PRESETS.length - 1; i++) {
@@ -397,7 +411,7 @@ final class RamblerProductivityDialogs {
                 "5 seconds",
                 customLabel
         };
-        new AlertDialog.Builder(activity)
+        RamblerEnhancementsActivity.showTrackedDialog(activity, new AlertDialog.Builder(activity)
                 .setTitle("Rambler auto-stop (silence timeout)")
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
@@ -411,12 +425,14 @@ final class RamblerProductivityDialogs {
                         onSelect.accept(chosen);
                     }
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null));
     }
 
     private static void showCustomRamblerAutoStopDialog(
             Activity activity, int initialSeconds, IntConsumer onSelect) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 4));
@@ -463,13 +479,16 @@ final class RamblerProductivityDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showWordBrowserDialog(
             Activity activity,
             List<String> initialWords,
             WordRemoveHandler onRemove) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         List<String> words = new ArrayList<String>(initialWords);
         Collections.sort(words, String.CASE_INSENSITIVE_ORDER);
@@ -579,7 +598,7 @@ final class RamblerProductivityDialogs {
                 .setPositiveButton("Done", null)
                 .create();
         dialogRef[0] = dialog;
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void copyToClipboard(Context context, String text) {

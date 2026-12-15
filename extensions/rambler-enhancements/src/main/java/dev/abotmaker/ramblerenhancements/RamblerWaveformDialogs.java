@@ -66,6 +66,9 @@ final class RamblerWaveformDialogs {
             RamblerWaveformSettings.SettingsSnapshot baseSnapshot,
             boolean isProcessingPicker,
             SelectionConsumer consumer) {
+        if (!RamblerEnhancementsActivity.isContextUsableForDialog(context)) {
+            return null;
+        }
         String[] selected = {currentValue};
         HexDotScopeSimulation.Stage stage = isProcessingPicker
                 ? HexDotScopeSimulation.Stage.PROCESSING
@@ -159,14 +162,16 @@ final class RamblerWaveformDialogs {
                         runSafely("save animation choice", () -> consumer.accept(selected[0])))
                 .setNegativeButton("Cancel", null)
                 .create();
-        dialog.show();
-        return dialog;
+        return RamblerEnhancementsActivity.showTrackedDialog(context, dialog);
     }
 
     static AlertDialog showTuningDialog(
             Context context,
             RamblerWaveformSettings.SettingsSnapshot baseSnapshot,
             TuningConsumer consumer) {
+        if (!RamblerEnhancementsActivity.isContextUsableForDialog(context)) {
+            return null;
+        }
         RamblerWaveformSettings.SettingsSnapshot initial =
                 baseSnapshot == null ? RamblerWaveformSettings.defaultSnapshot() : baseSnapshot;
         String[] glowLook = {initial.getGlowLook()};
@@ -331,8 +336,7 @@ final class RamblerWaveformDialogs {
                             responseTitle.setText(formatMultiplier("Voice response", voiceResponse[0]));
                             refreshPreview.run();
                         }))));
-        dialog.show();
-        return dialog;
+        return RamblerEnhancementsActivity.showTrackedDialog(context, dialog);
     }
 
     static AlertDialog showPaletteDialog(
@@ -346,6 +350,9 @@ final class RamblerWaveformDialogs {
             boolean isProcessingSlot,
             Runnable customAction,
             SelectionConsumer consumer) {
+        if (!RamblerEnhancementsActivity.isContextUsableForDialog(context)) {
+            return null;
+        }
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
@@ -403,8 +410,7 @@ final class RamblerWaveformDialogs {
                 .setNegativeButton("Cancel", null)
                 .create();
         holder[0] = dialog;
-        dialog.show();
-        return dialog;
+        return RamblerEnhancementsActivity.showTrackedDialog(context, dialog);
     }
 
     static AlertDialog showColorPickerDialog(
@@ -414,6 +420,9 @@ final class RamblerWaveformDialogs {
             RamblerWaveformSettings.SettingsSnapshot baseSnapshot,
             boolean isProcessingSlot,
             SelectionConsumer consumer) {
+        if (!RamblerEnhancementsActivity.isContextUsableForDialog(context)) {
+            return null;
+        }
         int initialColor = parseColorOrDefault(initialValue, isProcessingSlot);
         int[] alpha = {Color.alpha(initialColor)};
         boolean[] syncing = {false};
@@ -542,8 +551,7 @@ final class RamblerWaveformDialogs {
                             consumer.accept(normalized);
                             dialog.dismiss();
                         }))));
-        dialog.show();
-        return dialog;
+        return RamblerEnhancementsActivity.showTrackedDialog(context, dialog);
     }
 
     private static LinearLayout glowLookCard(

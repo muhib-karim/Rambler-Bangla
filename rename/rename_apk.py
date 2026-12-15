@@ -36,6 +36,25 @@ from axml_pool import rewrite_axml, rewrite_arsc  # noqa: E402
 OLD_PACKAGE = 'com.akshaykadam.pixelboard'
 OLD_LABEL = 'PixelBoard'
 SMALI_STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def check_workdir(workdir):
+    """Refuse a scratch directory whose deletion would destroy something else."""
+    wd = os.path.realpath(workdir)
+    prefix = wd.rstrip(os.sep) + os.sep
+    protected = (
+        ('current directory', os.getcwd()),
+        ('repository root', REPO_ROOT),
+        ('home directory', os.path.expanduser('~')),
+    )
+    for label, path in protected:
+        real = os.path.realpath(path)
+        if real == wd or real.startswith(prefix):
+            raise RuntimeError(
+                '--workdir %s is or contains the %s (%s). The workdir is '
+                'deleted on every run; use a dedicated scratch directory.'
+                % (workdir, label, real))
 
 
 def smali_unescape(s):
@@ -132,9 +151,9 @@ def build_aligned_zip(entries, out_path):
     """Write the APK as a manual ZIP (local headers + central directory +
     EOCD) so stored-entry data offsets are exactly what we compute.
     Stored entries get zipalign-style padding via a proper 0xFFFF extra
-    TLV; .so libraries are page-aligned to 4096 because the manifest
-    sets android:extractNativeLibs="false" and Android refuses to
-    install unaligned page loads. Stale JAR signature files
+    TLV; .so libraries are page-aligned to 16384 because the manifest
+    sets android:extractNativeLibs="false" and Android 15+/16 requires
+    16 KiB ELF page alignment. Stale JAR signature files
     (META-INF/MANIFEST.MF, *.SF, *.RSA, *.DSA, *.EC) are dropped: the APK
     is re-signed v2 afterwards and a leftover v1 signature over the old
     content would fail verification. Compressed entries are deflated at
@@ -157,7 +176,7 @@ def build_aligned_zip(entries, out_path):
             cdata = data
         extra = b''
         if ctype == zipfile.ZIP_STORED:
-            align = 4096 if name.endswith('.so') else 4
+            align = 16384 if name.endswith('.so') else 4
             pad = (align - ((len(body) + 30 + len(name_b)) % align)) % align
             if 0 < pad < 4:
                 pad += align
@@ -196,16 +215,16 @@ def main():
     old, new = OLD_PACKAGE, args.new_package
     report = {'in': args.in_apk, 'out': args.out_apk, 'new_package': new,
               'new_label': args.new_label, 'steps': {}}
+    check_workdir(args.workdir)
     if os.path.isdir(args.workdir):
         shutil.rmtree(args.workdir)
     os.makedirs(args.workdir)
 
-    zf = zipfile.ZipFile(args.in_apk)
-    entries = [(i.filename, zf.read(i.filename), i.compress_type)
-               for i in zf.infolist()]
+    with zipfile.ZipFile(args.in_apk) as zf:
+        entries = [(i.filename, zf.read(i.filename), i.compress_type)
+                   for i in zf.infolist()]
 
     # 1. manifest + res xmls (AXML)
-    mrules_cache = {}
     out_entries = []
     for name, data, ctype in entries:
         if name == 'AndroidManifest.xml':
@@ -254,9 +273,9 @@ def main():
 
     # 3. copy to out (signing is a separate step: rename_sign.sh)
     shutil.copyfile(unsigned, args.out_apk)
-    report['sha256_unsigned'] = hashlib.sha256(
-        open(args.out_apk, 'rb').read()).hexdigest()
-    with open(args.report, 'w') as fh:
+    with open(args.out_apk, 'rb') as fh:
+        report['sha256_unsigned'] = hashlib.sha256(fh.read()).hexdigest()
+    with open(args.report, 'w', encoding='utf-8') as fh:
         json.dump(report, fh, indent=2)
     print(json.dumps(report['steps'], indent=2)[:3000])
 

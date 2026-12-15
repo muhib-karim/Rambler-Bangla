@@ -34,6 +34,8 @@ internal const val SETTINGS_CLASS_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerEnhancementsSettings;"
 internal const val CLIPBOARD_REORDER_RUNTIME_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerClipboardReorderRuntime;"
+private const val CLIPBOARD_STOCK_MOVE_HELPER = "ramblerStockMovementFlags"
+private const val CLIPBOARD_STOCK_DRAW_HELPER = "ramblerStockOnChildDraw"
 
 private val AMOLED_SURFACE_TOKENS = listOf(
     "color_gm3_surface_dim",
@@ -356,7 +358,8 @@ internal fun resolveClipboardTouchCallbackTargets(
     val callbackCandidates = classesByType.values.filter { cls ->
         cls.instanceFields.any { it.type == resolvedAdapterType } &&
             cls.methods.any { m ->
-                m.returnType == "V" &&
+                m.name != CLIPBOARD_STOCK_DRAW_HELPER &&
+                    m.returnType == "V" &&
                     m.parameterTypes.size == 7 &&
                     m.parameterTypes[0].toString() == "Landroid/graphics/Canvas;" &&
                     m.parameterTypes[3].toString() == "F" &&
@@ -378,7 +381,8 @@ internal fun resolveClipboardTouchCallbackTargets(
             "FAIL-CLOSED: Expected 1 $resolvedAdapterType field on ${callbackDef.type}",
         )
     val onChildDrawDef = callbackDef.methods.single { m ->
-        m.returnType == "V" &&
+        m.name != CLIPBOARD_STOCK_DRAW_HELPER &&
+            m.returnType == "V" &&
             m.parameterTypes.size == 7 &&
             m.parameterTypes[0].toString() == "Landroid/graphics/Canvas;" &&
             m.parameterTypes[3].toString() == "F" &&
@@ -399,7 +403,8 @@ internal fun resolveClipboardTouchCallbackTargets(
 
     val mutableCallback = context.mutableClassDefBy(callbackDef.type)
     val getMovementFlags = mutableCallback.methods.singleOrNull { m ->
-        m.returnType == "I" &&
+        m.name != CLIPBOARD_STOCK_MOVE_HELPER &&
+            m.returnType == "I" &&
             m.parameterTypes.map { it.toString() } == listOf(recyclerType, holderType)
     } ?: throw PatchException("FAIL-CLOSED: Missing getMovementFlags on ${callbackDef.type}")
     val onChildDraw = mutableCallback.methods.single { m ->
@@ -495,8 +500,8 @@ internal fun resolveItemTouchCallbackBaseMethods(
 
 internal fun applyClipboardDragReorder(targets: ClipboardTouchCallbackTargets) {
     val owner = targets.callbackClass
-    val stockMoveHelper = "ramblerStockMovementFlags"
-    val stockDrawHelper = "ramblerStockOnChildDraw"
+    val stockMoveHelper = CLIPBOARD_STOCK_MOVE_HELPER
+    val stockDrawHelper = CLIPBOARD_STOCK_DRAW_HELPER
     if (owner.methods.any { it.name == stockMoveHelper }) {
         return
     }

@@ -880,8 +880,9 @@ val gboardLatinGlobeKeyIgnoreIntervalPatch = gboardPublicResourcePatch(
 val gboardEmojiFastAccessRowPatch = gboardPublicResourcePatch(
     featureId = "emoji_fast_access_row_stability",
     name = "Stable Emoji Fast-Access Row",
-    description = "切換語言時保留表情快速存取列，避免整列重繪閃爍\n" +
-        "Keep the emoji fast-access row mounted across language switches instead of re-animating it.",
+    description = "切換語言時保留表情快速存取列避免整列重繪閃爍，並在表情設定加入「所有 App 都顯示表情列」開關\n" +
+        "Keep the emoji fast-access row mounted across language switches instead of re-animating it, " +
+        "and add a \"Show in all apps\" toggle in Emoji settings.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
@@ -915,8 +916,8 @@ val gboardZhuyinBottomRowWeightPatch = gboardPublicResourcePatch(
 val gboardPackageRenamePatch = gboardPublicResourcePatch(
     featureId = "package_rename",
     name = "Package Rename",
-    description = "將套件名稱改成可自訂的值(預設 dev.jason.com...latin)，並可自訂 App 名稱，以便共存安裝\n" +
-        "Rename the package to a configurable name (default dev.jason.com...latin) and allow a " +
+    description = "將套件名稱改成可自訂的值(預設 com.aidev2024.ramblerbangla)，並可自訂 App 名稱，以便共存安裝\n" +
+        "Rename the package to a configurable name (default com.aidev2024.ramblerbangla) and allow a " +
         "custom app name so it can be installed alongside the official Gboard.",
     default = true
 ) {

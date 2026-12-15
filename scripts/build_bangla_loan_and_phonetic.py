@@ -26,19 +26,25 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parent.parent
 JAVA_DIR = REPO / "extensions/rambler-enhancements/src/main/java/com/akshaykadam/pixelboard/extension/rambler"
 WORK = pathlib.Path("/tmp/xlit_work")
-WORK.mkdir(parents=True, exist_ok=True)
 
 
 def fetch(url: str, dest: pathlib.Path) -> pathlib.Path:
     if dest.exists() and dest.stat().st_size > 1000:
         return dest
-    req = urllib.request.Request(url, headers={"User-Agent": "RamblerBangla/32.2.0"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
-        while True:
-            chunk = r.read(262144)
-            if not chunk:
-                break
-            f.write(chunk)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_suffix(dest.suffix + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": "RamblerBangla/40.16.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
+            while True:
+                chunk = r.read(262144)
+                if not chunk:
+                    break
+                f.write(chunk)
+        os.replace(part, dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
     return dest
 
 
@@ -152,16 +158,25 @@ def clean_cmu(lo: str, bn: str) -> str:
         s = s.replace("আউআ", "আওয়া")
     if lo.endswith(("ire", "ires", "ired")):
         s = s.replace("াইআর", "ায়ার").replace("াইর", "ায়ার")
-    _vchars = "ািীুূৃেৈোৌঅআইঈউঊএঐওঔয়"
-    if lo.endswith(("ore", "oor")) and s.endswith("র") and len(s) >= 2 and s[-2] not in _vchars:
+    _vchars = "ািীুূৃেৈোৌঅআইঈউঊএঐওঔ"
+
+    def _is_vowel_at(text: str, idx: int) -> bool:
+        if idx < 0:
+            return False
+        if text[idx] in _vchars or text[idx] == "\u09df":
+            return True
+        return idx >= 1 and text[idx - 1 : idx + 1] == "\u09af\u09bc"
+
+    if lo.endswith(("ore", "oor")) and s.endswith("র") and len(s) >= 2 and not _is_vowel_at(s, len(s) - 2):
         s = s[:-1] + "োর"
-    elif lo.endswith(("ores", "oors")) and (s.endswith("র্জ") or s.endswith("র্স")) and len(s) >= 4 and s[-4] not in _vchars:
+    elif (lo.endswith(("ores", "oors")) and (s.endswith("র্জ") or s.endswith("র্স"))
+          and len(s) >= 4 and not _is_vowel_at(s, len(s) - 4)):
         s = s[:-3] + "োরস"
     return s
 
 
 def emit_chunked_java(out_path: pathlib.Path, cls_name: str, doc: str, payload: str, count: int) -> tuple[int, int]:
-    gz = gzip.compress(payload.encode("utf-8"), compresslevel=9)
+    gz = gzip.compress(payload.encode("utf-8"), compresslevel=9, mtime=0)
     b64 = base64.b64encode(gz).decode("ascii")
     chunk_size = 48000
     chunks = [b64[i:i + chunk_size] for i in range(0, len(b64), chunk_size)]
@@ -190,6 +205,7 @@ def emit_chunked_java(out_path: pathlib.Path, cls_name: str, doc: str, payload: 
 
 
 def main():
+    WORK.mkdir(parents=True, exist_ok=True)
     ak_zip = fetch("https://huggingface.co/datasets/ai4bharat/Aksharantar/resolve/main/ben.zip", WORK / "ben.zip")
     en_freq_path = fetch("https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt", WORK / "en_50k.txt")
     bn_freq_path = fetch("https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/bn/bn_50k.txt", WORK / "bn_50k.txt")
@@ -291,7 +307,7 @@ def main():
             return "S"
         if c in "হ":
             return "H"
-        if c in "অআইঈউঊএঐওঔয়":
+        if c in "অআইঈউঊএঐওঔ\u09df":
             return "V"
         return c
 

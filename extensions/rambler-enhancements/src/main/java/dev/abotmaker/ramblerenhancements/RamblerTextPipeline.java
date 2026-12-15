@@ -244,29 +244,63 @@ public final class RamblerTextPipeline {
         void dispatch(Object pcn, int imeAction);
     }
 
+    private static final class CachedField {
+        final Class<?> ownerClass;
+        final Field field;
+
+        CachedField(Class<?> ownerClass, Field field) {
+            this.ownerClass = ownerClass;
+            this.field = field;
+        }
+    }
+
+    private static final class CachedMethod {
+        final Class<?> ownerClass;
+        final Method method;
+
+        CachedMethod(Class<?> ownerClass, Method method) {
+            this.ownerClass = ownerClass;
+            this.method = method;
+        }
+    }
+
+    private static final class EntryMethodsCache {
+        final Class<?> entryClass;
+        final Method gMethod;
+        final Method pMethod;
+        final Method qMethod;
+
+        EntryMethodsCache(Class<?> entryClass, Method gMethod, Method pMethod, Method qMethod) {
+            this.entryClass = entryClass;
+            this.gMethod = gMethod;
+            this.pMethod = pMethod;
+            this.qMethod = qMethod;
+        }
+    }
+
+    private static final class PcnMethodsCache {
+        final Class<?> pcnClass;
+        final Method editorInfoMethod;
+        final Method performActionMethod;
+
+        PcnMethodsCache(Class<?> pcnClass, Method editorInfoMethod, Method performActionMethod) {
+            this.pcnClass = pcnClass;
+            this.editorInfoMethod = editorInfoMethod;
+            this.performActionMethod = performActionMethod;
+        }
+    }
+
     private static final String MANUAL_INCOGNITO_RUNTIME_CLASS =
             "dev.jason.gboardpatches.extension.manualincognito.GboardManualIncognitoRuntime";
-    private static volatile Method cachedManualIncognitoPredicate;
-    private static volatile boolean manualIncognitoChecked;
+    private static volatile CachedMethod manualIncognitoCache;
     private static volatile EditorInfo activeEditorInfo;
-    private static volatile Class<?> cachedExtClass;
-    private static volatile Field cachedExtContextField;
-    private static volatile Class<?> cachedImeEntryOwnerClass;
-    private static volatile Field cachedImeEntryField;
-    private static volatile boolean imeEntryFieldChecked;
-    private static volatile Class<?> cachedLocaleExtClass;
-    private static volatile Method cachedLocaleExtMethod;
-    private static volatile boolean localeExtMethodChecked;
-    private static volatile Class<?> cachedEntryClass;
-    private static volatile Method cachedEntryGMethod;
-    private static volatile Method cachedEntryPMethod;
-    private static volatile Method cachedEntryQMethod;
-    private static volatile Class<?> cachedImeDefClass;
-    private static volatile Field cachedImeDefCField;
+    private static volatile CachedField extContextFieldCache;
+    private static volatile CachedField imeEntryFieldCache;
+    private static volatile CachedMethod localeExtMethodCache;
+    private static volatile EntryMethodsCache entryMethodsCache;
+    private static volatile CachedField imeDefCFieldCache;
     private static volatile Handler cachedDispatchMainHandler;
-    private static volatile Class<?> cachedPcnClass;
-    private static volatile Method cachedPcnEditorInfoMethod;
-    private static volatile Method cachedPcnPerformActionMethod;
+    private static volatile PcnMethodsCache pcnMethodsCache;
     private static volatile ActionDispatcher actionDispatcherOverrideForTesting;
     private static final long IDLE_BANGLA_PRELOAD_DELAY_MS = 1500L;
     private static final Object IDLE_PRELOAD_LOCK = new Object();
@@ -295,19 +329,21 @@ public final class RamblerTextPipeline {
      * one-time cached reflective lookup; returns {@code false} only when the optional class is absent.
      */
     static boolean isManualIncognitoActive() {
-        Method method = cachedManualIncognitoPredicate;
-        if (method == null && !manualIncognitoChecked) {
+        CachedMethod cached = manualIncognitoCache;
+        if (cached == null) {
+            Method resolved = null;
             try {
                 Class<?> cls = Class.forName(MANUAL_INCOGNITO_RUNTIME_CLASS);
-                method = cls.getMethod("applyIncognitoPredicate", boolean.class);
-                cachedManualIncognitoPredicate = method;
+                resolved = cls.getMethod("applyIncognitoPredicate", boolean.class);
             } catch (ClassNotFoundException | NoSuchMethodException missing) {
                 // Optional extension module absent in minimal builds.
             } catch (Throwable ignored) {
                 return false;
             }
-            manualIncognitoChecked = true;
+            cached = new CachedMethod(null, resolved);
+            manualIncognitoCache = cached;
         }
+        Method method = cached.method;
         if (method == null) {
             return false;
         }
@@ -321,24 +357,13 @@ public final class RamblerTextPipeline {
     static void clearForTesting() {
         activeEditorInfo = null;
         RamblerVoiceCommandRuntime.resetForTesting();
-        cachedExtClass = null;
-        cachedExtContextField = null;
-        cachedImeEntryOwnerClass = null;
-        cachedImeEntryField = null;
-        imeEntryFieldChecked = false;
-        cachedLocaleExtClass = null;
-        cachedLocaleExtMethod = null;
-        localeExtMethodChecked = false;
-        cachedEntryClass = null;
-        cachedEntryGMethod = null;
-        cachedEntryPMethod = null;
-        cachedEntryQMethod = null;
-        cachedImeDefClass = null;
-        cachedImeDefCField = null;
+        extContextFieldCache = null;
+        imeEntryFieldCache = null;
+        localeExtMethodCache = null;
+        entryMethodsCache = null;
+        imeDefCFieldCache = null;
         cachedDispatchMainHandler = null;
-        cachedPcnClass = null;
-        cachedPcnEditorInfoMethod = null;
-        cachedPcnPerformActionMethod = null;
+        pcnMethodsCache = null;
         actionDispatcherOverrideForTesting = null;
         RamblerRulesStore.clearCaches();
         synchronized (RULES_CACHE_LOCK) {
@@ -619,16 +644,17 @@ public final class RamblerTextPipeline {
         }
         try {
             Class<?> cls = agenticExtension.getClass();
-            Method method = cachedLocaleExtMethod;
-            if (cls != cachedLocaleExtClass || !localeExtMethodChecked) {
+            CachedMethod cached = localeExtMethodCache;
+            Method method;
+            if (cached != null && cached.ownerClass == cls) {
+                method = cached.method;
+            } else {
                 try {
                     method = cls.getMethod("w");
                 } catch (Throwable ignored) {
                     method = null;
                 }
-                cachedLocaleExtMethod = method;
-                cachedLocaleExtClass = cls;
-                localeExtMethodChecked = true;
+                localeExtMethodCache = new CachedMethod(cls, method);
             }
             if (method == null) {
                 return null;
@@ -663,7 +689,8 @@ public final class RamblerTextPipeline {
                 return null;
             }
             Class<?> entryCls = entry.getClass();
-            if (entryCls != cachedEntryClass) {
+            EntryMethodsCache entryCache = entryMethodsCache;
+            if (entryCache == null || entryCache.entryClass != entryCls) {
                 Method g = null;
                 Method p = null;
                 Method q = null;
@@ -685,28 +712,28 @@ public final class RamblerTextPipeline {
                     }
                 } catch (Throwable ignored) {
                 }
-                cachedEntryGMethod = g;
-                cachedEntryPMethod = p;
-                cachedEntryQMethod = q;
-                cachedEntryClass = entryCls;
+                entryCache = new EntryMethodsCache(entryCls, g, p, q);
+                entryMethodsCache = entryCache;
             }
             StringBuilder sb = new StringBuilder();
             // 1. ImeDef.c (stringId) via Lpev.g()
-            Method gMethod = cachedEntryGMethod;
+            Method gMethod = entryCache.gMethod;
             if (gMethod != null) {
                 try {
                     Object imeDef = gMethod.invoke(entry);
                     if (imeDef != null) {
                         Class<?> defCls = imeDef.getClass();
-                        Field cField = cachedImeDefCField;
-                        if (defCls != cachedImeDefClass) {
+                        CachedField cachedDef = imeDefCFieldCache;
+                        Field cField;
+                        if (cachedDef != null && cachedDef.ownerClass == defCls) {
+                            cField = cachedDef.field;
+                        } else {
                             try {
                                 cField = defCls.getField("c");
                             } catch (Throwable ignored) {
                                 cField = null;
                             }
-                            cachedImeDefCField = cField;
-                            cachedImeDefClass = defCls;
+                            imeDefCFieldCache = new CachedField(defCls, cField);
                         }
                         if (cField != null) {
                             Object stringId = cField.get(imeDef);
@@ -719,7 +746,7 @@ public final class RamblerTextPipeline {
                 }
             }
             // 2. Variant string via Lpev.p() and Lpev.q()
-            Method pMethod = cachedEntryPMethod;
+            Method pMethod = entryCache.pMethod;
             if (pMethod != null) {
                 try {
                     Object val = pMethod.invoke(entry);
@@ -732,7 +759,7 @@ public final class RamblerTextPipeline {
                 } catch (Throwable ignored) {
                 }
             }
-            Method qMethod = cachedEntryQMethod;
+            Method qMethod = entryCache.qMethod;
             if (qMethod != null) {
                 try {
                     Object val = qMethod.invoke(entry);
@@ -753,13 +780,10 @@ public final class RamblerTextPipeline {
 
     private static Object findActiveInputMethodEntry(Object agenticExtension) {
         Class<?> ownerCls = agenticExtension.getClass();
-        if (ownerCls == cachedImeEntryOwnerClass && imeEntryFieldChecked) {
-            Field cachedField = cachedImeEntryField;
-            if (cachedField == null) {
-                return null;
-            }
+        CachedField cached = imeEntryFieldCache;
+        if (cached != null && cached.ownerClass == ownerCls && cached.field != null) {
             try {
-                return cachedField.get(agenticExtension);
+                return cached.field.get(agenticExtension);
             } catch (Throwable ignored) {
                 return null;
             }
@@ -800,9 +824,9 @@ public final class RamblerTextPipeline {
             }
             cls = cls.getSuperclass();
         }
-        cachedImeEntryField = foundField;
-        cachedImeEntryOwnerClass = ownerCls;
-        imeEntryFieldChecked = true;
+        if (foundField != null) {
+            imeEntryFieldCache = new CachedField(ownerCls, foundField);
+        }
         return foundVal;
     }
 
@@ -2084,8 +2108,8 @@ public final class RamblerTextPipeline {
             override.dispatch(pcn, imeAction);
             return true;
         }
-        ensurePcnMethods(pcn.getClass());
-        if (cachedPcnPerformActionMethod == null) {
+        PcnMethodsCache pcnCache = ensurePcnMethods(pcn.getClass());
+        if (pcnCache.performActionMethod == null) {
             return false;
         }
         dispatchImeAction(pcn, imeAction);
@@ -2117,8 +2141,8 @@ public final class RamblerTextPipeline {
             return false;
         }
         try {
-            ensurePcnMethods(pcn.getClass());
-            Method perform = cachedPcnPerformActionMethod;
+            PcnMethodsCache pcnCache = ensurePcnMethods(pcn.getClass());
+            Method perform = pcnCache.performActionMethod;
             if (perform == null) {
                 return false;
             }
@@ -2134,8 +2158,8 @@ public final class RamblerTextPipeline {
     private static EditorInfo resolveEditorInfo(Object pcn) {
         if (pcn != null) {
             try {
-                ensurePcnMethods(pcn.getClass());
-                Method getter = cachedPcnEditorInfoMethod;
+                PcnMethodsCache pcnCache = ensurePcnMethods(pcn.getClass());
+                Method getter = pcnCache.editorInfoMethod;
                 if (getter != null) {
                     Object res = getter.invoke(pcn);
                     if (res instanceof EditorInfo) {
@@ -2157,10 +2181,11 @@ public final class RamblerTextPipeline {
         return activeEditorInfo;
     }
 
-    private static void ensurePcnMethods(Class<?> pcnClass) {
-        if (cachedPcnClass == pcnClass
-                && (cachedPcnEditorInfoMethod != null || cachedPcnPerformActionMethod != null)) {
-            return;
+    private static PcnMethodsCache ensurePcnMethods(Class<?> pcnClass) {
+        PcnMethodsCache cached = pcnMethodsCache;
+        if (cached != null && cached.pcnClass == pcnClass
+                && (cached.editorInfoMethod != null || cached.performActionMethod != null)) {
+            return cached;
         }
         Method editorGetter = null;
         String preferredGetter = RamblerDynamicConfig.PCN_GET_EDITOR_INFO_METHOD;
@@ -2200,9 +2225,9 @@ public final class RamblerTextPipeline {
                 // Not found under preferred name.
             }
         }
-        cachedPcnEditorInfoMethod = editorGetter;
-        cachedPcnPerformActionMethod = performMethod;
-        cachedPcnClass = pcnClass;
+        PcnMethodsCache next = new PcnMethodsCache(pcnClass, editorGetter, performMethod);
+        pcnMethodsCache = next;
+        return next;
     }
 
     private static Context extractContext(Object ext) {
@@ -2211,11 +2236,15 @@ public final class RamblerTextPipeline {
         }
         try {
             Class<?> cls = ext.getClass();
-            Field field = cachedExtContextField;
-            if (cachedExtClass != cls || field == null) {
+            CachedField cached = extContextFieldCache;
+            Field field;
+            if (cached != null && cached.ownerClass == cls && cached.field != null) {
+                field = cached.field;
+            } else {
                 field = findContextField(cls, RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD);
-                cachedExtContextField = field;
-                cachedExtClass = cls;
+                if (field != null) {
+                    extContextFieldCache = new CachedField(cls, field);
+                }
             }
             if (field != null) {
                 Object val = field.get(ext);

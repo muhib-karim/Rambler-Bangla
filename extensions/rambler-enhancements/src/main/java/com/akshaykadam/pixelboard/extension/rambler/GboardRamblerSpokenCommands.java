@@ -32,22 +32,22 @@ import java.util.regex.Pattern;
 public final class GboardRamblerSpokenCommands {
 
     private static final Pattern EN_NEW_PARAGRAPH = Pattern.compile(
-            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:new|next)\\s+paragraph(?=$|[\\s.!?,;:\\u0964])");
+            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:new|next)[ \\t]+paragraph(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Pattern BN_NEW_PARAGRAPH = Pattern.compile(
-            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:নতুন\\s+প্যারাগ্রাফ|নেক্সট\\s+প্যারাগ্রাফ|নিউ\\s+প্যারাগ্রাফ|নতুন\\s+অনুচ্ছেদ)(?=$|[\\s.!?,;:\\u0964])");
+            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:নতুন[ \\t]+প্যারাগ্রাফ|নেক্সট[ \\t]+প্যারাগ্রাফ|নিউ[ \\t]+প্যারাগ্রাফ|নতুন[ \\t]+অনুচ্ছেদ)(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Pattern EN_NEW_LINE = Pattern.compile(
-            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:new|next)\\s+line(?=$|[\\s.!?,;:\\u0964])");
+            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:new|next)[ \\t]+line(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Pattern BN_NEW_LINE = Pattern.compile(
-            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:নতুন\\s+লাইন|নেক্সট\\s+লাইন|নিউ\\s+লাইন)(?=$|[\\s.!?,;:\\u0964])");
+            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:নতুন[ \\t]+লাইন|নেক্সট[ \\t]+লাইন|নিউ[ \\t]+লাইন)(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Pattern EN_DELETE_LAST_WORD = Pattern.compile(
-            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))delete\\s+last\\s+word(?=$|[\\s.!?,;:\\u0964])");
+            "(?i)(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))delete[ \\t]+last[ \\t]+word(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Pattern BN_DELETE_LAST_WORD = Pattern.compile(
-            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:শেষ\\s+শব্দ(?:টা)?\\s+মুছো|আগের\\s+শব্দ(?:টা)?\\s+মুছো|ডিলিট\\s+লাস্ট\\s+ওয়ার্ড)(?=$|[\\s.!?,;:\\u0964])");
+            "(?:^|(?<=[\\s,;:.!?\\-\\u2014\\u0964]))(?:শেষ[ \\t]+শব্দ(?:টা)?[ \\t]+মুছো|আগের[ \\t]+শব্দ(?:টা)?[ \\t]+মুছো|ডিলিট[ \\t]+লাস্ট[ \\t]+ওয়ার্ড)(?=$|[\\s.!?,;:\\u0964])");
 
     private static final Set<String> EN_PROSE_DETERMINERS = buildSet(
             "a", "an", "the", "this", "that", "my", "your", "his", "her", "our", "their",

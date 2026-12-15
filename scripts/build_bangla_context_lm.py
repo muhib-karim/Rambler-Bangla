@@ -1311,7 +1311,7 @@ def main() -> None:
         tri=tri, max_trigrams=args.max_trigrams, min_trigram_count=args.min_trigram_count,
         max_merges=args.max_merges, confusable_edges=conf_edges, version=args.format_version,
     )
-    gz_blob = gzip.compress(raw_blob, compresslevel=9)
+    gz_blob = gzip.compress(raw_blob, compresslevel=9, mtime=0)
     emit_java(
         OUT_JAVA, gz_blob, len(vocab), len(kept_bi), len(kept_skip),
         len(kept_tri), len(kept_merges), len(kept_conf),

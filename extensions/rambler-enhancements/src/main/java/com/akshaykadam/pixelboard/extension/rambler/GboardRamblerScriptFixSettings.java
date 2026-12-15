@@ -30,12 +30,19 @@ public final class GboardRamblerScriptFixSettings {
     public static final String AUTO_PUNCT_MODE_DARI_ONLY = "dari_only";
     public static final String AUTO_PUNCT_MODE_OFF = "off";
 
+    private static final class CachedMethod {
+        final Method method;
+
+        CachedMethod(Method method) {
+            this.method = method;
+        }
+    }
+
     private static volatile Boolean jvmBanglaDigitsOverride;
     private static volatile Boolean jvmBanglaItnOverride;
     private static volatile Boolean jvmAutoPunctOverride;
     private static volatile String jvmAutoPunctModeOverride;
-    private static volatile Method cachedCurrentApplicationMethod;
-    private static volatile boolean currentApplicationChecked;
+    private static volatile CachedMethod currentApplicationMethodCache;
     private static final ThreadLocal<Boolean> SUPPRESS_SIDE_EFFECTS = new ThreadLocal<>();
 
     private GboardRamblerScriptFixSettings() {
@@ -43,16 +50,18 @@ public final class GboardRamblerScriptFixSettings {
 
     public static Context currentApplication() {
         try {
-            Method method = cachedCurrentApplicationMethod;
-            if (method == null && !currentApplicationChecked) {
+            CachedMethod cached = currentApplicationMethodCache;
+            if (cached == null) {
+                Method resolved = null;
                 try {
-                    method = Class.forName("android.app.ActivityThread")
+                    resolved = Class.forName("android.app.ActivityThread")
                             .getMethod("currentApplication");
-                    cachedCurrentApplicationMethod = method;
                 } finally {
-                    currentApplicationChecked = true;
+                    cached = new CachedMethod(resolved);
+                    currentApplicationMethodCache = cached;
                 }
             }
+            Method method = cached.method;
             if (method == null) {
                 return null;
             }

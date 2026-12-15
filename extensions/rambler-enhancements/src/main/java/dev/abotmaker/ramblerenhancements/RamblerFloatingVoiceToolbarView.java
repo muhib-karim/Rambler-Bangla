@@ -125,6 +125,9 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         void onDragFinished(int finalLeftPx, int finalTopPx, boolean isShrunkOrb);
 
         void onEdgeDockRequested(int side, int centerYPx, boolean isShrunkOrb);
+
+        default void onInteractionCancelled() {
+        }
     }
 
     private final float density;
@@ -1031,6 +1034,10 @@ public final class RamblerFloatingVoiceToolbarView extends View {
             return false;
         }
         cancelTransientInteractions();
+        Listener current = listener;
+        if (current != null) {
+            current.onInteractionCancelled();
+        }
         return true;
     }
 

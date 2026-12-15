@@ -782,7 +782,7 @@ public final class GboardRamblerEnglishG2P {
             if (rem >= 2 && w.startsWith("ey", i)) {
                 if (i + 2 == n) {
                     add(out, "EY", true);
-                } else if ("k".equals(i > 0 ? String.valueOf(w.charAt(i - 1)) : "")) {
+                } else if (i > 0 && w.charAt(i - 1) == 'k') {
                     add(out, "IY", true); // keyboard -> কিবোর্ড
                 } else {
                     add(out, "EY", true);
@@ -1345,24 +1345,33 @@ public final class GboardRamblerEnglishG2P {
         if (after == 'r' || after == 'l') {
             return true; // angry, hungry, english, single, angle, jungle, mingle
         }
-        return w.startsWith("finger")
-                || w.startsWith("linger")
-                || w.startsWith("hunger")
-                || w.startsWith("anger")
-                || w.startsWith("longer")
-                || w.startsWith("longest")
-                || w.startsWith("stronger")
-                || w.startsWith("strongest")
-                || w.startsWith("younger")
-                || w.startsWith("youngest")
-                || w.startsWith("monger")
-                || w.startsWith("mango")
-                || w.startsWith("tango")
-                || w.startsWith("bingo")
-                || w.startsWith("lingo")
-                || w.startsWith("django")
-                || w.startsWith("mongo")
-                || w.startsWith("hungary");
+        if (i == 1) {
+            return w.startsWith("anger");
+        }
+        if (i == 2) {
+            return w.startsWith("finger")
+                    || w.startsWith("linger")
+                    || w.startsWith("hunger")
+                    || w.startsWith("longer")
+                    || w.startsWith("longest")
+                    || w.startsWith("monger")
+                    || w.startsWith("mango")
+                    || w.startsWith("tango")
+                    || w.startsWith("bingo")
+                    || w.startsWith("lingo")
+                    || w.startsWith("mongo")
+                    || w.startsWith("hungary");
+        }
+        if (i == 3) {
+            return w.startsWith("younger")
+                    || w.startsWith("youngest")
+                    || w.startsWith("django");
+        }
+        if (i == 4) {
+            return w.startsWith("stronger")
+                    || w.startsWith("strongest");
+        }
+        return false;
     }
 
     /**

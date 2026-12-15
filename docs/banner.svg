@@ -84,7 +84,7 @@
     <rect x="58" y="198" width="210" height="4" rx="2" fill="url(#auroraStroke)"/>
 
     <!-- Clean 1-line subtitle + micro line -->
-    <text x="56" y="242" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="19.5" font-weight="600" fill="#E2E8F0">Floating Voice Orb · GTA 5 Radial Wheel · 3-Mode Bangla Voice</text>
+    <text x="56" y="242" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="17.5" font-weight="600" fill="#E2E8F0">Floating Voice Orb · GTA 5 Radial Wheel · 3-Mode Bangla Voice</text>
     <text x="56" y="272" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="500" fill="#94A3B8">69 Morphe 2.6 Patches · Live EN &amp; Bangla Voice Commands · &lt;1 ms On-Device</text>
 
     <!-- 3 Clean Pill Chips -->
@@ -103,7 +103,7 @@
     </g>
 
     <!-- Subtle bottom metric bar -->
-    <text x="56" y="382" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#64748B">Zero API keys  ·  Zero model downloads  ·  26 zero-alloc waveforms  ·  100% open source</text>
+    <text x="56" y="382" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#94A3B8">Zero API keys  ·  Zero model downloads  ·  26 zero-alloc waveforms  ·  100% open source</text>
   </g>
 
   <!-- RIGHT PRODUCT MOCKUP: Phone + Vertical Floating Toolbar + Circular Orb + Mini Backspace + GTA 5 Radial Wheel -->
@@ -223,7 +223,7 @@
       <path d="M -3.5 -6.5 L 8.0 -6.5 A 1.8 1.8 0 0 1 9.8 -4.7 L 9.8 4.7 A 1.8 1.8 0 0 1 8.0 6.5 L -3.5 6.5 L -9.5 0 Z" fill="none" stroke="#F8FAFC" stroke-width="1.75" stroke-linejoin="round"/>
       <path d="M -0.6 -2.7 L 4.8 2.7 M 4.8 -2.7 L -0.6 2.7" stroke="#F8FAFC" stroke-width="1.75" stroke-linecap="round"/>
     </g></g>
-    <text x="982" y="107" text-anchor="middle" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.6" font-weight="700" fill="#E2E8F0">CIRCULAR ORB + BACKSPACE</text>
+    <text x="992" y="107" text-anchor="middle" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="8.8" font-weight="700" fill="#E2E8F0">CIRCULAR ORB + BACKSPACE</text>
 
     <!-- Dashed connector from Orb to GTA 5 Radial Wheel -->
     <path d="M 996 176 Q 1068 184 1094 202" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-dasharray="4 4" stroke-opacity="0.75"/>

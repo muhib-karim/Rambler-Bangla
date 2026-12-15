@@ -8,9 +8,13 @@
 <meta name="theme-color" content="#071222">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://muhib-karim.github.io/Rambler-Bangla/">
 <meta property="og:title" content="Rambler Bangla v40.16.0">
 <meta property="og:description" content="On-device 3-mode Bangla voice typing, free-floating Voice Orb (AI Studio 2.0, 26 animations), Top-Row Swipe &amp; interactive Snippets scripts, and 69 fail-closed Morphe 2.6 patches for Gboard 18.5.4. Completed production release (v40.16.0).">
 <meta property="og:image" content="https://muhib-karim.github.io/Rambler-Bangla/assets/hero-banner.png">
+<meta property="og:image:alt" content="Rambler Bangla v40.16.0 hero banner showing the phone preview with vertical Floating Voice Toolbar, Circular Rambler+ Orb with Mini Backspace chip, live Bangla dictation with no bottom popup, and GTA 5 Hold Radial Wheel">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/4-favicon.png">
 <style>
 :root{
@@ -333,6 +337,9 @@ section{
   border-top:1px solid var(--line);
   scroll-margin-top:68px;
 }
+@media (max-width:820px){
+  section{scroll-margin-top:104px}
+}
 h2{
   font-size:var(--text-h2);
   font-weight:800;
@@ -596,7 +603,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 
 <figure class="hero-visual">
-<img src="assets/hero-banner.png" alt="Rambler Bangla v40.16.0 hero preview showing AI Studio 2.0, Top-Row Swipe, Interactive Script Pop-ups, and Drag-to-Reorder Floating Toolbar" width="1280" height="420">
+<img src="assets/hero-banner.png" alt="Rambler Bangla v40.16.0 hero banner showing the phone preview with vertical Floating Voice Toolbar, Circular Rambler+ Orb with Mini Backspace chip, live Bangla dictation with no bottom popup, and GTA 5 Hold Radial Wheel" width="1280" height="420">
 </figure>
 
 <figure class="hero-visual">
@@ -605,6 +612,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 
 <!-- Pure-CSS Interactive 3-Mode Dictation Workbench (zero JavaScript) -->
 <div class="workbench" role="region" aria-label="Interactive offline dictation preview">
+<div role="radiogroup" aria-label="Rambler Bangla feature showcase">
 <input class="wb-radio" type="radio" name="nb-mode" id="m0" checked>
 <input class="wb-radio" type="radio" name="nb-mode" id="m1">
 <input class="wb-radio" type="radio" name="nb-mode" id="m2">
@@ -612,7 +620,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 
 <div class="wb-bar">
 <span class="wb-title">Try verified on-device outputs (v40.16.0 · &lt;1 ms)</span>
-<div class="wb-tabs" role="tablist" aria-label="Choose dictation keyboard mode">
+<div class="wb-tabs">
 <label class="wb-tab" for="m0">Pure Bangla</label>
 <label class="wb-tab" for="m1">Mixed (abc → বাংলা)</label>
 <label class="wb-tab" for="m2">Voice Commands &amp; ITN</label>
@@ -655,7 +663,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wb-case">
 <p class="wb-meta">Live EN &amp; Bangla Voice Commands (with Feedback Chips)</p>
 <p class="wb-in">"delete last word" · "undo" · "পাঠিয়ে দাও" · "নতুন লাইন"</p>
-<p class="wb-out" lang="bn">↩ Undid · ➤ Sent · ↵ New line</p>
+<p class="wb-out">↩ Undid · ➤ Sent · ↵ New line</p>
 <p class="wb-note">Hands-free editing with prose guards so everyday phrases stay untouched.</p>
 </div>
 <div class="wb-case">
@@ -681,6 +689,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 </div>
 </div>
+</div>
 
 <div class="wb-metrics" aria-label="v40.16.0 engine specifications">
 <div class="wb-metric"><strong class="gold">AI Studio 2.0</strong><span>Perplexity · Gemini · Claude · Siri · Glass</span></div>
@@ -697,7 +706,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wrap">
 <h2 id="orb-h">Floating Voice Toolbar, Circular Orb &amp; GTA 5 Wheel</h2>
 <p class="sub">Dictate anywhere on screen with zero bottom popup, automatic Light/Dark/AMOLED keyboard theme sync, and one-thumb radial control.</p>
-<figure class="visual"><img src="assets/orb-toolbar-showcase.png" alt="Three-panel showcase of Rambler Bangla v40.16.0 AI Studio 2.0: Full-Bar Glowing Reorderable Floating Toolbar with customizable Settings gear, 58dp Circular Orb with 3D Perplexity sphere and Auto-Hide Split Wings (⌫ &amp; ↵ Enter) + Same-Cursor Tap Wake, and the 185 ms GTA 5 Radial Selection Wheel with top-split Toolbar and Settings" width="1280" height="520"></figure>
+<figure class="visual"><img src="assets/orb-toolbar-showcase.png" alt="Three-panel storyboard of Rambler Bangla v40.16.0: Panel 1 shows Vertical Dark/AMOLED and Horizontal Light theme-synced Floating Voice Toolbars with zero bottom popup; Panel 2 shows the 58dp Circular Rambler+ Orb with Hex Dot Scope ring, Mini Backspace chip, live undo chip, and English and Bangla voice commands; Panel 3 shows the 185 ms GTA 5 hold-and-slide radial wheel with Expand, Bangla, Mixed, Enter, Keyboard, Undo, and English sectors" width="1280" height="520"></figure>
 <ul class="highlights">
 <li><strong>Full-Bar Glowing Toolbar + Customizable ⚙ Settings</strong><span>Vertical or Horizontal 8-button pill with whole-bar fluid waves/plasma glow, customizable <code>⚙</code> Settings destination (defaults to normal Gboard Settings), long-tap drag-to-reorder, and live Light/Dark/AMOLED theme sync.</span></li>
 <li><strong>AI Studio 2.0 Orb + Same-Cursor Tap Wake</strong><span>Movable <code>58dp</code> orb with 3D rotating Perplexity particle sphere, diffused Google Gemini sparkle, Mini Clawd, Siri Aura &amp; Liquid Glass centerpieces, plus text-aware <code>[ ⌫ ]</code> &amp; <code>[ ↵ ]</code> Enter auto-hide wings that wake even on exact same-cursor taps.</span></li>
@@ -712,7 +721,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <h2 id="layouts-h">3-Mode Bangla Voice &amp; 26 Zero-Alloc Waveforms</h2>
 <p class="sub">Enable <b>Rambler+</b> under Voice typing and keep just 3 keyboards under <b>Languages</b> — zero API keys, zero model downloads, zero hallucinations.</p>
 <figure class="visual"><img src="assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.16.0 showcasing Pure Bangla, Mixed abc to Bangla, and English dictation outputs alongside 26 zero-allocation waveforms and 1-Tap Perplexity, Gemini, Claude, Siri Aura, and Liquid Glass AI Studio Themes" width="1280" height="460"></figure>
-<div class="table" role="region" aria-labelledby="layouts-h" tabindex="0">
+<div class="table" role="region" aria-label="Keyboard dictation modes table" tabindex="0">
 <table>
 <tr><th scope="col">Active keyboard</th><th scope="col">Mode</th><th scope="col">Output when you speak</th></tr>
 <tr><td><span class="bn" lang="bn">বাংলা (বাংলাদেশ)</span> · <span class="bn" lang="bn">বাংলা</span></td><td>Pure Bangla (<span class="bn" lang="bn">০-৯</span> or <code>0-9</code>)</td><td>Instant (&lt;1 ms) Bengali Unicode backed by our 150,887-word BD lexicon, <b>RBLM v5</b> Context LM, <b>RBLR v2</b> Loanword Repair (16,412 pairs), <b>RBPN v2</b> Auto-Punctuation CRF &amp; Spoken Bangla ITN.</td></tr>
@@ -763,7 +772,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <li><h3>Fingerprint guard</h3><p>SHA-256 string hashes, method anchors, and register-alias checks verify the exact target build before patching begins.</p></li>
 <li><h3>Smali / Dexlib2 patch</h3><p>Applies all 69 Morphe 2.6 bytecode and resource patches cleanly while keeping stock strings as fail-safe inputs.</p></li>
 <li><h3>Policy &amp; ML runtime</h3><p>Embeds <code>.rve</code> extensions (AI Studio 2.0, 150k lexicon, <code>RBLM v5</code>, <code>RBLR v2</code>, Viterbi CRFs, 26 waveforms, Strip 2.0 &amp; Calc 2.0).</p></li>
-<li><h3>Verify</h3><p>Gradle Dexlib2 &amp; Robolectric tests, 6,726-case V37–V40 benchmarks, Android Lint, 209 Python tests, and ART <code>VerifyError</code> checks.</p></li>
+<li><h3>Verify</h3><p>Gradle Dexlib2 &amp; Robolectric tests, 6,726-case V37–V40 benchmarks, Android Lint, 232 Python tests, and ART <code>VerifyError</code> checks.</p></li>
 </ol>
 <p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output. Full blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
 </div>
@@ -779,7 +788,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ul class="ticks">
 <li><b>6,726-Case Benchmarks (V37–V40):</b> 46/46 hard production gates (0.00% pure-English FP, 100% NFC/idempotent, &lt;1 ms mean) + 3,150 fuzz &amp; 1,600 idempotency tests.</li>
 <li><b>Morphe &amp; Android Extensions:</b> <code>:patches:test</code>, capability wiring, Calculator 2.0, Gboard Patches, Rambler Enhancements Robolectric tests &amp; Android Lint.</li>
-<li><b>209 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, live stats card, Orb E2E guards, release parity, workflow SHA-pinning &amp; homepage checks.</li>
+<li><b>232 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, live stats card, Orb E2E guards, release parity, workflow SHA-pinning &amp; homepage checks.</li>
 <li><b>Static suite, 22 checks:</b> 51 JVM policy assertions, zero-Google fixture APK build, fail-closed negative tests, v2 signing &amp; <code>verify_apk.sh</code>.</li>
 </ul>
 </div>
@@ -841,7 +850,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <details><summary>Does Rambler Bangla need any extra model download or API key?</summary><p>No — everything runs 100% on-device immediately after install with zero extra downloads and zero API keys. Upgrading from <code>v37.0.0</code> auto-cleans any legacy ~248 MB cache.</p></details>
 <details><summary>How do I update in-place without losing my dictionary or rules?</summary><p>Open <b>Settings → About → App updates</b> (or <b>Patches → System &amp; Preferences → App Updates</b>) and tap <b>Check for updates now</b>. Downloads verify <code>SHA256SUMS.txt</code> and update in-place while preserving settings, rules, and learned words.</p></details>
 <details><summary>How do the 3 keyboard dictation modes work?</summary><p>Use <b>বাংলা</b> for 100% Bengali Unicode, <b>abc → বাংলা</b> for true intra-sentence Mixed Bangla + English, and <b>English (US)</b> for completely untouched English or phonetic Latin. No <code>Bangla (Latin)</code> keyboard is needed.</p></details>
-<details><summary>Does Rambler Bangla send my voice, clipboard, or typing to any server?</summary><p>No. Zero analytics, zero telemetry, and strict fail-closed exclusion in password, PIN, OTP, and incognito fields.</p></details>
+<details><summary>Does Rambler Bangla send my voice, clipboard, or typing to any server?</summary><p>Not by default. Rambler Bangla runs on-device with zero analytics, zero telemetry, and strict fail-closed exclusion in password, PIN, OTP, and incognito fields. Optional off-by-default AI text polish can send committed text to Gemini or OpenAI only if explicitly enabled and configured with your own API key.</p></details>
 </div>
 </div>
 </section>
@@ -851,7 +860,10 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <h2 id="roadmap-h">Project status &amp; release history</h2>
 <p class="sub"><b>Completed — <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v40.16.0</a></b> (2026-12-15). Feature-complete production release for Gboard 18.5.4.</p>
 <ul class="ticks">
-<li><b>v40.16.0 (Completed):</b> <b>Polished About Page</b> — <b>Settings → About</b> now keeps stock Gboard rows and adds one ordered <b>Rambler Bangla</b> section (Patch Version, Author, App updates, Buy Me a Coffee). Also includes <b>Help &amp; Feedback → GitHub Issues</b> — Gboard's <b>Help &amp; feedback</b> entry opens the <a href="https://github.com/muhib-karim/Rambler-Bangla/issues">Rambler Bangla GitHub Issues</a> page, and <b>Settings → About</b> now has a <b>Buy Me a Coffee</b> support link. Also includes <b>Emoji Row In Every App</b> — a <code>Show in all apps</code> switch sits directly under <b>Gboard → Emoji, Stickers &amp; GIFs → emoji fast access row</b>, so the strip appears outside Gboard's built-in messaging whitelist, alongside a rebuilt <b>Stable Emoji Fast-Access Row</b> teardown patch (no lost row-controller reset) and the installed version shown right on Gboard's first settings page (issues #155/#156). The <b>v40.14.1</b> hotfix reads the switch from Gboard's own preference store so it takes effect after reopening the keyboard.</li>
+<li><b>v40.16.0 (2026-12-15, Completed):</b> <b>Polished About Page</b> — <b>Settings → About</b> keeps Gboard's stock rows and adds one ordered <b>Rambler Bangla</b> section (Patch Version, Author, App updates, Buy Me a Coffee), plus Maven Central mirror fallback for CI reliability.</li>
+<li><b>v40.15.0 (2026-12-15):</b> <b>Help &amp; Feedback → GitHub Issues</b> — Gboard's <b>Help &amp; feedback</b> row opens <a href="https://github.com/muhib-karim/Rambler-Bangla/issues">Rambler Bangla GitHub Issues</a> directly, and <b>Settings → About</b> gains a <b>Buy Me a Coffee</b> support link.</li>
+<li><b>v40.14.0 – v40.14.1 (2026-12-15):</b> <b>Emoji Row In Every App</b> — added a <code>Show in all apps</code> switch directly under <b>Gboard → Emoji, Stickers &amp; GIFs → emoji fast access row</b> to lift Gboard's built-in messaging whitelist, rebuilt the <b>Stable Emoji Fast-Access Row</b> teardown patch so no row-controller reset is lost, and (<code>v40.14.1</code>) read the switch from Gboard's own preference store so it takes effect after reopening the keyboard.</li>
+<li><b>v40.13.0 (2026-12-15):</b> <b>Stable Emoji Fast-Access Row</b> (patch #69, issue #155 — stops the emoji strip from collapsing and re-animating on language switches) and installed version shown directly on Gboard's first settings page (issue #156).</li>
 <li><b>v40.12.0:</b> Added <b>Top-row swipe group</b> selector (defaults to <code>Default</code>, supports any custom group or <code>All groups (first 10)</code>) with group-scoped <code>Top row #1–#10</code> badges and non-destructive <b>+ Add as new action</b> in JavaScript Examples.</li>
 <li><b>v40.11.0:</b> Restored opt-in classic <b>Top-Row Horizontal Swipe</b> alongside the Snippets &amp; Scripts toolbar panel, plus interactive QuickJS radio (<code>showSingleChoice</code>) &amp; checkbox (<code>showMultiChoice</code>) selection pop-ups with chaining (34 Host APIs &amp; 15 examples).</li>
 <li><b>v40.10.0:</b> AI Studio 2.0 (whole-bar Perplexity Liquid + 3D orb, editorial Gemini plasma mesh, Siri Aura, Liquid Glass, Full-Bar Toolbar Glow), customizable <code>⚙</code> Settings defaulting to normal Gboard Settings, and restored top-toolbar strip icon drag-to-remove + live Legacy/Modern sync.</li>
@@ -885,7 +897,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <footer>
 <div class="wrap">
 <p>Rambler Bangla v40.16.0 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.7.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v2.0), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> v0.18.0 (MIT), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a> (v1.4.0), Morphe 2.6.0 (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Leipzig Corpora Collection, OpenSLR-53, <code>csebuetnlp/banglabert_generator</code> (Apache-2.0, build-time calibration only), Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> &amp; <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
-<p>Not affiliated with Google or Microsoft SwiftKey. Zero trackers, zero scripts, and zero cookies on this page.</p>
+<p>Not affiliated with Google, Microsoft SwiftKey, or Morphe. Zero trackers, zero scripts, and zero cookies on this page.</p>
 </div>
 </footer>
 </body>

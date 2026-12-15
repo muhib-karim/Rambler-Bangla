@@ -65,10 +65,13 @@ public final class RamblerBorderWaveformPreviewView extends View {
     private boolean cachedReduceMotion = false;
     private int cachedAccent = DEFAULT_ACCENT;
 
+    private boolean animating = false;
+
     private final Runnable frameTicker = new Runnable() {
         @Override
         public void run() {
-            if (!attached || !isAttachedToWindow()) {
+            if (!isEffectivelyVisible()) {
+                animating = false;
                 return;
             }
             invalidate();
@@ -141,7 +144,8 @@ public final class RamblerBorderWaveformPreviewView extends View {
         }
         this.previewStage = normalizedStage;
         invalidate();
-        if (attached && isAttachedToWindow()) {
+        if (isEffectivelyVisible()) {
+            animating = true;
             removeCallbacks(frameTicker);
             postOnAnimation(frameTicker);
         }
@@ -154,7 +158,8 @@ public final class RamblerBorderWaveformPreviewView extends View {
         pillRenderer.triggerCommitSweep(nowMs);
         lastNanos = 0L;
         invalidate();
-        if (attached && isAttachedToWindow()) {
+        if (isEffectivelyVisible()) {
+            animating = true;
             removeCallbacks(frameTicker);
             postOnAnimation(frameTicker);
         }
@@ -182,8 +187,7 @@ public final class RamblerBorderWaveformPreviewView extends View {
         super.onAttachedToWindow();
         attached = true;
         refreshThemeCache();
-        lastNanos = SystemClock.elapsedRealtimeNanos();
-        postOnAnimation(frameTicker);
+        resumeFrameTickerIfVisible();
     }
 
     @Override
@@ -196,8 +200,55 @@ public final class RamblerBorderWaveformPreviewView extends View {
     @Override
     protected void onDetachedFromWindow() {
         attached = false;
+        animating = false;
         removeCallbacks(frameTicker);
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != View.VISIBLE || !isShown()) {
+            animating = false;
+            removeCallbacks(frameTicker);
+        } else {
+            resumeFrameTickerIfVisible();
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != View.VISIBLE || !isShown()) {
+            animating = false;
+            removeCallbacks(frameTicker);
+        } else {
+            resumeFrameTickerIfVisible();
+        }
+    }
+
+    private boolean isEffectivelyVisible() {
+        return attached
+                && isAttachedToWindow()
+                && getWindowVisibility() == View.VISIBLE
+                && getVisibility() == View.VISIBLE
+                && isShown();
+    }
+
+    private void resumeFrameTickerIfVisible() {
+        if (isEffectivelyVisible()) {
+            animating = true;
+            lastNanos = SystemClock.elapsedRealtimeNanos();
+            removeCallbacks(frameTicker);
+            postOnAnimation(frameTicker);
+        } else {
+            animating = false;
+            removeCallbacks(frameTicker);
+        }
+    }
+
+    boolean isAnimatingForTesting() {
+        return animating;
     }
 
     @Override
@@ -322,9 +373,12 @@ public final class RamblerBorderWaveformPreviewView extends View {
                     reduceMotion,
                     nowUptimeMs);
 
-            if ((keepOrb || keepPill) && attached && isAttachedToWindow()) {
+            if ((keepOrb || keepPill) && isEffectivelyVisible()) {
+                animating = true;
                 removeCallbacks(frameTicker);
                 postOnAnimation(frameTicker);
+            } else {
+                animating = false;
             }
         } catch (Throwable err) {
             logWarningSafely("Failed to draw border waveform preview", err);

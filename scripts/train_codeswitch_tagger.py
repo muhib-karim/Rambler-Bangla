@@ -267,8 +267,27 @@ _BN_ROMAN_FALLBACK = {
 }
 
 
+_BN_NUKTA_PAIRS = {
+    "\u09a1\u09bc": "r",  # ড় (NFC decomposed: ড + nukta)
+    "\u09a2\u09bc": "r",  # ঢ় (NFC decomposed: ঢ + nukta)
+    "\u09af\u09bc": "y",  # য় (NFC decomposed: য + nukta)
+}
+
+
 def _romanize_bn_fallback(word: str) -> str:
-    out = "".join(_BN_ROMAN_FALLBACK.get(ch, "") for ch in unicodedata.normalize("NFC", word))
+    norm = unicodedata.normalize("NFC", word)
+    parts: list[str] = []
+    i = 0
+    n = len(norm)
+    while i < n:
+        pair = norm[i : i + 2]
+        if pair in _BN_NUKTA_PAIRS:
+            parts.append(_BN_NUKTA_PAIRS[pair])
+            i += 2
+            continue
+        parts.append(_BN_ROMAN_FALLBACK.get(norm[i], ""))
+        i += 1
+    out = "".join(parts)
     return out[:20] if out else "bn"
 
 
@@ -641,7 +660,7 @@ def emit_java(out_path: pathlib.Path, gz_bytes: bytes, lex_count: int, dev_acc: 
     lines = [
         "package com.akshaykadam.pixelboard.extension.rambler;\n\n",
         "/**\n",
-        " * Generated Colab-trained Linear-Chain Viterbi Code-Switch Tagger weights (RBCS v1).\n",
+        " * Generated Colab-trained Linear-Chain Viterbi Code-Switch Tagger weights (RBCS v2).\n",
         " *\n",
         f" * <p>Char buckets: {NUM_CHAR_BUCKETS}; Lexical priors: {lex_count}; "
         f"Payload: {len(gz_bytes)} B gzip; Dev acc: {dev_acc:.2%}, Pure-EN FP: {en_fp:.3%}.</p>\n",
@@ -1003,24 +1022,26 @@ def main() -> None:
         em = [bias + sum(weights[c] * v for c, v in extract_token_features(toks, i, en_set, bn_set, coll_set, lex_to_idx).items()) for i in range(T)]
         dp = np.zeros((T, 2))
         bp = np.zeros((T, 2), dtype=int)
-        dp[0, 0], dp[0, 1] = -0.5 * em[0], 0.5 * em[0]
+        dp[0, 0] = -0.5 * em[0] + start_trans[0]
+        dp[0, 1] = 0.5 * em[0] + start_trans[1]
         for i in range(1, T):
             for st in (0, 1):
                 e = (0.5 if st == 1 else -0.5) * em[i]
                 s0, s1 = dp[i - 1, 0] + trans[0, st] + e, dp[i - 1, 1] + trans[1, st] + e
                 dp[i, st], bp[i, st] = (s1, 1) if s1 > s0 else (s0, 0)
         pred = [0] * T
-        pred[T - 1] = 1 if dp[T - 1, 1] > dp[T - 1, 0] else 0
+        pred[T - 1] = 1 if (dp[T - 1, 1] + end_trans[1]) > (dp[T - 1, 0] + end_trans[0]) else 0
         for i in range(T - 2, -1, -1):
             pred[i] = bp[i + 1, pred[i + 1]]
         status = "OK" if pred == labs else "MISS"
-        print(f"  [{status}] {' '.join(f'{t}/{'BN' if p else 'EN'}' for t, p in zip(toks, pred))}")
+        tagged = " ".join(f"{t}/{'BN' if p else 'EN'}" for t, p in zip(toks, pred))
+        print(f"  [{status}] {tagged}")
 
     char_w = weights[:NUM_CHAR_BUCKETS]
     ctx_w = weights[NUM_CHAR_BUCKETS : NUM_CHAR_BUCKETS + 32]
     lex_w = weights[NUM_CHAR_BUCKETS + 32 :]
     raw_blob = pack_model_blob(char_w, ctx_w, lex_list, lex_w, trans, bias, start_trans, end_trans)
-    gz_blob = gzip.compress(raw_blob, compresslevel=9)
+    gz_blob = gzip.compress(raw_blob, compresslevel=9, mtime=0)
     emit_java(OUT_JAVA, gz_blob, len(lex_list), dev_acc, en_fp_rate)
     print(f"WRITTEN {OUT_JAVA.name}: raw={len(raw_blob)} B, gzip={len(gz_blob)} B", flush=True)
 

@@ -856,6 +856,8 @@ def main():
     # 6b. Toolbar Language button hold -> 6 o'clock "+ Langs" launches Gboard Languages tab directly!
     sw_tb, _sh_tb = get_screen_size()
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar:
+        fail(1, "Floating toolbar not found before language hold wheel check")
     lx, ly = toolbar_button_center(toolbar["b"], True, "language")
     # Compute clamped wheel center X (126dp ~ 360px inset) so 6 o'clock drag lands dead-center on "+ Langs"
     wheel_cx_est = max(360, min(sw_tb - 360, lx))
@@ -916,6 +918,8 @@ def main():
 
     # 7. Shrink to Circular Orb Mode 3.0 + verify default Auto-hide blooms Split Wings ([ ⌫ ] ( 🎙️ ) [ ➤ ])
     toolbar = find_node(ns, TOOLBAR_DESC_RE, fields=("desc",), pkg=PKG)
+    if not toolbar:
+        fail(1, "Floating toolbar not found before shrinking to Circular Orb")
     sx, sy = toolbar_button_center(toolbar["b"], True, "shrink")
     tap(sx, sy, wait=0.55)
     ns = parse_nodes(snap("shrunk-orb-with-split-wings"))
@@ -1023,6 +1027,8 @@ def main():
 
     # 8. Free 2D drag of Circular Orb to center of screen & verify symmetrical [ ⌫ ] ( 🎙️ ) [ ↵ ]
     orb = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+    if not orb:
+        fail(1, "Circular Orb not found before free 2D drag test")
     sw, sh_px = get_screen_size()
     target_x = sw // 2
     target_y = int(sh_px * 0.50)
@@ -1169,6 +1175,8 @@ def main():
         fast_drag(orb_end["cx"], orb_end["cy"], sw // 2, int(sh_px * 0.50), duration_ms=240, wait=0.8)
         ns = parse_nodes(snap("orb-recentered-for-settings"))
         orb_end = find_node(ns, ORB_DESC_RE, fields=("desc",), pkg=PKG)
+        if not orb_end:
+            fail(1, "Circular Orb lost while recentering for Radial Wheel Settings test")
     radial_wheel_gesture(
         orb_end["cx"],
         orb_end["cy"],

@@ -71,11 +71,27 @@ public final class RamblerCustomInstructionRules {
                     + "</user_instruction>\n"
                     + "</custom_instruction>\n";
 
+    private static final class ExtensionFieldCache {
+        final Class<?> extensionClass;
+        final Field contextField;
+        final Field editorInfoField;
+
+        ExtensionFieldCache(Class<?> extensionClass, Field contextField, Field editorInfoField) {
+            this.extensionClass = extensionClass;
+            this.contextField = contextField;
+            this.editorInfoField = editorInfoField;
+        }
+    }
+
+    private static final Object LOCK = new Object();
+    private static String cachedRulesRaw;
+    private static List<Rule> cachedRules = Collections.emptyList();
+    private static String cachedLocaleRulesRaw;
+    private static List<LocaleRule> cachedLocaleRules = Collections.emptyList();
+
     private static final ThreadLocal<SessionSnapshot> PENDING_SESSION =
             new ThreadLocal<SessionSnapshot>();
-    private static volatile Field cachedContextField;
-    private static volatile Field cachedEditorInfoField;
-    private static volatile Class<?> cachedExtensionClass;
+    private static volatile ExtensionFieldCache extensionFieldCache;
     private static volatile String defaultInstructionOverrideForTesting;
 
     private RamblerCustomInstructionRules() {
@@ -315,10 +331,14 @@ public final class RamblerCustomInstructionRules {
 
     static void clearForTesting() {
         PENDING_SESSION.remove();
-        cachedContextField = null;
-        cachedEditorInfoField = null;
-        cachedExtensionClass = null;
+        extensionFieldCache = null;
         defaultInstructionOverrideForTesting = null;
+        synchronized (LOCK) {
+            cachedRulesRaw = null;
+            cachedRules = Collections.emptyList();
+            cachedLocaleRulesRaw = null;
+            cachedLocaleRules = Collections.emptyList();
+        }
     }
 
     static void setDefaultInstructionOverrideForTesting(String instruction) {
@@ -338,9 +358,9 @@ public final class RamblerCustomInstructionRules {
             return;
         }
         try {
-            ensureExtensionFields(agenticExtension.getClass());
+            ExtensionFieldCache fields = ensureExtensionFields(agenticExtension.getClass());
             Context ctx = null;
-            Field ctxField = cachedContextField;
+            Field ctxField = fields.contextField;
             if (ctxField != null) {
                 Object rawCtx = ctxField.get(agenticExtension);
                 if (rawCtx instanceof Context) {
@@ -348,7 +368,7 @@ public final class RamblerCustomInstructionRules {
                 }
             }
             String packageName = null;
-            Field editorField = cachedEditorInfoField;
+            Field editorField = fields.editorInfoField;
             if (editorField != null) {
                 Object rawEditor = editorField.get(agenticExtension);
                 if (rawEditor instanceof EditorInfo) {
@@ -573,7 +593,16 @@ public final class RamblerCustomInstructionRules {
         if (prefs == null) {
             return Collections.emptyList();
         }
-        return parseRulesJson(prefs.getString(PREF_KEY_RULES_JSON, null));
+        synchronized (LOCK) {
+            String raw = prefs.getString(PREF_KEY_RULES_JSON, null);
+            if (raw == null ? cachedRulesRaw == null : raw.equals(cachedRulesRaw)) {
+                return cachedRules;
+            }
+            List<Rule> parsed = Collections.unmodifiableList(parseRulesJson(raw));
+            cachedRulesRaw = raw;
+            cachedRules = parsed;
+            return parsed;
+        }
     }
 
     public static boolean writeRules(Context context, List<Rule> rules) {
@@ -581,43 +610,55 @@ public final class RamblerCustomInstructionRules {
         if (prefs == null) {
             return false;
         }
-        return prefs.edit()
-                .putString(PREF_KEY_RULES_JSON, serializeRulesJson(rules))
-                .commit();
+        String raw = serializeRulesJson(rules);
+        synchronized (LOCK) {
+            boolean ok = prefs.edit()
+                    .putString(PREF_KEY_RULES_JSON, raw)
+                    .commit();
+            if (ok) {
+                cachedRulesRaw = raw;
+                cachedRules = Collections.unmodifiableList(parseRulesJson(raw));
+            }
+            return ok;
+        }
     }
 
     public static boolean upsertRule(Context context, Rule rule) {
         if (context == null || rule == null) {
             return false;
         }
-        List<Rule> current = new ArrayList<Rule>(readRules(context));
-        boolean replaced = false;
-        for (int i = 0; i < current.size(); i++) {
-            if (rule.id.equals(current.get(i).id)) {
-                current.set(i, rule);
-                replaced = true;
-                break;
+        synchronized (LOCK) {
+            List<Rule> current = new ArrayList<Rule>(readRules(context));
+            boolean replaced = false;
+            for (int i = 0; i < current.size(); i++) {
+                if (rule.id.equals(current.get(i).id)) {
+                    current.set(i, rule);
+                    replaced = true;
+                    break;
+                }
             }
+            if (!replaced) {
+                current.add(rule);
+            }
+            return writeRules(context, current);
         }
-        if (!replaced) {
-            current.add(rule);
-        }
-        return writeRules(context, current);
     }
 
     public static boolean deleteRule(Context context, String ruleId) {
         if (context == null || ruleId == null) {
             return false;
         }
-        List<Rule> current = new ArrayList<Rule>(readRules(context));
-        boolean removed = false;
-        for (int i = current.size() - 1; i >= 0; i--) {
-            if (ruleId.equals(current.get(i).id)) {
-                current.remove(i);
-                removed = true;
+        synchronized (LOCK) {
+            List<Rule> current = new ArrayList<Rule>(readRules(context));
+            boolean removed = false;
+            for (int i = current.size() - 1; i >= 0; i--) {
+                if (ruleId.equals(current.get(i).id)) {
+                    current.remove(i);
+                    removed = true;
+                }
             }
+            return removed && writeRules(context, current);
         }
-        return removed && writeRules(context, current);
     }
 
     public static List<LocaleRule> readLocaleRules(Context context) {
@@ -625,18 +666,40 @@ public final class RamblerCustomInstructionRules {
         if (prefs == null) {
             return Collections.emptyList();
         }
-        return parseLocaleRulesJson(prefs.getString(PREF_KEY_LOCALE_RULES_JSON, null));
+        synchronized (LOCK) {
+            String raw = prefs.getString(PREF_KEY_LOCALE_RULES_JSON, null);
+            if (raw == null ? cachedLocaleRulesRaw == null : raw.equals(cachedLocaleRulesRaw)) {
+                return cachedLocaleRules;
+            }
+            List<LocaleRule> parsed = Collections.unmodifiableList(parseLocaleRulesJson(raw));
+            cachedLocaleRulesRaw = raw;
+            cachedLocaleRules = parsed;
+            return parsed;
+        }
     }
 
-    public static boolean writeLocaleRules(Context context, List<LocaleRule> rules) {
-        RamblerFlagRuntime.seedApplicationContext(context);
+    private static boolean writeLocaleRulesLocked(Context context, List<LocaleRule> rules) {
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(context);
         if (prefs == null) {
             return false;
         }
+        String raw = serializeLocaleRulesJson(rules);
         boolean ok = prefs.edit()
-                .putString(PREF_KEY_LOCALE_RULES_JSON, serializeLocaleRulesJson(rules))
+                .putString(PREF_KEY_LOCALE_RULES_JSON, raw)
                 .commit();
+        if (ok) {
+            cachedLocaleRulesRaw = raw;
+            cachedLocaleRules = Collections.unmodifiableList(parseLocaleRulesJson(raw));
+        }
+        return ok;
+    }
+
+    public static boolean writeLocaleRules(Context context, List<LocaleRule> rules) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok;
+        synchronized (LOCK) {
+            ok = writeLocaleRulesLocked(context, rules);
+        }
         RamblerFlagRuntime.refreshLiveFlags();
         return ok;
     }
@@ -647,27 +710,33 @@ public final class RamblerCustomInstructionRules {
                 || rule.localeTag.isEmpty() || rule.instruction.isEmpty()) {
             return false;
         }
+        RamblerFlagRuntime.seedApplicationContext(context);
         String prev = normalizeLocaleTag(previousLocaleTag);
-        List<LocaleRule> current = new ArrayList<LocaleRule>(readLocaleRules(context));
-        int replaceIndex = -1;
-        for (int i = current.size() - 1; i >= 0; i--) {
-            String existingTag = current.get(i).localeTag;
-            if (rule.localeTag.equals(existingTag)
-                    || (!prev.isEmpty() && prev.equals(existingTag))) {
-                if (replaceIndex < 0) {
-                    replaceIndex = i;
-                } else {
-                    current.remove(i);
-                    replaceIndex--;
+        boolean ok;
+        synchronized (LOCK) {
+            List<LocaleRule> current = new ArrayList<LocaleRule>(readLocaleRules(context));
+            int replaceIndex = -1;
+            for (int i = current.size() - 1; i >= 0; i--) {
+                String existingTag = current.get(i).localeTag;
+                if (rule.localeTag.equals(existingTag)
+                        || (!prev.isEmpty() && prev.equals(existingTag))) {
+                    if (replaceIndex < 0) {
+                        replaceIndex = i;
+                    } else {
+                        current.remove(i);
+                        replaceIndex--;
+                    }
                 }
             }
+            if (replaceIndex >= 0) {
+                current.set(replaceIndex, rule);
+            } else {
+                current.add(rule);
+            }
+            ok = writeLocaleRulesLocked(context, current);
         }
-        if (replaceIndex >= 0) {
-            current.set(replaceIndex, rule);
-        } else {
-            current.add(rule);
-        }
-        return writeLocaleRules(context, current);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
     }
 
     public static boolean deleteLocaleRule(Context context, String localeTag) {
@@ -675,15 +744,25 @@ public final class RamblerCustomInstructionRules {
         if (context == null || normalized.isEmpty()) {
             return false;
         }
-        List<LocaleRule> current = new ArrayList<LocaleRule>(readLocaleRules(context));
         boolean removed = false;
-        for (int i = current.size() - 1; i >= 0; i--) {
-            if (normalized.equals(current.get(i).localeTag)) {
-                current.remove(i);
-                removed = true;
+        boolean ok = false;
+        synchronized (LOCK) {
+            List<LocaleRule> current = new ArrayList<LocaleRule>(readLocaleRules(context));
+            for (int i = current.size() - 1; i >= 0; i--) {
+                if (normalized.equals(current.get(i).localeTag)) {
+                    current.remove(i);
+                    removed = true;
+                }
+            }
+            if (removed) {
+                ok = writeLocaleRulesLocked(context, current);
             }
         }
-        return removed && writeLocaleRules(context, current);
+        if (removed) {
+            RamblerFlagRuntime.seedApplicationContext(context);
+            RamblerFlagRuntime.refreshLiveFlags();
+        }
+        return removed && ok;
     }
 
     /**
@@ -1011,19 +1090,20 @@ public final class RamblerCustomInstructionRules {
         return sb.toString();
     }
 
-    private static void ensureExtensionFields(Class<?> extClass) {
-        if (cachedExtensionClass == extClass
-                && cachedContextField != null
-                && cachedEditorInfoField != null) {
-            return;
+    private static ExtensionFieldCache ensureExtensionFields(Class<?> extClass) {
+        ExtensionFieldCache cached = extensionFieldCache;
+        if (cached != null && cached.extensionClass == extClass
+                && cached.contextField != null
+                && cached.editorInfoField != null) {
+            return cached;
         }
         Field ctxField = findField(
                 extClass, RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD, Context.class);
         Field editorField = findField(
                 extClass, RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD, EditorInfo.class);
-        cachedContextField = ctxField;
-        cachedEditorInfoField = editorField;
-        cachedExtensionClass = extClass;
+        ExtensionFieldCache next = new ExtensionFieldCache(extClass, ctxField, editorField);
+        extensionFieldCache = next;
+        return next;
     }
 
     private static Field findField(Class<?> owner, String preferredName, Class<?> expectedType) {

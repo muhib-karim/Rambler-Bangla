@@ -12,14 +12,14 @@ import java.util.zip.GZIPInputStream;
 /**
  * Full-language offline Bengali orthography &amp; phonetic-skeleton spell-correction engine.
  *
- * <p>Backed by 144,346 authoritative Bengali words (including 54,495 productive inflections
- * from 89,851 stems) built from OpenBangla Keyboard (GPL-3.0) and LibreOffice {@code bn_BD}
- * Hunspell (GPL-2.0+/LGPL/MPL), with 29,724 spoken Bengali usage entries ranked from HermitDave
+ * <p>Backed by 150,887 authoritative Bengali words (including 60,458 productive inflections
+ * from 90,429 stems) built from OpenBangla Keyboard (GPL-3.0) and LibreOffice {@code bn_BD}
+ * Hunspell (GPL-2.0+/LGPL/MPL), with 31,853 spoken Bengali usage entries ranked from HermitDave
  * FrequencyWords (MIT / CC-BY-SA).</p>
  *
  * <p>Design invariants:
  * <ul>
- *   <li><b>Zero false positives on valid Bengali words:</b> All 144,346 valid words are stored in
+ *   <li><b>Zero false positives on valid Bengali words:</b> All 150,887 valid words are stored in
  *       a compact sorted UTF-8 byte blob (~3.5 MB, zero per-word String GC overhead) and checked
  *       via binary search in ~5 microseconds.</li>
  *   <li><b>Level-1 Strict Homophone Skeleton:</b> Collapses Bengali characters pronounced
@@ -1508,20 +1508,6 @@ public final class GboardRamblerBanglaLexicon {
             }
         }
         return false;
-    }
-
-    /** Lower penalty prefers modern everyday letters (ন, স, ি, ু) over archaic/Sanskritized ones (ণ, ষ, ী, ূ) on ties. */
-    private static int modernOrthoPenalty(String w) {
-        int pen = 0;
-        for (int i = 0; i < w.length(); i++) {
-            char c = w.charAt(i);
-            if (c == '\u09a3' || c == '\u09b7' || c == '\u0988' || c == '\u098a') {
-                pen += 3;
-            } else if (c == '\u09c0' || c == '\u09c2' || c == '\u09ce' || c == '\u0999') {
-                pen += 1;
-            }
-        }
-        return pen;
     }
 
     /** Zero-allocation UTF-8 binary search using reusable thread-local byte scratch buffer. */

@@ -43,6 +43,7 @@ class StringPool:
     """Parsed ResStringPool chunk starting at `off` in `data`."""
 
     def __init__(self, data, off):
+        self._orig = data
         self.off = off
         type_, self.header_size, self.size = struct.unpack_from('<HHI', data, off)
         if type_ != 0x0001:
@@ -51,6 +52,8 @@ class StringPool:
          self.strings_start, self.styles_start) = struct.unpack_from('<IIIII', data, off + 8)
         self.is_utf8 = bool(self.flags & 0x100)
         offsets = struct.unpack_from('<%dI' % self.string_count, data, off + self.header_size)
+        style_off_start = off + self.header_size + 4 * self.string_count
+        self.style_offsets = bytes(data[style_off_start:style_off_start + 4 * self.style_count])
         base = off + self.strings_start
         self.strings = []
         for o in offsets:
@@ -89,13 +92,14 @@ class StringPool:
             styles_end = self.off + self.size
             styles = bytes(self._orig[self.off + self.styles_start:styles_end])
         header_size = 28
-        strings_start = header_size + 4 * self.string_count
+        strings_start = header_size + 4 * (self.string_count + self.style_count)
         styles_start = strings_start + len(data) if styles else 0
         size = strings_start + len(data) + len(styles)
         out = struct.pack('<HHI', 0x0001, header_size, size)
         out += struct.pack('<IIIII', self.string_count, self.style_count,
                            self.flags, strings_start, styles_start)
         out += struct.pack('<%dI' % self.string_count, *offsets)
+        out += self.style_offsets
         out += data
         out += styles
         return out
@@ -133,8 +137,14 @@ def rewrite_arsc(data, old_package, new_package):
     _, hsize, _ = struct.unpack_from('<HHI', data, 0)
     pos = hsize + StringPool(data, hsize).size
     while pos < len(data):
+        if pos + 8 > len(data):
+            raise ValueError('truncated arsc chunk header at %d' % pos)
         t, hs, sz = struct.unpack_from('<HHI', data, pos)
+        if sz < 8 or pos + sz > len(data):
+            raise ValueError('invalid arsc chunk size %d at %d' % (sz, pos))
         if t == 0x0200:
+            if sz < 12 + 256:
+                raise ValueError('truncated ResTable_package chunk at %d' % pos)
             name = data[pos + 12:pos + 12 + 256].decode('utf-16-le').rstrip('\x00')
             if name == old_package:
                 if len(new_package) > 127:

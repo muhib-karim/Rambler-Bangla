@@ -735,7 +735,7 @@ def main() -> None:
         vocab, curr_w, prev_w, next_w, prev2_w, next2_w, suf_w, dense_w,
         B, thresholds, start_trans, end_trans, trans,
     )
-    gz_blob = gzip.compress(raw_blob, compresslevel=9)
+    gz_blob = gzip.compress(raw_blob, compresslevel=9, mtime=0)
     emit_java(OUT_JAVA, gz_blob, V, final_metrics)
     print(f"WRITTEN {OUT_JAVA.name} (RBPN v2): raw={len(raw_blob)} B, gzip={len(gz_blob)} B", flush=True)
 

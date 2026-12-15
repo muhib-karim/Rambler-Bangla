@@ -205,6 +205,9 @@ public final class RamblerClipboardReorderRuntime {
             if (previousHolder != null && previousHolder != viewHolder) {
                 resetItemViewVisuals(holderItemView(previousHolder));
             }
+            if (previousHolder != null && session.movedDuringDrag) {
+                persistSectionOrder(adapter, previousHolder, session.lastTargetPosition);
+            }
             session.detachListeners();
 
             session.setActiveHolder(viewHolder);
@@ -805,7 +808,7 @@ public final class RamblerClipboardReorderRuntime {
         }
     }
 
-    private interface MainBooleanAction {
+    interface MainBooleanAction {
         boolean run() throws Throwable;
     }
 
@@ -870,6 +873,10 @@ public final class RamblerClipboardReorderRuntime {
     }
 
     private static boolean runOnMainSync(MainBooleanAction action) {
+        return runOnMainSync(action, MAIN_SYNC_TIMEOUT_MS);
+    }
+
+    static boolean runOnMainSync(MainBooleanAction action, long timeoutMs) {
         Looper mainLooper = null;
         try {
             mainLooper = Looper.getMainLooper();
@@ -885,12 +892,16 @@ public final class RamblerClipboardReorderRuntime {
         }
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicBoolean result = new AtomicBoolean(false);
+        final AtomicBoolean timedOut = new AtomicBoolean(false);
         Handler handler = cachedClipboardMainHandler;
         if (handler == null || handler.getLooper() != mainLooper) {
             handler = new Handler(mainLooper);
             cachedClipboardMainHandler = handler;
         }
-        boolean posted = handler.post(() -> {
+        final Runnable task = () -> {
+            if (!timedOut.compareAndSet(false, true)) {
+                return;
+            }
             try {
                 result.set(action.run());
             } catch (Throwable err) {
@@ -899,17 +910,26 @@ public final class RamblerClipboardReorderRuntime {
             } finally {
                 latch.countDown();
             }
-        });
+        };
+        boolean posted = handler.post(task);
         if (!posted) {
             return false;
         }
         try {
-            if (!latch.await(MAIN_SYNC_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                logWarn("Timed out waiting for main-thread clipboard mutation", null);
-                return false;
+            if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                if (timedOut.compareAndSet(false, true)) {
+                    handler.removeCallbacks(task);
+                    logWarn("Timed out waiting for main-thread clipboard mutation", null);
+                    return false;
+                }
+                latch.await(50L, TimeUnit.MILLISECONDS);
+                return latch.getCount() == 0 && result.get();
             }
             return result.get();
         } catch (InterruptedException interrupted) {
+            if (timedOut.compareAndSet(false, true)) {
+                handler.removeCallbacks(task);
+            }
             Thread.currentThread().interrupt();
             return false;
         }

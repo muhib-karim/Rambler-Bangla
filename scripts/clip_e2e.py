@@ -15,16 +15,25 @@ import xml.etree.ElementTree as ET
 
 PKG = os.environ.get("PACKAGE_NAME", "com.aidev2024.ramblerbangla")
 OUT = "clip-artifacts"
-os.makedirs(OUT, exist_ok=True)
 STEP = [0]
 RESULTS = {}
 CLIPS = ["alphaclip", "bravoclip", "charlieclip"]
+ART_ERROR_RE = re.compile(
+    r"(VerifyError|Verifier rejected class|Rejecting class|Verification error|"
+    r"Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|"
+    r"NoSuchMethodError|NoSuchFieldError|ClassNotFoundException)"
+)
+ART_SCOPE_RE = re.compile(
+    r"(rambler|gboardpatches|pixelboard|inputmethod|dex2oat|"
+    r"Verifier rejected class|Rejecting class)"
+)
 
 
 def log(*a):
+    os.makedirs(OUT, exist_ok=True)
     msg = " ".join(str(x) for x in a)
     print(msg, flush=True)
-    with open(os.path.join(OUT, "driver.log"), "a") as f:
+    with open(os.path.join(OUT, "driver.log"), "a", encoding="utf-8") as f:
         f.write(msg + "\n")
 
 
@@ -40,6 +49,7 @@ def adb(args, timeout=60):
 
 
 def snap(name):
+    os.makedirs(OUT, exist_ok=True)
     STEP[0] += 1
     base = os.path.join(OUT, "%02d-%s" % (STEP[0], name))
     sh("adb exec-out screencap -p > '%s.png'" % base)
@@ -50,7 +60,7 @@ def snap(name):
         xml = adb("exec-out cat /sdcard/d.xml")
         if "<hierarchy" in xml:
             break
-    with open(base + ".xml", "w") as f:
+    with open(base + ".xml", "w", encoding="utf-8") as f:
         f.write(xml)
     return xml
 
@@ -111,18 +121,40 @@ def fail(code, why):
     finish(code)
 
 
+def scan_logcat_errors(logcat_text, pkg=PKG):
+    lines = logcat_text.splitlines()
+    fatal = bool(
+        re.search(
+            r"FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*Process:\s*" + re.escape(pkg),
+            logcat_text,
+        )
+    )
+    anr = ("ANR in " + pkg) in logcat_text
+    art_hits = []
+    for idx, line in enumerate(lines):
+        if not ART_ERROR_RE.search(line):
+            continue
+        window = "\n".join(lines[max(0, idx - 1) : min(len(lines), idx + 6)])
+        if pkg in window or ART_SCOPE_RE.search(window):
+            art_hits.append(line.strip())
+    return {"fatal": fatal, "anr": anr, "art_errors": art_hits[:10]}
+
+
 def finish(code):
-    sh("adb logcat -d -v threadtime > %s/logcat.txt" % OUT)
-    lc = open(os.path.join(OUT, "logcat.txt"), errors="replace").read()
-    fatal = re.search(r"FATAL EXCEPTION[^\n]*\n[^\n]*Process: " + re.escape(PKG), lc)
-    anr = ("ANR in " + PKG) in lc
-    RESULTS["fatal"] = bool(fatal)
-    RESULTS["anr"] = anr
-    if (fatal or anr) and code == 0:
+    os.makedirs(OUT, exist_ok=True)
+    logcat_path = os.path.join(OUT, "logcat.txt")
+    sh("adb logcat -d -v threadtime > '%s'" % logcat_path)
+    lc = ""
+    if os.path.exists(logcat_path):
+        with open(logcat_path, encoding="utf-8", errors="replace") as f:
+            lc = f.read()
+    health = scan_logcat_errors(lc, PKG)
+    RESULTS.update(health)
+    if (health["fatal"] or health["anr"] or health["art_errors"]) and code == 0:
         code = 1
-        RESULTS["failure"] = "fatal/anr in logcat"
+        RESULTS["failure"] = "fatal/anr/art error in logcat"
     RESULTS["exit"] = code
-    with open(os.path.join(OUT, "results.json"), "w") as f:
+    with open(os.path.join(OUT, "results.json"), "w", encoding="utf-8") as f:
         json.dump(RESULTS, f, indent=2)
     log("RESULTS", json.dumps(RESULTS))
     # Public run annotations: results and app debug lines are readable without downloading the artifact.
@@ -183,6 +215,7 @@ def open_clipboard(field):
 
 
 def main():
+    os.makedirs(OUT, exist_ok=True)
     ime = ""
     for attempt in range(20):  # package manager / IMMS can lag right after boot + install
         ime = sh("adb shell ime list -a -s | tr -d '\\r' | grep -m1 '^%s/'" % PKG).strip()
@@ -229,6 +262,8 @@ def main():
     # Pin each via stock long-press menu.
     for c in CLIPS:
         n = find(ime_nodes(), "^" + c + "$", pkg=PKG)
+        if not n:
+            fail(2, "clip not found before pinning: " + c)
         hold(n["cx"], n["cy"], 1.2)
         m = find(ime_nodes(), r"^pin$", pkg=PKG)
         if not m:
@@ -240,6 +275,8 @@ def main():
         fail(2, "expected 3 pinned clips, saw %r" % order)
     # Check 1: hold still shows stock menu.
     n = find(ime_nodes(), "^" + order[0] + "$", pkg=PKG)
+    if not n:
+        fail(2, "pinned clip not found before hold-still check: " + order[0])
     hold(n["cx"], n["cy"], 1.2)
     ns = ime_nodes()
     menu = bool(find(ns, r"^(unpin|delete)$", pkg=PKG))

@@ -17,7 +17,7 @@ of the classes the plan names:
 * missing     -- an expected token is absent (dropped audio); a recogniser job.
 
 Vocabulary comes from files already in this repo, read-only: the generated Bangla
-lexicon (89k words) and an English list for mixed-script utterances. If a file is
+lexicon (150k words) and an English list for mixed-script utterances. If a file is
 missing the affected script's errors are reported as ``unverified`` instead of being
 silently called malformed.
 

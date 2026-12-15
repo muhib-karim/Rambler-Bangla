@@ -1087,21 +1087,30 @@ public final class RamblerRadialWheelView extends View {
                     canvas.drawCircle(cx, dotY, dp(2.8f), activeDotPaint);
                 }
             } else {
-                float textSizeDp = badge.length() >= 6 ? 10.5f : (badge.length() >= 4 ? 11.8f : 13.5f);
+                String safeBadge = badge != null ? badge : "";
+                float textSizeDp = safeBadge.length() >= 6 ? 10.5f : (safeBadge.length() >= 4 ? 11.8f : 13.5f);
                 if (sector.sweepDeg < 42f) {
                     textSizeDp -= 1.4f;
                 }
                 labelPaint.setColor(fg);
-                labelPaint.setTextSize(dp(textSizeDp));
+                float clampedTextPx = computeClampedBadgeTextSizePx(
+                        labelPaint,
+                        safeBadge,
+                        dp(textSizeDp),
+                        dp(7.5f),
+                        midRadius,
+                        sector.sweepDeg,
+                        dp(8.0f));
+                labelPaint.setTextSize(clampedTextPx);
                 Paint.FontMetrics fm = labelPaint.getFontMetrics();
                 float textBaseline = cy - (fm.ascent + fm.descent) * 0.5f
                         - (sector.activeLanguage ? dp(3.5f) : 0f);
-                canvas.drawText(badge, cx, textBaseline, labelPaint);
+                canvas.drawText(safeBadge, cx, textBaseline, labelPaint);
 
                 if (sector.activeLanguage) {
                     int dotColor = hovered
                             ? palette.onAccent
-                            : (RamblerFloatingVoiceToolbarView.isPureBanglaBadge(badge)
+                            : (RamblerFloatingVoiceToolbarView.isPureBanglaBadge(safeBadge)
                                     ? 0xFF10B981
                                     : palette.accent);
                     activeDotPaint.setColor(applyAlpha(dotColor, alphaFactor));
@@ -1109,6 +1118,32 @@ public final class RamblerRadialWheelView extends View {
                 }
             }
         }
+    }
+
+    static float computeClampedBadgeTextSizePx(
+            Paint paint,
+            String badge,
+            float desiredSizePx,
+            float minSizePx,
+            float midRadiusPx,
+            float sweepDeg,
+            float horizontalPaddingPx) {
+        if (paint == null || badge == null || badge.isEmpty() || desiredSizePx <= 0f) {
+            return Math.max(0f, desiredSizePx);
+        }
+        paint.setTextSize(desiredSizePx);
+        float measuredWidth = paint.measureText(badge);
+        if (measuredWidth <= 0f || midRadiusPx <= 0f) {
+            return desiredSizePx;
+        }
+        double clampedSweep = Math.min(160.0, Math.max(1.0, (double) sweepDeg));
+        float chordWidth = 2.0f * midRadiusPx * (float) Math.sin(Math.toRadians(clampedSweep * 0.5));
+        float maxTextWidth = Math.max(minSizePx, chordWidth - Math.max(0f, horizontalPaddingPx));
+        if (measuredWidth <= maxTextWidth) {
+            return desiredSizePx;
+        }
+        float scaled = desiredSizePx * (maxTextWidth / measuredWidth);
+        return Math.max(minSizePx, scaled);
     }
 
     private void drawExpandToolbarIcon(Canvas canvas, float cx, float cy, float halfSize, int color) {

@@ -9,6 +9,7 @@ import dev.jason.gboardpatches.patches.gboard.shared.VerifiedTransformationPlan
 import dev.jason.gboardpatches.patches.gboard.shared.VerifiedTransformationState
 import dev.jason.gboardpatches.patches.gboard.shared.applyVerified
 import dev.jason.gboardpatches.patches.gboard.shared.gboardPatchesExtensionCarrierPatch
+import dev.jason.gboardpatches.patches.gboard.shared.isInvoke
 import dev.jason.gboardpatches.patches.gboard.shared.isMethodReference
 import dev.jason.gboardpatches.patches.gboard.shared.isOpcode
 import dev.jason.gboardpatches.patches.gboard.shared.mutableClass
@@ -19,6 +20,11 @@ import dev.jason.gboardpatches.patches.shared.Constants.COMPATIBILITY_GBOARD
 
 private const val FAST_ACCESS_EXTENSION_CLASS = "Ljkw;"
 private const val ACTIVATION_METHOD_NAME = "ai"
+private val ACTIVATION_PARAMETER_TYPES = listOf(
+    "Lpev;",
+    "Lqch;",
+    "Landroid/view/inputmethod/EditorInfo;",
+)
 private const val ACTIVATION_METHOD_DESCRIPTOR =
     "$FAST_ACCESS_EXTENSION_CLASS->$ACTIVATION_METHOD_NAME" +
         "(Lpev;Lqch;Landroid/view/inputmethod/EditorInfo;)Z"
@@ -26,6 +32,7 @@ private const val WHITELIST_CHECK_DESCRIPTOR =
     "Lobk;->w(Lrbd;Landroid/view/inputmethod/EditorInfo;)Z"
 private const val CONTEXT_PROVIDER_DESCRIPTOR = "Lhcp;->A()Landroid/content/Context;"
 private const val ACTIVATION_PARAMETER_WORDS = 4
+private const val MAX_ACTIVATION_REGISTER_COUNT = 16
 private const val WHITELIST_VERDICT_PARAMETER_INDEX = 1
 
 private val ALL_APPS_RUNTIME_CALL =
@@ -45,7 +52,7 @@ internal val gboardEmojiFastAccessRowAllAppsBytecodePatch = bytecodePatch(
             .single { method ->
                 method.definingClass == FAST_ACCESS_EXTENSION_CLASS &&
                     method.name == ACTIVATION_METHOD_NAME &&
-                    method.parameterTypes.size == 3 &&
+                    method.parameterTypes.map { it.toString() } == ACTIVATION_PARAMETER_TYPES &&
                     method.returnType == "Z"
             }
             .applyAllAppsActivation()
@@ -95,7 +102,7 @@ private fun MutableMethod.requireExactActivationTarget() {
     check(
         definingClass == FAST_ACCESS_EXTENSION_CLASS &&
             name == ACTIVATION_METHOD_NAME &&
-            parameterTypes.size == 3 &&
+            parameterTypes.map { it.toString() } == ACTIVATION_PARAMETER_TYPES &&
             returnType == "Z",
     ) {
         "Refusing non-target fast-access activation method " + definingClass + "->" + name
@@ -108,7 +115,10 @@ private fun MutableMethod.validateStockActivation(instructions: List<Instruction
     check(implementation.tryBlocks.isEmpty()) {
         "Unexpected try blocks in exact $ACTIVATION_METHOD_DESCRIPTOR"
     }
-    check(implementation.registerCount > ACTIVATION_PARAMETER_WORDS) {
+    check(
+        implementation.registerCount in
+            (ACTIVATION_PARAMETER_WORDS + 1)..MAX_ACTIVATION_REGISTER_COUNT,
+    ) {
         "Unexpected register count in $ACTIVATION_METHOD_DESCRIPTOR: " +
             implementation.registerCount
     }
@@ -129,29 +139,58 @@ private fun MutableMethod.validateStockActivation(instructions: List<Instruction
 
 private fun MutableMethod.validateCompletedActivation(instructions: List<Instruction>) {
     requireExactActivationTarget()
+    val implementation = implementation
+        ?: error("No instructions available in $ACTIVATION_METHOD_DESCRIPTOR")
+    check(implementation.tryBlocks.isEmpty()) {
+        "Unexpected try blocks in exact $ACTIVATION_METHOD_DESCRIPTOR"
+    }
+    check(
+        implementation.registerCount in
+            (ACTIVATION_PARAMETER_WORDS + 1)..MAX_ACTIVATION_REGISTER_COUNT,
+    ) {
+        "Unexpected register count in $ACTIVATION_METHOD_DESCRIPTOR: " +
+            implementation.registerCount
+    }
     val verdictIndex = whitelistVerdictIndex()
     check(verdictIndex + 4 < instructions.size) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched activation sequence is truncated"
     }
-    check(instructions[verdictIndex].isOpcode("MOVE_RESULT")) {
+    val verdictReg = verdictRegister()
+    val receiverReg = receiverRegister()
+    check(
+        instructions[verdictIndex].isOpcode("MOVE_RESULT") &&
+            (instructions[verdictIndex] as? OneRegisterInstruction)?.registerA == verdictReg,
+    ) {
         "$ACTIVATION_METHOD_DESCRIPTOR lost the stock whitelist verdict store"
     }
-    check(instructions[verdictIndex + 1].isMethodReference(CONTEXT_PROVIDER_DESCRIPTOR)) {
+    check(
+        instructions[verdictIndex + 1].isInvoke(
+            "INVOKE_VIRTUAL",
+            CONTEXT_PROVIDER_DESCRIPTOR,
+            receiverReg,
+        ),
+    ) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched context lookup is missing or malformed"
     }
     check(
         instructions[verdictIndex + 2].isOpcode("MOVE_RESULT_OBJECT") &&
-            (instructions[verdictIndex + 2] as OneRegisterInstruction).registerA == 0,
+            (instructions[verdictIndex + 2] as? OneRegisterInstruction)?.registerA == 0,
     ) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched context result is missing or malformed"
     }
-    check(instructions[verdictIndex + 3].isMethodReference(ALL_APPS_RUNTIME_DESCRIPTOR)) {
+    check(
+        instructions[verdictIndex + 3].isInvoke(
+            "INVOKE_STATIC",
+            ALL_APPS_RUNTIME_DESCRIPTOR,
+            verdictReg,
+            0,
+        ),
+    ) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched runtime delegate is missing or malformed"
     }
     check(
         instructions[verdictIndex + 4].isOpcode("MOVE_RESULT") &&
-            (instructions[verdictIndex + 4] as OneRegisterInstruction).registerA ==
-            verdictRegister(),
+            (instructions[verdictIndex + 4] as? OneRegisterInstruction)?.registerA == verdictReg,
     ) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched verdict store is missing or malformed"
     }
@@ -176,9 +215,11 @@ private fun MutableMethod.whitelistVerdictIndex(): Int {
     return invokeIndex + 1
 }
 
-private fun MutableMethod.verdictRegister(): Int {
+private fun MutableMethod.receiverRegister(): Int {
     val implementation = implementation
         ?: error("No instructions available in $ACTIVATION_METHOD_DESCRIPTOR")
-    return implementation.registerCount - ACTIVATION_PARAMETER_WORDS +
-        WHITELIST_VERDICT_PARAMETER_INDEX
+    return implementation.registerCount - ACTIVATION_PARAMETER_WORDS
 }
+
+private fun MutableMethod.verdictRegister(): Int =
+    receiverRegister() + WHITELIST_VERDICT_PARAMETER_INDEX

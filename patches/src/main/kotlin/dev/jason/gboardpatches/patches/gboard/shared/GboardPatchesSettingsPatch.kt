@@ -146,11 +146,6 @@ private fun Element.androidAttribute(localName: String): String? {
     return getAttribute("android:$localName").takeIf { it.isNotBlank() }
 }
 
-private fun Element.removeAndroidAttribute(localName: String) {
-    removeAttributeNS(ANDROID_NS, localName)
-    removeAttribute("android:$localName")
-}
-
 private fun Element.setAndroidAttribute(localName: String, value: String) {
     setAttributeNS(ANDROID_NS, "android:$localName", value)
 }

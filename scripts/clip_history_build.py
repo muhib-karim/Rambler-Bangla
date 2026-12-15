@@ -127,11 +127,20 @@ def repack(base, output, replacements):
             dest.writestr(entry, replacements[name])
 
 
-def wait_for_memory():
+def wait_for_memory(timeout_secs=300):
+    deadline = time.monotonic() + timeout_secs
     while Path('/proc/meminfo').exists():
-        available = int(re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())[1])
+        m = re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())
+        if not m:
+            return
+        available = int(m[1])
         if available >= 3 * 1024 * 1024:
             return
+        if time.monotonic() >= deadline:
+            raise ValueError(
+                f'Timed out after {timeout_secs}s waiting for 3 GiB available memory '
+                f'(available={available // 1024} MiB)'
+            )
         print('Waiting for 3 GiB available memory before Java step', flush=True)
         time.sleep(5)
 
@@ -143,10 +152,18 @@ def run(args, java=False):
     subprocess.run(list(map(str, args)), check=True)
 
 
+def _version_tuple(path):
+    parts = re.findall(r'\d+', path.parent.name)
+    return tuple(int(p) for p in parts) if parts else (0,)
+
+
 def sdk_tools():
-    sdk = Path(os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '')
+    sdk_env = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
+    sdk = Path(sdk_env) if sdk_env else None
     android = os.environ.get('ANDROID_JAR')
     if not android:
+        if sdk is None:
+            raise ValueError('Set ANDROID_JAR or ANDROID_HOME/ANDROID_SDK_ROOT to an API 32+ SDK')
         jars = [p for p in sdk.glob('platforms/android-*/android.jar')
                 if p.parent.name.removeprefix('android-').isdigit()
                 and int(p.parent.name.removeprefix('android-')) >= 32]
@@ -155,7 +172,9 @@ def sdk_tools():
         android = str(max(jars, key=lambda p: int(p.parent.name.split('-')[1])))
     align = os.environ.get('ZIPALIGN') or shutil.which('zipalign')
     if not align:
-        candidates = sorted(sdk.glob('build-tools/*/zipalign'))
+        if sdk is None:
+            raise ValueError('Set ZIPALIGN or ANDROID_HOME/ANDROID_SDK_ROOT with Android SDK build-tools')
+        candidates = sorted(sdk.glob('build-tools/*/zipalign'), key=_version_tuple)
         if not candidates:
             raise ValueError('Set ZIPALIGN or install Android SDK build-tools')
         align = str(candidates[-1])

@@ -13,7 +13,6 @@ internal const val EMOJI_SETTINGS_XML = "res/xml/setting_expression.xml"
 internal const val ALL_APPS_PREFERENCE_KEY = "rambler_emoji_row_all_apps"
 private const val SWITCH_PREFERENCE_TAG = "SwitchPreferenceCompat"
 private const val FAST_ACCESS_FLAG_EXTRA_VALUE = "enable_fast_access_bar=true"
-private const val STOCK_FAST_ACCESS_FLAG_KEY = "enable_fast_access_bar"
 private const val ALL_APPS_TITLE = "Show in all apps"
 private const val ALL_APPS_SUMMARY =
     "Show the emoji row in every app, not only Gboard's built-in app list. " +
@@ -42,36 +41,41 @@ private fun applyAllAppsPreferencePatch() {
 internal fun applyAllAppsPreference(settingsDocument: Document) {
     val screen = settingsDocument.documentElement
     val stockToggle = findStockFastAccessToggle(screen)
+    val stockKey = stockToggle.androidAttribute("key")
+    check(stockKey.isNotBlank()) {
+        "Fast-access row toggle in $EMOJI_SETTINGS_XML is missing android:key"
+    }
     val preferenceParent = stockToggle.parentNode as? Element
         ?: error("Fast-access row toggle in $EMOJI_SETTINGS_XML has no parent element")
-    val existing = screen.allElements().firstOrNull { preference ->
+    val matchingNodes = screen.allElements().filter { preference ->
         preference.androidAttribute("key") == ALL_APPS_PREFERENCE_KEY
-    }
+    }.toList()
 
-    if (existing != null && existing.tagName == SWITCH_PREFERENCE_TAG) {
-        configureAllAppsSwitch(existing)
-        return
-    }
+    val switchPreference = matchingNodes.firstOrNull { it.tagName == SWITCH_PREFERENCE_TAG }
+        ?: settingsDocument.createElement(SWITCH_PREFERENCE_TAG)
 
-    val switchPreference = if (existing != null) {
-        val created = settingsDocument.createElement(SWITCH_PREFERENCE_TAG)
-        existing.parentNode.replaceChild(created, existing)
-        created
-    } else {
-        settingsDocument.createElement(SWITCH_PREFERENCE_TAG).also { created ->
-            preferenceParent.insertAfter(created, stockToggle)
+    matchingNodes.forEach { node ->
+        if (node !== switchPreference) {
+            node.parentNode?.removeChild(node)
         }
     }
-    configureAllAppsSwitch(switchPreference)
+
+    if (switchPreference.parentNode !== preferenceParent ||
+        switchPreference.previousElementSibling() !== stockToggle
+    ) {
+        preferenceParent.insertAfter(switchPreference, stockToggle)
+    }
+
+    configureAllAppsSwitch(switchPreference, stockKey)
 }
 
-private fun configureAllAppsSwitch(switchPreference: Element) {
+private fun configureAllAppsSwitch(switchPreference: Element, dependencyKey: String) {
     switchPreference.setAndroidAttribute("persistent", "true")
     switchPreference.setAndroidAttribute("key", ALL_APPS_PREFERENCE_KEY)
     switchPreference.setAndroidAttribute("title", ALL_APPS_TITLE)
     switchPreference.setAndroidAttribute("summary", ALL_APPS_SUMMARY)
     switchPreference.setAndroidAttribute("defaultValue", "false")
-    switchPreference.setAndroidAttribute("dependency", STOCK_FAST_ACCESS_FLAG_KEY)
+    switchPreference.setAndroidAttribute("dependency", dependencyKey)
 }
 
 private fun findStockFastAccessToggle(screen: Element): Element {
@@ -99,13 +103,21 @@ private fun Element.setAndroidAttribute(localName: String, value: String) {
     setAttributeNS(ANDROID_NS, "android:$localName", value)
 }
 
+private fun Element.previousElementSibling(): Element? {
+    var sibling = previousSibling
+    while (sibling != null) {
+        if (sibling is Element) return sibling
+        sibling = sibling.previousSibling
+    }
+    return null
+}
+
 private fun Element.androidAttribute(localName: String): String {
     getAttributeNS(ANDROID_NS, localName).takeIf(String::isNotEmpty)?.let { return it }
-    getAttribute("android:$localName").takeIf(String::isNotEmpty)?.let { return it }
     for (index in 0 until attributes.length) {
         val attribute = attributes.item(index)
-        if (attribute.localName == localName ||
-            attribute.nodeName.substringAfterLast(':') == localName
+        if ((attribute.namespaceURI == ANDROID_NS && attribute.localName == localName) ||
+            (attribute.namespaceURI == null && attribute.nodeName == "android:$localName")
         ) {
             return attribute.nodeValue.orEmpty()
         }

@@ -9,6 +9,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Thread-safe, Credential-Encrypted (CE-only, Direct-Boot fail-closed) on-device ring buffer
@@ -17,6 +18,7 @@ import java.util.List;
 final class RamblerDictationHistoryStore {
     private static final Object HISTORY_LOCK = new Object();
     private static final long DEDUP_HISTORY_WINDOW_MS = 2000L;
+    private static final AtomicLong ENTRY_SEQ = new AtomicLong();
 
     private RamblerDictationHistoryStore() {
     }
@@ -59,7 +61,7 @@ final class RamblerDictationHistoryStore {
                     return true;
                 }
             }
-            String id = "hist_" + timestampMs + "_" + list.size();
+            String id = "hist_" + timestampMs + "_" + ENTRY_SEQ.incrementAndGet();
             list.add(0, new RamblerTextPipeline.HistoryEntry(id, timestampMs, packageName, trimmed));
             while (list.size() > RamblerTextPipeline.MAX_HISTORY_ENTRIES) {
                 list.remove(list.size() - 1);

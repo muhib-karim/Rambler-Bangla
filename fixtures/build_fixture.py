@@ -3,8 +3,6 @@
 import hashlib
 import json
 import os
-import re
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -18,6 +16,8 @@ def smali_escape(s):
             out.append('\\"')
         elif ch == "\n":
             out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
         elif ch == "\t":
             out.append("\\t")
         else:
@@ -30,7 +30,8 @@ def sha(s):
 
 
 def main():
-    strings = json.load(open(os.path.join(HERE, "strings.json"), encoding="utf-8"))
+    with open(os.path.join(HERE, "strings.json"), encoding="utf-8") as fh:
+        strings = json.load(fh)
     prompt = strings["fixture_big_prompt"]
     rule = strings["fixture_stock_rule"]
     langs = strings["fixture_enabled_languages"]
