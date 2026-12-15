@@ -7,6 +7,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import com.android.tools.smali.dexlib2.immutable.ImmutableAnnotation
@@ -34,7 +35,15 @@ class GboardEmojiFastAccessRowAllAppsPatchTest {
         val instructions = checkNotNull(method.implementation).instructions.toList()
         assertEquals(1, instructions.count { it.isMethodReference(runtimeDescriptor) })
         val delegateIndex = instructions.indexOfFirst { it.isMethodReference(runtimeDescriptor) }
-        assertEquals("MOVE_RESULT", instructions[delegateIndex - 1].normalizedOpcode())
+        assertEquals(
+            "Lhcp;->A()Landroid/content/Context;",
+            (instructions[delegateIndex - 2] as ReferenceInstruction).reference.toString(),
+        )
+        assertEquals("MOVE_RESULT_OBJECT", instructions[delegateIndex - 1].normalizedOpcode())
+        assertEquals(
+            0,
+            (instructions[delegateIndex - 1] as OneRegisterInstruction).registerA,
+        )
         assertEquals("MOVE_RESULT", instructions[delegateIndex + 1].normalizedOpcode())
         assertEquals(
             2,
@@ -66,9 +75,9 @@ class GboardEmojiFastAccessRowAllAppsPatchTest {
         method.addInstructions(
             3,
             """
-                invoke-static {p1}, $runtimeDescriptor
+                invoke-static {p1, v0}, $runtimeDescriptor
                 move-result p1
-                invoke-static {p1}, $runtimeDescriptor
+                invoke-static {p1, v0}, $runtimeDescriptor
                 move-result p1
             """.trimIndent(),
         )

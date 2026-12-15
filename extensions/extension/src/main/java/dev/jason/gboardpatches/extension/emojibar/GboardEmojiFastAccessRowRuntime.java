@@ -4,7 +4,6 @@ import android.content.Context;
 import android.preference.PreferenceManager;
 import android.view.View;
 
-import java.lang.reflect.Method;
 
 /**
  * Keeps Gboard's emoji fast-access row mounted while the keyboard itself stays on screen, and lets
@@ -16,14 +15,18 @@ import java.lang.reflect.Method;
  * only repopulates the emoji list.
  *
  * <p>Stock Gboard also activates the fast-access bar extension only for a fixed list of messaging
- * apps. {@link #whitelistOrAllApps(boolean)} lets the user opt into every app from the same Gboard
- * settings screen that hosts the emoji row toggle.
+ * apps. {@link #whitelistOrAllApps(boolean, Context)} lets the user opt into every app from the
+ * same Gboard settings screen that hosts the emoji row toggle.
  */
 public final class GboardEmojiFastAccessRowRuntime {
     /** Boolean written by the "Show in all apps" switch on the Gboard emoji settings screen. */
     public static final String ALL_APPS_PREFERENCE_KEY = "rambler_emoji_row_all_apps";
 
-    private static volatile Context applicationContext;
+    /**
+     * Obfuscated class name of Gboard 18.5.4's preference singleton. Gboard settings fragments
+     * install a PreferenceDataStore over it, so writes from the settings screen land there.
+     */
+    private static final String GBOARD_PREFERENCES_CLASS = "qvt";
 
     private GboardEmojiFastAccessRowRuntime() {
     }
@@ -68,26 +71,27 @@ public final class GboardEmojiFastAccessRowRuntime {
      * Stock "is this app allowed to show the emoji row" answer, extended by the user preference.
      *
      * @param stockWhitelisted stock package-whitelist verdict for the focused editor
+     * @param context Gboard context supplied by the extension activation call site
      * @return {@code true} when the row may be activated for the focused editor
      */
-    public static boolean whitelistOrAllApps(boolean stockWhitelisted) {
+    public static boolean whitelistOrAllApps(boolean stockWhitelisted, Context context) {
         if (stockWhitelisted) {
             return true;
         }
-        return isAllAppsEnabled();
+        return isAllAppsEnabled(context);
     }
 
     /** Whether the user asked for the emoji row in every app. */
     @SuppressWarnings("deprecation")
-    public static boolean isAllAppsEnabled() {
-        Context context = applicationContext();
+    public static boolean isAllAppsEnabled(Context context) {
         if (context == null) {
             return false;
         }
+        Boolean stored = readFromGboardPreferences(context);
+        if (stored != null) {
+            return stored;
+        }
         try {
-            // AndroidX preference persistence and Gboard's own preference layer both resolve to
-            // the same default preference file, so the switch written on the Gboard emoji screen
-            // is the value read here.
             return PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean(ALL_APPS_PREFERENCE_KEY, false);
         } catch (Throwable ignored) {
@@ -95,23 +99,21 @@ public final class GboardEmojiFastAccessRowRuntime {
         }
     }
 
-    private static Context applicationContext() {
-        Context cached = applicationContext;
-        if (cached != null) {
-            return cached;
-        }
+    private static Boolean readFromGboardPreferences(Context context) {
         try {
-            Class<?> activityThread = Class.forName("android.app.ActivityThread");
-            Method currentApplication = activityThread.getMethod("currentApplication");
-            Object application = currentApplication.invoke(null);
-            if (application instanceof Context) {
-                Context context = (Context) application;
-                applicationContext = context;
-                return context;
+            Class<?> preferencesClass = Class.forName(GBOARD_PREFERENCES_CLASS);
+            Object preferences = preferencesClass
+                .getMethod("I", Context.class)
+                .invoke(null, context);
+            if (preferences == null) {
+                return null;
             }
+            Object value = preferencesClass
+                .getMethod("k", String.class, boolean.class)
+                .invoke(preferences, ALL_APPS_PREFERENCE_KEY, false);
+            return value instanceof Boolean ? (Boolean) value : null;
         } catch (Throwable ignored) {
-            // Fall through: the caller treats a missing context as "preference off".
+            return null;
         }
-        return null;
     }
 }

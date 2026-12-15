@@ -24,6 +24,7 @@ private const val ACTIVATION_METHOD_DESCRIPTOR =
         "(Lpev;Lqch;Landroid/view/inputmethod/EditorInfo;)Z"
 private const val WHITELIST_CHECK_DESCRIPTOR =
     "Lobk;->w(Lrbd;Landroid/view/inputmethod/EditorInfo;)Z"
+private const val CONTEXT_PROVIDER_DESCRIPTOR = "Lhcp;->A()Landroid/content/Context;"
 private const val ACTIVATION_PARAMETER_WORDS = 4
 private const val WHITELIST_VERDICT_PARAMETER_INDEX = 1
 
@@ -62,7 +63,9 @@ internal fun MutableMethod.applyAllAppsActivation(): MutableMethod {
                 method.addInstructions(
                     verdictIndex + 1,
                     buildString {
-                        append(RuntimeCallEmitter.invoke(ALL_APPS_RUNTIME_CALL, "p1")).append('\n')
+                        append("invoke-virtual {p0}, ").append(CONTEXT_PROVIDER_DESCRIPTOR).append('\n')
+                        append("move-result-object v0").append('\n')
+                        append(RuntimeCallEmitter.invoke(ALL_APPS_RUNTIME_CALL, "p1, v0")).append('\n')
                         append("move-result p1")
                     },
                 )
@@ -127,18 +130,27 @@ private fun MutableMethod.validateStockActivation(instructions: List<Instruction
 private fun MutableMethod.validateCompletedActivation(instructions: List<Instruction>) {
     requireExactActivationTarget()
     val verdictIndex = whitelistVerdictIndex()
-    check(verdictIndex + 2 < instructions.size) {
+    check(verdictIndex + 4 < instructions.size) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched activation sequence is truncated"
     }
     check(instructions[verdictIndex].isOpcode("MOVE_RESULT")) {
         "$ACTIVATION_METHOD_DESCRIPTOR lost the stock whitelist verdict store"
     }
-    check(instructions[verdictIndex + 1].isMethodReference(ALL_APPS_RUNTIME_DESCRIPTOR)) {
+    check(instructions[verdictIndex + 1].isMethodReference(CONTEXT_PROVIDER_DESCRIPTOR)) {
+        "$ACTIVATION_METHOD_DESCRIPTOR patched context lookup is missing or malformed"
+    }
+    check(
+        instructions[verdictIndex + 2].isOpcode("MOVE_RESULT_OBJECT") &&
+            (instructions[verdictIndex + 2] as OneRegisterInstruction).registerA == 0,
+    ) {
+        "$ACTIVATION_METHOD_DESCRIPTOR patched context result is missing or malformed"
+    }
+    check(instructions[verdictIndex + 3].isMethodReference(ALL_APPS_RUNTIME_DESCRIPTOR)) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched runtime delegate is missing or malformed"
     }
     check(
-        instructions[verdictIndex + 2].isOpcode("MOVE_RESULT") &&
-            (instructions[verdictIndex + 2] as OneRegisterInstruction).registerA ==
+        instructions[verdictIndex + 4].isOpcode("MOVE_RESULT") &&
+            (instructions[verdictIndex + 4] as OneRegisterInstruction).registerA ==
             verdictRegister(),
     ) {
         "$ACTIVATION_METHOD_DESCRIPTOR patched verdict store is missing or malformed"

@@ -1294,14 +1294,14 @@ def verify_v4011_top_row_swipe_and_choice_apis(field_res):
     swipe_group_enabled = bool(swipe_group_node and swipe_group_node.get("enabled", True))
     RESULTS["top_row_swipe_group_selector_visible"] = swipe_group_enabled
     if not swipe_group_enabled:
-        fail(1, "v40.14.0 E2E: 'Top-row swipe group' selector missing or still disabled after toggling swipe ON")
+        fail(1, "v40.14.1 E2E: 'Top-row swipe group' selector missing or still disabled after toggling swipe ON")
     tap(swipe_group_node["cx"], swipe_group_node["cy"], wait=1.0)
     ns_group_sheet = dismiss_system_dialogs(parse_nodes(snap("v4012-swipe-group-sheet")), prefix="v4012-sheet-anr")
     default_opt = find_node(ns_group_sheet, r"Default\s*\(", pkg=PKG)
     all_opt = find_node(ns_group_sheet, r"All groups \(first 10\)", pkg=PKG)
     RESULTS["top_row_swipe_group_sheet_verified"] = bool(default_opt and all_opt)
     if not (default_opt and all_opt):
-        fail(1, "v40.14.0 E2E: 'Top-row swipe group' selector sheet missing Default/All groups options")
+        fail(1, "v40.14.1 E2E: 'Top-row swipe group' selector sheet missing Default/All groups options")
     tap(default_opt["cx"], default_opt["cy"], wait=0.9)
     ns_ss_on = dismiss_system_dialogs(parse_nodes(snap("v4012-swipe-group-selected")), prefix="v4012-sel-anr")
     qwerty_node = find_node(ns_ss_on, r"English QWERTY", pkg=PKG)
