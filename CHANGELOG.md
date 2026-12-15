@@ -8,6 +8,10 @@
 - **Idempotent and migration-safe:** existing flat rows from v40.15.0 are moved into the category instead of duplicated; the App updates row is cleanly omitted when the standalone Gboard build has no RamblerEnhancementsActivity.
 - Validation tests now assert the exact category order and labels.
 
+### CI Reliability
+- **Toolchain downloads:** `scripts/bootstrap_tools.sh` retries Maven Central and falls back to Google's Maven Central mirror when the primary host answers HTTP 429.
+- **Gradle & Robolectric:** dependency resolution and Robolectric's runtime SDK fetcher now use the same mirror, avoiding the transient Maven Central rate-limit failures seen on shared GitHub runners.
+
 ### Included
 - **Help & feedback → GitHub Issues** and **Buy Me a Coffee under About** from v40.15.0, plus the **Show in all apps** emoji-row fix from v40.14.1.
 

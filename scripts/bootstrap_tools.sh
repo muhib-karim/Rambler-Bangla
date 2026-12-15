@@ -34,13 +34,33 @@ JARS=(
   "$M/com/google/android/android/4.1.1.4/android-4.1.1.4.jar"
 )
 
+# Maven Central occasionally answers CI runners with HTTP 429 Too Many Requests.
+# Retry the primary host, then fall back to Google's Maven Central mirror before
+# giving up. Every artifact is still verified against tools-src/toolchain.sha256.
+MIRROR="https://maven-central.storage-download.googleapis.com/maven2"
+download_jar() {
+  local url="$1" out="$2"
+  if curl -fsSL --retry 4 --retry-delay 2 -o "$out" "$url"; then
+    return 0
+  fi
+  if [[ "$url" == "$M/"* ]]; then
+    local mirrored="${url/#$M\//$MIRROR/}"
+    rm -f "$out"
+    echo "primary download failed, retrying mirror: $mirrored" >&2
+    if curl -fsSL --retry 4 --retry-delay 2 -o "$out" "$mirrored"; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 cd "$TOOLS"
 for u in "${JARS[@]}"; do
   f="$(basename "$u")"
   [ -s "$f" ] && continue
   # Download to a .part file so an interrupted transfer is never mistaken
   # for a finished one on the next run.
-  if ! curl -fsSL --retry 3 -o "$f.part" "$u"; then
+  if ! download_jar "$u" "$f.part"; then
     rm -f "$f.part"
     echo "download failed: $u" >&2
     exit 1
