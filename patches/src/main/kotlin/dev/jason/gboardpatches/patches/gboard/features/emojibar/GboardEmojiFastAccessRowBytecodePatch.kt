@@ -39,7 +39,10 @@ private val ROW_CLOSE_RUNTIME_CALL =
 private val ROW_CLOSE_RUNTIME_DESCRIPTOR = RuntimeAbiCatalog.abi(ROW_CLOSE_RUNTIME_CALL).reference
 internal val REPLACEMENT_ROW_CLOSE = buildString {
     append("iget-object v1, p0, ").append(KEYBOARD_VIEW_FIELD).append('\n')
-    append(RuntimeCallEmitter.invoke(ROW_CLOSE_RUNTIME_CALL, "v0, v1"))
+    append(RuntimeCallEmitter.invoke(ROW_CLOSE_RUNTIME_CALL, "v0, v1")).append('\n')
+    // The keyboard view read clobbers v1, which the stock field reset stores into the
+    // Ljlc-typed controller field. Restore the null literal the stock body would have stored.
+    append("const/4 v1, 0x0")
 }
 
 internal val gboardEmojiFastAccessRowBytecodePatch = bytecodePatch(
@@ -136,7 +139,7 @@ private fun MutableMethod.validateStockBody(instructions: List<Instruction>) {
 private fun MutableMethod.validateCompletedPatch(instructions: List<Instruction>) {
     requireExactTarget()
     val index = rowCloseInstructionIndex()
-    check(index + 2 < instructions.size) {
+    check(index + 3 < instructions.size) {
         "$TARGET_DESCRIPTOR patched close sequence is truncated"
     }
     check(instructions[index].isFieldReadOf(KEYBOARD_VIEW_FIELD)) {
@@ -145,9 +148,12 @@ private fun MutableMethod.validateCompletedPatch(instructions: List<Instruction>
     check(instructions[index + 1].isMethodReference(ROW_CLOSE_RUNTIME_DESCRIPTOR)) {
         "$TARGET_DESCRIPTOR patched runtime delegate is missing or malformed"
     }
+    check(instructions[index + 2].isZeroLiteralToRegister(1)) {
+        "$TARGET_DESCRIPTOR patched null restore for v1 is missing or malformed"
+    }
     check(
-        instructions[index + 2].isFieldWriteOf(ROW_CONTROLLER_FIELD) &&
-            (instructions[index + 2] as OneRegisterInstruction).registerA == 1,
+        instructions[index + 3].isFieldWriteOf(ROW_CONTROLLER_FIELD) &&
+            (instructions[index + 3] as OneRegisterInstruction).registerA == 1,
     ) {
         "$TARGET_DESCRIPTOR lost the stock row controller field reset"
     }
@@ -190,3 +196,7 @@ private fun Instruction.isFieldReadOf(descriptor: String): Boolean =
 private fun Instruction.isFieldWriteOf(descriptor: String): Boolean =
     opcode.name.startsWith("iput") &&
         ((this as? ReferenceInstruction)?.reference as? FieldReference)?.toString() == descriptor
+
+private fun Instruction.isZeroLiteralToRegister(register: Int): Boolean =
+    opcode.name.replace('-', '_').replace('/', '_').uppercase() == "CONST_4" &&
+        (this as? OneRegisterInstruction)?.registerA == register
