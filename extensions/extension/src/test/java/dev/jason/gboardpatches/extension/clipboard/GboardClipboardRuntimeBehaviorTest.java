@@ -596,6 +596,7 @@ public final class GboardClipboardRuntimeBehaviorTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = 33)
     public void directBootLockedReturnsStockDefaultsAndNullEntryBadgeWithoutReadingCePrefs() {
         setRuntimePreferences(-1L, 50, 10, true, true, true, "newest_first", 3);
         GboardClipboardRuntime.registerApplicationContext(context);

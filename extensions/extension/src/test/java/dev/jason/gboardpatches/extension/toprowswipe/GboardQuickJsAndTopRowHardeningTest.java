@@ -26,6 +26,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.io.IOException;
@@ -46,6 +47,7 @@ import dev.jason.gboardpatches.extension.manualincognito.GboardManualIncognitoRu
 import dev.jason.gboardpatches.extension.quickjs.QuickJsNgBridge;
 
 @RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33)
 public final class GboardQuickJsAndTopRowHardeningTest {
 
     @After

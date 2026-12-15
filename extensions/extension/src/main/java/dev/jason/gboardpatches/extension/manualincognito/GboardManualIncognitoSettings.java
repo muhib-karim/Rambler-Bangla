@@ -41,7 +41,12 @@ public final class GboardManualIncognitoSettings {
         if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
             return false;
         }
-        SharedPreferences preferences = preferences(context);
+        final SharedPreferences preferences;
+        try {
+            preferences = preferences(context);
+        } catch (IllegalStateException locked) {
+            return false;
+        }
         synchronized (WRITE_LOCK) {
             Map<String, ?> values = preferences.getAll();
             SharedPreferences.Editor editor = preferences.edit();
@@ -103,7 +108,12 @@ public final class GboardManualIncognitoSettings {
         if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
             return ToggleResult.failure(false);
         }
-        SharedPreferences preferences = preferences(context);
+        final SharedPreferences preferences;
+        try {
+            preferences = preferences(context);
+        } catch (IllegalStateException locked) {
+            return ToggleResult.failure(false);
+        }
         synchronized (WRITE_LOCK) {
             RequestedPolicy current = read(preferences);
             if (!current.featureEnabled) {
@@ -123,7 +133,12 @@ public final class GboardManualIncognitoSettings {
         if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
             return false;
         }
-        SharedPreferences preferences = preferences(context);
+        final SharedPreferences preferences;
+        try {
+            preferences = preferences(context);
+        } catch (IllegalStateException locked) {
+            return false;
+        }
         synchronized (WRITE_LOCK) {
             SharedPreferences.Editor editor = preferences.edit()
                     .putBoolean(PREF_FEATURE_ENABLED, enabled);
@@ -146,7 +161,12 @@ public final class GboardManualIncognitoSettings {
         if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
             return false;
         }
-        SharedPreferences preferences = preferences(context);
+        final SharedPreferences preferences;
+        try {
+            preferences = preferences(context);
+        } catch (IllegalStateException locked) {
+            return false;
+        }
         synchronized (WRITE_LOCK) {
             return preferences.edit().putBoolean(key, value).commit();
         }

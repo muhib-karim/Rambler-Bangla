@@ -10,6 +10,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -27,6 +28,7 @@ import java.util.Map;
 import javax.net.ssl.SSLServerSocket;
 
 @RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33)
 public final class ClipboardSyncHardeningTest {
     private static final String LOOPBACK_TOKEN =
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
