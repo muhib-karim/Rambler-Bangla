@@ -69,7 +69,7 @@ public final class GboardRamblerBanglaITN {
     private static final Set<String> GREGORIAN_MONTHS = buildGregorianMonths();
 
     private static final Pattern FRACTIONAL_CLOCK_PATTERN = Pattern.compile(
-            "(?<![\\u0980-\\u09FF])(সাড়ে|সোয়া|পৌনে)\\s+([^\\s,।.?!;:]+?)\\s?(টা(?:য়|র|ও|ই|কে|তে)?)(?![\\u0980-\\u09FF])");
+            "(?<![\\u0980-\\u09FF])(সাড়ে|সোয়া|পৌনে)[ \\t]+([^\\s,।.?!;:]+?)[ \\t]?(টা(?:য়|র|ও|ই|কে|তে)?)(?![\\u0980-\\u09FF])");
 
     private static final Pattern DER_ARAI_CLOCK_PATTERN = Pattern.compile(
             "(?<![\\u0980-\\u09FF])(দেড়|আড়াই)(টা(?:য়|র)?)(?![\\u0980-\\u09FF])");
@@ -116,7 +116,7 @@ public final class GboardRamblerBanglaITN {
         String out = text;
         if (out.contains("সাড়ে") || out.contains("সোয়া") || out.contains("পৌনে")
                 || out.contains("দেড়টা") || out.contains("আড়াইটা")
-                || out.contains("টা ")) {
+                || out.contains("টা ") || out.contains("টা\t")) {
             out = normalizeClockTimes(out, banglaDigits);
         }
         if (out.contains("দশমিক")) {
@@ -125,9 +125,7 @@ public final class GboardRamblerBanglaITN {
         if (out.contains("পার্সেন্ট") || out.contains("পারসেন্ট") || out.contains("শতাংশ")) {
             out = normalizePercentages(out, banglaDigits);
         }
-        if (DATE_ORDINAL_MONTH_PATTERN.matcher(out).find()) {
-            out = normalizeCalendarDates(out, banglaDigits);
-        }
+        out = normalizeCalendarDates(out, banglaDigits);
         if (out.contains("টাকা")) {
             out = normalizeCurrency(out, banglaDigits);
         }
@@ -213,7 +211,7 @@ public final class GboardRamblerBanglaITN {
         }
         // Spoken "<hour>টা <minute> [মিনিট]" (e.g. "সকাল নয়টা পনেরো" -> "সকাল ৯:১৫",
         // "রাত দশটা পঁয়তাল্লিশ মিনিট" -> "রাত ১০:৪৫")
-        if (out.contains("টা ")) {
+        if (out.contains("টা ") || out.contains("টা\t")) {
             Matcher m = HOUR_MINUTE_CLOCK_PATTERN.matcher(out);
             StringBuilder sb = null;
             int last = 0;
@@ -266,7 +264,7 @@ public final class GboardRamblerBanglaITN {
         // Spoken "<hour>টা <explicit clock verb / AM-PM>" ("এখন নয়টা বাজে" -> "এখন ৯টা বাজে",
         // "রাত দশটা পিএম" -> "রাত ১০টা পিএম"). Never touches bare "সকাল সাতটায়" / "রাত তিনটা পর্যন্ত"
         // or indefinite "একটা বাজে [কথা]".
-        if (out.contains("টা ")) {
+        if (out.contains("টা ") || out.contains("টা\t")) {
             Matcher m = EXPLICIT_CLOCK_VERB_PATTERN.matcher(out);
             StringBuilder sb = null;
             int last = 0;
@@ -383,6 +381,9 @@ public final class GboardRamblerBanglaITN {
                         while (nextEnd < n && isBengaliLetterChar(text.charAt(nextEnd))) {
                             nextEnd++;
                         }
+                        if (nextEnd < n && isBadNumericRightBoundary(text, nextEnd)) {
+                            break;
+                        }
                         String nxtTok = text.substring(cur, nextEnd);
                         Integer dk = parseZeroOrSpokenDigit(nxtTok);
                         if (dk == null) {
@@ -488,7 +489,8 @@ public final class GboardRamblerBanglaITN {
                     // (For "শতাংশ", bare prose "<small-word> শতাংশ" like "আশি শতাংশ" is preserved for zero-FP!)
                     Integer small = SMALL_NUMS.get(tok);
                     if (small != null) {
-                        if (FUSED_HUNDREDS.containsKey(prevWord)) {
+                        Integer prevFused = FUSED_HUNDREDS.get(prevWord);
+                        if (prevFused != null && prevFused.intValue() % 100 == 0) {
                             int prevEnd = tokStart;
                             while (prevEnd > lastCopied && (text.charAt(prevEnd - 1) == ' ' || text.charAt(prevEnd - 1) == '\t')) {
                                 prevEnd--;
@@ -496,7 +498,7 @@ public final class GboardRamblerBanglaITN {
                             int prevStart = prevEnd - prevWord.length();
                             if (prevStart >= lastCopied) {
                                 spanStart = prevStart;
-                                long total = FUSED_HUNDREDS.get(prevWord).intValue() + small.intValue();
+                                long total = prevFused.intValue() + small.intValue();
                                 formattedNum = formatNumber(total, banglaDigits);
                             }
                         } else if (!isApproximatePrefix(prevWord, tok)) {
@@ -870,8 +872,9 @@ public final class GboardRamblerBanglaITN {
                 if (100L >= maxAllowedScale) {
                     return -1L;
                 }
-                total += fusedH.longValue();
-                maxAllowedScale = 100L;
+                int fusedVal = fusedH.intValue();
+                total += fusedVal;
+                maxAllowedScale = (fusedVal % 100 != 0) ? 1L : 100L;
                 sawScale = true;
                 i++;
                 continue;

@@ -606,6 +606,11 @@ public final class RamblerVoiceOrbRuntime {
             cancelPendingAutoStart();
             cancelHintDismiss();
             cancelFeedbackPillDismiss();
+            cancelBackspaceChipAutoHide();
+            cancelPostEditorActionSync();
+            cancelPostStartInputPass();
+            cancelPostConfigRefresh();
+            cancelPostLanguageSwitchPasses();
             cancelIdleDim();
             activeVoiceStage = RamblerBorderWaveformRenderer.STAGE_IDLE;
             latestSpeechLevel = 0;
@@ -614,8 +619,6 @@ public final class RamblerVoiceOrbRuntime {
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
-                    dismissHintPillOnMain();
-                    dismissFeedbackPillOnMain();
                     OrbBackspaceChipView chip = backspaceChipRef.get();
                     if (chip != null) {
                         chip.cancelInteractions();
@@ -641,6 +644,8 @@ public final class RamblerVoiceOrbRuntime {
                         toolbar.cancelTransientInteractions();
                         toolbar.resetVoiceBorder();
                     }
+                    dismissHintPillOnMain();
+                    dismissFeedbackPillOnMain();
                 }
             });
         } catch (Throwable err) {
@@ -675,8 +680,6 @@ public final class RamblerVoiceOrbRuntime {
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
-                    dismissHintPillOnMain();
-                    dismissFeedbackPillOnMain();
                     hideBackspaceChipOnMain();
                     RamblerRadialWheelView wheel = radialWheelRef.get();
                     if (wheel != null) {
@@ -696,6 +699,8 @@ public final class RamblerVoiceOrbRuntime {
                         edgeHandle.cancelInteractions();
                         edgeHandle.clearSystemGestureExclusion();
                     }
+                    dismissHintPillOnMain();
+                    dismissFeedbackPillOnMain();
                     FrameLayout overlay = overlayContainerRef.get();
                     if (overlay != null) {
                         overlay.setVisibility(View.GONE);
@@ -1090,6 +1095,9 @@ public final class RamblerVoiceOrbRuntime {
     // ---- Internal Main-Thread Overlay Transitions ----
 
     private static void enterFloatingModeOnMain(Context context) {
+        Window window = null;
+        ViewGroup decorView = null;
+        FrameLayout overlay = null;
         try {
             InputMethodService service = activeService.get();
             if (service == null) {
@@ -1100,11 +1108,12 @@ public final class RamblerVoiceOrbRuntime {
                 return;
             }
             Dialog dialog = service.getWindow();
-            Window window = dialog != null ? dialog.getWindow() : null;
+            window = dialog != null ? dialog.getWindow() : null;
             View decorRaw = window != null ? window.getDecorView() : null;
-            if (!(decorRaw instanceof ViewGroup decorView)) {
+            if (!(decorRaw instanceof ViewGroup)) {
                 return;
             }
+            decorView = (ViewGroup) decorRaw;
             // Prefer live IME window Context (correct theme, accent, uiMode, and display metrics
             // across foldables, DeX, multi-display, and Android 8-11).
             final Context uiCtx = resolveUiContext(decorView, service, context);
@@ -1118,9 +1127,6 @@ public final class RamblerVoiceOrbRuntime {
             RamblerVoiceOrbLanguageBridge.exitNativeVoiceToolbar(uiCtx);
             endNativeRamblerAccessoryModeIfNeeded(uiCtx);
 
-            // Hide Gboard's primary InputView while keeping it attached so Lflz/Lflb stay alive.
-            hidePrimaryInputViews(window);
-
             // Remove any stale overlay with the same tag (cancel/bump any in-flight wing animations first).
             hideBackspaceChipOnMain();
             View existingOverlay = findFloatingOverlay(decorView);
@@ -1132,7 +1138,7 @@ public final class RamblerVoiceOrbRuntime {
             boolean vertical = RamblerEnhancementsSettings.FLOATING_ORIENTATION_VERTICAL.equals(
                     RamblerEnhancementsSettings.readFloatingToolbarOrientation(uiCtx));
 
-            FrameLayout overlay = new FrameLayout(uiCtx);
+            overlay = new FrameLayout(uiCtx);
             overlay.setTag(FLOATING_OVERLAY_TAG);
             overlay.setBackgroundColor(Color.TRANSPARENT);
             overlay.setClipChildren(false);
@@ -1216,6 +1222,9 @@ public final class RamblerVoiceOrbRuntime {
             ViewGroup.LayoutParams overlayLp = new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             decorView.addView(overlay, overlayLp);
+            // Hide Gboard's primary InputView only AFTER overlay attaches so a throw never strands
+            // the user with a hidden keyboard and no floating overlay.
+            hidePrimaryInputViews(window);
             overlay.setVisibility(View.VISIBLE);
 
             overlayContainerRef = new WeakReference<FrameLayout>(overlay);
@@ -1244,6 +1253,31 @@ public final class RamblerVoiceOrbRuntime {
             requestInsetsRelayout(service, overlay);
             scheduleAutoStartIfEnabled(uiCtx);
         } catch (Throwable err) {
+            if (decorView != null) {
+                try {
+                    if (overlay != null && overlay.getParent() == decorView) {
+                        decorView.removeView(overlay);
+                    }
+                    View stale = findFloatingOverlay(decorView);
+                    if (stale != null && stale.getParent() == decorView) {
+                        decorView.removeView(stale);
+                    }
+                } catch (Throwable ignored) {
+                    // Best-effort cleanup of any partially attached overlay.
+                }
+            }
+            floatingModeActive = false;
+            overlayContainerRef = new WeakReference<FrameLayout>(null);
+            toolbarViewRef = new WeakReference<RamblerFloatingVoiceToolbarView>(null);
+            radialWheelRef = new WeakReference<RamblerRadialWheelView>(null);
+            backspaceChipRef = new WeakReference<OrbBackspaceChipView>(null);
+            sendChipRef = new WeakReference<OrbSendChipView>(null);
+            edgeHandleRef = new WeakReference<OrbEdgeHandleView>(null);
+            try {
+                restorePrimaryInputViews(window);
+            } catch (Throwable ignored) {
+                // Best-effort primary keyboard restoration.
+            }
             logWarningSafely("enterFloatingMode failed", err);
         }
     }
@@ -1550,6 +1584,12 @@ public final class RamblerVoiceOrbRuntime {
             public void onEdgeDockRequested(int side, int centerYPx, boolean isShrunkOrb) {
                 orbDragging = false;
                 dockToEdgeOnMain(toolbar.getContext(), side, centerYPx);
+            }
+
+            @Override
+            public void onInteractionCancelled() {
+                orbDragging = false;
+                scheduleIdleDimIfEligible(toolbar.getContext());
             }
         };
     }
@@ -2132,13 +2172,11 @@ public final class RamblerVoiceOrbRuntime {
         return hidAny;
     }
 
-    private static View restorePrimaryInputViews(InputMethodService service) {
+    private static View restorePrimaryInputViews(Window window) {
         View restored = null;
-        if (service != null) {
+        if (window != null) {
             try {
-                Dialog dialog = service.getWindow();
-                Window window = dialog != null ? dialog.getWindow() : null;
-                View areaView = window != null ? window.findViewById(android.R.id.inputArea) : null;
+                View areaView = window.findViewById(android.R.id.inputArea);
                 if (areaView instanceof ViewGroup inputArea) {
                     int count = inputArea.getChildCount();
                     for (int i = 0; i < count; i++) {
@@ -2166,6 +2204,19 @@ public final class RamblerVoiceOrbRuntime {
             }
         }
         return restored;
+    }
+
+    private static View restorePrimaryInputViews(InputMethodService service) {
+        Window window = null;
+        if (service != null) {
+            try {
+                Dialog dialog = service.getWindow();
+                window = dialog != null ? dialog.getWindow() : null;
+            } catch (Throwable ignored) {
+                // Fall back to cached hidden view reference.
+            }
+        }
+        return restorePrimaryInputViews(window);
     }
 
     private static void attachInputViewGuard(View decorView) {
@@ -5138,6 +5189,11 @@ public final class RamblerVoiceOrbRuntime {
                 wakeOrbFromIdleDimOnMain(handle.getContext());
                 requestInsetsRelayout(activeService.get(), overlay);
             }
+
+            @Override
+            public void onInteractionCancelled() {
+                scheduleIdleDimIfEligible(handle.getContext());
+            }
         });
         return handle;
     }
@@ -5162,6 +5218,8 @@ public final class RamblerVoiceOrbRuntime {
             void onUndockRequested(int centerYPx);
 
             void onVerticalRepositioned(int finalTopPx, int centerYPx);
+
+            void onInteractionCancelled();
         }
 
         private final float density;
@@ -5413,6 +5471,9 @@ public final class RamblerVoiceOrbRuntime {
                         return false;
                     }
                     cancelInteractions();
+                    if (listener != null) {
+                        listener.onInteractionCancelled();
+                    }
                     return true;
                 default:
                     return touchActive;

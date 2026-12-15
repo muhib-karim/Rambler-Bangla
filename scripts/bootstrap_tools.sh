@@ -12,7 +12,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="${TOOLS_DIR:-$ROOT/tools}"
 mkdir -p "$TOOLS"; TOOLS="$(cd "$TOOLS" && pwd)"
 SUMS="$ROOT/tools-src/toolchain.sha256"
-M=https://repo1.maven.org/maven2
+M=https://maven-central.storage-download.googleapis.com/maven2
+MAVEN_FALLBACK=https://repo1.maven.org/maven2
 G=https://dl.google.com/android/maven2
 
 JARS=(
@@ -34,20 +35,20 @@ JARS=(
   "$M/com/google/android/android/4.1.1.4/android-4.1.1.4.jar"
 )
 
-# Maven Central occasionally answers CI runners with HTTP 429 Too Many Requests.
-# Retry the primary host, then fall back to Google's Maven Central mirror before
-# giving up. Every artifact is still verified against tools-src/toolchain.sha256.
-MIRROR="https://maven-central.storage-download.googleapis.com/maven2"
+# Prefer Google's Maven Central mirror first because repo1.maven.org occasionally
+# rate-limits shared CI runners with HTTP 429, then fall back to repo1.maven.org.
+# Every artifact is still verified against tools-src/toolchain.sha256.
 download_jar() {
   local url="$1" out="$2"
-  if curl -fsSL --retry 4 --retry-delay 2 -o "$out" "$url"; then
+  local curl_opts=(-fsSL --proto =https --proto-redir =https --connect-timeout 20 --max-time 120 --retry 4 --retry-delay 2)
+  if curl "${curl_opts[@]}" -o "$out" "$url"; then
     return 0
   fi
   if [[ "$url" == "$M/"* ]]; then
-    local mirrored="${url/#$M\//$MIRROR/}"
+    local fallback="${url/#$M\//$MAVEN_FALLBACK/}"
     rm -f "$out"
-    echo "primary download failed, retrying mirror: $mirrored" >&2
-    if curl -fsSL --retry 4 --retry-delay 2 -o "$out" "$mirrored"; then
+    echo "mirror download failed, retrying Maven Central: $fallback" >&2
+    if curl "${curl_opts[@]}" -o "$out" "$fallback"; then
       return 0
     fi
   fi

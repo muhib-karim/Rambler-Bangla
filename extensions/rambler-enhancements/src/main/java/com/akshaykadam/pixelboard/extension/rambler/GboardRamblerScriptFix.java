@@ -1230,7 +1230,7 @@ public final class GboardRamblerScriptFix {
                     if (banglaOnlyLayout && "er".equals(lo) && prevBn != null) {
                         outTok = "\u098f\u09b0";
                     }
-                    // Pure Bangla priority: curated Bengali EXCEPTIONS -> curated loan overrides -> LoanSpell OVERRIDE -> 2,265-word Avro Tier-1 -> collision LM disambiguation -> context/decoder -> LoanTable/G2P
+                    // Pure Bangla priority: curated Bengali EXCEPTIONS -> curated loan overrides -> LoanSpell OVERRIDE -> 2,264-word Avro Tier-1 -> collision LM disambiguation -> context/decoder -> LoanTable/G2P
                     if (outTok == null) {
                         outTok = EXCEPTIONS.get(lo);
                     }
@@ -1455,8 +1455,17 @@ public final class GboardRamblerScriptFix {
         return arrayList;
     }
 
-    private static volatile java.lang.Class<?> cachedPackTagClass;
-    private static volatile java.lang.reflect.Field cachedPackTagField;
+    private static final class CachedPackTagField {
+        final java.lang.Class<?> ownerClass;
+        final java.lang.reflect.Field field;
+
+        CachedPackTagField(java.lang.Class<?> ownerClass, java.lang.reflect.Field field) {
+            this.ownerClass = ownerClass;
+            this.field = field;
+        }
+    }
+
+    private static volatile CachedPackTagField cachedPackTagField;
 
     private static boolean packTagStartsWith(java.lang.Object obj, java.lang.String str) {
         if (obj == null) {
@@ -1464,11 +1473,13 @@ public final class GboardRamblerScriptFix {
         }
         try {
             java.lang.Class<?> cls = obj.getClass();
-            java.lang.reflect.Field field = cachedPackTagField;
-            if (cachedPackTagClass != cls) {
+            CachedPackTagField cached = cachedPackTagField;
+            java.lang.reflect.Field field;
+            if (cached != null && cached.ownerClass == cls) {
+                field = cached.field;
+            } else {
                 field = cls.getField("n");
-                cachedPackTagField = field;
-                cachedPackTagClass = cls;
+                cachedPackTagField = new CachedPackTagField(cls, field);
             }
             if (field == null) {
                 return false;

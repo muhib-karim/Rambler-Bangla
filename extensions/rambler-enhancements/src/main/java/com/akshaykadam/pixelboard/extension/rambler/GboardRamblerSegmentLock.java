@@ -15,7 +15,7 @@ public final class GboardRamblerSegmentLock {
     static final int PIN_BN = 1;
     static final int PIN_EN = 2;
     private static final long PIN_TTL_MS = 120000;
-    private static java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> sEdIndex;
+    private static volatile java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> sEdIndex;
     static final java.util.regex.Pattern HANDLE_SPAN = java.util.regex.Pattern.compile("(?<![A-Za-z0-9_.])@[A-Za-z0-9_]+");
     static final java.util.regex.Pattern TIME_SUFFIX = java.util.regex.Pattern.compile("(?i)(?<=\\d)(?::\\d{2})?\\s*[ap]m\\b");
     private static int sPin = 0;
@@ -27,20 +27,16 @@ public final class GboardRamblerSegmentLock {
     private static final java.util.HashSet<java.lang.String> BANGLA_FRAME = new java.util.HashSet<>(java.util.Arrays.asList("ami", "ta", "ki", "na", "se", "je"));
 
     public static synchronized void setPin(int i) {
-        synchronized (com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSegmentLock.class) {
-            if (i != 1 && i != 2) {
-                i = 0;
-            }
-            sPin = i;
-            sPinAt = i == 0 ? 0L : java.lang.System.currentTimeMillis();
+        if (i != 1 && i != 2) {
+            i = 0;
         }
+        sPin = i;
+        sPinAt = i == 0 ? 0L : java.lang.System.currentTimeMillis();
     }
 
     public static synchronized void resetPin() {
-        synchronized (com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSegmentLock.class) {
-            sPin = 0;
-            sPinAt = 0L;
-        }
+        sPin = 0;
+        sPinAt = 0L;
     }
 
     private static int lane() {
@@ -70,14 +66,24 @@ public final class GboardRamblerSegmentLock {
         return true;
     }
 
-    private static synchronized java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> edIndex() {
-        java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> hashMap;
-        synchronized (com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSegmentLock.class) {
-            if (sEdIndex == null) {
+    private static java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> edIndex() {
+        java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> hashMap = sEdIndex;
+        if (hashMap != null) {
+            return hashMap;
+        }
+        synchronized (GboardRamblerSegmentLock.class) {
+            hashMap = sEdIndex;
+            if (hashMap == null) {
+                java.util.Set<java.lang.String> english = GboardRamblerScriptFix.ENGLISH;
+                if (english == null) {
+                    GboardRamblerScriptFix.ensureDictionary();
+                    english = GboardRamblerScriptFix.ENGLISH;
+                }
+                if (english == null || english.isEmpty()) {
+                    return new java.util.HashMap<>(0);
+                }
                 java.util.HashMap<java.lang.String, java.util.ArrayList<java.lang.String>> hashMap2 = new java.util.HashMap<>(1024);
-                java.util.Iterator<java.lang.String> it = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.ENGLISH.iterator();
-                while (it.hasNext()) {
-                    java.lang.String next = it.next();
+                for (java.lang.String next : english) {
                     if (next != null && next.length() >= 4 && next.length() <= 12 && isAsciiAlpha(next)) {
                         java.lang.String str = next.charAt(0) + ":" + next.length();
                         java.util.ArrayList<java.lang.String> arrayList = hashMap2.get(str);
@@ -89,8 +95,8 @@ public final class GboardRamblerSegmentLock {
                     }
                 }
                 sEdIndex = hashMap2;
+                hashMap = hashMap2;
             }
-            hashMap = sEdIndex;
         }
         return hashMap;
     }
@@ -202,6 +208,10 @@ public final class GboardRamblerSegmentLock {
         if (word == null || word.length() < 5) {
             return false;
         }
+        java.util.Set<String> english = GboardRamblerScriptFix.ENGLISH;
+        if (english == null || english.isEmpty()) {
+            return false;
+        }
         String[][] suffixes = {
                 {"ing", "e"}, {"ing", ""}, {"ed", "e"}, {"ed", ""},
                 {"es", ""}, {"s", ""}, {"ly", ""}, {"er", ""}, {"est", ""}
@@ -210,7 +220,7 @@ public final class GboardRamblerSegmentLock {
             String suf = pair[0];
             if (word.endsWith(suf) && word.length() - suf.length() >= 3) {
                 String stem = word.substring(0, word.length() - suf.length()) + pair[1];
-                if (GboardRamblerScriptFix.ENGLISH.contains(stem)) {
+                if (english.contains(stem)) {
                     return true;
                 }
             }
@@ -221,7 +231,7 @@ public final class GboardRamblerSegmentLock {
         for (String suf : yToISuffixes) {
             if (word.endsWith(suf) && word.length() - suf.length() >= 4) {
                 String stem = word.substring(0, word.length() - suf.length()) + "y";
-                if (GboardRamblerScriptFix.ENGLISH.contains(stem)) {
+                if (english.contains(stem)) {
                     return true;
                 }
             }
@@ -233,7 +243,7 @@ public final class GboardRamblerSegmentLock {
                 int len = stem.length();
                 char last = stem.charAt(len - 1);
                 if (last == stem.charAt(len - 2) && "bcdfgklmnprstz".indexOf(last) >= 0) {
-                    if (GboardRamblerScriptFix.ENGLISH.contains(stem.substring(0, len - 1))) {
+                    if (english.contains(stem.substring(0, len - 1))) {
                         return true;
                     }
                 }
@@ -264,13 +274,14 @@ public final class GboardRamblerSegmentLock {
             }
         }
 
-        // BN pin (or SentenceLang fallback): preserve URLs, @handles, times, #hashtags; convert Latin words to Bangla.
+        // BN pin (or SentenceLang fallback): preserve URLs, @handles, times, #hashtags, alphanum codes; convert Latin words to Bangla.
         int n = text.length();
         boolean[] prot = new boolean[n];
         markSpan(prot, GboardRamblerScriptFix.URL_SPAN.matcher(text), n);
         markSpan(prot, HANDLE_SPAN.matcher(text), n);
         markSpan(prot, TIME_SUFFIX.matcher(text), n);
         markSpan(prot, GboardRamblerSentenceLang.HASHTAG.matcher(text), n);
+        markSpan(prot, GboardRamblerScriptFix.ALPHANUM_CODE_SPAN.matcher(text), n);
 
         StringBuilder out = new StringBuilder(n + 16);
         int i = 0;

@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 
 import java.util.Map;
 
+import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
+
 public final class GboardManualIncognitoSettings {
     public static final String PREF_FILE = "gboard_manual_incognito";
     public static final String PREF_FEATURE_ENABLED =
@@ -36,6 +38,9 @@ public final class GboardManualIncognitoSettings {
     }
 
     public static boolean ensureDefaults(Context context) {
+        if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
+            return false;
+        }
         SharedPreferences preferences = preferences(context);
         synchronized (WRITE_LOCK) {
             Map<String, ?> values = preferences.getAll();
@@ -68,8 +73,15 @@ public final class GboardManualIncognitoSettings {
     }
 
     public static RequestedPolicy read(Context context) {
-        ensureDefaults(context);
-        return read(preferences(context));
+        if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
+            return RequestedPolicy.defaults();
+        }
+        try {
+            ensureDefaults(context);
+            return read(preferences(context));
+        } catch (IllegalStateException locked) {
+            return RequestedPolicy.defaults();
+        }
     }
 
     static RequestedPolicy read(SharedPreferences preferences) {
@@ -88,6 +100,9 @@ public final class GboardManualIncognitoSettings {
     }
 
     public static ToggleResult toggleManualRequested(Context context) {
+        if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
+            return ToggleResult.failure(false);
+        }
         SharedPreferences preferences = preferences(context);
         synchronized (WRITE_LOCK) {
             RequestedPolicy current = read(preferences);
@@ -105,6 +120,9 @@ public final class GboardManualIncognitoSettings {
     }
 
     public static boolean writeFeatureEnabled(Context context, boolean enabled) {
+        if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
+            return false;
+        }
         SharedPreferences preferences = preferences(context);
         synchronized (WRITE_LOCK) {
             SharedPreferences.Editor editor = preferences.edit()
@@ -125,6 +143,9 @@ public final class GboardManualIncognitoSettings {
     }
 
     private static boolean writeBoolean(Context context, String key, boolean value) {
+        if (context == null || !GboardPatchesSettings.isUserUnlocked(context)) {
+            return false;
+        }
         SharedPreferences preferences = preferences(context);
         synchronized (WRITE_LOCK) {
             return preferences.edit().putBoolean(key, value).commit();

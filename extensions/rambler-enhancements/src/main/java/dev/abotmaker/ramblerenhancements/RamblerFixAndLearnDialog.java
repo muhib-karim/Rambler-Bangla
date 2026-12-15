@@ -199,7 +199,7 @@ final class RamblerFixAndLearnDialog {
             String prefillFind,
             boolean dictionaryAvailable,
             Runnable onSaved) {
-        if (activity == null) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
         final String sourceText = text == null ? "" : text;
@@ -570,17 +570,24 @@ final class RamblerFixAndLearnDialog {
             }
             String scopePkg = scopeToThisApp[0] ? packageName : "";
             upsertLearnedReplaceRule(activity, find, replace, scopePkg, wholeWordBox.isChecked());
-            addWordToDictionaryAsync(activity, mainHandler, replace, dictOk -> {
+            addWordToDictionaryDetailedAsync(activity, mainHandler, replace, (dictOk, atCeiling) -> {
                 if (activity.isFinishing() || activity.isDestroyed()) {
                     return;
                 }
-                String msg = dictOk
-                        ? String.format(Locale.US,
-                                "Added \"%s\" to dictionary & saved \"%s\" → \"%s\".",
-                                replace, find, replace)
-                        : String.format(Locale.US,
-                                "Saved rule \"%s\" → \"%s\" (dictate once to initialize dictionary).",
-                                find, replace);
+                String msg;
+                if (dictOk) {
+                    msg = String.format(Locale.US,
+                            "Added \"%s\" to dictionary & saved \"%s\" → \"%s\".",
+                            replace, find, replace);
+                } else if (atCeiling) {
+                    msg = String.format(Locale.US,
+                            "Saved rule \"%s\" → \"%s\" — Dictionary is full (500-word limit).",
+                            find, replace);
+                } else {
+                    msg = String.format(Locale.US,
+                            "Saved rule \"%s\" → \"%s\" (dictate once to initialize dictionary).",
+                            find, replace);
+                }
                 Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
                 if (onSaved != null) {
                     onSaved.run();
@@ -602,16 +609,19 @@ final class RamblerFixAndLearnDialog {
                 return;
             }
             final String targetWord = word;
-            addWordToDictionaryAsync(activity, mainHandler, targetWord, dictOk -> {
+            addWordToDictionaryDetailedAsync(activity, mainHandler, targetWord, (dictOk, atCeiling) -> {
                 if (activity.isFinishing() || activity.isDestroyed()) {
                     return;
                 }
-                Toast.makeText(
-                        activity,
-                        dictOk
-                                ? "Added \"" + targetWord + "\" to Rambler voice dictionary."
-                                : "Rambler dictionary isn't ready yet. Dictate once and try again.",
-                        Toast.LENGTH_SHORT).show();
+                String msg;
+                if (dictOk) {
+                    msg = "Added \"" + targetWord + "\" to Rambler voice dictionary.";
+                } else if (atCeiling) {
+                    msg = "Dictionary is full (500-word limit).";
+                } else {
+                    msg = "Rambler dictionary isn't ready yet. Dictate once and try again.";
+                }
+                Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
                 if (onSaved != null) {
                     onSaved.run();
                 }
@@ -687,11 +697,41 @@ final class RamblerFixAndLearnDialog {
                 .setNegativeButton("Cancel", null)
                 .create();
         dialogRef[0] = dialog;
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     interface BoolCallback {
         void onDone(boolean ok);
+    }
+
+    private interface DictAddCallback {
+        void onDone(boolean ok, boolean atCeiling);
+    }
+
+    private static void addWordToDictionaryDetailedAsync(
+            Activity activity, Handler mainHandler, String word, DictAddCallback cb) {
+        if (activity == null || mainHandler == null) {
+            return;
+        }
+        final Context appCtx = activity.getApplicationContext() != null
+                ? activity.getApplicationContext()
+                : activity;
+        final WeakReference<Activity> activityRef = new WeakReference<Activity>(activity);
+        Thread worker = new Thread(() -> {
+            boolean ok = RamblerMuseStatsBridge.addWords(appCtx, Collections.singletonList(word));
+            boolean atCeiling = !ok && RamblerMuseStatsBridge.isAtCeiling(appCtx);
+            mainHandler.post(() -> {
+                Activity live = activityRef.get();
+                if (live == null || live.isFinishing() || live.isDestroyed()) {
+                    return;
+                }
+                if (cb != null) {
+                    cb.onDone(ok, atCeiling);
+                }
+            });
+        }, "rambler-fix-learn");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     static void addWordToDictionaryAsync(

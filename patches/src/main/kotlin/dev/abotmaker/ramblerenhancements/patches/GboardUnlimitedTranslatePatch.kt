@@ -15,15 +15,21 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.MethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.SwitchPayload
+import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.ArrayPayload
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
@@ -110,7 +116,8 @@ private fun BytecodePatchContext.clearTranslateKeyboardMaxLength() {
 }
 
 internal fun installTranslateKeyboardFilterHook(method: MutableMethod): Boolean {
-    val instructions = method.implementation?.instructions?.toList() ?: return false
+    val implementation = method.implementation ?: return false
+    val instructions = implementation.instructions.toList()
     if (method.hasTranslateFilterHook()) return false
 
     val setInputTypeIdx = instructions.indexOfFirst { it.isExactMethodRef(SET_INPUT_TYPE_METHOD) }
@@ -122,6 +129,7 @@ internal fun installTranslateKeyboardFilterHook(method: MutableMethod): Boolean 
     val editTextReg = regs[0]
     val scratchReg = regs[1]
     if (editTextReg !in 0..15 || scratchReg !in 0..15 || editTextReg == scratchReg) return false
+    if (!isRegisterDeadAt(implementation, setInputTypeIdx + 1, scratchReg)) return false
 
     method.addInstructionsWithLabels(
         setInputTypeIdx + 1,
@@ -426,3 +434,221 @@ private fun Method.containsAllStrings(vararg required: String): Boolean {
 
 private fun descriptorToBinaryName(descriptor: String): String =
     descriptor.removePrefix("L").removeSuffix(";").replace('/', '.')
+
+/**
+ * Conservatively proves that [targetReg] is dead at [startIndex]: no reachable path from
+ * [startIndex] (including exception handlers of enclosing try blocks and switch targets) reads
+ * [targetReg] narrowly or as part of a wide register pair before overwriting it.
+ * Fails closed (`false`) on any live read, unresolved branch/switch target, or unknown opcode.
+ */
+internal fun isRegisterDeadAt(
+    implementation: MethodImplementation,
+    startIndex: Int,
+    targetReg: Int,
+): Boolean {
+    val instructions = implementation.instructions.toList()
+    if (startIndex !in instructions.indices) return false
+
+    val codeAddrs = IntArray(instructions.size)
+    val addrToIdx = HashMap<Int, Int>(instructions.size * 2)
+    var addr = 0
+    for (i in instructions.indices) {
+        codeAddrs[i] = addr
+        addrToIdx[addr] = i
+        addr += instructions[i].codeUnits
+    }
+
+    fun resolveBranchTarget(branchIdx: Int): Int? {
+        val insn = instructions[branchIdx]
+        val targetAddr = if (insn is BuilderOffsetInstruction) {
+            insn.target.location.codeAddress
+        } else {
+            val offset = (insn as? OffsetInstruction)?.codeOffset ?: return null
+            codeAddrs[branchIdx] + offset
+        }
+        return addrToIdx[targetAddr]
+    }
+
+    val visited = BooleanArray(instructions.size)
+    val worklist = ArrayDeque<Int>()
+    visited[startIndex] = true
+    worklist.addLast(startIndex)
+
+    fun enqueue(nextIdx: Int): Boolean {
+        if (nextIdx !in instructions.indices) return false
+        if (!visited[nextIdx]) {
+            visited[nextIdx] = true
+            worklist.addLast(nextIdx)
+        }
+        return true
+    }
+
+    while (worklist.isNotEmpty()) {
+        val idx = worklist.removeFirst()
+        val insn = instructions[idx]
+
+        if (insn.mayReadRegisterOrWidePair(targetReg)) return false
+
+        val insnAddr = codeAddrs[idx]
+        for (tryBlock in implementation.tryBlocks) {
+            val start = tryBlock.startCodeAddress
+            val end = start + tryBlock.codeUnitCount
+            if (insnAddr in start until end) {
+                for (handler in tryBlock.exceptionHandlers) {
+                    val handlerIdx = addrToIdx[handler.handlerCodeAddress] ?: return false
+                    if (!enqueue(handlerIdx)) return false
+                }
+            }
+        }
+
+        if (insn.writesRegisterOrWideHighHalf(targetReg)) {
+            continue
+        }
+
+        when (insn.opcode) {
+            Opcode.RETURN_VOID,
+            Opcode.RETURN,
+            Opcode.RETURN_WIDE,
+            Opcode.RETURN_OBJECT,
+            Opcode.THROW,
+            -> Unit
+
+            Opcode.GOTO,
+            Opcode.GOTO_16,
+            Opcode.GOTO_32,
+            -> {
+                val targetIdx = resolveBranchTarget(idx) ?: return false
+                if (!enqueue(targetIdx)) return false
+            }
+
+            Opcode.IF_EQ,
+            Opcode.IF_NE,
+            Opcode.IF_LT,
+            Opcode.IF_GE,
+            Opcode.IF_GT,
+            Opcode.IF_LE,
+            Opcode.IF_EQZ,
+            Opcode.IF_NEZ,
+            Opcode.IF_LTZ,
+            Opcode.IF_GEZ,
+            Opcode.IF_GTZ,
+            Opcode.IF_LEZ,
+            -> {
+                if (!enqueue(idx + 1)) return false
+                val targetIdx = resolveBranchTarget(idx) ?: return false
+                if (!enqueue(targetIdx)) return false
+            }
+
+            Opcode.PACKED_SWITCH,
+            Opcode.SPARSE_SWITCH,
+            -> {
+                if (!enqueue(idx + 1)) return false
+                val payloadIdx = resolveBranchTarget(idx) ?: return false
+                val payload = instructions[payloadIdx] as? SwitchPayload ?: return false
+                for (element in payload.switchElements) {
+                    val caseIdx = addrToIdx[insnAddr + element.offset] ?: return false
+                    if (!enqueue(caseIdx)) return false
+                }
+            }
+
+            else -> {
+                if (!enqueue(idx + 1)) return false
+            }
+        }
+    }
+
+    return true
+}
+
+private fun Instruction.writesRegisterOrWideHighHalf(reg: Int): Boolean =
+    this is OneRegisterInstruction &&
+        opcode.setsRegister() &&
+        (registerA == reg || (opcode.setsWideRegister() && registerA + 1 == reg))
+
+private fun Instruction.mayReadRegisterOrWidePair(targetReg: Int): Boolean {
+    val op = opcode.name.lowercase()
+    return when (this) {
+        is RegisterRangeInstruction ->
+            targetReg in startRegister until (startRegister + registerCount)
+
+        is FiveRegisterInstruction -> {
+            val regs = listOf(registerC, registerD, registerE, registerF, registerG)
+                .take(registerCount)
+            targetReg in regs
+        }
+
+        is ThreeRegisterInstruction -> {
+            if (!opcode.setsRegister()) {
+                registerA == targetReg ||
+                    (opcode == Opcode.APUT_WIDE && registerA + 1 == targetReg) ||
+                    registerB == targetReg ||
+                    registerC == targetReg
+            } else {
+                val wideB = op.contains("-long") || op.contains("-double")
+                val wideC = wideB &&
+                    !op.startsWith("shl-") &&
+                    !op.startsWith("shr-") &&
+                    !op.startsWith("ushr-")
+                registerB == targetReg ||
+                    (wideB && registerB + 1 == targetReg) ||
+                    registerC == targetReg ||
+                    (wideC && registerC + 1 == targetReg)
+            }
+        }
+
+        is TwoRegisterInstruction -> {
+            when {
+                !opcode.setsRegister() -> {
+                    registerA == targetReg ||
+                        (opcode == Opcode.IPUT_WIDE && registerA + 1 == targetReg) ||
+                        registerB == targetReg
+                }
+                op.endsWith("/2addr") -> {
+                    val wideA = op.contains("-long/") || op.contains("-double/")
+                    val wideB = wideA &&
+                        !op.startsWith("shl-") &&
+                        !op.startsWith("shr-") &&
+                        !op.startsWith("ushr-")
+                    registerA == targetReg ||
+                        (wideA && registerA + 1 == targetReg) ||
+                        registerB == targetReg ||
+                        (wideB && registerB + 1 == targetReg)
+                }
+                else -> {
+                    val wideB = opcode == Opcode.MOVE_WIDE ||
+                        opcode == Opcode.MOVE_WIDE_FROM16 ||
+                        opcode == Opcode.MOVE_WIDE_16 ||
+                        opcode == Opcode.NEG_LONG ||
+                        opcode == Opcode.NOT_LONG ||
+                        opcode == Opcode.NEG_DOUBLE ||
+                        opcode == Opcode.LONG_TO_INT ||
+                        opcode == Opcode.LONG_TO_FLOAT ||
+                        opcode == Opcode.LONG_TO_DOUBLE ||
+                        opcode == Opcode.DOUBLE_TO_INT ||
+                        opcode == Opcode.DOUBLE_TO_LONG ||
+                        opcode == Opcode.DOUBLE_TO_FLOAT
+                    registerB == targetReg || (wideB && registerB + 1 == targetReg)
+                }
+            }
+        }
+
+        is OneRegisterInstruction -> {
+            if (opcode.setsRegister()) {
+                false
+            } else {
+                val wideA = opcode == Opcode.RETURN_WIDE || opcode == Opcode.SPUT_WIDE
+                registerA == targetReg || (wideA && registerA + 1 == targetReg)
+            }
+        }
+
+        else -> when (opcode) {
+            Opcode.NOP,
+            Opcode.RETURN_VOID,
+            Opcode.GOTO,
+            Opcode.GOTO_16,
+            Opcode.GOTO_32,
+            -> false
+            else -> this !is SwitchPayload && this !is ArrayPayload
+        }
+    }
+}

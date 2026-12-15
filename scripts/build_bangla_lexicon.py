@@ -13,7 +13,6 @@ import gzip
 import json
 import os
 import re
-import sys
 import unicodedata
 
 BUILD_DIR = "/tmp/bn_lexicon_build"
@@ -391,7 +390,8 @@ def load_sources(youtube_spoken_path=None):
     bd_path = os.path.join(BUILD_DIR, "bn_BD.dic")
     fq_path = os.path.join(BUILD_DIR, "bn_freq_full.txt")
 
-    ob = json.load(open(ob_path, encoding="utf-8"))
+    with open(ob_path, encoding="utf-8") as fh:
+        ob = json.load(fh)
     ob_words = set()
     for v in ob.values():
         if isinstance(v, list):
@@ -402,7 +402,9 @@ def load_sources(youtube_spoken_path=None):
 
     bd_words = set()
     deprecated = set()
-    for line in open(bd_path, encoding="utf-8", errors="ignore").read().splitlines()[1:]:
+    with open(bd_path, encoding="utf-8", errors="ignore") as fh:
+        bd_lines = fh.read().splitlines()[1:]
+    for line in bd_lines:
         w = line.split("/", 1)[0].strip()
         if not w:
             continue
@@ -414,7 +416,9 @@ def load_sources(youtube_spoken_path=None):
             bd_words.add(w)
 
     freq = {}
-    for line in open(fq_path, encoding="utf-8").read().splitlines():
+    with open(fq_path, encoding="utf-8") as fh:
+        fq_lines = fh.read().splitlines()
+    for line in fq_lines:
         parts = line.strip().split()
         if len(parts) == 2 and parts[1].isdigit():
             w = unicodedata.normalize("NFC", parts[0])

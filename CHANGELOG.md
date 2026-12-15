@@ -1,3 +1,7 @@
+# Changelog
+
+All notable changes to Rambler Bangla. Dates are AEST/AEDT.
+
 ## [40.16.0] - 2026-12-15
 
 **Polished About Page — ordered Rambler Bangla section and cleaner labels.**
@@ -57,7 +61,7 @@
 ### Docs & Pages
 - README, `docs/index.html`, `docs/USER_GUIDE.md`, the release banner set, and `patches-bundle.json` now describe the `Show in all apps` switch and the corrected teardown behaviour.
 
-## [40.13.0] - 2026-12-14
+## [40.13.0] - 2026-12-15
 
 **Stable Emoji Fast-Access Row & Version On The Gboard Settings First Page — the emoji fast-access strip no longer collapses and re-animates on every globe-key or spacebar language switch, and the installed Rambler Bangla version is now visible right on Gboard's first settings page.**
 
@@ -68,10 +72,6 @@
 
 ### Version On The Gboard Settings First Page (Issue #156)
 - **Installed Version At A Glance:** The **Patches** row on Gboard's first settings page now shows `Rambler Bangla v40.13.0` directly underneath, on both the modern and legacy settings layouts, so checking the installed version no longer requires navigating to **Patches → System & Preferences → App Updates**.
-
-# Changelog
-
-All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
 ## [40.12.0] - 2026-12-10
 

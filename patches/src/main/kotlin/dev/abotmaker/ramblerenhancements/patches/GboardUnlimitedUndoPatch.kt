@@ -14,9 +14,11 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -74,15 +76,19 @@ val gboardUnlimitedUndoPatch = bytecodePatch(
     }
 }
 
-internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
-    val instructions = method.implementation?.instructions?.toList() ?: return false
-    if (method.isUnlimitedUndoAlreadyPatched()) return false
+private data class UndoOfferAnchors(
+    val addLastIdx: Int,
+    val postEvictIdx: Int,
+    val resolvedSizeReg: Int,
+    val resolvedObjReg: Int,
+)
 
+private fun findUndoOfferAnchors(instructions: List<Instruction>): UndoOfferAnchors? {
     val monotonicIdx = instructions.indexOfFirst { instruction ->
         ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string ==
             MONOTONIC_CHUNK_ASSERT_MSG
     }
-    if (monotonicIdx < 0) return false
+    if (monotonicIdx < 0) return null
 
     val addLastIdx = (monotonicIdx + 1 until minOf(instructions.size, monotonicIdx + 30))
         .firstOrNull { index ->
@@ -97,15 +103,7 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
             ref.name == "addLast" &&
                 ref.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;") &&
                 ref.returnType == "V"
-        } ?: return false
-
-    val nextInstruction = instructions.getOrNull(addLastIdx + 1) ?: return false
-    if (nextInstruction.opcode == Opcode.GOTO ||
-        nextInstruction.opcode == Opcode.GOTO_16 ||
-        nextInstruction.opcode == Opcode.GOTO_32
-    ) {
-        return false
-    }
+        } ?: return null
 
     val charCapIdx = (addLastIdx + 1 until instructions.size).firstOrNull { index ->
         val instruction = instructions[index]
@@ -114,7 +112,7 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
             is WideLiteralInstruction -> instruction.wideLiteral == UNDO_BUFFER_CHAR_CAP
             else -> false
         }
-    } ?: return false
+    } ?: return null
 
     val lastRemoveFirstIdx = (charCapIdx + 1 until minOf(instructions.size, charCapIdx + 60))
         .lastOrNull { index ->
@@ -129,9 +127,10 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
             ref.name == "removeFirst" &&
                 ref.parameterTypes.isEmpty() &&
                 ref.returnType == "Ljava/lang/Object;"
-        } ?: return false
+        } ?: return null
 
     var resolvedSizeReg = -1
+    var resolvedObjReg = -1
     val postEvictIdx = (lastRemoveFirstIdx + 1 until minOf(instructions.size - 2, lastRemoveFirstIdx + 20))
         .firstOrNull { index ->
             val iget = instructions[index]
@@ -146,7 +145,9 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
             val fieldRef = (iget as? ReferenceInstruction)?.reference as? FieldReference
                 ?: return@firstOrNull false
             val lit = (addLit as? NarrowLiteralInstruction)?.narrowLiteral ?: return@firstOrNull false
-            val sizeReg = (iget as? TwoRegisterInstruction)?.registerA ?: return@firstOrNull false
+            val igetTwoReg = iget as? TwoRegisterInstruction ?: return@firstOrNull false
+            val sizeReg = igetTwoReg.registerA
+            val objReg = igetTwoReg.registerB
             val methodRef = (valueOf as? ReferenceInstruction)?.reference as? MethodReference
                 ?: return@firstOrNull false
 
@@ -156,13 +157,45 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
                 methodRef.toString() == "Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;"
             if (matched) {
                 resolvedSizeReg = sizeReg
+                resolvedObjReg = objReg
             }
             matched
-        } ?: return false
+        } ?: return null
+
+    return UndoOfferAnchors(
+        addLastIdx = addLastIdx,
+        postEvictIdx = postEvictIdx,
+        resolvedSizeReg = resolvedSizeReg,
+        resolvedObjReg = resolvedObjReg,
+    )
+}
+
+internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
+    val implementation = method.implementation ?: return false
+    val instructions = implementation.instructions.toList()
+    if (method.isUnlimitedUndoAlreadyPatched()) return false
+
+    val anchors = findUndoOfferAnchors(instructions) ?: return false
+    val addLastIdx = anchors.addLastIdx
+    val postEvictIdx = anchors.postEvictIdx
+    val resolvedSizeReg = anchors.resolvedSizeReg
+    val resolvedObjReg = anchors.resolvedObjReg
+
+    val nextInstruction = instructions.getOrNull(addLastIdx + 1) ?: return false
+    if (nextInstruction.opcode == Opcode.GOTO ||
+        nextInstruction.opcode == Opcode.GOTO_16 ||
+        nextInstruction.opcode == Opcode.GOTO_32
+    ) {
+        return false
+    }
 
     val postEvictTarget = instructions[postEvictIdx]
     val canLiveToggle = resolvedSizeReg in 0..15 &&
-        writesRegisterWithoutReadingIt(nextInstruction, resolvedSizeReg)
+        resolvedObjReg != resolvedSizeReg &&
+        writesRegisterWithoutReadingIt(nextInstruction, resolvedSizeReg) &&
+        writesRegisterWithoutReadingIt(postEvictTarget, resolvedSizeReg) &&
+        isRegisterDeadAt(implementation, addLastIdx + 1, resolvedSizeReg) &&
+        isRegisterDeadAt(implementation, postEvictIdx, resolvedSizeReg)
 
     if (canLiveToggle) {
         method.addInstructionsWithLabels(
@@ -177,19 +210,45 @@ internal fun installUnlimitedUndoHook(method: MutableMethod): Boolean {
     } else {
         method.addInstructionsWithLabels(
             addLastIdx + 1,
-            "goto :rambler_undo_post_evict",
+            "goto/16 :rambler_undo_post_evict",
             ExternalLabel("rambler_undo_post_evict", postEvictTarget),
         )
     }
     return true
 }
 
-private fun MutableMethod.isUnlimitedUndoAlreadyPatched(): Boolean {
-    val instructions = implementation?.instructions ?: return false
-    return instructions.any { insn ->
-        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: return@any false
-        ref.definingClass == FLAG_RUNTIME_TYPE && ref.name == UNLIMITED_UNDO_TOGGLE_METHOD
+internal fun MutableMethod.isUnlimitedUndoAlreadyPatched(): Boolean {
+    val instructions = implementation?.instructions?.toList() ?: return false
+    if (instructions.any { insn ->
+            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: return@any false
+            ref.definingClass == FLAG_RUNTIME_TYPE && ref.name == UNLIMITED_UNDO_TOGGLE_METHOD
+        }
+    ) {
+        return true
     }
+
+    val anchors = findUndoOfferAnchors(instructions) ?: return false
+    val jumpIdx = anchors.addLastIdx + 1
+    val jumpInsn = instructions.getOrNull(jumpIdx) ?: return false
+    if (jumpInsn.opcode != Opcode.GOTO &&
+        jumpInsn.opcode != Opcode.GOTO_16 &&
+        jumpInsn.opcode != Opcode.GOTO_32
+    ) {
+        return false
+    }
+    val codeAddrs = IntArray(instructions.size)
+    var addr = 0
+    for (i in instructions.indices) {
+        codeAddrs[i] = addr
+        addr += instructions[i].codeUnits
+    }
+    val targetAddr = if (jumpInsn is BuilderOffsetInstruction) {
+        jumpInsn.target.location.codeAddress
+    } else {
+        val offset = (jumpInsn as? OffsetInstruction)?.codeOffset ?: return false
+        codeAddrs[jumpIdx] + offset
+    }
+    return targetAddr == codeAddrs[anchors.postEvictIdx]
 }
 
 private fun writesRegisterWithoutReadingIt(instruction: Instruction, targetReg: Int): Boolean =

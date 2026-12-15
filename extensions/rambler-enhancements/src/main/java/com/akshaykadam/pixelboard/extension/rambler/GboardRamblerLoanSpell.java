@@ -1384,7 +1384,7 @@ public final class GboardRamblerLoanSpell {
       if (bn == null || bn.contains(key)) return null;
       String r = OVERRIDE.get(key);
       if (r == null) {
-        // Prefer curated 2,265-word Avro Tier-1 dictionary before raw CMUdict phonemes.
+        // Prefer curated 2,264-word Avro Tier-1 dictionary before raw CMUdict phonemes.
         String t1 = GboardRamblerTier1.get(key);
         if (t1 != null && GboardRamblerSentenceLang.wellFormed(t1)) {
           bumpDiagHits();
@@ -1414,7 +1414,7 @@ public final class GboardRamblerLoanSpell {
   }
 
   /**
-   * Fixes systematic CMUdict-to-Bengali phoneme artifacts across all 17,841 table entries:
+   * Fixes systematic CMUdict-to-Bengali phoneme artifacts across all 20,607 table entries:
    * initial "un-" -> "আ", "-ear/-eer" "ির্লি" -> "িয়ারলি", "oi/oy" "য়স/য়ন্ট" -> "য়েস/য়েন্ট",
    * double "জজ" plurals -> "জেস", voiced plural "-s" trailing "জ" -> "স", and awkward clusters.
    */

@@ -491,9 +491,11 @@ final class RamblerStatsCardView {
         addModeSegment(context, bar, stats.enWords, COLOR_MODE_ENGLISH);
         box.addView(bar, barLp);
 
-        int bnPct = (int) Math.round(stats.pureBnWords * 100.0 / total);
-        int mixPct = (int) Math.round(stats.mixedWords * 100.0 / total);
-        int enPct = Math.max(0, 100 - bnPct - mixPct);
+        int[] pcts = computeModeSplitPercentages(
+                stats.pureBnWords, stats.mixedWords, stats.enWords);
+        int bnPct = pcts[0];
+        int mixPct = pcts[1];
+        int enPct = pcts[2];
 
         StringBuilder legend = new StringBuilder();
         if (compact) {
@@ -537,6 +539,21 @@ final class RamblerStatsCardView {
             lp.leftMargin = dp(context, 2);
         }
         bar.addView(seg, lp);
+    }
+
+    static int[] computeModeSplitPercentages(long pureBnWords, long mixedWords, long enWords) {
+        long bn = Math.max(0L, pureBnWords);
+        long mix = Math.max(0L, mixedWords);
+        long en = Math.max(0L, enWords);
+        long total = bn + mix + en;
+        if (total <= 0L) {
+            return new int[] { 0, 0, 0 };
+        }
+        int bnPct = Math.max(0, Math.min(100, (int) Math.round(bn * 100.0 / total)));
+        int mixPct = Math.max(0, (int) Math.round(mix * 100.0 / total));
+        mixPct = Math.min(mixPct, 100 - bnPct);
+        int enPct = Math.max(0, 100 - bnPct - mixPct);
+        return new int[] { bnPct, mixPct, enPct };
     }
 
     private static int adjustAlpha(int color, float factor) {

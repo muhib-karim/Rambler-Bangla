@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Lexicon-guided weighted beam-search decoder converting arbitrary Romanized Bengali ("Banglish")
  * into valid Bengali script using {@link GboardRamblerBanglaLexicon#hasPrefix(String)} pruning
- * across all 144,558 authoritative Bengali forms, plus agglutinative suffix peeling and context LM
+ * across all 150,887 authoritative Bengali forms, plus agglutinative suffix peeling and context LM
  * ranking.
  */
 public final class GboardRamblerPhoneticDecoder {

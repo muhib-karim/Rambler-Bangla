@@ -75,10 +75,10 @@ def _read_patch_count(repo_root):
                 return len(patches)
         except Exception:
             pass
-    return 68
+    return 69
 
 
-def aggregate_metrics(raw_data, patch_count=68, generated_at=None):
+def aggregate_metrics(raw_data, patch_count=69, generated_at=None):
     repo_info = raw_data.get("repo_info") or {}
     releases = raw_data.get("releases") or []
     issues = raw_data.get("issues") or []
@@ -371,7 +371,7 @@ def render_stats_svg(metrics):
   <!-- Bottom Left: Recent Release Momentum Bar Chart -->
   <rect x="32" y="164" width="752" height="128" rx="15" fill="url(#card)" stroke="#1E3A5F" stroke-width="1.2"/>
   <text x="52" y="186" font-family="{font}" font-size="11.5" font-weight="700" fill="#94A3B8" letter-spacing="0.9">RECENT RELEASE DOWNLOAD MOMENTUM</text>
-  <text x="764" y="186" text-anchor="end" font-family="{font}" font-size="11" font-weight="600" fill="#64748B">Morphe .mpp + Signed APK per tag</text>
+  <text x="764" y="186" text-anchor="end" font-family="{font}" font-size="11" font-weight="600" fill="#94A3B8">Morphe .mpp + Signed APK per tag</text>
   <line x1="52" y1="264.5" x2="764" y2="264.5" stroke="#1E3A5F" stroke-width="1"/>
 {bars_block}
 

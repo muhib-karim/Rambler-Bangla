@@ -22,6 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.SocketFactory;
 import javax.net.ssl.SSLParameters;
@@ -45,8 +47,12 @@ public final class QuickJsNgBridge {
     private static final String DEFAULT_ACCEPT_HEADER = "*/*";
     private static final String DEFAULT_USER_AGENT = "GboardPatches-QuickJS/1";
     private static final String DEFAULT_TEXT_BODY_CONTENT_TYPE = "text/plain; charset=utf-8";
+    static final int MAX_HTTP_TIMEOUT_MS = GboardTopRowSwipeSettings.MAX_TIMEOUT_MS;
+    static final int MAX_HTTP_REDIRECTS = 5;
     private static final ThreadLocal<HostEnvironment> CURRENT_HOST =
             new ThreadLocal<HostEnvironment>();
+    private static final ConcurrentHashMap<Thread, Runnable> ACTIVE_IO_CANCELLERS =
+            new ConcurrentHashMap<Thread, Runnable>();
 
     public interface HostEnvironment {
         String getClipboard();
@@ -514,6 +520,31 @@ public final class QuickJsNgBridge {
         return env;
     }
 
+    public static void cancelActiveIoForThread(Thread thread) {
+        if (thread == null) {
+            return;
+        }
+        Runnable canceller = ACTIVE_IO_CANCELLERS.remove(thread);
+        if (canceller != null) {
+            try {
+                canceller.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void registerActiveIoCanceller(Runnable canceller) {
+        Thread current = Thread.currentThread();
+        ACTIVE_IO_CANCELLERS.put(current, canceller);
+        if (current.isInterrupted()) {
+            cancelActiveIoForThread(current);
+        }
+    }
+
+    private static void clearActiveIoCanceller(Runnable canceller) {
+        ACTIVE_IO_CANCELLERS.remove(Thread.currentThread(), canceller);
+    }
+
     private static int clampEditorCount(int value, int defaultIfNegative) {
         if (value < 0) {
             return defaultIfNegative;
@@ -610,18 +641,63 @@ public final class QuickJsNgBridge {
             String body,
             long timeoutMs,
             int responseBodyLimitBytes) throws IOException {
-        String normalizedMethod = normalizedMethod(method);
-        URL parsedUrl = validatedHttpUrl(url);
-        if ("PATCH".equals(normalizedMethod)) {
-            return rawHttpRequestForScript(normalizedMethod, parsedUrl, headers, body, timeoutMs,
-                    responseBodyLimitBytes);
+        String currentMethod = normalizedMethod(method);
+        URL currentUrl = validatedHttpUrl(url);
+        String currentBody = body;
+        LinkedHashMap<String, String> currentHeaders = headers != null
+                ? new LinkedHashMap<String, String>(headers) : null;
+        if (currentBody != null && "GET".equals(currentMethod)) {
+            throw new IOException("HTTP GET request must not include a body");
         }
+        for (int redirectCount = 0; ; redirectCount++) {
+            HttpResponseData response = "PATCH".equals(currentMethod)
+                    ? rawHttpRequestForScript(currentMethod, currentUrl, currentHeaders,
+                            currentBody, timeoutMs, responseBodyLimitBytes)
+                    : executeSingleHttpUrlConnectionHop(currentMethod, currentUrl, currentHeaders,
+                            currentBody, timeoutMs, responseBodyLimitBytes);
+            if (!isRedirectStatus(response.statusCode)) {
+                return response;
+            }
+            String location = headerValue(response.headers, "location");
+            if (location == null || location.trim().isEmpty()) {
+                return response;
+            }
+            if (redirectCount >= MAX_HTTP_REDIRECTS) {
+                throw new IOException("HTTP redirect limit exceeded (max "
+                        + MAX_HTTP_REDIRECTS + ")");
+            }
+            URL nextUrl = resolveAndValidateRedirectUrl(currentUrl, location);
+            if (!sameOrigin(currentUrl, nextUrl) && currentHeaders != null) {
+                removeHeaderIgnoreCase(currentHeaders, "Authorization");
+                removeHeaderIgnoreCase(currentHeaders, "Cookie");
+            }
+            if (response.statusCode == 303
+                    || ((response.statusCode == 301 || response.statusCode == 302)
+                            && "POST".equals(currentMethod))) {
+                currentMethod = "GET";
+                currentBody = null;
+                if (currentHeaders != null) {
+                    removeHeaderIgnoreCase(currentHeaders, "Content-Type");
+                }
+            }
+            currentUrl = nextUrl;
+        }
+    }
+
+    private static HttpResponseData executeSingleHttpUrlConnectionHop(String normalizedMethod,
+            URL parsedUrl,
+            LinkedHashMap<String, String> headers,
+            String body,
+            long timeoutMs,
+            int responseBodyLimitBytes) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) parsedUrl.openConnection();
+        Runnable canceller = connection::disconnect;
+        registerActiveIoCanceller(canceller);
         try {
             int timeout = timeoutMillis(timeoutMs);
             connection.setConnectTimeout(timeout);
             connection.setReadTimeout(timeout);
-            connection.setInstanceFollowRedirects(true);
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod(normalizedMethod);
             connection.setRequestProperty("Accept", DEFAULT_ACCEPT_HEADER);
             connection.setRequestProperty("User-Agent", DEFAULT_USER_AGENT);
@@ -645,12 +721,66 @@ public final class QuickJsNgBridge {
             }
 
             int statusCode = connection.getResponseCode();
-            String response = readResponseBody(connection, statusCode, responseBodyLimitBytes);
             LinkedHashMap<String, String> responseHeaders = extractResponseHeaders(connection);
+            String response = isRedirectStatus(statusCode)
+                    ? ""
+                    : readResponseBody(connection, statusCode, responseBodyLimitBytes);
             return new HttpResponseData(statusCode, responseHeaders, response);
         } finally {
+            clearActiveIoCanceller(canceller);
             connection.disconnect();
         }
+    }
+
+    private static boolean isRedirectStatus(int statusCode) {
+        return statusCode == 301
+                || statusCode == 302
+                || statusCode == 303
+                || statusCode == 307
+                || statusCode == 308;
+    }
+
+    static URL resolveAndValidateRedirectUrl(URL baseUrl, String location) throws IOException {
+        if (location == null || location.trim().isEmpty()) {
+            throw new IOException("Empty HTTP redirect Location");
+        }
+        String trimmed = location.trim();
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch <= 0x20 || ch == 0x7F) {
+                throw new IOException("HTTP redirect Location contains invalid character");
+            }
+        }
+        URL resolved = new URL(baseUrl, trimmed);
+        URL validated = validatedHttpUrl(resolved.toExternalForm());
+        String baseProtocol = baseUrl.getProtocol() != null
+                ? baseUrl.getProtocol().toLowerCase(Locale.ROOT) : "";
+        String nextProtocol = validated.getProtocol() != null
+                ? validated.getProtocol().toLowerCase(Locale.ROOT) : "";
+        if ("https".equals(baseProtocol) && !"https".equals(nextProtocol)) {
+            throw new IOException("Blocked HTTPS to HTTP redirect downgrade");
+        }
+        return validated;
+    }
+
+    private static boolean sameOrigin(URL first, URL second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        String p1 = first.getProtocol() != null ? first.getProtocol().toLowerCase(Locale.ROOT) : "";
+        String p2 = second.getProtocol() != null ? second.getProtocol().toLowerCase(Locale.ROOT) : "";
+        String h1 = first.getHost() != null ? first.getHost().toLowerCase(Locale.ROOT) : "";
+        String h2 = second.getHost() != null ? second.getHost().toLowerCase(Locale.ROOT) : "";
+        int port1 = first.getPort() >= 0 ? first.getPort() : first.getDefaultPort();
+        int port2 = second.getPort() >= 0 ? second.getPort() : second.getDefaultPort();
+        return p1.equals(p2) && h1.equals(h2) && port1 == port2;
+    }
+
+    private static void removeHeaderIgnoreCase(Map<String, String> headers, String name) {
+        if (headers == null || name == null) {
+            return;
+        }
+        headers.keySet().removeIf(existing -> existing != null && existing.equalsIgnoreCase(name));
     }
 
     private static LinkedHashMap<String, String> extractResponseHeaders(
@@ -724,11 +854,11 @@ public final class QuickJsNgBridge {
         return url;
     }
 
-    private static int timeoutMillis(long timeoutMs) throws IOException {
+    static int timeoutMillis(long timeoutMs) throws IOException {
         if (timeoutMs <= 0L) {
             throw new IOException("HTTP timeout must be positive");
         }
-        return timeoutMs > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) timeoutMs;
+        return timeoutMs > MAX_HTTP_TIMEOUT_MS ? MAX_HTTP_TIMEOUT_MS : (int) timeoutMs;
     }
 
     private static LinkedHashMap<String, String> headersFromArrays(String[] headerNames,
@@ -796,19 +926,31 @@ public final class QuickJsNgBridge {
             int responseBodyLimitBytes) throws IOException {
         int timeout = timeoutMillis(timeoutMs);
         byte[] bodyBytes = body != null ? body.getBytes(StandardCharsets.UTF_8) : null;
-        try (Socket socket = openSocket(url, timeout)) {
+        AtomicReference<Socket> activeSocketRef = new AtomicReference<Socket>();
+        Runnable canceller = () -> closeQuietly(activeSocketRef.get());
+        registerActiveIoCanceller(canceller);
+        try (Socket socket = openSocket(url, timeout, activeSocketRef)) {
             writeRawHttpRequest(socket.getOutputStream(), method, url, headers, bodyBytes);
             return readRawHttpResponse(socket.getInputStream(), responseBodyLimitBytes);
+        } finally {
+            clearActiveIoCanceller(canceller);
+            activeSocketRef.set(null);
         }
     }
 
-    private static Socket openSocket(URL url, int timeoutMillis) throws IOException {
+    private static Socket openSocket(URL url, int timeoutMillis,
+            AtomicReference<Socket> activeSocketRef) throws IOException {
         String protocol = url.getProtocol() != null
                 ? url.getProtocol().toLowerCase(Locale.ROOT) : "";
         int port = url.getPort() >= 0 ? url.getPort()
                 : ("https".equals(protocol) ? 443 : 80);
         if ("https".equals(protocol)) {
             Socket plainSocket = new Socket();
+            activeSocketRef.set(plainSocket);
+            if (Thread.currentThread().isInterrupted()) {
+                closeQuietly(plainSocket);
+                throw new IOException("HTTP request cancelled");
+            }
             SSLSocket sslSocket = null;
             try {
                 plainSocket.connect(new InetSocketAddress(url.getHost(), port), timeoutMillis);
@@ -819,6 +961,7 @@ public final class QuickJsNgBridge {
                         url.getHost(),
                         port,
                         true);
+                activeSocketRef.set(sslSocket);
                 sslSocket.setSoTimeout(timeoutMillis);
                 SSLParameters sslParameters = sslSocket.getSSLParameters();
                 sslParameters.setEndpointIdentificationAlgorithm("HTTPS");
@@ -831,6 +974,11 @@ public final class QuickJsNgBridge {
             }
         }
         Socket socket = new Socket();
+        activeSocketRef.set(socket);
+        if (Thread.currentThread().isInterrupted()) {
+            closeQuietly(socket);
+            throw new IOException("HTTP request cancelled");
+        }
         try {
             socket.connect(new InetSocketAddress(url.getHost(), port), timeoutMillis);
             socket.setSoTimeout(timeoutMillis);
@@ -1058,22 +1206,52 @@ public final class QuickJsNgBridge {
         }
         String contentLength = headerValue(headers, "content-length");
         if (contentLength != null) {
-            try {
-                long parsedLength = Long.parseLong(contentLength.trim());
-                if (parsedLength < 0L) {
-                    throw new IOException("HTTP Content-Length must not be negative");
-                }
-                if (parsedLength > responseBodyLimitBytes) {
-                    throw new IOException("HTTP response exceeded "
-                            + responseBodyLimitBytes + " bytes");
-                }
-                return readFixedLengthBody(input, (int) parsedLength, responseBodyLimitBytes);
-            } catch (NumberFormatException exception) {
-                throw new IOException("Malformed HTTP Content-Length: " + contentLength,
-                        exception);
+            long parsedLength = parseContentLengthHeader(contentLength);
+            if (parsedLength > responseBodyLimitBytes) {
+                throw new IOException("HTTP response exceeded "
+                        + responseBodyLimitBytes + " bytes");
             }
+            return readFixedLengthBody(input, (int) parsedLength, responseBodyLimitBytes);
         }
         return readUntilEof(input, responseBodyLimitBytes);
+    }
+
+    static long parseContentLengthHeader(String rawValue) throws IOException {
+        if (rawValue == null) {
+            throw new IOException("Malformed HTTP Content-Length: null");
+        }
+        String[] parts = rawValue.split(",", -1);
+        long agreedLength = -1L;
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                throw new IOException("Malformed HTTP Content-Length: " + rawValue);
+            }
+            for (int i = 0; i < trimmed.length(); i++) {
+                char ch = trimmed.charAt(i);
+                if (ch < '0' || ch > '9') {
+                    throw new IOException("Malformed HTTP Content-Length: " + rawValue);
+                }
+            }
+            long parsed;
+            try {
+                parsed = Long.parseLong(trimmed);
+            } catch (NumberFormatException exception) {
+                throw new IOException("Malformed HTTP Content-Length: " + rawValue, exception);
+            }
+            if (parsed < 0L) {
+                throw new IOException("HTTP Content-Length must not be negative");
+            }
+            if (agreedLength < 0L) {
+                agreedLength = parsed;
+            } else if (agreedLength != parsed) {
+                throw new IOException("Conflicting HTTP Content-Length values: " + rawValue);
+            }
+        }
+        if (agreedLength < 0L) {
+            throw new IOException("Malformed HTTP Content-Length: " + rawValue);
+        }
+        return agreedLength;
     }
 
     private static String headerValue(Map<String, String> headers, String name) {

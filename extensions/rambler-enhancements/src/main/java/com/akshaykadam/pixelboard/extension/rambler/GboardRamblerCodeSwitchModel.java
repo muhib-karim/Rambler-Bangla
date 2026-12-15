@@ -107,7 +107,7 @@ final class GboardRamblerCodeSwitchModel {
 
     /**
      * Loads synchronously on the caller's background thread while setting {@code loading=true}
-     * and respecting retry cooldowns, without holding the class monitor across heavy decoding.
+     * inside {@link #LOAD_LOCK} and respecting retry cooldowns.
      */
     static void loadQuietlyIfNeeded() {
         if (snapshot != null || loading) {
@@ -119,19 +119,6 @@ final class GboardRamblerCodeSwitchModel {
             if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
                 return;
             }
-        }
-        synchronized (GboardRamblerCodeSwitchModel.class) {
-            if (snapshot != null || loading) {
-                return;
-            }
-            failAt = lastLoadFailureMs;
-            if (failAt != 0L) {
-                long elapsed = System.currentTimeMillis() - failAt;
-                if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
-                    return;
-                }
-            }
-            loading = true;
         }
         loadNow();
     }
@@ -161,69 +148,77 @@ final class GboardRamblerCodeSwitchModel {
         if (s == null || s.charBuckets <= 0) {
             return null;
         }
-        int n = Math.min(lowerWords.length, MAX_CLAUSE_TOKENS);
-        int pureEnCnt = 0;
-        int pureBnCnt = 0;
-        for (int i = 0; i < n; i++) {
-            if (inEn[i] && !inBn[i] && !inColl[i]) {
-                pureEnCnt++;
-            } else if (inBn[i] && !inEn[i]) {
-                pureBnCnt++;
-            }
-        }
+        int total = lowerWords.length;
+        boolean[] isBn = new boolean[total];
+        int bufCap = Math.min(total, MAX_CLAUSE_TOKENS);
+        float[] em = new float[bufCap];
+        byte[] bp0 = new byte[bufCap];
+        byte[] bp1 = new byte[bufCap];
 
-        float[] em = new float[n];
-        for (int i = 0; i < n; i++) {
-            float sc = scoreToken(s, lowerWords, inEn, inBn, inColl, i, n, pureEnCnt, pureBnCnt);
-            // Protect unambiguous non-colliding tokens from being flipped by flanking Viterbi transitions.
-            if (inBn[i] && !inEn[i] && !inColl[i] && sc < 6.0f) {
-                sc = 6.0f;
-            } else if (inEn[i] && !inBn[i] && !inColl[i] && sc > -6.0f) {
-                sc = -6.0f;
-            }
-            em[i] = sc;
-        }
-
-        // 2-state Viterbi with primitive arrays (zero object allocation)
-        float prev0 = s.start0 - 0.5f * em[0];
-        float prev1 = s.start1 + 0.5f * em[0];
-        byte[] bp0 = new byte[n];
-        byte[] bp1 = new byte[n];
-        for (int i = 1; i < n; i++) {
-            float e0 = -0.5f * em[i];
-            float e1 = 0.5f * em[i];
-
-            float c00 = prev0 + s.t00 + e0;
-            float c10 = prev1 + s.t10 + e0;
-            float cur0;
-            if (c10 > c00) {
-                cur0 = c10;
-                bp0[i] = 1;
-            } else {
-                cur0 = c00;
-                bp0[i] = 0;
+        for (int chunkStart = 0; chunkStart < total; chunkStart += MAX_CLAUSE_TOKENS) {
+            int chunkEnd = Math.min(total, chunkStart + MAX_CLAUSE_TOKENS);
+            int chunkLen = chunkEnd - chunkStart;
+            int pureEnCnt = 0;
+            int pureBnCnt = 0;
+            for (int i = chunkStart; i < chunkEnd; i++) {
+                if (inEn[i] && !inBn[i] && !inColl[i]) {
+                    pureEnCnt++;
+                } else if (inBn[i] && !inEn[i]) {
+                    pureBnCnt++;
+                }
             }
 
-            float c01 = prev0 + s.t01 + e1;
-            float c11 = prev1 + s.t11 + e1;
-            float cur1;
-            if (c11 > c01) {
-                cur1 = c11;
-                bp1[i] = 1;
-            } else {
-                cur1 = c01;
-                bp1[i] = 0;
+            for (int k = 0; k < chunkLen; k++) {
+                int i = chunkStart + k;
+                float sc = scoreToken(
+                        s, lowerWords, inEn, inBn, inColl, i, chunkStart, chunkEnd, pureEnCnt, pureBnCnt);
+                // Protect unambiguous non-colliding tokens from being flipped by flanking Viterbi transitions.
+                if (inBn[i] && !inEn[i] && !inColl[i] && sc < 6.0f) {
+                    sc = 6.0f;
+                } else if (inEn[i] && !inBn[i] && !inColl[i] && sc > -6.0f) {
+                    sc = -6.0f;
+                }
+                em[k] = sc;
             }
-            prev0 = cur0;
-            prev1 = cur1;
-        }
 
-        boolean[] isBn = new boolean[lowerWords.length];
-        int st = (prev1 + s.end1) > (prev0 + s.end0) ? 1 : 0;
-        isBn[n - 1] = st == 1;
-        for (int i = n - 2; i >= 0; i--) {
-            st = (st == 1 ? bp1[i + 1] : bp0[i + 1]);
-            isBn[i] = st == 1;
+            // 2-state Viterbi with primitive arrays (zero object allocation)
+            float prev0 = s.start0 - 0.5f * em[0];
+            float prev1 = s.start1 + 0.5f * em[0];
+            for (int k = 1; k < chunkLen; k++) {
+                float e0 = -0.5f * em[k];
+                float e1 = 0.5f * em[k];
+
+                float c00 = prev0 + s.t00 + e0;
+                float c10 = prev1 + s.t10 + e0;
+                float cur0;
+                if (c10 > c00) {
+                    cur0 = c10;
+                    bp0[k] = 1;
+                } else {
+                    cur0 = c00;
+                    bp0[k] = 0;
+                }
+
+                float c01 = prev0 + s.t01 + e1;
+                float c11 = prev1 + s.t11 + e1;
+                float cur1;
+                if (c11 > c01) {
+                    cur1 = c11;
+                    bp1[k] = 1;
+                } else {
+                    cur1 = c01;
+                    bp1[k] = 0;
+                }
+                prev0 = cur0;
+                prev1 = cur1;
+            }
+
+            int st = (prev1 + s.end1) > (prev0 + s.end0) ? 1 : 0;
+            isBn[chunkEnd - 1] = st == 1;
+            for (int k = chunkLen - 2; k >= 0; k--) {
+                st = (st == 1 ? bp1[k + 1] : bp0[k + 1]);
+                isBn[chunkStart + k] = st == 1;
+            }
         }
         return isBn;
     }
@@ -240,10 +235,16 @@ final class GboardRamblerCodeSwitchModel {
             loadNow();
             s = snapshot;
         }
-        if (s == null || s.charBuckets <= 0 || lowerWords == null || idx < 0 || idx >= lowerWords.length) {
+        if (s == null || s.charBuckets <= 0 || lowerWords == null
+                || inEn == null || inBn == null || inColl == null) {
             return 0f;
         }
-        int n = Math.min(lowerWords.length, MAX_CLAUSE_TOKENS);
+        int n = Math.min(
+                Math.min(lowerWords.length, MAX_CLAUSE_TOKENS),
+                Math.min(inEn.length, Math.min(inBn.length, inColl.length)));
+        if (idx < 0 || idx >= n) {
+            return 0f;
+        }
         int pureEnCnt = 0;
         int pureBnCnt = 0;
         for (int i = 0; i < n; i++) {
@@ -253,7 +254,7 @@ final class GboardRamblerCodeSwitchModel {
                 pureBnCnt++;
             }
         }
-        return scoreToken(s, lowerWords, inEn, inBn, inColl, idx, n, pureEnCnt, pureBnCnt);
+        return scoreToken(s, lowerWords, inEn, inBn, inColl, idx, 0, n, pureEnCnt, pureBnCnt);
     }
 
     private static float scoreToken(
@@ -263,7 +264,8 @@ final class GboardRamblerCodeSwitchModel {
             boolean[] inBn,
             boolean[] inColl,
             int idx,
-            int n,
+            int start,
+            int end,
             int totalPureEn,
             int totalPureBn) {
         String w = words[idx];
@@ -293,16 +295,16 @@ final class GboardRamblerCodeSwitchModel {
         if (w.length() <= 2) score += cw[5];
         else if (w.length() >= 7) score += cw[6];
 
-        boolean pEn = idx > 0 && inEn[idx - 1] && !inBn[idx - 1] && !inColl[idx - 1];
-        boolean pBn = idx > 0 && inBn[idx - 1] && !inEn[idx - 1];
-        boolean pColl = idx > 0 && inColl[idx - 1];
-        boolean nEn = idx + 1 < n && inEn[idx + 1] && !inBn[idx + 1] && !inColl[idx + 1];
-        boolean nBn = idx + 1 < n && inBn[idx + 1] && !inEn[idx + 1];
-        boolean nColl = idx + 1 < n && inColl[idx + 1];
-        boolean p2En = idx > 1 && inEn[idx - 2] && !inBn[idx - 2] && !inColl[idx - 2];
-        boolean p2Bn = idx > 1 && inBn[idx - 2] && !inEn[idx - 2];
-        boolean n2En = idx + 2 < n && inEn[idx + 2] && !inBn[idx + 2] && !inColl[idx + 2];
-        boolean n2Bn = idx + 2 < n && inBn[idx + 2] && !inEn[idx + 2];
+        boolean pEn = idx > start && inEn[idx - 1] && !inBn[idx - 1] && !inColl[idx - 1];
+        boolean pBn = idx > start && inBn[idx - 1] && !inEn[idx - 1];
+        boolean pColl = idx > start && inColl[idx - 1];
+        boolean nEn = idx + 1 < end && inEn[idx + 1] && !inBn[idx + 1] && !inColl[idx + 1];
+        boolean nBn = idx + 1 < end && inBn[idx + 1] && !inEn[idx + 1];
+        boolean nColl = idx + 1 < end && inColl[idx + 1];
+        boolean p2En = idx - 2 >= start && inEn[idx - 2] && !inBn[idx - 2] && !inColl[idx - 2];
+        boolean p2Bn = idx - 2 >= start && inBn[idx - 2] && !inEn[idx - 2];
+        boolean n2En = idx + 2 < end && inEn[idx + 2] && !inBn[idx + 2] && !inColl[idx + 2];
+        boolean n2Bn = idx + 2 < end && inBn[idx + 2] && !inEn[idx + 2];
 
         if (pEn) score += cw[7];
         if (pBn) score += cw[8];
@@ -318,8 +320,8 @@ final class GboardRamblerCodeSwitchModel {
         if (p2Bn) score += 0.7f * cw[18];
         if (n2En) score += 0.7f * cw[19];
         if (n2Bn) score += 0.7f * cw[20];
-        if (idx == 0) score += cw[21];
-        if (idx == n - 1) score += cw[22];
+        if (idx == start) score += cw[21];
+        if (idx == end - 1) score += cw[22];
 
         int otherPureEn = totalPureEn - ((curEn && !curBn && !curColl) ? 1 : 0);
         int otherPureBn = totalPureBn - ((curBn && !curEn) ? 1 : 0);
@@ -330,8 +332,8 @@ final class GboardRamblerCodeSwitchModel {
         if (pColl && nEn) score += cw[27];
         if (nColl && pBn) score += cw[28];
         if (nColl && pEn) score += cw[29];
-        if (idx > 0 && EN_LEFT_MODIFIERS.containsKey(words[idx - 1])) score += 1.8f * cw[30];
-        if (idx + 1 < n && EN_RIGHT_HEADS.containsKey(words[idx + 1])) score += 1.8f * cw[31];
+        if (idx > start && EN_LEFT_MODIFIERS.containsKey(words[idx - 1])) score += 1.8f * cw[30];
+        if (idx + 1 < end && EN_RIGHT_HEADS.containsKey(words[idx + 1])) score += 1.8f * cw[31];
 
         // 3. Lexical prior (O(log L) zero-allocation binary search on flat ASCII byte blob)
         int lid = findLexId(s, w);
@@ -414,17 +416,16 @@ final class GboardRamblerCodeSwitchModel {
         }
         synchronized (LOAD_LOCK) {
             if (snapshot != null) {
-                loading = false;
                 return;
             }
             failAt = lastLoadFailureMs;
             if (failAt != 0L) {
                 long elapsed = System.currentTimeMillis() - failAt;
                 if (elapsed >= 0L && elapsed < LOAD_RETRY_COOLDOWN_MS) {
-                    loading = false;
                     return;
                 }
             }
+            loading = true;
             try {
                 byte[] gz = GboardRamblerBanglaLexicon.decodeBase64Chunks(
                         GboardRamblerCodeSwitchData.modelGzipBase64Chunks());
@@ -463,8 +464,10 @@ final class GboardRamblerCodeSwitchModel {
                 lexOffsets[0] = 0;
                 for (int i = 0; i < lexUtf8Len; i++) {
                     byte b = raw[pos + i];
-                    if (b == '\n' && wIdx + 1 < lexCount) {
-                        lexOffsets[++wIdx] = writePos;
+                    if (b == '\n') {
+                        if (wIdx + 1 < lexCount) {
+                            lexOffsets[++wIdx] = writePos;
+                        }
                     } else if (b != '\r') {
                         lexBlob[writePos++] = b;
                     }

@@ -1025,17 +1025,23 @@ def build_repair_pairs(
 
     # Recompute final target set and verify every single invariant strictly!
     final_values = set(result.values())
-    assert not (set(result.keys()) & valid_bn), "Invariant violation: bad_bn in valid_bn!"
-    assert not (set(result.keys()) & benchmark_expected), "Invariant violation: bad_bn in benchmark!"
-    assert not (set(result.keys()) & final_values), "Invariant violation: keys & values overlap!"
-    assert not (set(result.keys()) & curated_outputs), "Invariant violation: bad_bn in curated_outputs!"
+    if set(result.keys()) & valid_bn:
+        raise RuntimeError("Invariant violation: bad_bn in valid_bn!")
+    if set(result.keys()) & benchmark_expected:
+        raise RuntimeError("Invariant violation: bad_bn in benchmark!")
+    if set(result.keys()) & final_values:
+        raise RuntimeError("Invariant violation: keys & values overlap!")
+    if set(result.keys()) & curated_outputs:
+        raise RuntimeError("Invariant violation: bad_bn in curated_outputs!")
 
     # Verify strict idempotency f(f(x)) == f(x) across ALL entries & ALL suffixed forms
     for bad in list(result.keys()):
         r1 = simulate_repair_word(bad, result, final_values, valid_bn, curated_outputs)
-        assert r1 == result[bad], f"Direct lookup mismatch for {bad}: {r1} != {result[bad]}"
+        if r1 != result[bad]:
+            raise RuntimeError(f"Direct lookup mismatch for {bad}: {r1} != {result[bad]}")
         r2 = simulate_repair_word(r1, result, final_values, valid_bn, curated_outputs)
-        assert r2 is None, f"Idempotency violation: {bad} -> {r1} -> {r2}"
+        if r2 is not None:
+            raise RuntimeError(f"Idempotency violation: {bad} -> {r1} -> {r2}")
 
     for bad in list(result.keys()):
         for suf in ENCLITIC_SUFFIXES:
@@ -1052,7 +1058,8 @@ def build_repair_pairs(
     final_values = set(result.values())
     for tok in benchmark_expected:
         r = simulate_repair_word(tok, result, final_values, valid_bn, curated_outputs)
-        assert r is None, f"Benchmark expected token altered: {tok} -> {r}"
+        if r is not None:
+            raise RuntimeError(f"Benchmark expected token altered: {tok} -> {r}")
 
     return dict(sorted(result.items())), dict(stats)
 
@@ -1205,7 +1212,8 @@ def main(argv: list[str] | None = None) -> int:
 
     raw_bytes = encode_rblr_v1(pairs)
     decoded = decode_rblr_v1(raw_bytes)
-    assert decoded == pairs, "Round-trip RBLR v1 decode mismatch!"
+    if decoded != pairs:
+        raise RuntimeError("Round-trip RBLR v1 decode mismatch!")
 
     if args.dump_tsv is not None:
         args.dump_tsv.write_text(

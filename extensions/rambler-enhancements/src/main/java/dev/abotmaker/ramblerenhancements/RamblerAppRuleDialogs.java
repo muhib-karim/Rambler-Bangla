@@ -60,6 +60,9 @@ final class RamblerAppRuleDialogs {
             Collection<String> initialPackages,
             List<RamblerCustomInstructionRules.AppEntry> installedApps,
             PackagesConsumer onConfirm) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         LinkedHashSet<String> selected = new LinkedHashSet<String>();
         if (initialPackages != null) {
@@ -252,7 +255,7 @@ final class RamblerAppRuleDialogs {
                 }));
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showRuleEditorDialog(
@@ -264,6 +267,9 @@ final class RamblerAppRuleDialogs {
             Map<String, String> labelMap,
             RuleConsumer onSave,
             Runnable onDelete) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         String ruleId = existing != null ? existing.id : ("rule_" + System.currentTimeMillis());
         LinkedHashSet<String> chosenPackages = new LinkedHashSet<String>(
@@ -442,7 +448,7 @@ final class RamblerAppRuleDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     static void showLocaleRuleEditorDialog(
@@ -450,6 +456,9 @@ final class RamblerAppRuleDialogs {
             RamblerCustomInstructionRules.LocaleRule existing,
             LocaleRuleConsumer onSave,
             Runnable onDelete) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
 
         ScrollView scroll = new ScrollView(activity);
@@ -564,11 +573,14 @@ final class RamblerAppRuleDialogs {
                 });
             }
         });
-        dialog.show();
+        RamblerEnhancementsActivity.showTrackedDialog(activity, dialog);
     }
 
     private static void showCommonLocalePicker(
             Activity activity, RamblerWaveformDialogs.SelectionConsumer onSelect) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         LinkedHashSet<String> tags = new LinkedHashSet<String>();
         String deviceTag = RamblerCustomInstructionRules.normalizeLocaleTag(
                 Locale.getDefault().toLanguageTag());
@@ -587,15 +599,14 @@ final class RamblerAppRuleDialogs {
             String label = RamblerCustomInstructionRules.formatLocaleDisplayLabel(tag);
             labels[i] = label.equalsIgnoreCase(tag) ? tag : (label + " (" + tag + ")");
         }
-        new AlertDialog.Builder(activity)
+        RamblerEnhancementsActivity.showTrackedDialog(activity, new AlertDialog.Builder(activity)
                 .setTitle("Choose language")
                 .setItems(labels, (ignored, which) -> {
                     if (which >= 0 && which < tagList.size()) {
                         onSelect.accept(tagList.get(which));
                     }
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null));
     }
 
     private static View makeTriStateRow(
@@ -645,6 +656,9 @@ final class RamblerAppRuleDialogs {
 
     private static void showManualPackageDialog(
             Activity activity, RamblerWaveformDialogs.SelectionConsumer onAdd) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 4));
@@ -656,7 +670,7 @@ final class RamblerAppRuleDialogs {
         box.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(activity)
+        RamblerEnhancementsActivity.showTrackedDialog(activity, new AlertDialog.Builder(activity)
                 .setTitle("Add package name")
                 .setView(box)
                 .setPositiveButton("Add", (ignored, which) -> {
@@ -665,8 +679,7 @@ final class RamblerAppRuleDialogs {
                         onAdd.accept(pkg);
                     }
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null));
     }
 
     private static TextView makeFieldLabel(

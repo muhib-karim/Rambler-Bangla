@@ -49,9 +49,11 @@ public final class RamblerDictationSounds {
     private static EnumMap<Cue, short[]> cachedBuffers;
     private static HandlerThread workerThread;
     private static Handler workerHandler;
-    private static Handler mainHandler;
+    private static AudioTrack activeTrack;
+    private static volatile Handler mainHandler;
     private static final Object AUDITION_TOKEN = new Object();
     private static final Object DELAYED_PLAY_TOKEN = new Object();
+    private static final Object TRACK_RELEASE_TOKEN = new Object();
 
     private static volatile PlaybackListener playerOverrideForTesting;
     private static volatile Boolean headphonesOverrideForTesting;
@@ -265,9 +267,37 @@ public final class RamblerDictationSounds {
     static void release() {
         cancelAudition();
         cancelPendingDelayedCue();
+        HandlerThread threadToQuit;
+        Handler handlerToClear;
+        AudioTrack trackToRelease;
         synchronized (LOCK) {
             cachedStyle = null;
             cachedBuffers = null;
+            handlerToClear = workerHandler;
+            workerHandler = null;
+            threadToQuit = workerThread;
+            workerThread = null;
+            trackToRelease = activeTrack;
+            activeTrack = null;
+        }
+        if (handlerToClear != null) {
+            try {
+                handlerToClear.removeCallbacksAndMessages(null);
+            } catch (Throwable ignored) {
+            }
+        }
+        releaseTrackSafely(trackToRelease);
+        if (threadToQuit != null) {
+            try {
+                threadToQuit.quitSafely();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static boolean hasWorkerThreadForTesting() {
+        synchronized (LOCK) {
+            return workerThread != null && workerThread.isAlive();
         }
     }
 
@@ -401,6 +431,14 @@ public final class RamblerDictationSounds {
     private static void playPcmOnWorker(short[] pcm, float gain, Handler worker) {
         AudioTrack track = null;
         try {
+            worker.removeCallbacksAndMessages(TRACK_RELEASE_TOKEN);
+            AudioTrack priorTrack;
+            synchronized (LOCK) {
+                priorTrack = activeTrack;
+                activeTrack = null;
+            }
+            releaseTrackSafely(priorTrack);
+
             int bufferBytes = pcm.length * 2;
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -429,11 +467,32 @@ public final class RamblerDictationSounds {
             track.setVolume(Math.max(0.0f, Math.min(1.0f, gain)));
             track.play();
 
+            boolean stillCurrentWorker;
+            synchronized (LOCK) {
+                stillCurrentWorker = (workerHandler == worker);
+                if (stillCurrentWorker) {
+                    activeTrack = track;
+                }
+            }
+            if (!stillCurrentWorker) {
+                releaseTrackSafely(track);
+                track = null;
+                return;
+            }
+
             long durationMs = Math.max(20L, (pcm.length * 1000L) / SAMPLE_RATE_HZ);
             final AudioTrack trackToRelease = track;
             track = null;
-            worker.postDelayed(() -> releaseTrackSafely(trackToRelease),
-                    durationMs + TRACK_RELEASE_MARGIN_MS);
+            worker.postAtTime(() -> {
+                AudioTrack toRelease = null;
+                synchronized (LOCK) {
+                    if (activeTrack == trackToRelease) {
+                        activeTrack = null;
+                        toRelease = trackToRelease;
+                    }
+                }
+                releaseTrackSafely(toRelease);
+            }, TRACK_RELEASE_TOKEN, android.os.SystemClock.uptimeMillis() + durationMs + TRACK_RELEASE_MARGIN_MS);
         } catch (Throwable ignored) {
             if (track != null) {
                 releaseTrackSafely(track);
@@ -459,9 +518,11 @@ public final class RamblerDictationSounds {
 
     private static Handler ensureWorkerHandler() {
         synchronized (LOCK) {
-            if (workerHandler != null) {
+            if (workerHandler != null && workerThread != null && workerThread.isAlive()) {
                 return workerHandler;
             }
+            workerHandler = null;
+            workerThread = null;
             try {
                 workerThread = new HandlerThread("RamblerDictationSounds");
                 workerThread.setDaemon(true);
@@ -478,17 +539,19 @@ public final class RamblerDictationSounds {
     }
 
     private static Handler ensureMainHandler() {
-        if (mainHandler != null) {
-            return mainHandler;
+        Handler cached = mainHandler;
+        if (cached != null) {
+            return cached;
         }
         try {
             Looper main = Looper.getMainLooper();
             if (main != null) {
-                mainHandler = new Handler(main);
+                cached = new Handler(main);
+                mainHandler = cached;
             }
         } catch (Throwable ignored) {
         }
-        return mainHandler;
+        return cached;
     }
 
     private static short[] resolveCachedPcm(String normalizedStyle, Cue cue) {

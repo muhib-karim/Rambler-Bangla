@@ -35,6 +35,17 @@ STRING_REPLACE = ("Ljava/lang/String;->replace(Ljava/lang/CharSequence;"
                   "Ljava/lang/CharSequence;)Ljava/lang/String;")
 DEX_MAGIC = b"dex\n"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SIG_ENTRY_RE = re.compile(
+    r"^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$",
+    re.IGNORECASE,
+)
+
+
+def _dex_index(name):
+    m = re.fullmatch(r"classes(\d*)\.dex", name)
+    if not m:
+        return 0
+    return int(m.group(1)) if m.group(1) else 1
 
 
 class PatchError(Exception):
@@ -475,15 +486,17 @@ def check_workdir(workdir):
 
 def write_output_apk(apk, out_apk, dex_name, new_dex, extension_dex=None,
                      extension_name=None):
-    """Copy every entry of apk, swap in the patched dex and append the
-    extension dex. The result is built in a sibling temp file and renamed
-    over out_apk only on success, so a failed run never leaves a partial or
-    half-merged APK at the output path."""
+    """Copy every entry of apk (stripping stale JAR signature files), swap in
+    the patched dex and append the extension dex. The result is built in a
+    sibling temp file and renamed over out_apk only on success, so a failed run
+    never leaves a partial or half-merged APK at the output path."""
     tmp_out = "%s.partial-%d" % (out_apk, os.getpid())
     try:
         with zipfile.ZipFile(apk) as zin, \
                 zipfile.ZipFile(tmp_out, "w", zipfile.ZIP_DEFLATED) as zout:
             for item in zin.infolist():
+                if SIG_ENTRY_RE.match(item.filename):
+                    continue
                 if item.filename == dex_name:
                     with open(new_dex, "rb") as fh:
                         zout.writestr(item.filename, fh.read())
@@ -558,8 +571,9 @@ def patch(apk, out_apk, profile, workdir, baksmali_jar, smali_jar,
     run(smali_prefix("smali", smali_jar) + ["a", ddir, "-o", new_dex])
 
     # 6. Repack: copy every entry, swap the patched dex, append extension dex.
+    next_dex_num = max((_dex_index(d) for d, _ in dexes), default=1) + 1
     write_output_apk(apk, out_apk, dex_name, new_dex, extension_dex,
-                     "classes%d.dex" % (len(dexes) + 1))
+                     "classes%d.dex" % next_dex_num)
     return {"patched_dex": dex_name, "out": out_apk,
             "extension_dex": extension_dex}
 

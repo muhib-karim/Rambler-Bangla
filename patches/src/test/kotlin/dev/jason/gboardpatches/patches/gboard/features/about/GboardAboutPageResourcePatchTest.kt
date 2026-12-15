@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.patches.gboard.features.about
 
 import dev.jason.gboardpatches.patches.gboard.shared.ANDROID_NS
 import dev.jason.gboardpatches.patches.gboard.shared.childElements
+import dev.jason.gboardpatches.patches.shared.Constants.COMPATIBILITY_GBOARD
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_REPOSITORY_URL
@@ -214,6 +215,174 @@ class GboardAboutPageResourcePatchTest {
     }
 
     @Test
+    fun `authentic v40_15 flat rows with reversed order old metadata and stale intent fields are normalized`() {
+        val document = parse(readFixture())
+        val screen = document.documentElement
+
+        fun addLegacyFlatRow(key: String, title: String, summary: String, withStaleComponentIntent: Boolean = false) {
+            val row = document.createElement(ABOUT_PREFERENCE_CLASS).apply {
+                setAttributeNS(ANDROID_NS, "android:key", key)
+                setAttributeNS(ANDROID_NS, "android:title", title)
+                setAttributeNS(ANDROID_NS, "android:summary", summary)
+            }
+            if (withStaleComponentIntent) {
+                val intent = document.createElement("intent").apply {
+                    setAttributeNS(ANDROID_NS, "android:action", "dev.abotmaker.old.ACTION")
+                    setAttributeNS(ANDROID_NS, "android:targetPackage", "com.old.pkg")
+                    setAttributeNS(ANDROID_NS, "android:targetClass", "com.old.Activity")
+                }
+                val extra = document.createElement("extra").apply {
+                    setAttributeNS(ANDROID_NS, "android:name", "legacy")
+                    setAttributeNS(ANDROID_NS, "android:value", "1")
+                }
+                intent.appendChild(extra)
+                row.appendChild(intent)
+            }
+            screen.appendChild(row)
+        }
+
+        // Authentic v40.15 order had author before patch_version, plus stale titles/summaries.
+        addLegacyFlatRow("gboard_about_author", "Legacy Author", "Old Author Name", withStaleComponentIntent = true)
+        addLegacyFlatRow("gboard_about_patch_version", "Legacy Version", "40.15.0-old")
+        addLegacyFlatRow(ABOUT_BUY_ME_A_COFFEE_KEY, "Old Donate", "Old summary")
+        addLegacyFlatRow(ABOUT_APP_UPDATES_KEY, "Old Updates", "Old updates summary")
+
+        applyGboardAboutPagePatch(document, targetPackage = "com.aidev2024.ramblerbangla")
+
+        assertEquals(5, screen.childElements().count())
+        val category = ramblerCategory(document)
+        assertRamblerCategory(category, fullOrder)
+        val rows = category.childElements().toList()
+        assertAboutRow(
+            element = rows[0],
+            key = "gboard_about_patch_version",
+            title = "Patch Version",
+            summary = GBOARD_PATCH_VERSION,
+            intentUrl = GBOARD_PATCH_REPOSITORY_URL,
+        )
+        assertAboutRow(
+            element = rows[1],
+            key = "gboard_about_author",
+            title = "Author",
+            summary = GBOARD_PATCH_AUTHOR,
+            intentUrl = GBOARD_PATCH_AUTHOR_URL,
+        )
+        assertAboutSectionRow(
+            element = rows[2],
+            key = ABOUT_APP_UPDATES_KEY,
+            title = "App updates",
+            summary = "Check GitHub Releases for a newer version",
+            action = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS",
+            targetPackage = "com.aidev2024.ramblerbangla",
+            targetClass = ABOUT_APP_UPDATES_TARGET_CLASS,
+            extraName = "section",
+            extraValue = "updates",
+        )
+        assertAboutRow(
+            element = rows[3],
+            key = ABOUT_BUY_ME_A_COFFEE_KEY,
+            title = "Buy Me a Coffee",
+            summary = "Support Rambler Bangla development",
+            intentUrl = GBOARD_PATCH_SUPPORT_URL,
+        )
+    }
+
+    @Test
+    fun `reapplying with null or blank targetPackage removes stale targetPackage attribute`() {
+        val document = parse(readFixture())
+
+        applyGboardAboutPagePatch(document, targetPackage = "com.aidev2024.ramblerbangla")
+        val beforeIntent = ramblerCategory(document).childElements().toList()[2]
+            .childElements("intent").single()
+        assertEquals("com.aidev2024.ramblerbangla", androidAttribute(beforeIntent, "targetPackage"))
+
+        applyGboardAboutPagePatch(document, targetPackage = null)
+        val afterNullIntent = ramblerCategory(document).childElements().toList()[2]
+            .childElements("intent").single()
+        assertEquals(null, androidAttribute(afterNullIntent, "targetPackage"))
+
+        applyGboardAboutPagePatch(document, targetPackage = "com.aidev2024.ramblerbangla")
+        applyGboardAboutPagePatch(document, targetPackage = "   ")
+        val afterBlankIntent = ramblerCategory(document).childElements().toList()[2]
+            .childElements("intent").single()
+        assertEquals(null, androidAttribute(afterBlankIntent, "targetPackage"))
+    }
+
+    @Test
+    fun `wrong-tag category and duplicate wrong-tag rows are replaced and deduplicated`() {
+        val document = parse(readFixture())
+        val screen = document.documentElement
+
+        val wrongCategory = document.createElement("Preference").apply {
+            setAttributeNS(ANDROID_NS, "android:key", ABOUT_RAMBLER_CATEGORY_KEY)
+            setAttributeNS(ANDROID_NS, "android:title", "Wrong Tag")
+        }
+        val wrongAuthor = document.createElement("Preference").apply {
+            setAttributeNS(ANDROID_NS, "android:key", "gboard_about_author")
+            setAttributeNS(ANDROID_NS, "android:title", "Stale Wrong Tag Author")
+        }
+        val dupPatchVersion1 = document.createElement("Preference").apply {
+            setAttributeNS(ANDROID_NS, "android:key", "gboard_about_patch_version")
+        }
+        val dupPatchVersion2 = document.createElement(ABOUT_PREFERENCE_CLASS).apply {
+            setAttributeNS(ANDROID_NS, "android:key", "gboard_about_patch_version")
+        }
+        screen.appendChild(wrongCategory)
+        screen.appendChild(wrongAuthor)
+        screen.appendChild(dupPatchVersion1)
+        screen.appendChild(dupPatchVersion2)
+
+        applyGboardAboutPagePatch(document)
+
+        assertEquals(5, screen.childElements().count())
+        val category = ramblerCategory(document)
+        assertRamblerCategory(category, fullOrder)
+        (fullOrder + ABOUT_RAMBLER_CATEGORY_KEY).forEach { key ->
+            val count = document.documentElement.getElementsByTagName("*").let { nodes ->
+                (0 until nodes.length).count { index ->
+                    androidAttribute(nodes.item(index) as Element, "key") == key
+                }
+            }
+            assertEquals("Expected single element for key $key", 1, count)
+        }
+    }
+
+    @Test
+    fun `non-last version anchor places Rambler category directly after version row`() {
+        val document = parse(readFixture())
+        val screen = document.documentElement
+        val trailingStock = document.createElement("Preference").apply {
+            setAttributeNS(ANDROID_NS, "android:key", "trailing_stock_row")
+            setAttributeNS(ANDROID_NS, "android:title", "Trailing Stock")
+        }
+        screen.appendChild(trailingStock)
+
+        applyGboardAboutPagePatch(document)
+        // Insert whitespace text node between version row and category to verify element-sibling check
+        val category = ramblerCategory(document)
+        screen.insertBefore(document.createTextNode("\n    "), category)
+        val snapshot = screen.cloneNode(true)
+        applyGboardAboutPagePatch(document)
+
+        val children = screen.childElements().toList()
+        assertEquals(6, children.size)
+        assertEquals(ABOUT_VERSION_KEY_REF, androidAttribute(children[3], "key"))
+        assertEquals(ABOUT_RAMBLER_CATEGORY_KEY, androidAttribute(children[4], "key"))
+        assertEquals("trailing_stock_row", androidAttribute(children[5], "key"))
+        assertTrue(
+            "Whitespace between version row and category must not churn DOM on reapply",
+            snapshot.isEqualNode(screen),
+        )
+    }
+
+    @Test
+    fun `about page patch declares Gboard target compatibility`() {
+        val compatibility = checkNotNull(gboardAboutPageResourcePatch.compatibility)
+        assertEquals(1, compatibility.size)
+        assertTrue(compatibility.single() === COMPATIBILITY_GBOARD)
+    }
+
+    @Test
     fun `morphe sanitized 1853 version key remains the exact insertion anchor`() {
         val sanitized = String(readFixture(), StandardCharsets.UTF_8)
             .replace("@string/APKTOOL_RENAMED_", "@string/string_")
@@ -380,8 +549,12 @@ class GboardAboutPageResourcePatchTest {
 
         val intents = element.childElements("intent").toList()
         assertEquals(1, intents.size)
-        assertEquals("android.intent.action.VIEW", androidAttribute(intents.single(), "action"))
-        assertEquals(intentUrl, androidAttribute(intents.single(), "data"))
+        val intent = intents.single()
+        assertEquals("android.intent.action.VIEW", androidAttribute(intent, "action"))
+        assertEquals(intentUrl, androidAttribute(intent, "data"))
+        assertEquals(null, androidAttribute(intent, "targetPackage"))
+        assertEquals(null, androidAttribute(intent, "targetClass"))
+        assertTrue(intent.childElements("extra").toList().isEmpty())
     }
 
     private fun assertAboutSectionRow(

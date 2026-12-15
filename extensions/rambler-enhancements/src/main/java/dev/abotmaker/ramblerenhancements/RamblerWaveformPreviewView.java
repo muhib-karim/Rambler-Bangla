@@ -36,7 +36,12 @@ final class RamblerWaveformPreviewView extends View {
     private final Runnable frameTicker = new Runnable() {
         @Override
         public void run() {
-            if (!animating || !isAttachedToWindow()) {
+            if (!animating
+                    || !isAttachedToWindow()
+                    || getWindowVisibility() != View.VISIBLE
+                    || getVisibility() != View.VISIBLE
+                    || !isShown()) {
+                animating = false;
                 return;
             }
             invalidate();
@@ -91,9 +96,7 @@ final class RamblerWaveformPreviewView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        animating = true;
-        lastNanos = SystemClock.elapsedRealtimeNanos();
-        postOnAnimation(frameTicker);
+        updateAnimationState();
     }
 
     @Override
@@ -101,6 +104,50 @@ final class RamblerWaveformPreviewView extends View {
         animating = false;
         removeCallbacks(frameTicker);
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != View.VISIBLE || !isShown()) {
+            animating = false;
+            removeCallbacks(frameTicker);
+        } else {
+            updateAnimationState();
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility != View.VISIBLE || !isShown()) {
+            animating = false;
+            removeCallbacks(frameTicker);
+        } else {
+            updateAnimationState();
+        }
+    }
+
+    private void updateAnimationState() {
+        boolean shouldAnimate = isAttachedToWindow()
+                && getWindowVisibility() == View.VISIBLE
+                && getVisibility() == View.VISIBLE
+                && isShown();
+        if (shouldAnimate) {
+            if (!animating) {
+                animating = true;
+                lastNanos = SystemClock.elapsedRealtimeNanos();
+                removeCallbacks(frameTicker);
+                postOnAnimation(frameTicker);
+            }
+        } else {
+            animating = false;
+            removeCallbacks(frameTicker);
+        }
+    }
+
+    boolean isAnimatingForTesting() {
+        return animating;
     }
 
     @Override

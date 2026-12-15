@@ -254,7 +254,10 @@ internal fun MutableMethod.indexOfFirstConst4LiteralFollowedByIfEqz(literal: Int
 internal fun MutableMethod.indexOfFirstInstructionWritingRegister(register: Int): Int {
     val instructions = implementation?.instructions ?: return -1
     return instructions.indexOfFirst { instruction ->
-        (instruction as? OneRegisterInstruction)?.registerA == register
+        instruction is OneRegisterInstruction &&
+            instruction.opcode.setsRegister() &&
+            (instruction.registerA == register ||
+                (instruction.opcode.setsWideRegister() && instruction.registerA + 1 == register))
     }
 }
 

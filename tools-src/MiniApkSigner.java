@@ -19,6 +19,10 @@ public class MiniApkSigner {
       try (FileInputStream in = new FileInputStream(a[1])) { ks.load(in, a[2].toCharArray()); }
       PrivateKey key = (PrivateKey) ks.getKey(a[3], a[4].toCharArray());
       X509Certificate cert = (X509Certificate) ks.getCertificate(a[3]);
+      if (key == null || cert == null) {
+        System.err.println("error: alias '" + a[3] + "' missing private key or certificate in " + a[1]);
+        System.exit(1);
+      }
       ApkSigner.SignerConfig sc = new ApkSigner.SignerConfig.Builder(
           "CERT", key, Collections.singletonList(cert)).build();
       new ApkSigner.Builder(Collections.singletonList(sc))
@@ -36,7 +40,7 @@ public class MiniApkSigner {
         for (byte b : d) sb.append(String.format("%02x", b));
         System.out.println("signer sha256=" + sb + " subject=" + c.getSubjectX500Principal());
       }
-      for (ApkVerifier.IssueWithParams e : r.getErrors()) System.out.println("error: " + e);
+      for (ApkVerifier.IssueWithParams e : r.getAllErrors()) System.err.println("error: " + e);
       if (!r.isVerified()) System.exit(1);
     } else {
       System.err.println("usage: MiniApkSigner sign <ks> <storepass> <alias> <keypass> <in> <out> | verify <apk>");

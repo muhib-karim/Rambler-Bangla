@@ -211,12 +211,6 @@ patches {
     }
 }
 
-kotlin {
-    compilerOptions {
-        freeCompilerArgs.add("-Xcontext-parameters")
-    }
-}
-
 sourceSets.named("main") {
     java.srcDir(generatedPatchInfoDir)
     java.srcDir(generatedVersionBindingsDir)

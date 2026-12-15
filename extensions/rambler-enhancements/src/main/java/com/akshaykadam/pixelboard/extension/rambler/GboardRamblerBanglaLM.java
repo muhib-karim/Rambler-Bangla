@@ -1926,9 +1926,11 @@ public final class GboardRamblerBanglaLM {
                     vocabOffsets[0] = 0;
                     for (int i = 0; i < vlen; i++) {
                         byte b = rawVocab[i];
-                        if (b == '\n' && wIdx + 1 < vc) {
-                            vocabOffsets[++wIdx] = writePos;
-                        } else {
+                        if (b == '\n') {
+                            if (wIdx + 1 < vc) {
+                                vocabOffsets[++wIdx] = writePos;
+                            }
+                        } else if (b != '\r') {
                             rawVocab[writePos++] = b;
                         }
                     }

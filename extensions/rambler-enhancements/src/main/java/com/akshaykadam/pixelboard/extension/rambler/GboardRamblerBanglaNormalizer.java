@@ -760,6 +760,7 @@ public final class GboardRamblerBanglaNormalizer {
 
                 // Check for hyphenated enclitic immediately following this Bengali word (Bengali OR stray Latin -i/-o/-e)
                 if (end + 1 < len && isHyphenOrDash(text.charAt(end))) {
+                    char dashCh = text.charAt(end);
                     char nextCh = text.charAt(end + 1);
                     if (isBengaliWordChar(nextCh)) {
                         int sufEnd = end + 2;
@@ -770,11 +771,11 @@ public final class GboardRamblerBanglaNormalizer {
                         // Repair "<Bengali>-আই" -> "<Bengali>-ই" (from misconverted "-i")
                         if ("\u0986\u0987".equals(suffix)) {
                             suffix = "\u0987";
-                        } else {
+                        } else if (!userDictWords.contains(suffix)) {
                             String fixedSuffix = SPELLING_FIXES.get(suffix);
                             if (fixedSuffix != null) {
                                 suffix = fixedSuffix;
-                            } else {
+                            } else if (!GboardRamblerLoanSpell.isKnownLoanOutput(suffix)) {
                                 suffix = GboardRamblerBanglaLexicon.correctWord(suffix);
                             }
                         }
@@ -792,22 +793,21 @@ public final class GboardRamblerBanglaNormalizer {
                                                 || isGuaranteedJoin(word, suffix)))) {
                             sb.append(word).append(suffix);
                         } else {
-                            sb.append(word).append(text.charAt(end)).append(suffix);
+                            sb.append(word).append(dashCh).append(suffix);
                         }
                         i = sufEnd;
                         continue;
-                    } else if ((nextCh == 'i' || nextCh == 'I' || nextCh == 'o' || nextCh == 'O'
-                            || nextCh == 'e' || nextCh == 'E')
+                    } else if ((dashCh == '-' || dashCh == '\u2010' || dashCh == '\u2011')
+                            && (nextCh == 'i' || nextCh == 'o' || nextCh == 'e')
                             && (end + 2 >= len || !Character.isLetter(text.charAt(end + 2)))) {
-                        // Failsafe repair for stray Latin enclitic after Bengali (e.g. "সব-i" -> "সবই", "বাংলা-o" -> "বাংলা-ও")
-                        char lo = Character.toLowerCase(nextCh);
-                        if (lo == 'i') {
+                        // Failsafe repair for stray lowercase Latin enclitic after Bengali hyphen (e.g. "সব-i" -> "সবই", "বাংলা-o" -> "বাংলা-ও")
+                        if (nextCh == 'i') {
                             if (JOIN_ENCLITIC_I_BASES.contains(word)) {
                                 sb.append(word).append('\u0987');
                             } else {
                                 sb.append(word).append("-\u0987");
                             }
-                        } else if (lo == 'o') {
+                        } else if (nextCh == 'o') {
                             sb.append(word).append("-\u0993");
                         } else {
                             sb.append(word).append("-\u098f");
@@ -1197,7 +1197,8 @@ public final class GboardRamblerBanglaNormalizer {
             return null;
         }
         boolean endsCons = (last >= '\u0995' && last <= '\u09b9')
-                || last == '\u09dc' || last == '\u09dd' || last == '\u09df';
+                || last == '\u09dc' || last == '\u09dd' || last == '\u09df'
+                || last == '\u09bc';
         boolean endsVowelOrSign = (last >= '\u09be' && last <= '\u09cc')
                 || (last >= '\u0985' && last <= '\u0994')
                 || last == '\u09d7';

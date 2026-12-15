@@ -4,6 +4,12 @@ import android.content.Context;
 import android.preference.PreferenceManager;
 import android.view.View;
 
+import java.lang.reflect.Method;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
+
 
 /**
  * Keeps Gboard's emoji fast-access row mounted while the keyboard itself stays on screen, and lets
@@ -28,6 +34,25 @@ public final class GboardEmojiFastAccessRowRuntime {
      */
     private static final String GBOARD_PREFERENCES_CLASS = "qvt";
 
+    private static final class PreferencesHandles {
+        static final PreferencesHandles MISSING = new PreferencesHandles(null, null);
+
+        final Method getInstance;
+        final Method getBoolean;
+
+        PreferencesHandles(Method getInstance, Method getBoolean) {
+            this.getInstance = getInstance;
+            this.getBoolean = getBoolean;
+        }
+
+        boolean isAvailable() {
+            return getInstance != null && getBoolean != null;
+        }
+    }
+
+    private static final Map<ClassLoader, PreferencesHandles> HANDLES_BY_LOADER =
+            new WeakHashMap<ClassLoader, PreferencesHandles>();
+
     private GboardEmojiFastAccessRowRuntime() {
     }
 
@@ -49,7 +74,7 @@ public final class GboardEmojiFastAccessRowRuntime {
         }
         try {
             ((AutoCloseable) rowController).close();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             // A failing stock collapse must never break keyboard teardown.
         }
     }
@@ -91,6 +116,9 @@ public final class GboardEmojiFastAccessRowRuntime {
         if (stored != null) {
             return stored;
         }
+        if (!GboardPatchesSettings.isUserUnlocked(context)) {
+            return false;
+        }
         try {
             return PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean(ALL_APPS_PREFERENCE_KEY, false);
@@ -99,18 +127,62 @@ public final class GboardEmojiFastAccessRowRuntime {
         }
     }
 
-    private static Boolean readFromGboardPreferences(Context context) {
+    static void resetCacheForTest() {
+        synchronized (HANDLES_BY_LOADER) {
+            HANDLES_BY_LOADER.clear();
+        }
+    }
+
+    private static PreferencesHandles resolveHandles(Context context) {
+        ClassLoader loader = null;
         try {
-            Class<?> preferencesClass = Class.forName(GBOARD_PREFERENCES_CLASS);
-            Object preferences = preferencesClass
-                .getMethod("I", Context.class)
-                .invoke(null, context);
+            loader = context.getClassLoader();
+        } catch (Throwable ignored) {
+            loader = null;
+        }
+        synchronized (HANDLES_BY_LOADER) {
+            PreferencesHandles cached = HANDLES_BY_LOADER.get(loader);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        PreferencesHandles resolved = lookupHandles(loader);
+        synchronized (HANDLES_BY_LOADER) {
+            PreferencesHandles existing = HANDLES_BY_LOADER.get(loader);
+            if (existing != null) {
+                return existing;
+            }
+            HANDLES_BY_LOADER.put(loader, resolved);
+            return resolved;
+        }
+    }
+
+    private static PreferencesHandles lookupHandles(ClassLoader loader) {
+        try {
+            Class<?> preferencesClass = loader != null
+                    ? Class.forName(GBOARD_PREFERENCES_CLASS, false, loader)
+                    : Class.forName(GBOARD_PREFERENCES_CLASS);
+            Method getInstance = preferencesClass.getMethod("I", Context.class);
+            Method getBoolean = preferencesClass.getMethod("k", String.class, boolean.class);
+            getInstance.setAccessible(true);
+            getBoolean.setAccessible(true);
+            return new PreferencesHandles(getInstance, getBoolean);
+        } catch (Throwable ignored) {
+            return PreferencesHandles.MISSING;
+        }
+    }
+
+    private static Boolean readFromGboardPreferences(Context context) {
+        PreferencesHandles handles = resolveHandles(context);
+        if (!handles.isAvailable()) {
+            return null;
+        }
+        try {
+            Object preferences = handles.getInstance.invoke(null, context);
             if (preferences == null) {
                 return null;
             }
-            Object value = preferencesClass
-                .getMethod("k", String.class, boolean.class)
-                .invoke(preferences, ALL_APPS_PREFERENCE_KEY, false);
+            Object value = handles.getBoolean.invoke(preferences, ALL_APPS_PREFERENCE_KEY, false);
             return value instanceof Boolean ? (Boolean) value : null;
         } catch (Throwable ignored) {
             return null;

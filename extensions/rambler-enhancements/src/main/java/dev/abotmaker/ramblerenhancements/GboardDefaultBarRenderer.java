@@ -81,6 +81,9 @@ final class GboardDefaultBarRenderer {
         float bandHeight = Math.min(heightPx * 0.42f, 10.0f * density);
         float corner = bandHeight * 0.5f;
         float fullWidth = widthPx - 8.0f * density;
+        if (fullWidth <= 4.0f) {
+            return false;
+        }
         float minWidth = Math.min(fullWidth, 26.0f * density);
         float growth = processing ? 0.55f : (0.18f + 0.82f * level);
         float bandWidth = Math.max(minWidth, fullWidth * growth);
@@ -92,7 +95,7 @@ final class GboardDefaultBarRenderer {
         // Feathered ends, the way the AGSL bar fades in and out instead of stopping hard.
         float feather = Math.max(2.0f, Math.min(bandWidth * 0.18f, 16.0f * density));
         int clear = withAlpha(base, 0);
-        float edge = feather / Math.max(1.0f, bandWidth);
+        float edge = Math.min(0.45f, feather / Math.max(1.0f, bandWidth));
         int alphaByte = Math.round(255.0f * alpha);
         if (cachedShader == null
                 || cachedGradient != gradient

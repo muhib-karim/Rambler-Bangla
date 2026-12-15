@@ -71,11 +71,11 @@ val ramblerBanglaLiteScriptPatch = bytecodePatch(
 val ramblerBanglaPhoneticEnginePatch = bytecodePatch(
     name = "Rambler Bangla Phonetic & Multilingual Engine",
     description = "Full 3-mode Bangla / Mixed / English voice typing & post-ASR Bengali orthography " +
-        "engine: live Gemini Rambler+ Bangla Academy script prompting, 150,230-word BD lexicon, " +
+        "engine: live Gemini Rambler+ Bangla Academy script prompting, 150,887-word BD lexicon, " +
         "20,607 CMU-validated Aksharantar English→Bengali loanwords, 25,074 Shift-free Banglish " +
-        "words, RBLM v3 Context LM (160k bigrams, 64k skip-bigrams, 104k trigrams, 1,663 compound " +
-        "merges, 42 BanglaBERT-calibrated zero-FP confusables), Pure-Java RBCS v1 Code-Switch & " +
-        "RBPN v1 Auto-Punctuation CRFs, Spoken Bangla ITN, Spoken Edit Commands, protected spans " +
+        "words, RBLM v5 Context LM (160k bigrams, 64k skip-bigrams, 112k trigrams, 1,809 compound " +
+        "merges, 116 BanglaBERT-calibrated zero-FP confusables), Pure-Java RBCS v2 Code-Switch & " +
+        "RBPN v2 Auto-Punctuation CRFs, Spoken Bangla ITN, Spoken Edit Commands, protected spans " +
         "(#hashtags, @handles, URLs, emails, times), Unicode NFC normalization, fail-closed " +
         "sensitive-field bypass, and native Settings toggles. Verified on Gboard 18.5.4.",
     default = true,

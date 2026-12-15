@@ -557,7 +557,7 @@ public final class RamblerAtMentionStore {
                     }
                 }
                 if (j < len && text.charAt(j) == '/') {
-                    // Multi-segment filesystem/URL path (e.g. /home/ubuntu): skip the whole run.
+                    // Multi-segment filesystem/URL path (e.g. /home/user): skip the whole run.
                     i = skipUrlRun(text, j);
                     continue;
                 }

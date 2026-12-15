@@ -184,7 +184,10 @@ def validate_benchmark(cases, eval_items=None):
             errors.append("%s: must_contain must be list of non-empty strings" % cid)
         if not isinstance(mnc, list) or not all(isinstance(x, str) and x for x in mnc):
             errors.append("%s: must_not_contain must be list of non-empty strings" % cid)
-        if not isinstance(min_ratio, (int, float)) or not (0.5 <= float(min_ratio) <= 1.0):
+        if (
+            not (isinstance(min_ratio, (int, float)) and not isinstance(min_ratio, bool))
+            or not (0.5 <= float(min_ratio) <= 1.0)
+        ):
             errors.append("%s: min_word_ratio out of [0.5, 1.0]: %r" % (cid, min_ratio))
 
         key = (mode, inp)

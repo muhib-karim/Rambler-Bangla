@@ -5,48 +5,51 @@
 # 3. End-to-end patch + wiring check
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-: "${TOOLS_DIR:=./tools}"
+: "${TOOLS_DIR:=$ROOT/tools}"
 source "$TOOLS_DIR/tool-env.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
 check() { if [ "$1" -eq 0 ]; then ok "$2"; else bad "$2"; fi }
 
 echo "== 1. policy unit tests"
-mkdir -p /tmp/policy-build
-javac -d /tmp/policy-build \
+mkdir -p "$WORK/policy-build"
+javac -d "$WORK/policy-build" \
   "$ROOT"/extension-src/com/akshaykadam/pixelboard/extension/ramblerlite/*.java \
   "$ROOT"/tests/src/com/akshaykadam/pixelboard/extension/ramblerlite/*.java \
-  && java -cp /tmp/policy-build \
+  && java -cp "$WORK/policy-build" \
   com.akshaykadam.pixelboard.extension.ramblerlite.GboardRamblerLiteScriptRuntimeTest
 check $? "policy unit tests (51 assertions)"
 
 echo "== 2. fixture build"
-bash "$ROOT/fixtures/build_fixture.sh" >/tmp/fixture-build.log 2>&1
+bash "$ROOT/fixtures/build_fixture.sh" >"$WORK/fixture-build.log" 2>&1
 check $? "fixture APK builds (smali + d8 + aapt2 + sign)"
 
 echo "== 3. end-to-end patch"
 python3 "$ROOT/standalone-patcher/dex_patch.py" analyze \
   --apk "$ROOT/fixtures/out/fixture-stock.apk" \
   --profile "$ROOT/fixtures/fixture-profile.json" \
-  --workdir /tmp/t-analyze >/tmp/t-analyze.json 2>&1
+  --workdir "$WORK/t-analyze" >"$WORK/t-analyze.json" 2>&1
 check $? "analyze resolves anchors and fingerprints"
-grep -q '"hinglish_override_rule": \[' /tmp/t-analyze.json \
+grep -q '"hinglish_override_rule": \[' "$WORK/t-analyze.json" \
   && python3 -c "
-import json
-r = json.load(open('/tmp/t-analyze.json'))
+import json, sys
+with open(sys.argv[1], encoding='utf-8') as fh:
+    r = json.load(fh)
 assert r['fingerprint_hits']['hinglish_override_rule'], 'no rule hit'
 assert r['fingerprint_hits']['lite_cleanup_prompt'], 'no prompt hit'
-" ; check $? "analyze reports both fingerprint hits"
+" "$WORK/t-analyze.json" ; check $? "analyze reports both fingerprint hits"
 
 python3 "$ROOT/standalone-patcher/dex_patch.py" patch \
   --apk "$ROOT/fixtures/out/fixture-stock.apk" \
   --out "$ROOT/fixtures/out/fixture-patched.apk" \
   --profile "$ROOT/fixtures/fixture-profile.json" \
-  --workdir /tmp/t-patch >/tmp/t-patch.json 2>&1
+  --workdir "$WORK/t-patch" >"$WORK/t-patch.json" 2>&1
 check $? "patch applies on matching fixture"
 
-rm -rf /tmp/t-dis && mkdir -p /tmp/t-dis && cd /tmp/t-dis
+rm -rf "$WORK/t-dis" && mkdir -p "$WORK/t-dis" && cd "$WORK/t-dis"
 unzip -o -q "$ROOT/fixtures/out/fixture-patched.apk" classes.dex
 java -cp "$SMALI_CP" org.jf.baksmali.Main d classes.dex -o dis 2>/dev/null
 grep -q 'selectHinglishOverrideRule' dis/kfd.smali; check $? "hook B (override rule) present"
@@ -62,40 +65,40 @@ python3 "$ROOT/standalone-patcher/dex_patch.py" patch \
   --out "$ROOT/fixtures/out/fixture-patched-ext.apk" \
   --profile "$ROOT/fixtures/fixture-profile.json" \
   --extension-dex "$ROOT/fixtures/out/classes2.dex" \
-  --workdir /tmp/t-patch-ext >/dev/null 2>&1
+  --workdir "$WORK/t-patch-ext" >/dev/null 2>&1
 unzip -l "$ROOT/fixtures/out/fixture-patched-ext.apk" | grep -q 'classes3.dex'
 check $? "--extension-dex merge adds classes3.dex"
 
 echo "== 4. fail-closed negative tests"
-python3 - "$ROOT" <<'PYEOF'
-import json, sys
-p = json.load(open(sys.argv[1] + '/fixtures/fixture-profile.json'))
+python3 - "$ROOT" "$WORK" <<'PYEOF'
+import json, os, sys
+with open(os.path.join(sys.argv[1], 'fixtures', 'fixture-profile.json'), encoding='utf-8') as fh:
+    p = json.load(fh)
 p['fingerprints']['hinglish_override_rule']['sha256'] = '0' * 64
-json.dump(p, open('/tmp/t-bad-profile.json', 'w'))
+with open(os.path.join(sys.argv[2], 't-bad-profile.json'), 'w', encoding='utf-8') as fh:
+    json.dump(p, fh)
 PYEOF
 python3 "$ROOT/standalone-patcher/dex_patch.py" patch \
-  --apk "$ROOT/fixtures/out/fixture-stock.apk" --out /tmp/t-should-not-exist.apk \
-  --profile /tmp/t-bad-profile.json --workdir /tmp/t-neg1 >/tmp/t-neg1.log 2>&1
-[ $? -eq 2 ] && [ ! -f /tmp/t-should-not-exist.apk ]
+  --apk "$ROOT/fixtures/out/fixture-stock.apk" --out "$WORK/t-should-not-exist.apk" \
+  --profile "$WORK/t-bad-profile.json" --workdir "$WORK/t-neg1" >"$WORK/t-neg1.log" 2>&1
+[ $? -eq 2 ] && [ ! -f "$WORK/t-should-not-exist.apk" ]
 check $? "wrong fingerprint aborts with no output APK"
 
 # tampered fixture: change one char of the stock rule in smali, rebuild, expect abort
-rm -rf /tmp/t-tamper && cp -r "$ROOT/fixtures/src" /tmp/t-tamper
-sed -i 's/Hinglish Override/Xinglish Override/' /tmp/t-tamper/kfd.smali
-java -cp "$SMALI_CP" org.jf.smali.Main a /tmp/t-tamper -o /tmp/t-tampered.dex
-cd /tmp && cp "$ROOT/fixtures/out/fixture-stock.apk" /tmp/t-tampered.apk \
-  && zip -q /tmp/t-tampered.apk /tmp/t-tampered.dex 2>/dev/null
-cd /tmp && mkdir -p z && cd z && rm -f classes.dex && unzip -o -q /tmp/t-tampered.apk classes.dex \
-  && cp /tmp/t-tampered.dex classes.dex && zip -q /tmp/t-tampered.apk classes.dex && cd "$ROOT"
+rm -rf "$WORK/t-tamper" && cp -r "$ROOT/fixtures/src" "$WORK/t-tamper"
+sed -i 's/Hinglish Override/Xinglish Override/' "$WORK/t-tamper/kfd.smali"
+java -cp "$SMALI_CP" org.jf.smali.Main a "$WORK/t-tamper" -o "$WORK/t-tampered.dex"
+cp "$ROOT/fixtures/out/fixture-stock.apk" "$WORK/t-tampered.apk"
+mkdir -p "$WORK/z" && ( cd "$WORK/z" && cp "$WORK/t-tampered.dex" classes.dex && zip -q "$WORK/t-tampered.apk" classes.dex )
 python3 "$ROOT/standalone-patcher/dex_patch.py" patch \
-  --apk /tmp/t-tampered.apk --out /tmp/t-should-not-exist2.apk \
-  --profile "$ROOT/fixtures/fixture-profile.json" --workdir /tmp/t-neg2 >/tmp/t-neg2.log 2>&1
-[ $? -eq 2 ] && [ ! -f /tmp/t-should-not-exist2.apk ]
+  --apk "$WORK/t-tampered.apk" --out "$WORK/t-should-not-exist2.apk" \
+  --profile "$ROOT/fixtures/fixture-profile.json" --workdir "$WORK/t-neg2" >"$WORK/t-neg2.log" 2>&1
+[ $? -eq 2 ] && [ ! -f "$WORK/t-should-not-exist2.apk" ]
 check $? "tampered stock string aborts with no output APK"
 
 python3 "$ROOT/standalone-patcher/dex_patch.py" patch \
-  --apk "$ROOT/fixtures/out/fixture-patched.apk" --out /tmp/t-double.apk \
-  --profile "$ROOT/fixtures/fixture-profile.json" --workdir /tmp/t-neg3 >/tmp/t-neg3.log 2>&1
+  --apk "$ROOT/fixtures/out/fixture-patched.apk" --out "$WORK/t-double.apk" \
+  --profile "$ROOT/fixtures/fixture-profile.json" --workdir "$WORK/t-neg3" >"$WORK/t-neg3.log" 2>&1
 [ $? -eq 2 ]; check $? "re-patching an already patched build aborts (idempotency guard)"
 
 echo "== 5. APK parse + signature validation"
@@ -103,8 +106,8 @@ java -cp "$TOOLS_DIR/apksig-8.3.0.jar:$TOOLS_DIR/classes" MiniApkSigner sign \
   "$ROOT/fixtures/out/fixture-debug.keystore" fixture-only fixture fixture-only \
   "$ROOT/fixtures/out/fixture-patched.apk" "$ROOT/fixtures/out/fixture-patched-signed.apk" >/dev/null
 java -cp "$TOOLS_DIR/apksig-8.3.0.jar:$TOOLS_DIR/classes" MiniApkSigner verify \
-  "$ROOT/fixtures/out/fixture-patched-signed.apk" | tee /tmp/t-verify.log
-grep -q 'verified=true' /tmp/t-verify.log && grep -q 'v2=true' /tmp/t-verify.log
+  "$ROOT/fixtures/out/fixture-patched-signed.apk" | tee "$WORK/t-verify.log"
+grep -q 'verified=true' "$WORK/t-verify.log" && grep -q 'v2=true' "$WORK/t-verify.log"
 check $? "patched+resigned fixture passes APK Signature Scheme v2 verification"
 python3 - "$ROOT" <<'PYEOF'
 import sys
@@ -128,7 +131,7 @@ echo "== 6. identity-rename round-trip (astral label)"
 # that strict parsers read back exactly. On the pre-fix pool code, aapt2 logs
 # "Bad string block" and reads an empty label, and androguard raises
 # ResParserError ("UTF-16 String is not null terminated").
-RT=/tmp/t-rename && rm -rf "$RT" && mkdir -p "$RT"
+RT="$WORK/t-rename" && rm -rf "$RT" && mkdir -p "$RT"
 ASTRAL_LABEL='Rambler 🎬'
 sed 's/android:label="BengaliPatchFixture"/android:label="PixelBoard"/' \
   "$ROOT/fixtures/AndroidManifest.xml" > "$RT/manifest-label.xml"
@@ -145,9 +148,10 @@ python3 "$ROOT/rename/rename_apk.py" \
   >/dev/null 2>&1 \
   && python3 -c "
 import json, sys
-r = json.load(open('$RT/report.json'))
+with open(sys.argv[2], encoding='utf-8') as fh:
+    r = json.load(fh)
 assert r['steps']['manifest'].get('PixelBoard') == sys.argv[1], r['steps']
-" "$ASTRAL_LABEL"
+" "$ASTRAL_LABEL" "$RT/report.json"
 check $? "rename_apk round-trip applies the astral label"
 
 "$TOOLS_DIR/aapt2-extract/aapt2" dump badging "$RT/renamed.apk" 2>/dev/null \
@@ -169,10 +173,10 @@ check $? "androguard parses renamed APK and reads the exact label"
 # verify_apk.sh must pass on the stock fixture (with fingerprint anchors) and on
 # the patched+resigned fixture.
 bash "$ROOT/scripts/verify_apk.sh" single "$ROOT/fixtures/out/fixture-stock.apk" \
-  --profile "$ROOT/fixtures/fixture-profile.json" >/tmp/t-verify-stock.log 2>&1
+  --profile "$ROOT/fixtures/fixture-profile.json" >"$WORK/t-verify-stock.log" 2>&1
 rc1=$?
 bash "$ROOT/scripts/verify_apk.sh" single "$ROOT/fixtures/out/fixture-patched-signed.apk" \
-  >/tmp/t-verify-patched.log 2>&1
+  >"$WORK/t-verify-patched.log" 2>&1
 rc2=$?
 [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ]
 check $? "verify_apk.sh passes on stock and patched+resigned fixtures"

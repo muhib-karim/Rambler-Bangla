@@ -120,4 +120,82 @@ public class GboardBoundedImageDocumentTest {
             assertFalse(uiThread.get());
         } finally { stopWorkers(activity); }
     }
+
+    @Test public void textDocumentReaderCapsBytesAndDeliversOnMainThread() throws Exception {
+        var activity = Robolectric.buildActivity(GboardPatchesSettingsActivity.class).get();
+        Uri oversizedUri = Uri.parse("content://text-test/too-large.txt");
+        Shadows.shadowOf(activity.getContentResolver()).registerInputStream(
+                oversizedUri, new ByteArrayInputStream(new byte[11]));
+        Method readBounded = GboardPatchesSettingsActivity.class.getDeclaredMethod(
+                "readTextDocument", Uri.class, int.class);
+        readBounded.setAccessible(true);
+        InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                () -> readBounded.invoke(activity, oversizedUri, 10));
+        assertTrue(failure.getCause() instanceof java.io.IOException);
+
+        Uri validUri = Uri.parse("content://text-test/config.json");
+        CountDownLatch readStarted = new CountDownLatch(1);
+        AtomicBoolean readOnMain = new AtomicBoolean(true);
+        InputStream stream = new ByteArrayInputStream(
+                "{\"ok\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            @Override public synchronized int read(byte[] bytes, int offset, int length) {
+                readOnMain.set(Looper.myLooper() == Looper.getMainLooper());
+                readStarted.countDown();
+                return super.read(bytes, offset, length);
+            }
+        };
+        Shadows.shadowOf(activity.getContentResolver()).registerInputStream(validUri, stream);
+        CountDownLatch delivered = new CountDownLatch(1);
+        AtomicBoolean callbackOnMain = new AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicReference<String> received =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            ReflectionHelpers.setField(activity, "pendingTextDocumentReader",
+                    (GboardPatchesSettingsContract.StringValueConsumer) text -> {
+                        callbackOnMain.set(Looper.myLooper() == Looper.getMainLooper());
+                        received.set(text);
+                        delivered.countDown();
+                    });
+            Method result = GboardPatchesSettingsActivity.class.getDeclaredMethod(
+                    "handleOpenTextDocumentResult", int.class, Intent.class);
+            result.setAccessible(true);
+            result.invoke(activity, Activity.RESULT_OK, new Intent().setData(validUri));
+            assertTrue(readStarted.await(3, TimeUnit.SECONDS));
+            CountDownLatch executorDrained = new CountDownLatch(1);
+            ((ExecutorService) ReflectionHelpers.getField(activity, "boundedDocumentExecutor"))
+                    .execute(executorDrained::countDown);
+            assertTrue(executorDrained.await(3, TimeUnit.SECONDS));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(delivered.await(3, TimeUnit.SECONDS));
+            assertFalse(readOnMain.get());
+            assertTrue(callbackOnMain.get());
+            assertEquals("{\"ok\":true}", received.get());
+        } finally {
+            stopWorkers(activity);
+        }
+    }
+
+    @Test public void previewVideoAssetNamesAvoidPathCollisionsAndOpenExternalUrlHandlesBlanks()
+            throws Exception {
+        Method sanitize = GboardPatchesSettingsActivity.class.getDeclaredMethod(
+                "sanitizePreviewAssetFileName", String.class);
+        sanitize.setAccessible(true);
+        String first = (String) sanitize.invoke(null, "settings-previews/feature-a/demo.mp4");
+        String second = (String) sanitize.invoke(null, "settings-previews/feature-b/demo.mp4");
+        String sameNormalized = (String) sanitize.invoke(
+                null, "settings-previews\\feature-a\\demo.mp4");
+        assertNotEquals(first, second);
+        assertEquals(first, sameNormalized);
+        assertFalse(first.contains("/"));
+        assertTrue(first.endsWith("demo.mp4"));
+
+        var activity = Robolectric.buildActivity(GboardPatchesSettingsActivity.class).get();
+        try {
+            activity.openExternalUrl(null);
+            activity.openExternalUrl("");
+            activity.openExternalUrl("   ");
+        } finally {
+            stopWorkers(activity);
+        }
+    }
 }

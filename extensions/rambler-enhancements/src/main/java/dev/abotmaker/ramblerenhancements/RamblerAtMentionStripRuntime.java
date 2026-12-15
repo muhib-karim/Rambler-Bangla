@@ -472,7 +472,7 @@ public final class RamblerAtMentionStripRuntime {
                 phoneField = phoneFieldSession;
                 emailField = emailFieldSession;
             }
-            if (noSuggest || service == null) {
+            if (noSuggest || service == null || isLiveEditorSensitiveOrIncognito(service)) {
                 return false;
             }
             int caseMode = phoneField
@@ -663,6 +663,9 @@ public final class RamblerAtMentionStripRuntime {
                 emailField = emailFieldSession;
                 noLearn = noLearnSession;
             }
+            if (isLiveEditorSensitiveOrIncognito(service)) {
+                return;
+            }
             boolean committed = false;
             CharSequence beforeCursor = null;
             int deleteCount = -1;
@@ -752,6 +755,10 @@ public final class RamblerAtMentionStripRuntime {
             int cursorOffset,
             boolean noLearn) {
         if (context == null || tag == null || tag.isShortcut || tag.isDynamicMacro || noLearn) {
+            return;
+        }
+        if (context instanceof InputMethodService
+                && isLiveEditorSensitiveOrIncognito((InputMethodService) context)) {
             return;
         }
         boolean skipHashtag = tag.token != null
@@ -928,7 +935,7 @@ public final class RamblerAtMentionStripRuntime {
             return false;
         }
         // Sentence punctuation stays glued to the word; everything else gets a space.
-        return ".,;:!?)]}'\"…、。،؟".indexOf(next) < 0;
+        return ".,;:!?)]}'\"…、。،؟\u0964\u0965".indexOf(next) < 0;
     }
 
     /** The controller that owns the strip's candidate list, or {@code null}. */
@@ -1030,7 +1037,7 @@ public final class RamblerAtMentionStripRuntime {
             synchronized (LOCK) {
                 blocked = noSuggestSession || phoneFieldSession;
             }
-            if (blocked) {
+            if (blocked || isLiveEditorSensitiveOrIncognito(service)) {
                 return;
             }
             clearStripCaseState();
@@ -1366,6 +1373,14 @@ public final class RamblerAtMentionStripRuntime {
             if (!atMentionsEnabled && !shortcutsActive && !shiftCaseActive) {
                 return;
             }
+            if (isLiveEditorSensitiveOrIncognito(service)) {
+                synchronized (LOCK) {
+                    clearPendingLocked();
+                    nativeSuggestionsActive = false;
+                    lastNativeRenderKey = null;
+                }
+                return;
+            }
             InputConnection ic = service.getCurrentInputConnection();
             if (ic == null) {
                 return;
@@ -1477,6 +1492,13 @@ public final class RamblerAtMentionStripRuntime {
         if (context == null || beforeStr == null || beforeStr.isEmpty()) {
             return;
         }
+        if (context instanceof InputMethodService
+                && isLiveEditorSensitiveOrIncognito((InputMethodService) context)) {
+            synchronized (LOCK) {
+                clearPendingLocked();
+            }
+            return;
+        }
         boolean hashtagsOn = RamblerAtMentionStore.isHashtagsEnabled(context);
         List<String> completed = RamblerAtMentionStore.extractCompletedTokens(beforeStr);
         if (!completed.isEmpty()) {
@@ -1544,7 +1566,7 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static boolean hasActiveSuggestionsNow(InputMethodService service) {
-        if (service == null) {
+        if (service == null || isLiveEditorSensitiveOrIncognito(service)) {
             return false;
         }
         InputConnection ic = service.getCurrentInputConnection();
@@ -1586,6 +1608,21 @@ public final class RamblerAtMentionStripRuntime {
                 || RamblerSwiftKeyShortcutsStore.isActive(context)
                 || RamblerSwiftKeyStripCase.currentShiftCaseMode()
                         != RamblerSwiftKeyStripCase.CASE_NONE;
+    }
+
+    static boolean isLiveEditorSensitiveOrIncognito(InputMethodService service) {
+        if (RamblerTextPipeline.isManualIncognitoActive()) {
+            return true;
+        }
+        if (service == null) {
+            return false;
+        }
+        try {
+            EditorInfo liveInfo = service.getCurrentInputEditorInfo();
+            return liveInfo != null && RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo);
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     static boolean shouldDisableLearning(EditorInfo info) {
@@ -1733,7 +1770,7 @@ public final class RamblerAtMentionStripRuntime {
                     lastNativeRenderKey = null;
                 }
             }
-            if (blocked) {
+            if (blocked || isLiveEditorSensitiveOrIncognito(service)) {
                 return;
             }
             recaseNativeStripOnShiftTap(service);
@@ -2230,6 +2267,13 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static void flushPendingToken(Context context) {
+        if (context instanceof InputMethodService
+                && isLiveEditorSensitiveOrIncognito((InputMethodService) context)) {
+            synchronized (LOCK) {
+                clearPendingLocked();
+            }
+            return;
+        }
         String toLearn;
         synchronized (LOCK) {
             if (noLearnSession || RamblerTextPipeline.isManualIncognitoActive()) {

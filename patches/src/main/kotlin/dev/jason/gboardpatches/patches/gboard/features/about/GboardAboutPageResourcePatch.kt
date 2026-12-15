@@ -6,11 +6,13 @@ import dev.jason.gboardpatches.patches.gboard.shared.ANDROID_NS
 import dev.jason.gboardpatches.patches.gboard.shared.childElements
 import dev.jason.gboardpatches.patches.gboard.shared.elements
 import dev.jason.gboardpatches.patches.gboard.shared.insertAfter
+import dev.jason.gboardpatches.patches.shared.Constants.COMPATIBILITY_GBOARD
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_REPOSITORY_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_SUPPORT_URL
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_VERSION
+import org.w3c.dom.Attr
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
@@ -37,6 +39,8 @@ private const val ABOUT_APP_UPDATES_SECTION_VALUE = "updates"
 internal val gboardAboutPageResourcePatch = resourcePatch(
     description = "在關於頁加入 patch 資訊。"
 ) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
     finalize {
         applyAboutPagePatch()
     }
@@ -104,21 +108,21 @@ internal fun applyGboardAboutPagePatch(
     // Group the Rambler Bangla rows under one clear section header positioned directly after
     // the stock version row, so the About page reads: stock info, then build details, author,
     // updates and support in a stable order.
-    val allElements = screen.getElementsByTagName("*").elements().toList()
-    val existingCategory = allElements.firstOrNull { element ->
+    val matchingCategories = screen.getElementsByTagName("*").elements().filter { element ->
         element.androidAttribute("key") == ABOUT_RAMBLER_CATEGORY_KEY
-    }
-    val category = if (existingCategory?.tagName == ABOUT_CATEGORY_CLASS) {
-        existingCategory
-    } else {
-        existingCategory?.parentNode?.removeChild(existingCategory)
-        aboutDocument.createElement(ABOUT_CATEGORY_CLASS).also { created ->
-            screen.insertAfter(created, versionPreference)
+    }.toList()
+    val category = matchingCategories.firstOrNull { it.tagName == ABOUT_CATEGORY_CLASS }
+        ?: aboutDocument.createElement(ABOUT_CATEGORY_CLASS)
+    matchingCategories.forEach { element ->
+        if (element !== category) {
+            element.parentNode?.removeChild(element)
         }
     }
     category.setAndroidAttribute("key", ABOUT_RAMBLER_CATEGORY_KEY)
     category.setAndroidAttribute("title", ABOUT_RAMBLER_CATEGORY_TITLE)
-    if (category.parentNode !== screen || !versionPreference.isSameNode(category.previousSibling)) {
+    if (category.parentNode !== screen ||
+        !versionPreference.isSameNode(category.previousElementSibling())
+    ) {
         screen.insertAfter(category, versionPreference)
     }
 
@@ -194,10 +198,11 @@ private fun ensureAboutSectionPreference(
     intent.setAndroidAttribute("action", action)
     if (!targetPackage.isNullOrBlank()) {
         intent.setAndroidAttribute("targetPackage", targetPackage)
+    } else {
+        intent.removeAndroidAttribute("targetPackage")
     }
     intent.setAndroidAttribute("targetClass", targetClass)
-    intent.removeAttributeNS(ANDROID_NS, "data")
-    intent.removeAttribute("android:data")
+    intent.removeAndroidAttribute("data")
     val existingExtra = intent.childElements("extra").firstOrNull {
         it.androidAttribute("name") == extraName
     }
@@ -215,9 +220,16 @@ private fun ensureAboutPreference(
     intentUrl: String? = null
 ): Element {
     val screen = document.documentElement
-    val preference = screen.getElementsByTagName("*").elements().firstOrNull { child ->
-        child.tagName == ABOUT_PREFERENCE_CLASS && child.androidAttribute("key") == key
-    } ?: document.createElement(ABOUT_PREFERENCE_CLASS)
+    val matches = screen.getElementsByTagName("*").elements().filter { child ->
+        child.androidAttribute("key") == key
+    }.toList()
+    val preference = matches.firstOrNull { it.tagName == ABOUT_PREFERENCE_CLASS }
+        ?: document.createElement(ABOUT_PREFERENCE_CLASS)
+    matches.forEach { duplicate ->
+        if (duplicate !== preference) {
+            duplicate.parentNode?.removeChild(duplicate)
+        }
+    }
 
     preference.setAndroidAttribute("persistent", "false")
     preference.setAndroidAttribute("focusable", if (intentUrl != null) "true" else "false")
@@ -230,6 +242,11 @@ private fun ensureAboutPreference(
         val intent = preference.ensureIntent()
         intent.setAndroidAttribute("action", "android.intent.action.VIEW")
         intent.setAndroidAttribute("data", intentUrl)
+        intent.removeAndroidAttribute("targetPackage")
+        intent.removeAndroidAttribute("targetClass")
+        intent.childElements("extra").toList().forEach { extra ->
+            intent.removeChild(extra)
+        }
     }
     return preference
 }
@@ -238,13 +255,36 @@ private fun Element.setAndroidAttribute(localName: String, value: String) {
     setAttributeNS(ANDROID_NS, "android:$localName", value)
 }
 
+private fun Element.removeAndroidAttribute(localName: String) {
+    removeAttributeNS(ANDROID_NS, localName)
+    removeAttribute("android:$localName")
+    val toRemove = mutableListOf<Attr>()
+    for (index in 0 until attributes.length) {
+        val attribute = attributes.item(index) as? Attr ?: continue
+        if ((attribute.namespaceURI == ANDROID_NS && attribute.localName == localName) ||
+            (attribute.namespaceURI == null && attribute.nodeName == "android:$localName")
+        ) {
+            toRemove += attribute
+        }
+    }
+    toRemove.forEach(::removeAttributeNode)
+}
+
+private fun Element.previousElementSibling(): Element? {
+    var sibling = previousSibling
+    while (sibling != null) {
+        if (sibling is Element) return sibling
+        sibling = sibling.previousSibling
+    }
+    return null
+}
+
 private fun Element.androidAttribute(localName: String): String {
     getAttributeNS(ANDROID_NS, localName).takeIf(String::isNotEmpty)?.let { return it }
-    getAttribute("android:$localName").takeIf(String::isNotEmpty)?.let { return it }
     for (index in 0 until attributes.length) {
         val attribute = attributes.item(index)
-        if (attribute.localName == localName ||
-            attribute.nodeName.substringAfterLast(':') == localName
+        if ((attribute.namespaceURI == ANDROID_NS && attribute.localName == localName) ||
+            (attribute.namespaceURI == null && attribute.nodeName == "android:$localName")
         ) {
             return attribute.nodeValue.orEmpty()
         }

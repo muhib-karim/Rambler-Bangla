@@ -1691,7 +1691,7 @@ internal object RamblerDynamicResolver {
             ufcEnumFromIdMethod = ufcEnumFromIdMethod,
             ufcReadMethod = ufcReadMethod!!,
             ufcUpdateMethod = ufcUpdateMethod!!,
-            functionInterfaceClass = descriptorToJavaName(functionInterfaceType!!),
+            functionInterfaceClass = descriptorToJavaName(functionInterfaceType),
             museStatsClass = descriptorToJavaName(statsClass.type),
             museStatsDefaultField = statsDefaultField,
             museStatsWordsField = resolvedBiasingWordsField,
@@ -3331,7 +3331,8 @@ internal object RamblerDynamicResolver {
             }
         }
 
-        if (launchCandidates.isEmpty() || accessoryModeDef == null) {
+        val accessoryMode = accessoryModeDef ?: return null
+        if (launchCandidates.isEmpty()) {
             return null
         }
 
@@ -3455,7 +3456,6 @@ internal object RamblerDynamicResolver {
             ?: throw PatchException("Could not locate access-point source marker field in -10217 handler")
 
         // Fingerprint AccessoryInputModeNotification (Lmsg) stack query/end/open bindings.
-        val accessoryMode = accessoryModeDef!!
         val startModeMethod = accessoryMode.methods.singleOrNull { m ->
             (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
                 m.returnType == "V" &&

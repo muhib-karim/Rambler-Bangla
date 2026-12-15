@@ -68,7 +68,7 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 | --- | --- | --- |
 | **`বাংলা (বাংলাদেশ)` · `বাংলা`** | **Pure Bangla** (`০-৯` / `0-9`) | `আজকে ৩টা ৩০ মিনিটে অফিসের মিটিং আছে।` |
 | **`বাংলা (বাংলাদেশ)` · `abc → বাংলা`** | **Mixed Bangla + English** | `আজকে অফিসের GitHub update test করবো।` |
-| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.11 release today.` |
+| **`English (US)` · `QWERTY`** | **Untouched Bypass** | `Ship the v40.16 release today.` |
 
 ---
 
@@ -93,7 +93,7 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 - **PixelBoard v1.4.0 Dynamic Ports (4):** `Inline Spell Checker Chips`, `TalkBack Features Menu Fix`, `Unlimited Translate`, `Unlimited Undo History`
 - **Dutch App Patches / `nl-morphe-patches` (3):** `AMOLED Dark Keyboard`, `Hidden Flags Override`, `Rambler Toolbar & Revert Extras`
 - **Rambler Enhancements (7):** `Rambler App Context`, `Rambler Contact Names`, `Rambler Cursor-Aware Editing`, `Rambler Custom Instructions`, `Rambler Personal Dictionary`, `Rambler Productivity Tools`, `Rambler Waveform Animation`
-- **Gboard Patches / GboardWu v4.7.0 (48):** `AI Writing Tools`, `Access Points menu style`, `Add Gboard Signature Bypass`, `Advanced Voice Typing`, `Backup & Restore`, `Change emoji size`, `Clipboard Custom Character Limit`, `Clipboard Enhancements`, `Close Proactive Suggestions`, `Custom Symbols`, `Custom Theme`, `Developer options`, `Dictionaries & Predictions`, `Emojis, stickers & GIFs Tab Order`, `Enable Inline Autofill Suggestions`, `Enable OCR / Scan Text`, `Enable accessibility layout`, `Enable cursor trackpad mode`, `Enable split keyboard`, `English QWERTY Up-Flick Uppercase`, `FTP Server`, `Floating Web Search`, `Frosted Glass`, `G Logo on Spacebar`, `Grammar Checker`, `Hide Long-Press Accents`, `Incognito Mode Toggle`, `Inline Suggestions`, `Key Shape Selection`, `Keypress Vibration Intensity Control`, `Latin Globe Key Ignore Interval`, `Long-Press Editing Shortcuts`, `Package Rename` (`com.aidev2024.ramblerbangla`), `Quick Insert`, `Rounded Keyboard Panel`, `Second Toolbar Row`, `Settings Homepage Override`, `Shift + Backspace Forward Delete`, `Simple Calculator`, `Snippets & Scripts`, `Swipe Down to Dismiss Keyboard`, `Toolbar Editing Buttons`, `Top Toolbar Item Count`, `Use Bluetooth Microphone`, `Web Clipboard`, `Zhuyin Bottom Row Key Sizes`, `Zhuyin Quick Traditional/Simplified Toggle`, `Zhuyin Slide Input` — full manifest in [`patches-list.json`](patches-list.json).
+- **Gboard Patches / GboardWu v4.7.0 (49):** `AI Writing Tools`, `Access Points menu style`, `Add Gboard Signature Bypass`, `Advanced Voice Typing`, `Backup & Restore`, `Change emoji size`, `Clipboard Custom Character Limit`, `Clipboard Enhancements`, `Close Proactive Suggestions`, `Custom Symbols`, `Custom Theme`, `Developer options`, `Dictionaries & Predictions`, `Emojis, stickers & GIFs Tab Order`, `Enable Inline Autofill Suggestions`, `Enable OCR / Scan Text`, `Enable accessibility layout`, `Enable cursor trackpad mode`, `Enable split keyboard`, `English QWERTY Up-Flick Uppercase`, `FTP Server`, `Floating Web Search`, `Frosted Glass`, `G Logo on Spacebar`, `Grammar Checker`, `Hide Long-Press Accents`, `Incognito Mode Toggle`, `Inline Suggestions`, `Key Shape Selection`, `Keypress Vibration Intensity Control`, `Latin Globe Key Ignore Interval`, `Long-Press Editing Shortcuts`, `Package Rename` (`com.aidev2024.ramblerbangla`), `Quick Insert`, `Rounded Keyboard Panel`, `Second Toolbar Row`, `Settings Homepage Override`, `Shift + Backspace Forward Delete`, `Simple Calculator`, `Snippets & Scripts`, `Stable Emoji Fast-Access Row`, `Swipe Down to Dismiss Keyboard`, `Toolbar Editing Buttons`, `Top Toolbar Item Count`, `Use Bluetooth Microphone`, `Web Clipboard`, `Zhuyin Bottom Row Key Sizes`, `Zhuyin Quick Traditional/Simplified Toggle`, `Zhuyin Slide Input` — full manifest in [`patches-list.json`](patches-list.json).
 
 </details>
 
@@ -121,9 +121,8 @@ Auto-refreshed daily and on every release via [`.github/workflows/update-stats.y
 **Project Status: Completed (`v40.16.0` — 2026-12-15)** — Final production milestone for Gboard `18.5.4`:
 
 - **Emoji Row In Every App:** a new **`Show in all apps`** switch sits directly under **Gboard → Emoji, Stickers & GIFs → emoji fast access row**. Stock Gboard only shows that strip in a fixed messaging whitelist; with the switch on, the row now appears in every app while whitelisted apps keep behaving exactly like stock. The **v40.14.1** hotfix reads this switch from Gboard's own preference store, so it takes effect after reopening the keyboard.
-- **Polished About Page:** **Settings → About** now keeps Gboard's stock rows and adds one clean **Rambler Bangla** section with rows in a fixed order: **Patch Version**, **Author**, **App updates**, then **Buy Me a Coffee**.
+- **Polished About Page:** **Settings → About** now keeps Gboard's stock rows and adds one clean **Rambler Bangla** section with rows in a fixed order: **Patch Version**, **Author**, **App updates**, then **Buy Me a Coffee** (`https://buymeacoffee.com/muhib.karim`).
 - **Help & Feedback → GitHub Issues:** Tapping **Help & feedback** in Gboard settings now opens `https://github.com/muhib-karim/Rambler-Bangla/issues` directly, instead of Google's support flow.
-- **Buy Me a Coffee Under About:** **Settings → About** now includes a **Buy Me a Coffee** row linking to `https://buymeacoffee.com/muhib.karim`.
 - **Stable Emoji Fast-Access Row & Version On First Page:** the emoji fast-access strip no longer collapses and re-animates on every globe-key or spacebar language switch (and the teardown patch no longer loses the row-controller reset), while the installed version keeps showing right on Gboard's first settings page.
 - **Top-Row Horizontal Swipe & Group Selector:** Opt-in classic swipe across the top key row (`STOCK ↔ CUSTOM`) bound to any chosen action group (defaults to **`Default`**, or **`All groups (first 10)`**) alongside the **Snippets & Scripts** toolbar panel, plus non-destructive **`+ Add as new action`** in Examples.
 - **Interactive Script Pop-ups (`34` Host APIs, `15` Examples):** Native radio (`showSingleChoice`) and checkbox (`showMultiChoice`) pickers with multi-step chaining over the keyboard.
@@ -132,8 +131,11 @@ Auto-refreshed daily and on every release via [`.github/workflows/update-stats.y
 Full release log: [`CHANGELOG.md`](CHANGELOG.md).
 
 <details>
-<summary><b>Release archive (v40.11.0 → v37.1.0)</b></summary>
+<summary><b>Release archive (v40.15.0 → v37.1.0)</b></summary>
 
+- **[`v40.15.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.15.0):** **Help & feedback** opens Rambler Bangla GitHub Issues directly and **Settings → About** gains a **Buy Me a Coffee** support row.
+- **[`v40.14.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.14.0) – [`v40.14.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.14.1):** **Emoji Row In Every App** (`Show in all apps` switch lifting Gboard's messaging whitelist), rebuilt **Stable Emoji Fast-Access Row** teardown patch, and `v40.14.1` Gboard preference-store (`qvt`) fix.
+- **[`v40.13.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.13.0):** **Stable Emoji Fast-Access Row** (patch #69, stopping emoji-row collapse/re-animation on language switches) and installed version shown directly on Gboard's first settings page.
 - **[`v40.12.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.12.0):** Top-Row Swipe group selector, group-scoped `Top row #1–#10` badges, and non-destructive `+ Add as new action` in JavaScript Examples.
 - **[`v40.11.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.11.0):** Restored classic Top-Row Horizontal Swipe (Glide-Typing-safe) alongside Snippets & Scripts, plus QuickJS `showSingleChoice` / `showMultiChoice` interactive selection pop-ups (`34` Host APIs, `15` Examples).
 - **[`v40.10.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.10.0):** AI Studio 2.0 (Perplexity Liquid + 3D particle orb, Gemini plasma mesh, Siri Aura, Liquid Glass, Full-Bar Glow), customizable `⚙` Settings target, and restored top-toolbar strip drag-to-remove.
@@ -157,9 +159,9 @@ Full release log: [`CHANGELOG.md`](CHANGELOG.md).
 | Menu | Controls |
 | --- | --- |
 | **Patches → Keyboard** | Appearance & Theme (AMOLED `#000000`, Frosted Glass, Emoji Kitchen), Layout & Toolbar (Second Row, Access Points), Typing Tools (Per-App Autocorrect, Snippets & Scripts, Calculator 2.0, Row Swipe, Unlimited Undo/Translate), Personalized Strip 2.0, SwiftKey Mode |
-| **Patches → Voice & Smart Input** | Rambler+ Hub, Floating Voice Toolbar & Orb, Waveform & Orb Animations, Custom Instructions, Bluetooth Earbuds Audio, Language Models |
+| **Patches → Rambler & Voice** | Rambler+ Hub, Floating Voice Toolbar & Orb, Waveform & Orb Animations, Custom Instructions, AI & Voice Input (AI Writing Tools, Advanced Voice Typing, Bluetooth Mic, Bluetooth Earbuds Audio), Language Models |
 | **Patches → Clipboard & Sharing** | Unlimited Clipboard, drag-to-reorder clips, Custom Columns (`1–10`), Web Clipboard, LAN FTP |
-| **Patches → System & Preferences** | Hide launcher icon, 1-tap App Updates, Backup & Restore, Developer Options |
+| **Patches → System & Preferences** | Hide launcher icon, 1-tap App Updates, Backup & Restore, Help & feedback, Developer Options |
 | **Voice typing → Rambler+ → Enhancements** | 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 26 Waveforms, 5 Dictation Sounds, Voice Commands, Fix & Learn 2.0, Insights 2.0 |
 
 ### How it works
@@ -189,7 +191,7 @@ Full blueprint: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Suite | Scope |
 | --- | --- |
-| **209 Python unit tests** (`tests/python/`) | Patcher helpers, AXML UTF-16 safety, ML table sync, V37–V40 scorers, stats card, Orb E2E guards, release parity & homepage contracts |
+| **232 Python unit tests** (`tests/python/`) | Patcher helpers, AXML UTF-16 safety, ML table sync, V37–V40 scorers, stats card, Orb E2E guards, release parity & homepage contracts |
 | **6,726-Case Benchmarks** (`V37`–`V40`) | `46/46` hard gates (`0.00%` pure-English FP, `100%` NFC/idempotent, `<1 ms` mean) + 3,150 fuzz & 1,600 idempotency tests |
 | **Static suite, 22 checks** (`tests/run_tests.sh`) | 51 JVM assertions, fixture APK build, fail-closed negative tests, v2 signing & `verify_apk.sh` |
 | **Morphe & Android Extensions** (`./gradlew`) | Capability wiring, `:patches:test`, Robolectric suites, Android Lint, `.mpp` packaging |
