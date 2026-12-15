@@ -46,10 +46,39 @@ class GboardEmojiFastAccessRowPatchTest {
                 (instruction as? ReferenceInstruction)?.reference?.toString()
             },
         )
-        assertEquals("const/4 v1, 0x0", instructions[delegateIndex + 1].let { instruction ->
-            instruction.opcode.name + " v1, 0x0"
-        })
+        assertEquals(
+            "$peerType->i:$controllerType",
+            instructions[delegateIndex + 1].let { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString()
+            },
+        )
         assertEquals(3, checkNotNull(method.implementation).registerCount)
+    }
+
+    @Test
+    fun `stock field reset and pending loader teardown survive the patch`() {
+        val method = buildStockCloseMethod()
+
+        method.applyStableRowClose()
+
+        val instructions = checkNotNull(method.implementation).instructions.toList()
+        assertTrue(
+            "row controller field reset was dropped",
+            instructions.any { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString() ==
+                    "$peerType->i:$controllerType" &&
+                    instruction.opcode.name.startsWith("iput")
+            },
+        )
+        assertTrue(
+            "pending loader cancel was dropped",
+            instructions.any { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString() ==
+                    "$peerType->v:Loot;"
+            },
+        )
+        assertEquals("RETURN_VOID", instructions.last().opcode.name.uppercase().replace('-', '_'))
+        assertEquals(10, instructions.size)
     }
 
     @Test
@@ -126,6 +155,9 @@ class GboardEmojiFastAccessRowPatchTest {
                 invoke-virtual {v0}, $controllerType->close()V
                 iput-object v1, p0, $peerType->i:$controllerType
                 :cond_d
+                iget-object v0, p0, $peerType->v:Loot;
+                invoke-static {v0}, Lopg;->f(Ljava/util/concurrent/Future;)V
+                iput-object v1, p0, $peerType->v:Loot;
                 return-void
             """.trimIndent(),
         )

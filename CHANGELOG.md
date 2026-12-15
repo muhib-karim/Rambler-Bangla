@@ -1,3 +1,19 @@
+## [40.14.0] - 2026-12-15
+
+**Emoji Row In Every App & A Row That Actually Stays Mounted — the emoji fast-access row gains a `Show in all apps` switch on the same Gboard settings screen, the stock app whitelist stops hiding it in every other app, and the 40.13.0 teardown patch is rebuilt so the row is no longer orphaned mid-lifecycle.**
+
+### Show The Emoji Fast-Access Row In Every App
+- **Why It Was Missing:** Stock Gboard only activates the emoji fast-access row for a fixed package whitelist (WhatsApp, Messenger, Facebook, Messages, YouTube, Snapchat, Viber, Gmail, Discord). In every other app the extension was refused activation, so enabling the row appeared to do nothing.
+- **New `Show in all apps` Switch:** Gboard → **Emoji, Stickers & GIFs** now carries a second switch directly under **Emoji fast access row**. It is stored in Gboard's own default preferences (`rambler_emoji_row_all_apps`), defaults to off, and takes effect the next time the keyboard opens.
+- **Whitelist Bypass At The Source:** When the switch is on, the activation path widens the stock whitelist verdict (`obk.w`) instead of replacing it, so whitelisted apps keep behaving exactly like stock while every other app now gets the row too.
+
+### Rebuilt Teardown Patch (40.13.0 regression)
+- **No Lost Field Reset:** The 40.13.0 bytecode patch swapped three stock instructions instead of one and dropped the row-controller reset plus the pending-loader cancel in `jlh.h()`. That left a stale controller in the peer after teardown. The replacement now swaps exactly one instruction and the validator asserts the field reset, the loader cancel, and the final `return-void` all survive.
+- **Stronger Fail-Closed Checks:** Both emoji patches now refuse to apply when the surrounding stock sequence does not match, instead of writing a half-patched body.
+
+### Docs & Pages
+- README, `docs/index.html`, `docs/USER_GUIDE.md`, the release banner set, and `patches-bundle.json` now describe the `Show in all apps` switch and the corrected teardown behaviour.
+
 ## [40.13.0] - 2026-12-14
 
 **Stable Emoji Fast-Access Row & Version On The Gboard Settings First Page — the emoji fast-access strip no longer collapses and re-animates on every globe-key or spacebar language switch, and the installed Rambler Bangla version is now visible right on Gboard's first settings page.**
