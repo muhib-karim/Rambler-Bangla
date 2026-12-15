@@ -7,6 +7,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableField
 import app.morphe.patcher.util.proxy.mutableTypes.MutableField.Companion.toMutable
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -255,6 +256,7 @@ internal fun MutableMethod.indexOfFirstInstructionWritingRegister(register: Int)
     val instructions = implementation?.instructions ?: return -1
     return instructions.indexOfFirst { instruction ->
         instruction is OneRegisterInstruction &&
+            instruction.opcode != Opcode.CHECK_CAST &&
             instruction.opcode.setsRegister() &&
             (instruction.registerA == register ||
                 (instruction.opcode.setsWideRegister() && instruction.registerA + 1 == register))

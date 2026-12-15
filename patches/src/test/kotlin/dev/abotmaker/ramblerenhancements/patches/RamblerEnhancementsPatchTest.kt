@@ -5266,6 +5266,175 @@ class RamblerEnhancementsPatchTest {
         assertFalse("Live-toggle re-patch must be idempotent", installUnlimitedUndoHook(clean))
     }
 
+    @Test
+    fun isRegisterDeadAtReturnsFalseWhenRegisterConsumedByCheckCast() {
+        val stringType = com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference(
+            "Ljava/lang/String;",
+        )
+
+        val checkCastOnly = com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+            2,
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                    com.android.tools.smali.dexlib2.Opcode.CHECK_CAST,
+                    0,
+                    stringType,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                    com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                ),
+            ),
+            emptyList(),
+            emptyList(),
+        )
+        assertFalse(
+            "check-cast v0 consumes v0 and must not be treated as a pure register write",
+            isRegisterDeadAt(checkCastOnly, startIndex = 0, targetReg = 0),
+        )
+
+        val checkCastBeforeOverwrite = com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+            2,
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                    com.android.tools.smali.dexlib2.Opcode.CHECK_CAST,
+                    0,
+                    stringType,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                    com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                    0,
+                    0,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                    com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                ),
+            ),
+            emptyList(),
+            emptyList(),
+        )
+        assertFalse(
+            "check-cast v0 before const/4 v0 still reads v0 first",
+            isRegisterDeadAt(checkCastBeforeOverwrite, startIndex = 0, targetReg = 0),
+        )
+
+        val unrelatedCheckCast = com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+            2,
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                    com.android.tools.smali.dexlib2.Opcode.CHECK_CAST,
+                    1,
+                    stringType,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                    com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                    0,
+                    0,
+                ),
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                    com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                ),
+            ),
+            emptyList(),
+            emptyList(),
+        )
+        assertTrue(
+            "check-cast on an unrelated register followed by overwrite leaves targetReg dead",
+            isRegisterDeadAt(unrelatedCheckCast, startIndex = 0, targetReg = 0),
+        )
+    }
+
+    @Test
+    fun isRegisterDeadAtReturnsFalseWhenTryBlockEndingAtStartIndexHasCatchReadingRegister() {
+        val setInputTypeRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Lcom/google/android/libraries/inputmethod/widgets/EditTextOnKeyboard;",
+            "setInputType",
+            listOf("I"),
+            "V",
+        )
+        val intFieldRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(
+            "Lcom/google/android/apps/inputmethod/libs/translate/TranslateKeyboard;",
+            "cachedInputType",
+            "I",
+        )
+
+        fun buildWithTryEndingAtStartIndex(
+            handlerReadsTargetReg: Boolean,
+        ): com.android.tools.smali.dexlib2.builder.MutableMethodImplementation {
+            val handlerInsns = buildList {
+                add(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_EXCEPTION,
+                        1,
+                    ),
+                )
+                if (handlerReadsTargetReg) {
+                    add(
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22c(
+                            com.android.tools.smali.dexlib2.Opcode.IPUT,
+                            0,
+                            2,
+                            intFieldRef,
+                        ),
+                    )
+                }
+                add(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                    ),
+                )
+            }
+            val impl = com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    3,
+                    listOf(
+                        // idx 0: inside try block {0 .. 1}
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                            com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL,
+                            2,
+                            2,
+                            0,
+                            0,
+                            0,
+                            0,
+                            setInputTypeRef,
+                        ),
+                        // idx 1 (startIndex): try end label sits here; normal path immediately overwrites v0
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                            com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                            0,
+                            0,
+                        ),
+                        // idx 2: normal return
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                        ),
+                    ) + handlerInsns,
+                    emptyList(),
+                    emptyList(),
+                ),
+            )
+            impl.addCatch(
+                "Ljava/lang/Throwable;",
+                impl.newLabelForIndex(0),
+                impl.newLabelForIndex(1),
+                impl.newLabelForIndex(3),
+            )
+            return impl
+        }
+
+        val catchReadsTarget = buildWithTryEndingAtStartIndex(handlerReadsTargetReg = true)
+        assertFalse(
+            "Try block ending at startIndex covers inserted throwing instructions; catch handler reading v0 must fail closed",
+            isRegisterDeadAt(catchReadsTarget, startIndex = 1, targetReg = 0),
+        )
+
+        val catchDoesNotReadTarget = buildWithTryEndingAtStartIndex(handlerReadsTargetReg = false)
+        assertTrue(
+            "Try block ending at startIndex whose catch handler does not read v0 leaves v0 dead",
+            isRegisterDeadAt(catchDoesNotReadTarget, startIndex = 1, targetReg = 0),
+        )
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

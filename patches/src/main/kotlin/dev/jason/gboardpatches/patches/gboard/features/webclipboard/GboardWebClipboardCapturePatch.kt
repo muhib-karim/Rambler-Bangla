@@ -5,6 +5,7 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -402,6 +403,7 @@ private fun Instruction.mentionedRegisters(): Set<Int> = when (this) {
 
 private fun Instruction.definesRegister(register: Int): Boolean =
     this is OneRegisterInstruction &&
+        opcode != Opcode.CHECK_CAST &&
         opcode.setsRegister() &&
         (registerA == register || (opcode.setsWideRegister() && registerA + 1 == register))
 

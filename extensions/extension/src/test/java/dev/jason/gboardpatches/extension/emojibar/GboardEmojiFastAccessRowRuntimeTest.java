@@ -28,6 +28,9 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 
+import java.lang.ref.SoftReference;
+import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(RobolectricTestRunner.class)
@@ -286,6 +289,43 @@ public final class GboardEmojiFastAccessRowRuntimeTest {
         Assert.assertFalse(GboardEmojiFastAccessRowRuntime.isAllAppsEnabled(throwingPrefsContext));
     }
 
+    @Test
+    public void handlesCacheUsesSoftReferencesAndReResolvesAfterReferenceCleared() throws Exception {
+        QvtClassLoader loader = new QvtClassLoader(getClass().getClassLoader(), buildQvtClass(true));
+        Context context = contextWithLoader(app, loader);
+
+        QvtBridge.readResult = Boolean.TRUE;
+        Assert.assertTrue(GboardEmojiFastAccessRowRuntime.isAllAppsEnabled(context));
+
+        Field cacheField = GboardEmojiFastAccessRowRuntime.class
+                .getDeclaredField("HANDLES_BY_LOADER");
+        cacheField.setAccessible(true);
+        Map<?, ?> cache = (Map<?, ?>) cacheField.get(null);
+        Object rawEntry = cache.get(loader);
+        Assert.assertTrue("Cache values must be SoftReference to avoid pinning ClassLoader",
+                rawEntry instanceof SoftReference<?>);
+        SoftReference<?> firstRef = (SoftReference<?>) rawEntry;
+        Assert.assertNotNull(firstRef.get());
+
+        // Simulate GC clearing the soft reference and confirm transparent cache-miss recovery.
+        firstRef.clear();
+        Assert.assertNull(firstRef.get());
+
+        QvtBridge.readResult = Boolean.FALSE;
+        Assert.assertFalse(GboardEmojiFastAccessRowRuntime.isAllAppsEnabled(context));
+        Object refreshedEntry = cache.get(loader);
+        Assert.assertTrue(refreshedEntry instanceof SoftReference<?>);
+        Assert.assertNotNull(((SoftReference<?>) refreshedEntry).get());
+
+        // Missing sentinel is also wrapped in a SoftReference without pinning any ClassLoader.
+        QvtClassLoader missingLoader = new QvtClassLoader(getClass().getClassLoader(), null);
+        Context missingContext = contextWithLoader(app, missingLoader);
+        Assert.assertFalse(GboardEmojiFastAccessRowRuntime.isAllAppsEnabled(missingContext));
+        Object missingEntry = cache.get(missingLoader);
+        Assert.assertTrue(missingEntry instanceof SoftReference<?>);
+        Assert.assertNotNull(((SoftReference<?>) missingEntry).get());
+    }
+
     private void setUserUnlocked(boolean unlocked) {
         UserManager userManager = app.getSystemService(UserManager.class);
         if (userManager != null) {
@@ -416,7 +456,7 @@ public final class GboardEmojiFastAccessRowRuntimeTest {
         @Override
         protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
             if ("qvt".equals(name)) {
-                synchronized (getClassLoadingLock(name)) {
+                synchronized (this) {
                     Class<?> loaded = findLoadedClass(name);
                     if (loaded == null) {
                         qvtLoadAttempts++;

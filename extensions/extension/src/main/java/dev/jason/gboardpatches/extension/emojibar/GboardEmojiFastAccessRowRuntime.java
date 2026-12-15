@@ -4,6 +4,7 @@ import android.content.Context;
 import android.preference.PreferenceManager;
 import android.view.View;
 
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -36,6 +37,8 @@ public final class GboardEmojiFastAccessRowRuntime {
 
     private static final class PreferencesHandles {
         static final PreferencesHandles MISSING = new PreferencesHandles(null, null);
+        static final SoftReference<PreferencesHandles> MISSING_REF =
+                new SoftReference<PreferencesHandles>(MISSING);
 
         final Method getInstance;
         final Method getBoolean;
@@ -50,8 +53,8 @@ public final class GboardEmojiFastAccessRowRuntime {
         }
     }
 
-    private static final Map<ClassLoader, PreferencesHandles> HANDLES_BY_LOADER =
-            new WeakHashMap<ClassLoader, PreferencesHandles>();
+    private static final Map<ClassLoader, SoftReference<PreferencesHandles>> HANDLES_BY_LOADER =
+            new WeakHashMap<ClassLoader, SoftReference<PreferencesHandles>>();
 
     private GboardEmojiFastAccessRowRuntime() {
     }
@@ -141,18 +144,23 @@ public final class GboardEmojiFastAccessRowRuntime {
             loader = null;
         }
         synchronized (HANDLES_BY_LOADER) {
-            PreferencesHandles cached = HANDLES_BY_LOADER.get(loader);
+            SoftReference<PreferencesHandles> cachedRef = HANDLES_BY_LOADER.get(loader);
+            PreferencesHandles cached = cachedRef != null ? cachedRef.get() : null;
             if (cached != null) {
                 return cached;
             }
         }
         PreferencesHandles resolved = lookupHandles(loader);
+        SoftReference<PreferencesHandles> resolvedRef = resolved == PreferencesHandles.MISSING
+                ? PreferencesHandles.MISSING_REF
+                : new SoftReference<PreferencesHandles>(resolved);
         synchronized (HANDLES_BY_LOADER) {
-            PreferencesHandles existing = HANDLES_BY_LOADER.get(loader);
+            SoftReference<PreferencesHandles> existingRef = HANDLES_BY_LOADER.get(loader);
+            PreferencesHandles existing = existingRef != null ? existingRef.get() : null;
             if (existing != null) {
                 return existing;
             }
-            HANDLES_BY_LOADER.put(loader, resolved);
+            HANDLES_BY_LOADER.put(loader, resolvedRef);
             return resolved;
         }
     }

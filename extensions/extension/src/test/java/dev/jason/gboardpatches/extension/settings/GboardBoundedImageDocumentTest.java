@@ -189,8 +189,32 @@ public class GboardBoundedImageDocumentTest {
         assertFalse(first.contains("/"));
         assertTrue(first.endsWith("demo.mp4"));
 
+        Method sanitizeVersioned = GboardPatchesSettingsActivity.class.getDeclaredMethod(
+                "sanitizePreviewAssetFileName", String.class, long.class);
+        sanitizeVersioned.setAccessible(true);
+        String v1 = (String) sanitizeVersioned.invoke(
+                null, "settings-previews/feature-a/demo.mp4", 1_700_000_000_000L);
+        String v2 = (String) sanitizeVersioned.invoke(
+                null, "settings-previews/feature-a/demo.mp4", 1_700_000_005_000L);
+        String v1Normalized = (String) sanitizeVersioned.invoke(
+                null, "settings-previews\\feature-a\\demo.mp4", 1_700_000_000_000L);
+        assertNotEquals(first, v1);
+        assertNotEquals(v1, v2);
+        assertEquals(v1, v1Normalized);
+        assertFalse(v1.contains("/"));
+        assertTrue(v1.endsWith("demo.mp4"));
+
         var activity = Robolectric.buildActivity(GboardPatchesSettingsActivity.class).get();
         try {
+            android.content.pm.PackageInfo packageInfo =
+                    activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            packageInfo.lastUpdateTime = 1_712_345_678_901L;
+            Shadows.shadowOf(activity.getPackageManager()).installPackage(packageInfo);
+            Method resolveUpdateTime = GboardPatchesSettingsActivity.class
+                    .getDeclaredMethod("resolveAppLastUpdateTime");
+            resolveUpdateTime.setAccessible(true);
+            assertEquals(1_712_345_678_901L, ((Long) resolveUpdateTime.invoke(activity)).longValue());
+
             activity.openExternalUrl(null);
             activity.openExternalUrl("");
             activity.openExternalUrl("   ");

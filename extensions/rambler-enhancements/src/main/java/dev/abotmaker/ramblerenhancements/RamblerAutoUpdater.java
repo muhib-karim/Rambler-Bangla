@@ -1336,8 +1336,7 @@ public final class RamblerAutoUpdater {
             Context context,
             File verifiedApk,
             InstallStageCallback callback) {
-        String expectedSha = resolveExpectedShaForApk(context, verifiedApk);
-        launchPackageInstallerAsync(context, verifiedApk, expectedSha, callback);
+        launchPackageInstallerAsync(context, verifiedApk, null, callback);
     }
 
     public static void launchPackageInstallerAsync(
@@ -1351,15 +1350,19 @@ public final class RamblerAutoUpdater {
             }
             return;
         }
-        final String normalizedExpectedSha = expectedSha256 == null
-                ? null
-                : expectedSha256.trim().toLowerCase(Locale.US);
-        if (normalizedExpectedSha == null || !normalizedExpectedSha.matches("[0-9a-f]{64}")) {
-            if (callback != null) {
-                callback.onStageError(
-                        "Missing expected SHA-256 digest; refusing to install unverified APK.");
+        final String preValidatedExpectedSha;
+        if (expectedSha256 != null) {
+            String normalized = expectedSha256.trim().toLowerCase(Locale.US);
+            if (!normalized.matches("[0-9a-f]{64}")) {
+                if (callback != null) {
+                    callback.onStageError(
+                            "Missing expected SHA-256 digest; refusing to install unverified APK.");
+                }
+                return;
             }
-            return;
+            preValidatedExpectedSha = normalized;
+        } else {
+            preValidatedExpectedSha = null;
         }
         if (!INSTALL_IN_PROGRESS.compareAndSet(false, true)) {
             if (callback != null) {
@@ -1372,9 +1375,9 @@ public final class RamblerAutoUpdater {
                 : context;
         final Handler main = new Handler(Looper.getMainLooper());
         Thread worker = new Thread(() -> {
-            PackageInstaller installer = appCtx.getPackageManager().getPackageInstaller();
             PackageInstaller.Session session = null;
             try {
+                PackageInstaller installer = appCtx.getPackageManager().getPackageInstaller();
                 // Clean up any abandoned older sessions created by our own app
                 try {
                     for (PackageInstaller.SessionInfo si : installer.getMySessions()) {
@@ -1392,6 +1395,21 @@ public final class RamblerAutoUpdater {
                             main.post(() -> callback.onStageError("Verified APK file missing."));
                         }
                         return;
+                    }
+                    String normalizedExpectedSha = preValidatedExpectedSha;
+                    if (normalizedExpectedSha == null) {
+                        String resolvedSha = resolveExpectedShaForApk(appCtx, verifiedApk);
+                        if (resolvedSha != null) {
+                            normalizedExpectedSha = resolvedSha.trim().toLowerCase(Locale.US);
+                        }
+                        if (normalizedExpectedSha == null
+                                || !normalizedExpectedSha.matches("[0-9a-f]{64}")) {
+                            if (callback != null) {
+                                main.post(() -> callback.onStageError(
+                                        "Missing expected SHA-256 digest; refusing to install unverified APK."));
+                            }
+                            return;
+                        }
                     }
                     long totalBytes = verifiedApk.length();
                     if (totalBytes <= 0L || totalBytes > MAX_APK_BYTES) {

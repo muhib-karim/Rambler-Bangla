@@ -1276,32 +1276,9 @@ public final class RamblerBackupManager {
                 restoredSections++;
             }
 
-            // 6. Voice dictionary words (capped at MAX_IMPORT_DICT; clears stale pending words on empty)
-            int dictAdded = 0;
-            boolean dictPending = false;
-            if (wordsArr != null && allowRollback) {
-                LinkedHashSet<String> words = new LinkedHashSet<String>();
-                for (int i = 0; i < wordsArr.length() && words.size() < MAX_IMPORT_DICT; i++) {
-                    String w = safeOptArrayString(wordsArr, i, "", 256).trim();
-                    if (!w.isEmpty()) {
-                        words.add(w);
-                    }
-                }
-                if (words.isEmpty()) {
-                    clearPendingDictionaryWords(context);
-                } else if (RamblerMuseStatsBridge.addWords(context, words)) {
-                    dictAdded = words.size();
-                    clearPendingDictionaryWords(context);
-                } else if (RamblerMuseStatsBridge.isAtCeiling(context)) {
-                    clearPendingDictionaryWords(context);
-                } else {
-                    savePendingDictionaryWords(context, words);
-                    synchronized (PENDING_FLUSH_LOCK) {
-                        lastPendingFlushMs = -1L;
-                    }
-                    dictPending = true;
-                }
-            }
+            // Section 6 (voiceDictionaryWords) is intentionally deferred until after the
+            // failedSections rollback check so a failure in sections 7-12 never leaves
+            // un-rolled-back mutations in MUSE_STATS.
 
             // 7. Bangla script, layout pairing, ITN & auto-punctuation
             if (banglaObj != null) {
@@ -1585,6 +1562,35 @@ public final class RamblerBackupManager {
             if (restoredSections == 0 && wordsArr == null) {
                 return new ImportResult(
                         false, "Backup file contains no recognized Rambler settings.");
+            }
+
+            // 6. Voice dictionary words (capped at MAX_IMPORT_DICT; clears stale pending words on empty).
+            // Executed after failedSections check so any failure in sections 7-12 rolls back cleanly
+            // without leaving un-rolled-back mutations in MUSE_STATS.
+            int dictAdded = 0;
+            boolean dictPending = false;
+            if (wordsArr != null && allowRollback) {
+                LinkedHashSet<String> words = new LinkedHashSet<String>();
+                for (int i = 0; i < wordsArr.length() && words.size() < MAX_IMPORT_DICT; i++) {
+                    String w = safeOptArrayString(wordsArr, i, "", 256).trim();
+                    if (!w.isEmpty()) {
+                        words.add(w);
+                    }
+                }
+                if (words.isEmpty()) {
+                    clearPendingDictionaryWords(context);
+                } else if (RamblerMuseStatsBridge.addWords(context, words)) {
+                    dictAdded = words.size();
+                    clearPendingDictionaryWords(context);
+                } else if (RamblerMuseStatsBridge.isAtCeiling(context)) {
+                    clearPendingDictionaryWords(context);
+                } else {
+                    savePendingDictionaryWords(context, words);
+                    synchronized (PENDING_FLUSH_LOCK) {
+                        lastPendingFlushMs = -1L;
+                    }
+                    dictPending = true;
+                }
             }
 
             StringBuilder summary = new StringBuilder("Restored ");

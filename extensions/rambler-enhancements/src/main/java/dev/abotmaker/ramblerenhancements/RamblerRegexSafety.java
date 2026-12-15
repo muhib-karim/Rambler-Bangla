@@ -263,7 +263,7 @@ final class RamblerRegexSafety {
         boolean[] groupHasRisk = new boolean[64];
         int[] prevQuantKind = new int[64];
         char[] prevQuantChar = new char[64];
-        int[] qMeta = new int[4];
+        int[] qMeta = new int[5];
         int depth = 0;
         int totalUnbounded = 0;
 
@@ -337,11 +337,12 @@ final class RamblerRegexSafety {
                     depth--;
                 }
                 boolean hasQuant = scanRegexQuantifier(pattern, i + 1, qMeta);
-                boolean followedByRiskQuant = hasQuant && qMeta[3] != 0;
+                boolean isInnerRiskQuant = hasQuant && qMeta[3] != 0;
+                boolean followedByRiskQuant = hasQuant && qMeta[4] != 0;
                 if (innerRisk && followedByRiskQuant) {
                     return true;
                 }
-                if (depth > 0 && (innerRisk || followedByRiskQuant)) {
+                if (depth > 0 && (innerRisk || isInnerRiskQuant)) {
                     groupHasRisk[depth] = true;
                 }
                 if (hasQuant) {
@@ -352,7 +353,7 @@ final class RamblerRegexSafety {
                             return true;
                         }
                     }
-                    if (qMeta[2] != 0) {
+                    if (qMeta[2] != 0 && followedByRiskQuant) {
                         if (prevQuantKind[depth] != ATOM_NONE
                                 && atomsMayOverlap(prevQuantKind[depth], prevQuantChar[depth], ATOM_GROUP, '\0')) {
                             return true;
@@ -547,6 +548,7 @@ final class RamblerRegexSafety {
             outMeta[1] = 1;
             outMeta[2] = 1;
             outMeta[3] = 1;
+            outMeta[4] = 1;
             return true;
         }
         if (q == '?') {
@@ -558,6 +560,7 @@ final class RamblerRegexSafety {
             outMeta[1] = 0;
             outMeta[2] = 1;
             outMeta[3] = 1;
+            outMeta[4] = 0;
             return true;
         }
         if (q == '{') {
@@ -581,6 +584,7 @@ final class RamblerRegexSafety {
                 outMeta[1] = 0;
                 outMeta[2] = 0;
                 outMeta[3] = 1;
+                outMeta[4] = min > 1 ? 1 : 0;
                 return true;
             }
             if (pattern.charAt(k) == ',') {
@@ -599,10 +603,12 @@ final class RamblerRegexSafety {
                     }
                     boolean unbounded = maxDigits == 0;
                     boolean varLen = unbounded || max != min;
+                    boolean repeatsMoreThanOnce = unbounded || max > 1 || min > 1;
                     outMeta[0] = end;
                     outMeta[1] = unbounded ? 1 : 0;
                     outMeta[2] = varLen ? 1 : 0;
                     outMeta[3] = 1;
+                    outMeta[4] = repeatsMoreThanOnce ? 1 : 0;
                     return true;
                 }
             }

@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.SocketFactory;
@@ -51,8 +52,12 @@ public final class QuickJsNgBridge {
     static final int MAX_HTTP_REDIRECTS = 5;
     private static final ThreadLocal<HostEnvironment> CURRENT_HOST =
             new ThreadLocal<HostEnvironment>();
-    private static final ConcurrentHashMap<Thread, Runnable> ACTIVE_IO_CANCELLERS =
-            new ConcurrentHashMap<Thread, Runnable>();
+    private static final ThreadLocal<ExecutionScope> CURRENT_EXECUTION_SCOPE =
+            new ThreadLocal<ExecutionScope>();
+    private static final ConcurrentHashMap<Object, ExecutionScope> ACTIVE_EXECUTION_SCOPES =
+            new ConcurrentHashMap<Object, ExecutionScope>();
+    private static final ConcurrentHashMap<Thread, ActiveIoRegistration> ACTIVE_IO_CANCELLERS =
+            new ConcurrentHashMap<Thread, ActiveIoRegistration>();
 
     public interface HostEnvironment {
         String getClipboard();
@@ -520,29 +525,139 @@ public final class QuickJsNgBridge {
         return env;
     }
 
-    public static void cancelActiveIoForThread(Thread thread) {
-        if (thread == null) {
-            return;
+    private static final class ExecutionScope {
+        final Object token;
+        final Thread thread;
+        final ExecutionScope previous;
+        volatile boolean cancelled;
+
+        ExecutionScope(Object token, Thread thread, ExecutionScope previous) {
+            this.token = token;
+            this.thread = thread;
+            this.previous = previous;
         }
-        Runnable canceller = ACTIVE_IO_CANCELLERS.remove(thread);
-        if (canceller != null) {
-            try {
-                canceller.run();
-            } catch (Throwable ignored) {
+    }
+
+    private static final class ActiveIoRegistration {
+        final Object executionToken;
+        final Runnable canceller;
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        ActiveIoRegistration(Object executionToken, Runnable canceller) {
+            this.executionToken = executionToken;
+            this.canceller = canceller;
+        }
+
+        void cancelOnce() {
+            if (cancelled.compareAndSet(false, true)) {
+                try {
+                    canceller.run();
+                } catch (Throwable ignored) {
+                }
             }
         }
     }
 
-    private static void registerActiveIoCanceller(Runnable canceller) {
-        Thread current = Thread.currentThread();
-        ACTIVE_IO_CANCELLERS.put(current, canceller);
-        if (current.isInterrupted()) {
-            cancelActiveIoForThread(current);
+    public static void beginExecutionScope(Object executionToken) {
+        if (executionToken == null) {
+            return;
+        }
+        ExecutionScope previous = CURRENT_EXECUTION_SCOPE.get();
+        ExecutionScope scope = new ExecutionScope(executionToken, Thread.currentThread(), previous);
+        CURRENT_EXECUTION_SCOPE.set(scope);
+        ACTIVE_EXECUTION_SCOPES.put(executionToken, scope);
+    }
+
+    public static void endExecutionScope(Object executionToken) {
+        if (executionToken == null) {
+            return;
+        }
+        ACTIVE_EXECUTION_SCOPES.remove(executionToken);
+        Thread currentThread = Thread.currentThread();
+        ACTIVE_IO_CANCELLERS.computeIfPresent(currentThread, (key, registration) ->
+                registration.executionToken == executionToken ? null : registration);
+        ExecutionScope current = CURRENT_EXECUTION_SCOPE.get();
+        if (current != null && current.token == executionToken) {
+            if (current.previous != null) {
+                CURRENT_EXECUTION_SCOPE.set(current.previous);
+            } else {
+                CURRENT_EXECUTION_SCOPE.remove();
+            }
         }
     }
 
-    private static void clearActiveIoCanceller(Runnable canceller) {
-        ACTIVE_IO_CANCELLERS.remove(Thread.currentThread(), canceller);
+    public static void cancelActiveIoForThread(Thread thread) {
+        if (thread == null) {
+            return;
+        }
+        ActiveIoRegistration registration = ACTIVE_IO_CANCELLERS.remove(thread);
+        if (registration != null) {
+            registration.cancelOnce();
+        }
+    }
+
+    public static void cancelActiveIoForThread(Thread thread, Object executionToken) {
+        if (executionToken == null) {
+            cancelActiveIoForThread(thread);
+            return;
+        }
+        ExecutionScope scope = ACTIVE_EXECUTION_SCOPES.get(executionToken);
+        if (scope != null) {
+            scope.cancelled = true;
+        }
+        Thread targetThread = thread != null ? thread : (scope != null ? scope.thread : null);
+        if (targetThread == null) {
+            return;
+        }
+        ActiveIoRegistration[] matched = new ActiveIoRegistration[1];
+        ACTIVE_IO_CANCELLERS.computeIfPresent(targetThread, (key, registration) -> {
+            if (registration.executionToken == executionToken) {
+                matched[0] = registration;
+                return null;
+            }
+            return registration;
+        });
+        if (matched[0] != null) {
+            matched[0].cancelOnce();
+        }
+    }
+
+    public static void cancelActiveIoForExecution(Object executionToken) {
+        if (executionToken == null) {
+            return;
+        }
+        ExecutionScope scope = ACTIVE_EXECUTION_SCOPES.get(executionToken);
+        if (scope == null) {
+            return;
+        }
+        scope.cancelled = true;
+        cancelActiveIoForThread(scope.thread, executionToken);
+    }
+
+    private static boolean isCurrentScopeCancelled() {
+        ExecutionScope scope = CURRENT_EXECUTION_SCOPE.get();
+        return scope != null && scope.cancelled;
+    }
+
+    private static ActiveIoRegistration registerActiveIoCanceller(Runnable canceller)
+            throws IOException {
+        Thread current = Thread.currentThread();
+        ExecutionScope scope = CURRENT_EXECUTION_SCOPE.get();
+        Object token = scope != null ? scope.token : null;
+        ActiveIoRegistration registration = new ActiveIoRegistration(token, canceller);
+        ACTIVE_IO_CANCELLERS.put(current, registration);
+        if (current.isInterrupted() || (scope != null && scope.cancelled)) {
+            ACTIVE_IO_CANCELLERS.remove(current, registration);
+            registration.cancelOnce();
+            throw new IOException("HTTP request cancelled");
+        }
+        return registration;
+    }
+
+    private static void clearActiveIoCanceller(ActiveIoRegistration registration) {
+        if (registration != null) {
+            ACTIVE_IO_CANCELLERS.remove(Thread.currentThread(), registration);
+        }
     }
 
     private static int clampEditorCount(int value, int defaultIfNegative) {
@@ -650,6 +765,9 @@ public final class QuickJsNgBridge {
             throw new IOException("HTTP GET request must not include a body");
         }
         for (int redirectCount = 0; ; redirectCount++) {
+            if (Thread.currentThread().isInterrupted() || isCurrentScopeCancelled()) {
+                throw new IOException("HTTP request cancelled");
+            }
             HttpResponseData response = "PATCH".equals(currentMethod)
                     ? rawHttpRequestForScript(currentMethod, currentUrl, currentHeaders,
                             currentBody, timeoutMs, responseBodyLimitBytes)
@@ -692,7 +810,7 @@ public final class QuickJsNgBridge {
             int responseBodyLimitBytes) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) parsedUrl.openConnection();
         Runnable canceller = connection::disconnect;
-        registerActiveIoCanceller(canceller);
+        ActiveIoRegistration registration = registerActiveIoCanceller(canceller);
         try {
             int timeout = timeoutMillis(timeoutMs);
             connection.setConnectTimeout(timeout);
@@ -710,6 +828,11 @@ public final class QuickJsNgBridge {
                 connection.setRequestProperty("Content-Type", DEFAULT_TEXT_BODY_CONTENT_TYPE);
             }
             applyHeaders(connection, headers);
+            if (Thread.currentThread().isInterrupted()
+                    || isCurrentScopeCancelled()
+                    || registration.cancelled.get()) {
+                throw new IOException("HTTP request cancelled");
+            }
 
             if (hasBody) {
                 byte[] bodyBytes = body.getBytes(StandardCharsets.UTF_8);
@@ -727,7 +850,7 @@ public final class QuickJsNgBridge {
                     : readResponseBody(connection, statusCode, responseBodyLimitBytes);
             return new HttpResponseData(statusCode, responseHeaders, response);
         } finally {
-            clearActiveIoCanceller(canceller);
+            clearActiveIoCanceller(registration);
             connection.disconnect();
         }
     }
@@ -928,18 +1051,19 @@ public final class QuickJsNgBridge {
         byte[] bodyBytes = body != null ? body.getBytes(StandardCharsets.UTF_8) : null;
         AtomicReference<Socket> activeSocketRef = new AtomicReference<Socket>();
         Runnable canceller = () -> closeQuietly(activeSocketRef.get());
-        registerActiveIoCanceller(canceller);
-        try (Socket socket = openSocket(url, timeout, activeSocketRef)) {
+        ActiveIoRegistration registration = registerActiveIoCanceller(canceller);
+        try (Socket socket = openSocket(url, timeout, activeSocketRef, registration)) {
             writeRawHttpRequest(socket.getOutputStream(), method, url, headers, bodyBytes);
             return readRawHttpResponse(socket.getInputStream(), responseBodyLimitBytes);
         } finally {
-            clearActiveIoCanceller(canceller);
+            clearActiveIoCanceller(registration);
             activeSocketRef.set(null);
         }
     }
 
     private static Socket openSocket(URL url, int timeoutMillis,
-            AtomicReference<Socket> activeSocketRef) throws IOException {
+            AtomicReference<Socket> activeSocketRef,
+            ActiveIoRegistration registration) throws IOException {
         String protocol = url.getProtocol() != null
                 ? url.getProtocol().toLowerCase(Locale.ROOT) : "";
         int port = url.getPort() >= 0 ? url.getPort()
@@ -947,7 +1071,9 @@ public final class QuickJsNgBridge {
         if ("https".equals(protocol)) {
             Socket plainSocket = new Socket();
             activeSocketRef.set(plainSocket);
-            if (Thread.currentThread().isInterrupted()) {
+            if (Thread.currentThread().isInterrupted()
+                    || isCurrentScopeCancelled()
+                    || (registration != null && registration.cancelled.get())) {
                 closeQuietly(plainSocket);
                 throw new IOException("HTTP request cancelled");
             }
@@ -962,6 +1088,12 @@ public final class QuickJsNgBridge {
                         port,
                         true);
                 activeSocketRef.set(sslSocket);
+                if (Thread.currentThread().isInterrupted()
+                        || isCurrentScopeCancelled()
+                        || (registration != null && registration.cancelled.get())) {
+                    closeQuietly(sslSocket);
+                    throw new IOException("HTTP request cancelled");
+                }
                 sslSocket.setSoTimeout(timeoutMillis);
                 SSLParameters sslParameters = sslSocket.getSSLParameters();
                 sslParameters.setEndpointIdentificationAlgorithm("HTTPS");
@@ -975,7 +1107,9 @@ public final class QuickJsNgBridge {
         }
         Socket socket = new Socket();
         activeSocketRef.set(socket);
-        if (Thread.currentThread().isInterrupted()) {
+        if (Thread.currentThread().isInterrupted()
+                || isCurrentScopeCancelled()
+                || (registration != null && registration.cancelled.get())) {
             closeQuietly(socket);
             throw new IOException("HTTP request cancelled");
         }

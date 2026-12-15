@@ -134,6 +134,51 @@ public final class RamblerNlpAuditFixesTest {
         assertEquals("a00", expanded.toString());
     }
 
+    @Test
+    public void h1RegexSafetyAcceptsAtMostOnceOptionalGroupsWhileStillBlockingRedosBypasses() {
+        // Legitimate safe optional-group rules must pass both quantifier scan and full validation
+        String[] safeOptionalGroupPatterns = new String[]{
+                "\\d+(?:\\.\\d+)?",
+                "(?:Mr|Mrs|Dr)?",
+                "(\\d{2})-(\\d{2})(?:-(\\d{4}))?",
+                "\\w+(?:ed)?",
+                "([a-z]+)?",
+                "(?:https?://)?(?:www\\.)?example\\.com",
+                "(?:Mr|Mrs|Dr)?\\s+\\w+",
+                "([a-z]+){0,1}"
+        };
+        for (String safe : safeOptionalGroupPatterns) {
+            assertFalse("Expected safe optional-group regex to be allowed: " + safe,
+                    RamblerRegexSafety.hasUnsafeRegexQuantifier(safe));
+            assertNull("Expected validateReplaceRulePattern to accept: " + safe,
+                    RamblerRegexSafety.validateReplaceRulePattern(safe, "X", true));
+        }
+
+        // ReDoS bypasses (inner '?' under repeating outer quantifier, nested optional inside '+',
+        // scalar 'a?a?', inline '(?x)', excessive unbounded quantifiers, repeating group adjacency)
+        // must remain blocked
+        String[] unsafePatterns = new String[]{
+                "(a?)+",
+                "(a?a)+b",
+                "(a?){25}a{25}",
+                "((?:a)?)+",
+                "((?:a)?a)+b",
+                "(?:a(?:\\.\\d+)?)+",
+                "a?a?",
+                "(?x)(a +) +b",
+                "(?:.*a.*b.*c.*d.*)e",
+                "(?:\\.\\d+)+",
+                "(?:Mr|Mrs|Dr)+",
+                "\\w+(?:ed)*"
+        };
+        for (String unsafe : unsafePatterns) {
+            assertTrue("Expected ReDoS pattern to be rejected: " + unsafe,
+                    RamblerRegexSafety.hasUnsafeRegexQuantifier(unsafe));
+            assertNotNull("Expected validateReplaceRulePattern to reject: " + unsafe,
+                    RamblerRegexSafety.validateReplaceRulePattern(unsafe, "X", true));
+        }
+    }
+
     // ---- H2: GboardRamblerCodeSwitchModel ----
 
     @Test

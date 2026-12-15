@@ -219,11 +219,14 @@ public final class GboardQuickJsFeature {
             return failed("QuickJS timeout must be positive");
         }
 
+        Object executionToken = new Object();
         AtomicReference<Thread> workerThreadRef = new AtomicReference<>();
         Future<EvaluationResult> future;
         try {
             future = executor().submit(() -> {
-                workerThreadRef.set(Thread.currentThread());
+                Thread workerThread = Thread.currentThread();
+                workerThreadRef.set(workerThread);
+                QuickJsNgBridge.beginExecutionScope(executionToken);
                 try {
                     return evaluateScriptOnCurrentThread(
                             runtime,
@@ -232,7 +235,8 @@ public final class GboardQuickJsFeature {
                             timeoutMs,
                             globalJavaScript);
                 } finally {
-                    workerThreadRef.compareAndSet(Thread.currentThread(), null);
+                    QuickJsNgBridge.endExecutionScope(executionToken);
+                    workerThreadRef.compareAndSet(workerThread, null);
                 }
             });
         } catch (RejectedExecutionException e) {
@@ -242,12 +246,12 @@ public final class GboardQuickJsFeature {
         try {
             return future.get(timeoutMs + FUTURE_TIMEOUT_GRACE_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get());
             future.cancel(true);
+            QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get(), executionToken);
             return timedOut("QuickJS execution timed out");
         } catch (InterruptedException e) {
-            QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get());
             future.cancel(true);
+            QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get(), executionToken);
             Thread.currentThread().interrupt();
             return failed("QuickJS execution interrupted");
         } catch (ExecutionException e) {
@@ -1409,13 +1413,16 @@ public final class GboardQuickJsFeature {
 
         long effectiveTimeoutMs = effectiveExecutionTimeoutMs(
                 config.timeoutMs, config.scriptSource, globalJavaScript);
+        Object scopeToken = executionToken != null ? executionToken : new Object();
         AtomicBoolean completed = new AtomicBoolean(false);
         AtomicReference<Thread> workerThreadRef = new AtomicReference<>();
         AtomicReference<Future<?>> workerFutureRef = new AtomicReference<>();
         AtomicReference<ScheduledFuture<?>> timeoutFutureRef = new AtomicReference<>();
         try {
             Future<?> workerFuture = executor().submit(() -> {
-                workerThreadRef.set(Thread.currentThread());
+                Thread workerThread = Thread.currentThread();
+                workerThreadRef.set(workerThread);
+                QuickJsNgBridge.beginExecutionScope(scopeToken);
                 try {
                     EvaluationResult result = evaluateScriptOnCurrentThread(
                             runtime,
@@ -1431,7 +1438,8 @@ public final class GboardQuickJsFeature {
                             slotKey, result, safeCapture, partialUndoSnapshot, preRunFullText,
                             hostEnvironment, completed, sensitiveAtLaunch);
                 } finally {
-                    workerThreadRef.compareAndSet(Thread.currentThread(), null);
+                    QuickJsNgBridge.endExecutionScope(scopeToken);
+                    workerThreadRef.compareAndSet(workerThread, null);
                 }
             });
             workerFutureRef.set(workerFuture);
@@ -1453,8 +1461,8 @@ public final class GboardQuickJsFeature {
             ScheduledFuture<?> timeoutFuture = timeoutExecutor().schedule(() -> {
                 if (completed.compareAndSet(false, true)) {
                     GboardScriptChoiceDialog.dismissIfOwner(executionToken);
-                    QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get());
                     cancelFuture(workerFutureRef.get());
+                    QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get(), scopeToken);
                     if (!postToMainThread(() -> finishSlotScript(
                             inputMethodService,
                             launchInputConnection,
@@ -1476,8 +1484,8 @@ public final class GboardQuickJsFeature {
         } catch (RejectedExecutionException e) {
             if (completed.compareAndSet(false, true)) {
                 GboardScriptChoiceDialog.dismissIfOwner(executionToken);
-                QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get());
                 cancelFuture(workerFutureRef.get());
+                QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get(), scopeToken);
                 finishSlotScript(inputMethodService, launchInputConnection, slotKey,
                         failed(nonBlankMessage(e, "QuickJS timeout guard unavailable")),
                         safeCapture, partialUndoSnapshot, preRunFullText, hostEnvironment,
@@ -1486,8 +1494,8 @@ public final class GboardQuickJsFeature {
         } catch (Throwable e) {
             if (completed.compareAndSet(false, true)) {
                 GboardScriptChoiceDialog.dismissIfOwner(executionToken);
-                QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get());
                 cancelFuture(workerFutureRef.get());
+                QuickJsNgBridge.cancelActiveIoForThread(workerThreadRef.get(), scopeToken);
                 finishSlotScript(inputMethodService, launchInputConnection, slotKey,
                         failed(nonBlankMessage(e, "QuickJS timeout guard failed")),
                         safeCapture, partialUndoSnapshot, preRunFullText, hostEnvironment,

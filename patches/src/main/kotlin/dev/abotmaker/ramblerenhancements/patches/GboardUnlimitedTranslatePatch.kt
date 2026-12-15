@@ -493,7 +493,7 @@ internal fun isRegisterDeadAt(
         for (tryBlock in implementation.tryBlocks) {
             val start = tryBlock.startCodeAddress
             val end = start + tryBlock.codeUnitCount
-            if (insnAddr in start until end) {
+            if (insnAddr in start until end || (idx == startIndex && start < end && insnAddr == end)) {
                 for (handler in tryBlock.exceptionHandlers) {
                     val handlerIdx = addrToIdx[handler.handlerCodeAddress] ?: return false
                     if (!enqueue(handlerIdx)) return false
@@ -562,6 +562,7 @@ internal fun isRegisterDeadAt(
 
 private fun Instruction.writesRegisterOrWideHighHalf(reg: Int): Boolean =
     this is OneRegisterInstruction &&
+        opcode != Opcode.CHECK_CAST &&
         opcode.setsRegister() &&
         (registerA == reg || (opcode.setsWideRegister() && registerA + 1 == reg))
 
@@ -633,7 +634,9 @@ private fun Instruction.mayReadRegisterOrWidePair(targetReg: Int): Boolean {
         }
 
         is OneRegisterInstruction -> {
-            if (opcode.setsRegister()) {
+            if (opcode == Opcode.CHECK_CAST) {
+                registerA == targetReg
+            } else if (opcode.setsRegister()) {
                 false
             } else {
                 val wideA = opcode == Opcode.RETURN_WIDE || opcode == Opcode.SPUT_WIDE

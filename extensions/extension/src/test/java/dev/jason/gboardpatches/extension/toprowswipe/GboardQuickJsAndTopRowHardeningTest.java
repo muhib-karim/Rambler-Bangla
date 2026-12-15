@@ -28,14 +28,22 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.shadows.ShadowLooper;
 
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import dev.jason.gboardpatches.extension.manualincognito.GboardManualIncognitoRuntime;
+import dev.jason.gboardpatches.extension.quickjs.QuickJsNgBridge;
 
 @RunWith(RobolectricTestRunner.class)
 public final class GboardQuickJsAndTopRowHardeningTest {
@@ -264,5 +272,62 @@ public final class GboardQuickJsAndTopRowHardeningTest {
         Field anchorField = GboardTopRowSwipeRuntime.TouchSwipeSession.class
                 .getDeclaredField("anchorSoftKeyView");
         assertEquals(WeakReference.class, anchorField.getType());
+    }
+
+    @Test
+    public void evaluateScriptTimeoutCancelsActiveIoAndBlocksLateHttpHop() throws Exception {
+        CountDownLatch workerStarted = new CountDownLatch(1);
+        CountDownLatch workerFinished = new CountDownLatch(1);
+        AtomicReference<Throwable> lateHttpError = new AtomicReference<>();
+        AtomicInteger lateAccepts = new AtomicInteger(0);
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            int port = server.getLocalPort();
+            Thread serverThread = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket client = server.accept()) {
+                        lateAccepts.incrementAndGet();
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+            serverThread.setDaemon(true);
+            serverThread.start();
+
+            GboardQuickJsFeature.ScriptRuntime runtime = script -> {
+                workerStarted.countDown();
+                try {
+                    Thread.sleep(10_000L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                try {
+                    return QuickJsNgBridge.httpGetForScript(
+                            "http://127.0.0.1:" + port + "/late", 5_000L);
+                } catch (Throwable failure) {
+                    lateHttpError.set(failure);
+                    return null;
+                } finally {
+                    workerFinished.countDown();
+                }
+            };
+
+            GboardQuickJsFeature.EvaluationResult timedOut =
+                    GboardQuickJsFeature.evaluateScript(runtime, "return 1;", "", 50L, "");
+            assertTrue(workerStarted.await(3, TimeUnit.SECONDS));
+            assertTrue("Evaluation must report timeout", timedOut.timedOut);
+            assertTrue("Worker should exit quickly after timeout cancels scope",
+                    workerFinished.await(3, TimeUnit.SECONDS));
+            assertTrue("Late HTTP hop after timeout must throw IOException",
+                    lateHttpError.get() instanceof IOException);
+            assertTrue(lateHttpError.get().getMessage().contains("cancelled"));
+            assertEquals("Late HTTP hop must not connect to server", 0, lateAccepts.get());
+
+            // Subsequent evaluation on the reused executor must still succeed cleanly.
+            GboardQuickJsFeature.EvaluationResult next =
+                    GboardQuickJsFeature.evaluateScript(script -> "ok", "return 'ok';", "", 500L, "");
+            assertTrue(next.success);
+            assertEquals("ok", next.committedText);
+        }
     }
 }

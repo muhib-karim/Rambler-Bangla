@@ -1898,7 +1898,8 @@ public final class GboardPatchesSettingsActivity extends Activity
                         + cacheDirectory.getAbsolutePath());
                 return null;
             }
-            File outputFile = new File(cacheDirectory, sanitizePreviewAssetFileName(assetPath));
+            File outputFile = new File(cacheDirectory,
+                    sanitizePreviewAssetFileName(assetPath, resolveAppLastUpdateTime()));
             if (outputFile.isFile() && outputFile.length() > 0L) {
                 return outputFile;
             }
@@ -1935,7 +1936,24 @@ public final class GboardPatchesSettingsActivity extends Activity
         }
     }
 
+    private long resolveAppLastUpdateTime() {
+        try {
+            PackageManager packageManager = getPackageManager();
+            if (packageManager == null) {
+                return 0L;
+            }
+            PackageInfo packageInfo = packageManager.getPackageInfo(getPackageName(), 0);
+            return packageInfo != null ? packageInfo.lastUpdateTime : 0L;
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
     private static String sanitizePreviewAssetFileName(String assetPath) {
+        return sanitizePreviewAssetFileName(assetPath, 0L);
+    }
+
+    private static String sanitizePreviewAssetFileName(String assetPath, long appUpdateTime) {
         String normalized = assetPath.replace('\\', '/');
         while (normalized.startsWith("/")) {
             normalized = normalized.substring(1);
@@ -1961,7 +1979,7 @@ public final class GboardPatchesSettingsActivity extends Activity
         if (leaf.length() > 64) {
             leaf = leaf.substring(leaf.length() - 64);
         }
-        return sha256HexPrefix(normalized, 16) + "-" + leaf;
+        return sha256HexPrefix(appUpdateTime + "\0" + normalized, 16) + "-" + leaf;
     }
 
     private static String sha256HexPrefix(String value, int hexChars) {
