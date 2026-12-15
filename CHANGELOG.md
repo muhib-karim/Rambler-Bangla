@@ -1,3 +1,16 @@
+## [40.16.0] - 2026-12-15
+
+**Polished About Page — ordered Rambler Bangla section and cleaner labels.**
+
+### About Page Organization
+- **Sequential section:** Gboard **Settings → About** keeps the stock rows untouched and appends a single **Rambler Bangla** `PreferenceCategory` in a fixed, logical order: **Patch Version**, **Author**, **App updates**, **Buy Me a Coffee**.
+- **Consistent rows:** every Rambler Bangla row is selectable/focusable and clickable, with concise summaries ("Check GitHub Releases for a newer version", "Support Rambler Bangla development") and stable keys (`gboard_about_*`).
+- **Idempotent and migration-safe:** existing flat rows from v40.15.0 are moved into the category instead of duplicated; the App updates row is cleanly omitted when the standalone Gboard build has no RamblerEnhancementsActivity.
+- Validation tests now assert the exact category order and labels.
+
+### Included
+- **Help & feedback → GitHub Issues** and **Buy Me a Coffee under About** from v40.15.0, plus the **Show in all apps** emoji-row fix from v40.14.1.
+
 ## [40.15.0] - 2026-12-15
 
 **Help & Feedback Opens GitHub Issues, Buy Me a Coffee Under About, and Emoji Row In Every App.**

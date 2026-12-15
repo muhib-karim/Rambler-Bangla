@@ -4,6 +4,7 @@ import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.resourcePatch
 import dev.jason.gboardpatches.patches.gboard.shared.ANDROID_NS
 import dev.jason.gboardpatches.patches.gboard.shared.childElements
+import dev.jason.gboardpatches.patches.gboard.shared.elements
 import dev.jason.gboardpatches.patches.gboard.shared.insertAfter
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR
 import dev.jason.gboardpatches.patches.shared.Constants.GBOARD_PATCH_AUTHOR_URL
@@ -22,6 +23,11 @@ private const val ABOUT_PREFERENCE_CLASS =
     "com.google.android.libraries.inputmethod.settings.widget.ExtendedPreference"
 internal const val ABOUT_APP_UPDATES_KEY = "gboard_about_app_updates"
 internal const val ABOUT_BUY_ME_A_COFFEE_KEY = "gboard_about_buy_me_a_coffee"
+internal const val ABOUT_RAMBLER_CATEGORY_KEY = "gboard_about_rambler_category"
+internal const val ABOUT_RAMBLER_CATEGORY_TITLE = "Rambler Bangla"
+private const val ABOUT_CATEGORY_CLASS = "androidx.preference.PreferenceCategory"
+private const val ABOUT_AUTHOR_KEY = "gboard_about_author"
+private const val ABOUT_PATCH_VERSION_KEY = "gboard_about_patch_version"
 private const val ABOUT_APP_UPDATES_ACTION = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS"
 internal const val ABOUT_APP_UPDATES_TARGET_CLASS =
     "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
@@ -95,52 +101,73 @@ internal fun applyGboardAboutPagePatch(
         "Unexpected 18.5.4 version preference identity or metadata in $ABOUT_XML"
     }
 
-    val authorPreference = ensureAboutPreference(
-        document = aboutDocument,
-        key = "gboard_about_author",
-        title = "Author",
-        summary = GBOARD_PATCH_AUTHOR,
-        intentUrl = GBOARD_PATCH_AUTHOR_URL
-    )
-    screen.insertAfter(authorPreference, versionPreference)
+    // Group the Rambler Bangla rows under one clear section header positioned directly after
+    // the stock version row, so the About page reads: stock info, then build details, author,
+    // updates and support in a stable order.
+    val allElements = screen.getElementsByTagName("*").elements().toList()
+    val existingCategory = allElements.firstOrNull { element ->
+        element.androidAttribute("key") == ABOUT_RAMBLER_CATEGORY_KEY
+    }
+    val category = if (existingCategory?.tagName == ABOUT_CATEGORY_CLASS) {
+        existingCategory
+    } else {
+        existingCategory?.parentNode?.removeChild(existingCategory)
+        aboutDocument.createElement(ABOUT_CATEGORY_CLASS).also { created ->
+            screen.insertAfter(created, versionPreference)
+        }
+    }
+    category.setAndroidAttribute("key", ABOUT_RAMBLER_CATEGORY_KEY)
+    category.setAndroidAttribute("title", ABOUT_RAMBLER_CATEGORY_TITLE)
+    if (category.parentNode !== screen || !versionPreference.isSameNode(category.previousSibling)) {
+        screen.insertAfter(category, versionPreference)
+    }
 
     val patchVersionPreference = ensureAboutPreference(
         document = aboutDocument,
-        key = "gboard_about_patch_version",
+        key = ABOUT_PATCH_VERSION_KEY,
         title = "Patch Version",
         summary = GBOARD_PATCH_VERSION,
-        intentUrl = GBOARD_PATCH_REPOSITORY_URL
+        intentUrl = GBOARD_PATCH_REPOSITORY_URL,
     )
-    screen.insertAfter(patchVersionPreference, authorPreference)
+    category.appendChild(patchVersionPreference)
+
+    val authorPreference = ensureAboutPreference(
+        document = aboutDocument,
+        key = ABOUT_AUTHOR_KEY,
+        title = "Author",
+        summary = GBOARD_PATCH_AUTHOR,
+        intentUrl = GBOARD_PATCH_AUTHOR_URL,
+    )
+    category.appendChild(authorPreference)
 
     val supportPreference = ensureAboutPreference(
         document = aboutDocument,
         key = ABOUT_BUY_ME_A_COFFEE_KEY,
         title = "Buy Me a Coffee",
-        summary = "Support Rambler Bangla",
+        summary = "Support Rambler Bangla development",
         intentUrl = GBOARD_PATCH_SUPPORT_URL,
     )
+
     if (includeAppUpdates) {
         val appUpdatesPreference = ensureAboutSectionPreference(
             document = aboutDocument,
             key = ABOUT_APP_UPDATES_KEY,
-            title = "App auto-updates",
-            summary = "Auto-check GitHub Releases & install verified updates in-app",
+            title = "App updates",
+            summary = "Check GitHub Releases for a newer version",
             action = ABOUT_APP_UPDATES_ACTION,
             targetPackage = targetPackage,
             targetClass = ABOUT_APP_UPDATES_TARGET_CLASS,
             extraName = ABOUT_APP_UPDATES_SECTION_EXTRA,
             extraValue = ABOUT_APP_UPDATES_SECTION_VALUE,
         )
-        screen.insertAfter(appUpdatesPreference, patchVersionPreference)
-        screen.insertAfter(supportPreference, appUpdatesPreference)
+        category.appendChild(appUpdatesPreference)
     } else {
-        screen.insertAfter(supportPreference, patchVersionPreference)
-        screen.childElements()
-            .filter { it.androidAttribute("key") == ABOUT_APP_UPDATES_KEY }
+        screen.getElementsByTagName("*").elements()
+            .filter { element -> element.androidAttribute("key") == ABOUT_APP_UPDATES_KEY }
             .toList()
-            .forEach { screen.removeChild(it) }
+            .forEach { element -> element.parentNode?.removeChild(element) }
     }
+    category.appendChild(supportPreference)
 }
 
 private fun ensureAboutSectionPreference(
@@ -188,21 +215,12 @@ private fun ensureAboutPreference(
     intentUrl: String? = null
 ): Element {
     val screen = document.documentElement
-    var preference: Element? = null
-    for (child in screen.childElements()) {
-        if (child.tagName == ABOUT_PREFERENCE_CLASS &&
-            child.androidAttribute("key") == key
-        ) {
-            preference = child
-            break
-        }
-    }
-    if (preference == null) {
-        preference = document.createElement(ABOUT_PREFERENCE_CLASS)
-    }
+    val preference = screen.getElementsByTagName("*").elements().firstOrNull { child ->
+        child.tagName == ABOUT_PREFERENCE_CLASS && child.androidAttribute("key") == key
+    } ?: document.createElement(ABOUT_PREFERENCE_CLASS)
 
     preference.setAndroidAttribute("persistent", "false")
-    preference.setAndroidAttribute("focusable", "false")
+    preference.setAndroidAttribute("focusable", if (intentUrl != null) "true" else "false")
     preference.setAndroidAttribute("maxLines", "100")
     preference.setAndroidAttribute("title", title)
     preference.setAndroidAttribute("selectable", if (intentUrl != null) "true" else "false")
