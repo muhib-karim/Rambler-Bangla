@@ -218,7 +218,7 @@ PY
 
   if [ -n "$profile" ]; then
     rm -rf "$VERIFY_TMPDIR/analyze"
-    if ! python3 "$ROOT/standalone-patcher/dex_patch.py" analyze --apk "$apk" \
+    if ! python3 "$ROOT/legacy/standalone-patcher/dex_patch.py" analyze --apk "$apk" \
       --profile "$profile" --workdir "$VERIFY_TMPDIR/analyze" \
       | python3 -c "
 import json, sys

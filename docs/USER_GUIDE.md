@@ -127,22 +127,22 @@ Configure under **Settings → Patches → Keyboard → Personalized Strip (`@`,
 
 ## Legacy Gboard 18.3.1 standalone patcher
 
-For historical standalone patching of Gboard `18.3.1.977415014 beta` (`arm64-v8a`), Rambler Bangla retains `standalone-patcher/dex_patch.py`, `fingerprints/gboard-18.3.1.json`, `extension-src/`, and `scripts/verify_apk.sh`:
+For historical standalone patching of Gboard `18.3.1.977415014 beta` (`arm64-v8a`), Rambler Bangla archives `legacy/standalone-patcher/dex_patch.py`, `legacy/fingerprints/gboard-18.3.1.json`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/tools-src/`, and `scripts/verify_apk.sh`:
 
 ```bash
 bash scripts/bootstrap_tools.sh && source tools/tool-env.sh
 mkdir -p build/ext-classes build/ext-dex
 javac -d build/ext-classes \
-  extension-src/com/akshaykadam/pixelboard/extension/ramblerlite/GboardRamblerLiteScriptRuntime.java
+  legacy/extension-src/com/akshaykadam/pixelboard/extension/ramblerlite/GboardRamblerLiteScriptRuntime.java
 java -cp tools/r8-8.3.37.jar com.android.tools.r8.D8 --min-api 24 \
   --output build/ext-dex build/ext-classes/com/akshaykadam/pixelboard/extension/ramblerlite/*.class
 
-python3 standalone-patcher/dex_patch.py analyze \
-  --apk /path/to/gboard-18.3.1.apk --profile fingerprints/gboard-18.3.1.json
-python3 standalone-patcher/dex_patch.py patch \
+python3 legacy/standalone-patcher/dex_patch.py analyze \
+  --apk /path/to/gboard-18.3.1.apk --profile legacy/fingerprints/gboard-18.3.1.json
+python3 legacy/standalone-patcher/dex_patch.py patch \
   --apk /path/to/gboard-18.3.1.apk --out /path/to/out.apk \
-  --profile fingerprints/gboard-18.3.1.json --extension-dex build/ext-dex/classes.dex
-scripts/verify_apk.sh single /path/to/out.apk --profile fingerprints/gboard-18.3.1.json
+  --profile legacy/fingerprints/gboard-18.3.1.json --extension-dex build/ext-dex/classes.dex
+scripts/verify_apk.sh single /path/to/out.apk --profile legacy/fingerprints/gboard-18.3.1.json
 ```
 
-Exit codes for `dex_patch.py`: `0` on success, `2` on fail-closed abort (`FAIL-CLOSED ABORT: ...`, no APK written), `1` on invalid input/file error. Sign the unsigned output with your own key (or `MiniApkSigner`) before installing.
+Exit codes for `dex_patch.py`: `0` on success, `2` on fail-closed abort (`FAIL-CLOSED ABORT: ...`, no APK written), `1` on invalid input/file error. Sign the unsigned output with your own key (or `MiniApkSigner` in `legacy/tools-src/`) before installing.

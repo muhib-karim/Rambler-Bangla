@@ -14,7 +14,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / 'fingerprints/clipboard-history-rc4.json'
+PROFILE = ROOT / 'legacy/fingerprints/clipboard-history-rc4.json'
 RUNTIME = 'com/akshaykadam/pixelboard/extension/rambler'
 
 
@@ -256,7 +256,7 @@ def build(base, output):
                 shutil.rmtree(after)
         classes = work / 'classes'
         classes.mkdir()
-        package = ROOT / 'extension-src' / RUNTIME
+        package = ROOT / 'legacy/extension-src' / RUNTIME
         sources = [package / name for name in ('ClipHistoryStore.java', 'ClipHistoryPolicy.java',
                    'GboardRamblerClipHistory.java', 'ClipHistoryPanel.java', 'ClipHistoryGboardPrivacy.java')]
         run(['javac', '-J-Xmx512m', '--release', '8', '-cp', android, '-d', classes, *sources], java=True)

@@ -236,7 +236,7 @@ class ReleaseMetadataTests(unittest.TestCase):
         )
 
     def test_python_tools_and_scripts_compile_cleanly(self):
-        target_dirs = ("scripts", "standalone-patcher", "rename", "fixtures")
+        target_dirs = ("scripts", "legacy/standalone-patcher", "legacy/rename", "legacy/fixtures")
         checked = []
         for rel_dir in target_dirs:
             dir_path = os.path.join(ROOT, rel_dir)

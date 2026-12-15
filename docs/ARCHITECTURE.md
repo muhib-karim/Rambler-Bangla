@@ -3,7 +3,7 @@
 Rambler Bangla runs two complementary tracks built around the same **fail-closed** contract:
 
 1. **Primary `v40.x` Morphe 2.6 Suite (`patches/`, `extensions/` — Gboard `18.5.4`)** — 69 composable Kotlin/Dexlib2 patches plus 3 `.rve` Java extensions (`gboard-patches.rve`, `gboard-calculator.rve`, `rambler-enhancements.rve`).
-2. **Legacy Standalone Smali Track (`standalone-patcher/`, `extension-src/` — Gboard `18.3.1`)** — hash-verified Python smali patcher and pure-Java policy runtime.
+2. **Legacy Standalone Smali Track (`legacy/standalone-patcher/`, `legacy/extension-src/` — Gboard `18.3.1`)** — hash-verified Python smali patcher and pure-Java policy runtime.
 
 ## Contents
 
@@ -82,7 +82,7 @@ Voice commit (RamblerTextPipeline.processCommitText — also traceable live in R
 | **Python Unit Tests (`tests/python/`)** | `232` stdlib unit tests covering helper logic, AXML UTF-16 safety, lexicon/loanword/`RBLM v5` LM generators, V37–V40 benchmark schema & gate scorers, live stats card (`test_stats_card.py`), Orb E2E guards (`test_orb_e2e.py`), metadata/version parity, README/Pages integrity (`test_docs_homepage.py`), workflow SHA pinning, and privacy/hygiene guards (`test_release_metadata.py`) |
 | **Production Dictation Benchmarks (`V37`–`V40`, `6,726` cases)** | `RamblerProductionBenchmarkV37Test` (`953` baseline cases) + `RamblerProductionBenchmarkV38Test` (`2,653` deterministic cases = `2,300` curated C1–C14 + `353` locked `tests/dictation/bangla_eval.jsonl` gold lines) + `RamblerProductionBenchmarkV39Test` (`120` spoken BD cases) + `RamblerProductionBenchmarkV40Test` (`3,000` real-world noisy BD ASR cases) verifying `46/46` hard gates (`0.00%` pure-English FP, `100%` NFC/well-formed/idempotent, `<1 ms` mean latency) alongside `RamblerDexAbiVerificationTest` and `RamblerWaveformStylesTest` |
 | **Gradle Patch & Extension Suites** | `:patches:verifyGboardCapabilityWiring`, `:patches:test` Dexlib2/contract checks, `:extensions:calculator:testDebugUnitTest` + `lintDebug`, `:extensions:extension:testDebugUnitTest` (`advancedvoice.*`, `rambler.*`, `settings.*`, `swiftkey.*`), `:extensions:rambler-enhancements:testDebugUnitTest` (unit + Robolectric), and `lintDebug` |
-| **Legacy Static Suite (`tests/run_tests.sh`)** | `22` checks building a zero-Google synthetic APK (`fixtures/`), running 51 policy assertions, patching, verifying fail-closed negative exits, v2 signing, astral-label AXML round-trips, and `scripts/verify_apk.sh` |
+| **Legacy Static Suite (`tests/run_tests.sh`)** | `22` checks building a zero-Google synthetic APK (`legacy/fixtures/`), running 51 policy assertions, patching, verifying fail-closed negative exits, v2 signing, astral-label AXML round-trips, and `scripts/verify_apk.sh` |
 | **Live Android 15 KVM Emulator Gates (`android-smoke.yml` & `orb-e2e.yml`)** | KVM API 35 emulator install (draft or published release tag, verified against `SHA256SUMS.txt`), `RamblerEnhancementsActivity` registration check, ART `cmd package compile -m verify -f` + `VerifyError` logcat gate, `<512 MB` PSS memory check, and `scripts/orb_e2e.py` end-to-end UI verification of AI Studio 2.0 & Orb (Auto-Hide Split Wings, same-cursor tap wake, Idle Dim Slider, Side-Dock Handle, Top-Split Toolbar/Settings Wheel, Toolbar `⚙` Settings & Reset Order, Language Hold → `+ Langs`, and top-toolbar strip icon drag-to-remove & re-add) |
 
 ---
@@ -91,6 +91,6 @@ Voice commit (RamblerTextPipeline.processCommitText — also traceable live in R
 
 For Gboard `18.3.1.977415014 beta`:
 
-1. `standalone-patcher/dex_patch.py` disassembles `classes*.dex` via `baksmali`, sweeps all unescaped `const-string` values against SHA-256 fingerprints in `fingerprints/gboard-18.3.1.json`, verifies cleanup-builder and prompt-owner anchors, and traces `{ENABLED_LANGUAGES}` dataflow.
-2. Hooks call `extension-src/.../GboardRamblerLiteScriptRuntime` (`selectHinglishOverrideRule`, `rewriteCleanupPromptScriptGate`), leaving stock strings intact as fail-safe inputs.
-3. Only modified DEX files are reassembled with `smali`; the extension DEX is appended as the next `classesN.dex`, leaving output unsigned until the builder signs it. `rename/` handles package-identity rewrites for side-by-side installs.
+1. `legacy/standalone-patcher/dex_patch.py` disassembles `classes*.dex` via `baksmali`, sweeps all unescaped `const-string` values against SHA-256 fingerprints in `legacy/fingerprints/gboard-18.3.1.json`, verifies cleanup-builder and prompt-owner anchors, and traces `{ENABLED_LANGUAGES}` dataflow.
+2. Hooks call `legacy/extension-src/.../GboardRamblerLiteScriptRuntime` (`selectHinglishOverrideRule`, `rewriteCleanupPromptScriptGate`), leaving stock strings intact as fail-safe inputs.
+3. Only modified DEX files are reassembled with `smali`; the extension DEX is appended as the next `classesN.dex`, leaving output unsigned until the builder signs it. `legacy/rename/` handles package-identity rewrites for side-by-side installs, and `legacy/tools-src/` holds the legacy signing helper sources.

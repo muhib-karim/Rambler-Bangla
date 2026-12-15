@@ -34,7 +34,7 @@ PROMPT_HOOK = "rewriteCleanupPromptScriptGate"
 STRING_REPLACE = ("Ljava/lang/String;->replace(Ljava/lang/CharSequence;"
                   "Ljava/lang/CharSequence;)Ljava/lang/String;")
 DEX_MAGIC = b"dex\n"
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SIG_ENTRY_RE = re.compile(
     r"^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$",
     re.IGNORECASE,
