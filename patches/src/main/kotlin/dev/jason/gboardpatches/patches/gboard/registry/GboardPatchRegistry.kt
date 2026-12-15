@@ -84,6 +84,7 @@ import dev.jason.gboardpatches.patches.gboard.features.roundedkeyboard.gboardRou
 import dev.jason.gboardpatches.patches.gboard.features.frostedglass.gboardFrostedGlassFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.frostedglass.gboardFrostedGlassLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.settingshomepage.gboardSettingsHomepageBytecodePatch
+import dev.jason.gboardpatches.patches.gboard.features.settingshomepage.gboardHelpFeedbackBytecodePatch
 import dev.jason.gboardpatches.patches.gboard.features.settingshomepage.gboardSettingsHomepageFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.signaturebypass.gboardSignatureBypassBytecodePatch
 import dev.jason.gboardpatches.patches.gboard.features.splitkeyboard.gboardSplitKeyboardFeatureMarkerPatch
@@ -845,7 +846,8 @@ val gboardOcrScanTextPatch = gboardPublicResourcePatch(
 val gboardSettingsHomepagePatch = gboardPublicResourcePatch(
     featureId = "settings_homepage_override",
     name = "Settings Homepage Override",
-    description = "允許切換新版或舊版 Gboard 設定頁面\nAllow switching between the new and legacy Gboard settings pages.",
+    description = "允許切換新版或舊版 Gboard 設定頁面，並將「說明與意見回饋」連到 GitHub Issues\n" +
+        "Switch between the new and legacy Gboard settings pages, and open GitHub Issues from Help & feedback.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
@@ -853,7 +855,8 @@ val gboardSettingsHomepagePatch = gboardPublicResourcePatch(
     dependsOn(
         gboardPatchesSettingsPatch,
         gboardSettingsHomepageFeatureMarkerPatch,
-        gboardSettingsHomepageBytecodePatch
+        gboardSettingsHomepageBytecodePatch,
+        gboardHelpFeedbackBytecodePatch
     )
 }
 
