@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-15T04:17:37",
-  "description": "Rambler Bangla v40.14.0 — the emoji fast-access row can now be shown in every app from the Gboard emoji settings screen (\"Show in all apps\"), the row no longer collapses and re-animates on every globe-key or spacebar language switch, and the installed version stays visible on the Gboard settings first page — 69-Patch Morphe 2.6.0 Suite for Gboard 18.5.4.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.14.0/patches-40.14.0.mpp",
+  "description": "Rambler Bangla v40.14.1 — the emoji fast-access row can now be shown in every app from the Gboard emoji settings screen (\"Show in all apps\"), the row no longer collapses and re-animates on every globe-key or spacebar language switch, and the installed version stays visible on the Gboard settings first page — 69-Patch Morphe 2.6.0 Suite for Gboard 18.5.4.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.14.1/patches-40.14.1.mpp",
   "signature_download_url": "",
-  "version": "40.14.0"
+  "version": "40.14.1"
 }

@@ -1,3 +1,15 @@
+## [40.14.1] - 2026-12-15
+
+**Fix `Show in all apps` Not Taking Effect — the switch is now read from Gboard's own preference store, the same store the settings screen writes to.**
+
+### Root Cause
+- Gboard's settings host installs a `PreferenceDataStore` backed by its internal preference singleton (`qvt`) on every AndroidX preference fragment. The new `Show in all apps` switch therefore persisted into that store, not into the default SharedPreferences file the runtime was reading, so `whitelistOrAllApps()` always saw `false` and the stock app whitelist kept hiding the row.
+- The runtime also obtained its context reflectively from `ActivityThread.currentApplication()`; the activation call site already has Gboard's context.
+
+### Fix
+- `GboardEmojiFastAccessRowRuntime.whitelistOrAllApps(boolean, Context)` now receives the context directly from `jkw.ai` (via `Lhcp.A()`), and reads the switch through Gboard's preference singleton (`qvt.I(context).k(key, false)`) with a default-SharedPreferences fallback.
+- Fail-closed validation covers the new context lookup/result instructions.
+
 ## [40.14.0] - 2026-12-15
 
 **Emoji Row In Every App & A Row That Actually Stays Mounted — the emoji fast-access row gains a `Show in all apps` switch on the same Gboard settings screen, the stock app whitelist stops hiding it in every other app, and the 40.13.0 teardown patch is rebuilt so the row is no longer orphaned mid-lifecycle.**
