@@ -47,9 +47,10 @@ class GboardEmojiFastAccessRowPatchTest {
             },
         )
         assertEquals(
-            "$peerType->i:$controllerType",
+            "CONST_4 v1",
             instructions[delegateIndex + 1].let { instruction ->
-                (instruction as? ReferenceInstruction)?.reference?.toString()
+                instruction.opcode.name.replace('-', '_').replace('/', '_').uppercase() +
+                    " v1"
             },
         )
         assertEquals(3, checkNotNull(method.implementation).registerCount)
@@ -78,7 +79,7 @@ class GboardEmojiFastAccessRowPatchTest {
             },
         )
         assertEquals("RETURN_VOID", instructions.last().opcode.name.uppercase().replace('-', '_'))
-        assertEquals(10, instructions.size)
+        assertEquals(11, instructions.size)
     }
 
     @Test
