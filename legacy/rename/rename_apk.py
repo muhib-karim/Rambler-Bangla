@@ -36,7 +36,7 @@ from axml_pool import rewrite_axml, rewrite_arsc  # noqa: E402
 OLD_PACKAGE = 'com.akshaykadam.pixelboard'
 OLD_LABEL = 'PixelBoard'
 SMALI_STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def check_workdir(workdir):

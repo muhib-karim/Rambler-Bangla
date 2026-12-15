@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for rename/axml_pool.py StringPool.rebuild length prefixes.
+"""Unit tests for legacy/rename/axml_pool.py StringPool.rebuild length prefixes.
 
 Needs only Python 3 (stdlib). Run with pytest or:
     python3 -m unittest discover -s tests/python -v
@@ -13,8 +13,8 @@ import unittest
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-POOL = os.path.join(ROOT, "rename", "axml_pool.py")
-RENAME_APK = os.path.join(ROOT, "rename", "rename_apk.py")
+POOL = os.path.join(ROOT, "legacy", "rename", "axml_pool.py")
+RENAME_APK = os.path.join(ROOT, "legacy", "rename", "rename_apk.py")
 
 _spec = importlib.util.spec_from_file_location("axml_pool", POOL)
 ap = importlib.util.module_from_spec(_spec)

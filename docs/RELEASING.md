@@ -56,6 +56,6 @@ How a Rambler Bangla release is built, verified, signed, and published.
 
 ## Legacy fingerprint & toolchain maintenance
 
-For legacy Gboard `18.3.1` (`standalone-patcher/dex_patch.py`), target builds are pinned by hash-only profiles in `fingerprints/`. Supporting a different build requires capturing new anchors/SHA-256 hashes with `dex_patch.py analyze`, updating the synthetic fixture (`fixtures/strings.json`), and verifying `bash tests/run_tests.sh` passes all `22` checks.
+For legacy Gboard `18.3.1` (`legacy/standalone-patcher/dex_patch.py`), target builds are pinned by hash-only profiles in `legacy/fingerprints/`. Supporting a different build requires capturing new anchors/SHA-256 hashes with `dex_patch.py analyze`, updating the synthetic fixture (`legacy/fixtures/strings.json`), and verifying `bash tests/run_tests.sh` passes all `22` checks.
 
 Signing keys never enter the repository (`.gitignore` excludes `*.keystore`, `*.jks`, `*.apk`, `*.dex`, `*.mpp`, `*.rve`). `.github/workflows/maintainer-key-check.yml` validates the configured CI signing certificate against `EXPECTED_CERT_SHA256` using the synthetic fixture only.

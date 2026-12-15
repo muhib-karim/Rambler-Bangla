@@ -4,25 +4,25 @@
 #   aapt2-linked manifest/resources ; merge ; debug-sign.
 # The fixture contains NO Google content. It proves the patch pipeline.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TOOLS="${TOOLS_DIR:-$ROOT/tools}"
 export JAVA_HOME="${JAVA_HOME:-$(ls -d "$TOOLS"/jdk-21* 2>/dev/null | head -n 1 || true)}"
 [ -n "$JAVA_HOME" ] && export PATH="$JAVA_HOME/bin:$PATH"
 if [ -z "${SMALI_CP:-}" ]; then
   SMALI_CP="$(cat "$TOOLS/smali.cp" | sed "s|^|$TOOLS/|g;s|:|:$TOOLS/|g")"
 fi
-OUT="$ROOT/fixtures/out"
+OUT="$ROOT/legacy/fixtures/out"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-python3 "$ROOT/fixtures/build_fixture.py"
+python3 "$ROOT/legacy/fixtures/build_fixture.py"
 
 echo "== assemble fixture classes.dex"
-java -cp "$SMALI_CP" org.jf.smali.Main a "$ROOT/fixtures/src" -o "$OUT/classes.dex"
+java -cp "$SMALI_CP" org.jf.smali.Main a "$ROOT/legacy/fixtures/src" -o "$OUT/classes.dex"
 
 echo "== compile extension runtime and dex to classes2.dex"
 mkdir -p "$OUT/ext-classes"
 javac -d "$OUT/ext-classes" \
-  "$ROOT/extension-src/com/akshaykadam/pixelboard/extension/ramblerlite/GboardRamblerLiteScriptRuntime.java"
+  "$ROOT/legacy/extension-src/com/akshaykadam/pixelboard/extension/ramblerlite/GboardRamblerLiteScriptRuntime.java"
 mkdir -p "$OUT/ext-dex"
 java -cp "$TOOLS/r8-8.3.37.jar" com.android.tools.r8.D8 \
   --min-api 24 --output "$OUT/ext-dex" "$OUT/ext-classes"/com/akshaykadam/pixelboard/extension/ramblerlite/*.class
@@ -30,7 +30,7 @@ mv "$OUT/ext-dex/classes.dex" "$OUT/classes2.dex"
 
 echo "== link manifest with aapt2"
 "$TOOLS/aapt2-extract/aapt2" link -I "$TOOLS/android.jar" \
-  --manifest "$ROOT/fixtures/AndroidManifest.xml" \
+  --manifest "$ROOT/legacy/fixtures/AndroidManifest.xml" \
   -o "$OUT/base.apk"
 
 echo "== merge dexes into APK"

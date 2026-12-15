@@ -1,5 +1,5 @@
 # Generated test/build outputs
-fixtures/out/
+legacy/fixtures/out/
 *.apk
 *.aab
 *.dex
