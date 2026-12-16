@@ -58,18 +58,20 @@ class AkkhorE2eHelperTests(unittest.TestCase):
         </hierarchy>"""
         stock_bangla_xml = """<?xml version="1.0" encoding="UTF-8"?>
         <hierarchy rotation="0">
-          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D01" text="" content-desc="ো" bounds="[0,1500][108,1620]" />
-          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D02" text="" content-desc="র" bounds="[108,1500][216,1620]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ক" bounds="[0,1620][108,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ল" bounds="[108,1620][216,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ম" bounds="[216,1620][324,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ব" bounds="[324,1620][432,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ন" bounds="[432,1620][540,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ত" bounds="[540,1620][648,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="প" bounds="[648,1620][756,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="স" bounds="[756,1620][864,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="দ" bounds="[864,1620][972,1740]" />
-          <node package="com.aidev2024.ramblerbangla" text="" content-desc="গ" bounds="[972,1620][1080,1740]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/F01" text="" content-desc="অ" bounds="[6,1570][112,1669]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/F02" text="" content-desc="আ" bounds="[112,1570][218,1669]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/F07" text="" content-desc="এ" bounds="[646,1570][753,1669]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/F09" text="" content-desc="ও" bounds="[860,1570][967,1669]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/E01" text="" content-desc="ক" bounds="[6,1669][112,1768]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/E02" text="" content-desc="খ" bounds="[112,1669][218,1768]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/E05" text="" content-desc="ঙ" bounds="[432,1669][539,1768]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D01" text="" content-desc="ট" bounds="[6,1768][112,1867]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D02" text="" content-desc="ঠ" bounds="[112,1768][218,1867]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D04" text="" content-desc="ঢ" bounds="[325,1768][432,1867]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D07" text="" content-desc="থ" bounds="[646,1768][753,1867]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D09" text="" content-desc="ধ" bounds="[860,1768][967,1867]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/C05" text="" content-desc="ম" bounds="[432,1867][539,1967]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/C08" text="" content-desc="ল" bounds="[753,1867][860,1967]" />
         </hierarchy>"""
         self.assertTrue(akkhor_e2e.is_akkhor_page1(akkhor_e2e.orb_e2e.parse_nodes(akkhor_xml)))
         self.assertFalse(akkhor_e2e.is_akkhor_page1(akkhor_e2e.orb_e2e.parse_nodes(stock_bangla_xml)))

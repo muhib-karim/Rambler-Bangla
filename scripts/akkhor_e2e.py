@@ -240,6 +240,8 @@ def _res_suffix(node):
 
 def is_akkhor_page1(ns, pkg=PKG):
     """Return True only when the 11-column Akkhor Page 1 layout is active (not stock Bangla)."""
+    if any((not pkg or n["pkg"] == pkg) and _res_suffix(n) in ("F01", "E01") for n in ns):
+        return False
     expected = {"D01": "ধ", "D02": "থ", "D11": "আ"}
     matched_slots = 0
     for rid, ch in expected.items():
@@ -248,8 +250,17 @@ def is_akkhor_page1(ns, pkg=PKG):
             matched_slots += 1
     if matched_slots == len(expected):
         return True
+    has_slot_ids = any((not pkg or n["pkg"] == pkg) and _res_suffix(n) in expected for n in ns)
+    if has_slot_ids:
+        return False
+    if find_shift_node(ns, pkg=pkg) is None:
+        return False
     visible = collect_visible_chars(ns, PAGE1_CONSONANTS, pkg=pkg)
-    return all(ch in visible for ch in ("ধ", "থ", "আ", "এ", "ও", "ক", "ল", "ম"))
+    p2_only = collect_visible_chars(ns, ("ঢ", "ঠ", "ট", "খ", "ঙ"), pkg=pkg)
+    return (
+        all(ch in visible for ch in ("ধ", "থ", "আ", "এ", "ও", "ক", "ল", "ম"))
+        and not any(ch in p2_only for ch in ("ঢ", "ঠ", "ট", "খ", "ঙ"))
+    )
 
 
 def dismiss_gboard_promos(ns, label_prefix="promo"):
@@ -342,7 +353,7 @@ def main():
     RESULTS["page1_visible_consonants"] = p1_chars
     _check(
         "akkhor_page1_rendered",
-        all(ch in p1_chars for ch in ("ধ", "থ", "ক", "ল", "ম", "ব", "আ", "এ", "ও")),
+        is_akkhor_page1(ns) and all(ch in p1_chars for ch in ("ধ", "থ", "ক", "ল", "ম", "ব", "আ", "এ", "ও")),
         f"Akkhor Page 1 keys missing (found {p1_chars})",
     )
 
@@ -380,15 +391,13 @@ def main():
     p1_restored = collect_visible_chars(ns_after, PAGE1_CONSONANTS)
     _check(
         "akkhor_auto_unshift",
-        all(ch in p1_restored for ch in ("ধ", "থ", "ক", "ব")),
+        is_akkhor_page1(ns_after) and all(ch in p1_restored for ch in ("ধ", "থ", "ক", "ব")),
         f"Keyboard did not auto-unshift to Page 1 after shifted char (found {p1_restored})",
     )
 
     # Double-tap Shift for Shift Lock -> Page 2
     shift2 = find_shift_node(ns_after) or shift
-    orb_e2e.adb(f"shell input tap {shift2['cx']} {shift2['cy']}")
-    time.sleep(0.14)
-    orb_e2e.adb(f"shell input tap {shift2['cx']} {shift2['cy']}")
+    orb_e2e.adb(f"shell 'input tap {shift2['cx']} {shift2['cy']}; sleep 0.08; input tap {shift2['cx']} {shift2['cy']}'")
     time.sleep(0.8)
     _, ns_lock = _snap("06_akkhor_shift_lock")
     p2_lock = collect_visible_chars(ns_lock, PAGE2_CONSONANTS)
