@@ -19,8 +19,11 @@ on:
         type: string
         default: ""
 
+# contents: write is required by the GitHub Releases API to read DRAFT release
+# assets via `gh release download` before publishing. This workflow only
+# runs on manual workflow_dispatch and never mutates releases.
 permissions:
-  contents: read
+  contents: write
 
 env:
   PACKAGE_NAME: com.aidev2024.ramblerbangla
