@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.18.0] - 2026-12-16
+
+### Performance & Binary Diet (Zero Feature Removals)
+- **75.2% lighter extension DEX (`17.25 MB` → `4.27 MB`):** Excluded unused `kotlin-stdlib` from pure-Java extensions (`gboard-patches`, `rambler-enhancements`, `gboard-calculator`), moved `libgboardpatches_quickjs.so` into `assets/gboardpatches/libgboardpatches_quickjs.so.gz`, moved the 13-locale settings string catalog into `assets/gboard-settings-text/*.bin.gz`, and moved all 9 Bangla ML/dictionary payloads into Zopfli `.bin.gz` assets (`assets/rambler_ml/*.bin.gz`). Reduced `patches-40.18.0.mpp` by **24.7%** and patched Gboard DEX size by **28.8%** (`-10.61 MB` uncompressed).
+- **Zero-copy `mmap` ML cache & faster NLP hot paths:** Added Direct-Boot CE-only (`UserManager.isUserUnlocked()` + non-DE guard) unpack-once `MappedByteBuffer` binary index caches under `noBackupFilesDir/rambler_ml_cache/`, cutting cold full NLP load **3.95x** (`1,042 ms` → `264 ms`), lexicon load **11.0x** (`564 ms` → `51 ms`), LM load **16.1x** (`242 ms` → `15 ms`), and V40 real-ASR p95 latency **2.2x** (`3.12 ms` → `1.42 ms`, mean `0.786 ms`).
+- **Zero-dependency pure-Java LAN FTP:** Replaced Apache FTPServer, Apache MINA, and SLF4J (`728` classes) with a lean passive RFC 959/2428/3659 FTP runtime preserving all LAN bind, wildcard rejection, rate-limit, read-only, root-jail symlink containment, and immediate teardown safeguards.
+- **Single-pass DEX resolver & runtime/UI slimming:** Cached per-context `DexScanIndex` in `RamblerDynamicResolver.kt` with live `MutableClass`/`MutableMethod` re-scans, consolidated reflection handle caching across runtime bridges, and removed `-4,895` net lines of repetitive boilerplate across settings/orb/resolver files.
+
 ## [40.17.0] - 2026-12-16
 
 ### Added
