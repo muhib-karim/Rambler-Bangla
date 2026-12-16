@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 import android.inputmethodservice.InputMethodService;
 import android.view.KeyEvent;
 
+import dev.jason.gboardpatches.extension.shiftdelete.ShiftDeleteSession;
+
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
