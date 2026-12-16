@@ -931,7 +931,7 @@
     <string name="language_models_entry_title">Dictionaries &amp; Predictions</string>
     <string name="language_models_title">Language model versions</string>
     <string name="language_models_summary">Per-language dictionary &amp; prediction models.</string>
-    <string name="language_models_enabled_help">Enable to use custom versions; disable to restore APK defaults. Restart Gboard after changes.</string>
+    <string name="language_models_enabled_help">Enabled by default with reviewed flagship language models; disable to restore older APK defaults. Restart Gboard after changes.</string>
     <string name="language_models_apk">APK default</string>
     <string name="language_models_group_suggestions">Word suggestions and dictionaries</string>
     <string name="language_models_group_correction">Input correction</string>

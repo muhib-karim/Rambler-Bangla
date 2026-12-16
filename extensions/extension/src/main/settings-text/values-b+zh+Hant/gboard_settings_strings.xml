@@ -924,7 +924,7 @@
     <string name="language_models_entry_title">字典與預測</string>
     <string name="language_models_title">語言模型版本</string>
     <string name="language_models_summary">依語言選擇字典與預測模型。</string>
-    <string name="language_models_enabled_help">開啟使用自選版本；關閉恢復 APK 內建資源。變更後需重啟 Gboard。</string>
+    <string name="language_models_enabled_help">預設啟用較新旗艦語言模型；停用以還原較舊 APK 預設值。變更後請重新啟動 Gboard。</string>
     <string name="language_models_apk">APK 內建</string>
     <string name="language_models_group_suggestions">詞語建議與字典</string>
     <string name="language_models_group_correction">輸入修正</string>
