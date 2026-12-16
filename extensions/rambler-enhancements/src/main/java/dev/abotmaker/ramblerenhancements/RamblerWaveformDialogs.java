@@ -60,28 +60,89 @@ final class RamblerWaveformDialogs {
         LinearLayout container = newVertical(context, 0, 0, 0, 0);
         LinearLayout header = newVertical(context, 18, 8, 18, 4);
         RamblerWaveformPreviewView preview = addPreview(context, header,
-                snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker), stage, 56, 8);
+                snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker), stage, 68, 8);
         addCaption(context, header, whenCaption, 6);
         container.addView(header, matchWrap());
 
         LinearLayout root = newVertical(context, 18, 4, 18, 4);
+
+        TextView studioHeader = label(context, "Full-Area Studio (15 live styles)");
+        studioHeader.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams shLp = matchWrap();
+        shLp.bottomMargin = dp(context, 6);
+        root.addView(studioHeader, shLp);
+
+        RamblerFullAreaStyleGridView styleGrid = new RamblerFullAreaStyleGridView(context);
+        RamblerWaveformSettings.SettingsSnapshot previewInit =
+                snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker);
+        String gridColor = isProcessingPicker
+                ? previewInit.getProcessingColorValue() : previewInit.getListeningColorValue();
+        styleGrid.setSelectionState(
+                RamblerWaveformSettings.isFullAreaStyle(selected[0]) ? selected[0] : null,
+                gridColor, isProcessingPicker);
+        LinearLayout.LayoutParams gridLp = matchWrap();
+        gridLp.bottomMargin = dp(context, 6);
+        root.addView(styleGrid, gridLp);
+
+        TextView gridCaption = label(context, fullAreaGridCaption(values, labels, descriptions, selected[0]));
+        gridCaption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        gridCaption.setTextColor(palette(context).secondary);
+        gridCaption.setMinLines(2);
+        gridCaption.setMaxLines(2);
+        LinearLayout.LayoutParams gcLp = matchWrap();
+        gcLp.bottomMargin = dp(context, 12);
+        root.addView(gridCaption, gcLp);
+
+        TextView classicHeader = label(context, "Classic & AI Studio");
+        classicHeader.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams chLp = matchWrap();
+        chLp.bottomMargin = dp(context, 8);
+        root.addView(classicHeader, chLp);
+
         LinearLayout[] cards = new LinearLayout[values.length];
         for (int i = 0; i < values.length; i++) {
             final int rowIndex = i;
             final String optionValue = values[i];
+            if (RamblerWaveformSettings.isFullAreaStyle(optionValue)) {
+                continue;
+            }
             LinearLayout card = optionCard(context, labels[i], descriptions[i], 14, 11, 14, 12, optionValue.equals(selected[0]));
             cards[i] = card;
             card.setOnClickListener(v -> runSafely("preview animation choice", () -> {
                 selected[0] = optionValue;
                 for (int j = 0; j < cards.length; j++) {
-                    setCardSelected(context, cards[j], j == rowIndex);
+                    if (cards[j] != null) {
+                        setCardSelected(context, cards[j], j == rowIndex);
+                    }
                 }
-                preview.setPreviewState(snapshotForAnimationChoice(baseSnapshot, optionValue, isProcessingPicker), stage);
+                RamblerWaveformSettings.SettingsSnapshot nextSnap =
+                        snapshotForAnimationChoice(baseSnapshot, optionValue, isProcessingPicker);
+                String nextColor = isProcessingPicker
+                        ? nextSnap.getProcessingColorValue() : nextSnap.getListeningColorValue();
+                styleGrid.setSelectionState(null, nextColor, isProcessingPicker);
+                gridCaption.setText(fullAreaGridCaption(values, labels, descriptions, null));
+                preview.setPreviewState(nextSnap, stage);
             }));
             LinearLayout.LayoutParams lp = matchWrap();
             lp.bottomMargin = dp(context, 8);
             root.addView(card, lp);
         }
+
+        styleGrid.setOnStyleSelectedListener(chosen -> runSafely("select full-area style tile", () -> {
+            selected[0] = chosen;
+            for (LinearLayout card : cards) {
+                if (card != null) {
+                    setCardSelected(context, card, false);
+                }
+            }
+            RamblerWaveformSettings.SettingsSnapshot nextSnap =
+                    snapshotForAnimationChoice(baseSnapshot, chosen, isProcessingPicker);
+            String nextColor = isProcessingPicker
+                    ? nextSnap.getProcessingColorValue() : nextSnap.getListeningColorValue();
+            styleGrid.setSelectionState(chosen, nextColor, isProcessingPicker);
+            gridCaption.setText(fullAreaGridCaption(values, labels, descriptions, chosen));
+            preview.setPreviewState(nextSnap, stage);
+        }));
 
         ScrollView scroll = new ScrollView(context);
         scroll.addView(root);
@@ -352,6 +413,9 @@ final class RamblerWaveformDialogs {
         if (brandColor != null && (RamblerWaveformSettings.isHexDefault(currentColor)
                 || RamblerWaveformSettings.isBrandColor(currentColor))) {
             resolved = resolved.withColor(brandColor, isProcessingPicker);
+        } else if (RamblerWaveformSettings.isFullAreaStyle(value)
+                && RamblerWaveformSettings.isBrandColor(currentColor)) {
+            resolved = resolved.withColor(RamblerWaveformSettings.COLOR_HEX_DEFAULT, isProcessingPicker);
         }
         if (isProcessingPicker) {
             if (resolved.isGboardDefault()) {
@@ -360,6 +424,18 @@ final class RamblerWaveformDialogs {
             return resolved.withProcessingStyle(value);
         }
         return resolved.withListeningStyle(value);
+    }
+
+    private static String fullAreaGridCaption(
+            String[] values, String[] labels, String[] descriptions, String style) {
+        if (RamblerWaveformSettings.isFullAreaStyle(style) && values != null) {
+            for (int i = 0; i < values.length; i++) {
+                if (style.equals(values[i])) {
+                    return labels[i] + " — " + descriptions[i];
+                }
+            }
+        }
+        return "Tap any tile above to preview full-area LED Matrix, Plasma, or 3D Sphere animations.";
     }
 
     static RamblerWaveformSettings.SettingsSnapshot snapshotWithColor(
