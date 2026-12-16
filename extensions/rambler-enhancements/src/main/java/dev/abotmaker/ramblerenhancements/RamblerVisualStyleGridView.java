@@ -146,7 +146,7 @@ public final class RamblerVisualStyleGridView extends View {
         float outerPad = dp(12.0f);
         float colGap = dp(8.0f);
         float raw = (w - outerPad * 2.0f - colGap * (columns - 1)) / columns;
-        return RamblerWaveformPrimitives.clamp(raw, dp(36.0f), dp(64.0f));
+        return Math.max(dp(36.0f), raw);
     }
 
     private float labelBandHeight() {
