@@ -1161,8 +1161,8 @@
     <string name="gboard_patches_rambler_bangla_summary">Configure Bangla Lite script guard, phonetic Banglish conversion, and language modes.</string>
     <string name="gboard_patches_rambler_playground_title">Live Dictation Playground &amp; Inspector</string>
     <string name="gboard_patches_rambler_playground_summary">Test voice dictation live and inspect phonetic normalization, script fixes, and token traces.</string>
-    <string name="gboard_patches_rambler_waveform_title">Waveform Animation (Hex)</string>
-    <string name="gboard_patches_rambler_waveform_summary">Customize voice dictation waveform colors, presets, and animation styling.</string>
+    <string name="gboard_patches_rambler_waveform_title">Voice Animations</string>
+    <string name="gboard_patches_rambler_waveform_summary">Customize live dictation visualizers, themes, colors, and full-area effects.</string>
     <string name="gboard_patches_rambler_instructions_title">Instructions &amp; App Rules</string>
     <string name="gboard_patches_rambler_instructions_summary">Manage per-app custom instructions and automatic rules.</string>
     <string name="gboard_patches_rambler_updates_title">App Updates (OTA)</string>

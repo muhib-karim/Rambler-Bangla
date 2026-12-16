@@ -662,6 +662,109 @@ public final class RamblerWaveformStylesTest {
         assertEquals(RamblerWaveformSettings.PROCESSING_SPHERE_GYRO, backupRestored.getProcessingStyle());
     }
 
+    @Test
+    public void allVisualStyleGalleryAndOverhauledDialogRenderAndHitTestCleanly() {
+        assertEquals(RamblerWaveformSettings.COLOR_HEX_DEFAULT,
+                RamblerWaveformDialogs.gridPreviewColorSpec(RamblerWaveformSettings.COLOR_BRAND_CLAUDE));
+        assertEquals(RamblerWaveformSettings.COLOR_HEX_DEFAULT,
+                RamblerWaveformDialogs.gridPreviewColorSpec(RamblerWaveformSettings.COLOR_BRAND_GEMINI));
+        assertEquals(RamblerWaveformSettings.COLOR_THEME_AUTO,
+                RamblerWaveformDialogs.gridPreviewColorSpec(RamblerWaveformSettings.COLOR_THEME_AUTO));
+        assertEquals("#22D3EE", RamblerWaveformDialogs.gridPreviewColorSpec("#22D3EE"));
+
+        // Verify 3D Sphere thumbnails keep crisp dot radii at high density (3.0f) instead of giant blobs
+        RamblerFullAreaWaveformRenderer areaRenderer = new RamblerFullAreaWaveformRenderer();
+        RectF thumbBox = new RectF(10f, 10f, 170f, 170f);
+        for (String sphereStyle : new String[]{
+                RamblerWaveformSettings.LISTENING_SPHERE_FIBONACCI,
+                RamblerWaveformSettings.LISTENING_SPHERE_MERIDIAN,
+                RamblerWaveformSettings.LISTENING_SPHERE_SWARM,
+                RamblerWaveformSettings.LISTENING_SPHERE_GYRO}) {
+            BoundsTrackingCanvas circleCanvas = new BoundsTrackingCanvas();
+            areaRenderer.drawSquareThumbnail(circleCanvas, thumbBox, 3.0f, true, Color.BLUE,
+                    sphereStyle, RamblerWaveformSettings.COLOR_HEX_DEFAULT, 1.4f, 0.72f, false, false);
+            assertTrue("Expected circle ops for " + sphereStyle, circleCanvas.drawOps > 0);
+            assertTrue("Expected crisp dot radii <= 5.5px at 3x density for " + sphereStyle
+                            + " (maxCircleRadius=" + circleCanvas.maxCircleRadius + ")",
+                    circleCanvas.maxCircleRadius > 0.5f && circleCanvas.maxCircleRadius <= 5.5f);
+        }
+
+        // Exercise all 3 visual tile galleries across Listening & Processing
+        Context context = RuntimeEnvironment.getApplication();
+        String[][] galleries = {
+                {
+                        RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+                        RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+                        RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+                        RamblerWaveformSettings.LISTENING_SIRI_AURA,
+                        RamblerWaveformSettings.LISTENING_LIQUID_GLASS
+                },
+                {
+                        RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+                        RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE,
+                        RamblerWaveformSettings.LISTENING_LIQUID_RIBBON,
+                        RamblerWaveformSettings.LISTENING_SPECTRUM_BARS,
+                        RamblerWaveformSettings.LISTENING_AURORA_WAVE,
+                        RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
+                        RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+                        RamblerWaveformSettings.LISTENING_STOCK,
+                        RamblerWaveformSettings.LISTENING_STOCK_GRADIENT
+                },
+                {
+                        RamblerWaveformSettings.PROCESSING_FLOW,
+                        RamblerWaveformSettings.PROCESSING_PULSE,
+                        RamblerWaveformSettings.PROCESSING_SWEEP,
+                        RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
+                        RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
+                        RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
+                        RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER
+                }
+        };
+        int[] cols = {5, 5, 4};
+        boolean[] procFlags = {false, false, true};
+
+        for (int g = 0; g < galleries.length; g++) {
+            String[] styles = galleries[g];
+            String[] labels = new String[styles.length];
+            for (int i = 0; i < styles.length; i++) {
+                labels[i] = "S" + i;
+            }
+            RamblerVisualStyleGridView grid = new RamblerVisualStyleGridView(
+                    context, styles, labels, cols[g], procFlags[g], "Test gallery " + g);
+            grid.setSelectionState(styles[0], RamblerWaveformSettings.COLOR_HEX_DEFAULT);
+            int wSpec = View.MeasureSpec.makeMeasureSpec(680, View.MeasureSpec.EXACTLY);
+            int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            grid.measure(wSpec, hSpec);
+            assertEquals(680, grid.getMeasuredWidth());
+            assertTrue(grid.getMeasuredHeight() > 80);
+            grid.layout(0, 0, grid.getMeasuredWidth(), grid.getMeasuredHeight());
+
+            Bitmap bmp = Bitmap.createBitmap(grid.getWidth(), grid.getHeight(), Bitmap.Config.ARGB_8888);
+            try {
+                grid.draw(new Canvas(bmp));
+            } finally {
+                bmp.recycle();
+            }
+            grid.onWindowVisibilityChanged(View.GONE);
+            assertFalse(grid.isAnimatingForTesting());
+            assertEquals(-1, grid.hitTestTileIndex(0f, 0f));
+
+            int gridRows = (styles.length + cols[g] - 1) / cols[g];
+            int hits = 0;
+            for (int i = 0; i < styles.length; i++) {
+                int r = i / cols[g];
+                int c = i % cols[g];
+                float x = (c + 0.5f) * (grid.getWidth() / (float) cols[g]);
+                float y = (r + 0.42f) * (grid.getHeight() / (float) gridRows);
+                if (grid.hitTestTileIndex(x, y) == i) {
+                    hits++;
+                }
+            }
+            assertTrue("Expected nearly all tile centers to hit (" + hits + "/" + styles.length + ")",
+                    hits >= styles.length - 1);
+        }
+    }
+
     private static RamblerWaveformSettings.SettingsSnapshot snapshot(
             String listening,
             String processing,
@@ -685,6 +788,7 @@ public final class RamblerWaveformStylesTest {
         float maxX = Float.NEGATIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
         float maxY = Float.NEGATIVE_INFINITY;
+        float maxCircleRadius = 0.0f;
 
         void resetBounds() {
             drawOps = 0;
@@ -693,6 +797,7 @@ public final class RamblerWaveformStylesTest {
             maxX = Float.NEGATIVE_INFINITY;
             minY = Float.POSITIVE_INFINITY;
             maxY = Float.NEGATIVE_INFINITY;
+            maxCircleRadius = 0.0f;
         }
 
         private void expand(float l, float t, float r, float b) {
@@ -705,7 +810,10 @@ public final class RamblerWaveformStylesTest {
         @Override
         public void drawCircle(float cx, float cy, float radius, Paint paint) {
             super.drawCircle(cx, cy, radius, paint);
-            if (radius > 0.0f) expand(cx - radius, cy - radius, cx + radius, cy + radius);
+            if (radius > 0.0f) {
+                maxCircleRadius = Math.max(maxCircleRadius, radius);
+                expand(cx - radius, cy - radius, cx + radius, cy + radius);
+            }
         }
 
         @Override

@@ -101,8 +101,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     };
 
     private static final String[][] LISTENING_MODES = {
-            {RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE, "Hex Dot Scope", "Braided dual-trace dot oscilloscope with phosphor trails (Hex macOS/iOS)."},
-            {RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE, "Hex Android Wave", "7-row scrolling dot sine wave driven by live speech level (Hex Android)."},
+            {RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE, "Dot Scope", "Braided dual-trace dot oscilloscope with phosphor trails."},
+            {RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE, "Dot Wave", "7-row scrolling dot sine wave driven by live speech level."},
             {RamblerWaveformSettings.LISTENING_LIQUID_RIBBON, "Liquid Ribbon", "Three overlapping translucent harmonic silk ribbons with an incandescent crest."},
             {RamblerWaveformSettings.LISTENING_SPECTRUM_BARS, "Spectrum Bars", "Center-mirrored studio EQ capsules with spring-damped peak-hold caps."},
             {RamblerWaveformSettings.LISTENING_AURORA_WAVE, "Aurora Wave", "Flowing luminous aurora curtains crowned by a razor-sharp horizon spline."},
@@ -178,18 +178,18 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerWaveformSettings.COLOR_SELECTION_CUSTOM
     };
     private static final String[] LISTENING_COLOR_LABELS = {
-            "Hex Pearl", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
+            "Studio Pearl", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
             "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
     private static final String[] PROCESSING_COLOR_LABELS = {
-            "Hex Blue", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
+            "Studio Blue", "Theme accent", "Gemini", "Claude", "Perplexity", "Siri Aura",
             "Pearl", "Agent Blue", "Coral", "Emerald", "Violet", "Amber", "Cyan", "White", "Custom"
     };
     private static final Map<String, String> SECTION_TITLES = Map.ofEntries(
             Map.entry(SECTION_BANGLA, "Rambler Bangla (engine & modes)"),
             Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
             Map.entry(SECTION_PLAYGROUND, "Live Dictation Playground"),
-            Map.entry(SECTION_WAVEFORM, "Waveform animation (Hex)"),
+            Map.entry(SECTION_WAVEFORM, "Voice animations"),
             Map.entry(SECTION_VOICE_ORB, "Floating Voice Toolbar"),
             Map.entry(SECTION_CUSTOM_INSTRUCTIONS, "Instructions & app rules"),
             Map.entry(SECTION_BEHAVIOR, "Dictation & reliability"),
@@ -299,7 +299,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             se("Also mix Bangla on English (US) keyboard", "Optional layout pairing to allow Bangla conversion on the English (US) keyboard.", SECTION_BANGLA, "mix english us layout pair banglish keyboard"),
             se("Optional Cloud AI (API Key)", "Plug in your own Gemini or OpenAI/Whisper API key for BYOK cleanup or Direct ASR.", SECTION_AI_ENGINE, "cloud ai gemini openai whisper api key byok direct asr cleanup"),
             se("Live Dictation Playground", "Test Pure Bangla, Mixed abc→বাংলা & English live with stage trace and 1-tap Fix & Learn.", SECTION_PLAYGROUND, "playground test live trace debug fix learn simulator"),
-            se("Waveform animation (Hex & Studio)", "Perplexity Liquid, Gemini Aurora, Claude Spark, Siri Aura, Liquid Glass, Hex Dot Scope & 12 processing effects.", SECTION_WAVEFORM, "waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar liquid claude spark gemini starlight aurora siri apple intelligence liquid glass comet orbit prism shimmer color glow full bar halo listening processing bar"),
+            se("Voice animations", "56 live styles: Full-Area Matrix, Plasma, 3D Spheres, AI Themes & Classic visualizers.", SECTION_WAVEFORM, "voice animations waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar liquid claude spark gemini starlight aurora siri apple intelligence liquid glass matrix plasma sphere comet orbit prism shimmer color glow full bar halo listening processing"),
             se("Floating Voice Toolbar & Orb", "Movable pill, circular orb, radial wheel, settings destination, dim slider, button reorder, full-bar glow & live voice commands.", SECTION_VOICE_ORB, "floating voice toolbar orb radial wheel horizontal vertical shrink drag reorder arrange settings button destination gboard enhancements language add languages dim level slider opacity full bar glow waveform border backspace chip enter auto hide quick actions undo live voice commands seamless"),
             se("Instructions, per-app & language rules", "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.", SECTION_CUSTOM_INSTRUCTIONS, "custom instructions prompt rules per app language locale tone formatting disabled"),
             se("Append-only dictation & Cursor-aware editing", "Insert speech at the cursor, selected-text spoken edits, and post-edit reselection.", SECTION_BEHAVIOR, "append only cursor aware editing reselect spacing"),
@@ -986,7 +986,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
             RamblerWaveformSettings.SettingsSnapshot snap = RamblerWaveformSettings.snapshotFromPreferences(RamblerWaveformSettings.preferencesOrNull(this));
-            addNavRow("Waveform animation (Hex)", !snap.isGboardDefault() ? (displayColor(snap.getListeningColorValue(), false) + " · Processing: " + displayProcessing(snap.getProcessingStyle()))
+            addNavRow("Voice animations", !snap.isGboardDefault() ? (displayColor(snap.getListeningColorValue(), false) + " · Processing: " + displayProcessing(snap.getProcessingStyle()))
                     : "Using Gboard stock light bar", displayListening(snap.getListeningStyle()), SECTION_WAVEFORM);
         }
         addNavRow("Live Dictation Playground", "Test Bangla modes live with stage trace & Fix & Learn", "Test", SECTION_PLAYGROUND);
@@ -1276,76 +1276,115 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildWaveformSection() {
         RamblerWaveformSettings.SettingsSnapshot snapshot = RamblerWaveformSettings.snapshotFromPreferences(RamblerWaveformSettings.preferencesOrNull(this));
-        boolean hexEnabled = !snapshot.isGboardDefault();
-        if (!hexEnabled) previewStage = HexDotScopeSimulation.Stage.RECORDING;
+        boolean animationsOn = !snapshot.isGboardDefault();
+        if (!animationsOn) previewStage = HexDotScopeSimulation.Stage.RECORDING;
         RamblerWaveformDialogs.Palette pal = RamblerUiFactory.palette(this);
-        LinearLayout previewHeader = RamblerUiFactory.rowCenter(this);
-        previewHeader.addView(RamblerUiFactory.text(this, "Live preview", 12f, pal.secondary, false), RamblerUiFactory.weight1());
-        if (hexEnabled) {
-            previewHeader.addView(RamblerUiFactory.linkAction(this,
-                    previewStage == HexDotScopeSimulation.Stage.RECORDING ? "Listening (tap for Processing)" : "Processing (tap for Listening)",
-                    12f, pal.accent, 8, 2, 4, 2, () -> {
-                        previewStage = previewStage == HexDotScopeSimulation.Stage.RECORDING ? HexDotScopeSimulation.Stage.PROCESSING : HexDotScopeSimulation.Stage.RECORDING;
-                        refreshUi();
-                    }));
+        if (animationsOn) {
+            LinearLayout previewHeader = RamblerUiFactory.rowCenter(this);
+            previewHeader.addView(RamblerUiFactory.text(this, "Live preview", 12f, pal.secondary, false), RamblerUiFactory.weight1());
+            boolean recStage = previewStage == HexDotScopeSimulation.Stage.RECORDING;
+            TextView listenPill = RamblerUiFactory.chipButton(this, "Listening", pal, recStage, 99, pal.surface, 12, 5);
+            TextView procPill = RamblerUiFactory.chipButton(this, "Processing", pal, !recStage, 99, pal.surface, 12, 5);
+            listenPill.setOnClickListener(v -> {
+                if (previewStage != HexDotScopeSimulation.Stage.RECORDING) {
+                    previewStage = HexDotScopeSimulation.Stage.RECORDING;
+                    refreshUi();
+                }
+            });
+            procPill.setOnClickListener(v -> {
+                if (previewStage != HexDotScopeSimulation.Stage.PROCESSING) {
+                    previewStage = HexDotScopeSimulation.Stage.PROCESSING;
+                    refreshUi();
+                }
+            });
+            previewHeader.addView(listenPill, RamblerUiFactory.wrap(this, 6, 6));
+            previewHeader.addView(procPill, RamblerUiFactory.wrap());
+            contentContainer.addView(previewHeader, RamblerUiFactory.matchWrap(this, 0, 2));
+        } else {
+            contentContainer.addView(RamblerUiFactory.text(this, "Live preview", 12f, pal.secondary, false),
+                    RamblerUiFactory.matchWrap(this, 0, 2));
         }
-        contentContainer.addView(previewHeader);
         RamblerWaveformPreviewView preview = new RamblerWaveformPreviewView(this);
         preview.setPreviewState(snapshot, previewStage);
-        addPreviewContainer(preview, 68);
+        addPreviewContainer(preview, 76);
 
+        addStyleColorComboCards(snapshot, false, animationsOn);
         addFullAreaStudioGrid(snapshot, false, previewStage == HexDotScopeSimulation.Stage.PROCESSING);
         addAiBrandThemeStudio(snapshot, false);
-        addWaveformStyleAndColorRows(RamblerWaveformSettings.preferencesOrNull(this), snapshot, false, hexEnabled);
         addBool("Full-area animation & toolbar glow", "Expands animations across the entire dictation bar and Floating Toolbar pill surface (turn off for compact / border-only).",
                 c -> snapshot.isFullBarGlowEnabled(), RamblerWaveformSettings::writeFullBarGlowEnabled);
-        addRow("Hex tuning", hexEnabled ? "Glow style (Strip trace or iOS halo), dot spacing, glow strength, and voice response." : "Select a Hex listening animation above to customize.",
-                hexEnabled ? displayTuning(snapshot) : "Stock", hexEnabled, () -> RamblerWaveformDialogs.showTuningDialog(this, snapshot, (glowLook, spacing, glow, response) -> {
+        addRow("Glow & motion tuning", animationsOn ? "Glow look, dot spacing, glow strength, and voice response." : "Select an animation style above to customize.",
+                animationsOn ? displayTuning(snapshot) : "Stock", animationsOn, () -> RamblerWaveformDialogs.showTuningDialog(this, snapshot, (glowLook, spacing, glow, response) -> {
                     RamblerWaveformSettings.writeTuning(this, glowLook, spacing, glow, response);
                     refreshUi();
                 }));
         if (isSectionAvailable(SECTION_VOICE_ORB)) {
             boolean orbFollows = RamblerWaveformSettings.readOrbBorderFollowsWaveform(this);
             RamblerWaveformSettings.SettingsSnapshot orbSnap = RamblerWaveformSettings.orbCustomSnapshot(this);
-            addNavRow("Floating Toolbar & Orb border", orbFollows ? "Matching keyboard waveform — tap to customize separately."
+            addNavRow("Floating Toolbar & Orb", orbFollows ? "Matching keyboard animation — tap to customize separately."
                             : ("Custom: " + displayListening(orbSnap.getListeningStyle()) + " · " + displayProcessing(orbSnap.getProcessingStyle())),
                     orbFollows ? "Matching" : "Custom", SECTION_VOICE_ORB);
         }
     }
 
-    private void addWaveformStyleAndColorRows(
-            SharedPreferences prefs, RamblerWaveformSettings.SettingsSnapshot snap, boolean orbOnly, boolean enabled) {
-        String prefix = orbOnly ? "Orb " : "";
-        String procDesc = orbOnly ? "Border & surface animation while Rambler transcribes (all 27 styles)."
-                : (enabled ? "Plays after you stop speaking, while Rambler transcribes and formats." : "Select a Hex listening animation above to customize.");
-        addRow(orbOnly ? "Orb listening animation" : "Listening animation",
-                orbOnly ? "Border & surface animation while speaking (all 29 styles)." : "29 Listening + 27 Processing styles · also animates the Floating Toolbar & Orb",
-                displayListening(snap.getListeningStyle()), true, () -> openAnimationDialog(orbOnly, false, snap));
-        addRow(orbOnly ? "Orb processing animation" : "Processing animation", procDesc,
-                enabled ? displayProcessing(snap.getProcessingStyle()) : "Stock", enabled, () -> openAnimationDialog(orbOnly, true, snap));
-        addWaveformColorRow(prefs, snap, orbOnly, false, enabled, prefix);
-        addWaveformColorRow(prefs, snap, orbOnly, true, enabled, prefix);
+    private void addStyleColorComboCards(
+            RamblerWaveformSettings.SettingsSnapshot snap, boolean orbOnly, boolean enabled) {
+        RamblerWaveformDialogs.Palette pal = RamblerUiFactory.palette(this);
+        LinearLayout styleRow = RamblerUiFactory.row(this);
+        styleRow.addView(buildComboCard(pal, orbOnly ? "ORB LISTENING" : "LISTENING",
+                displayListening(snap.getListeningStyle()), null, false, true,
+                () -> openAnimationDialog(orbOnly, false, snap)), RamblerUiFactory.weight1(this, 0, 4));
+        styleRow.addView(buildComboCard(pal, orbOnly ? "ORB PROCESSING" : "PROCESSING",
+                enabled ? displayProcessing(snap.getProcessingStyle()) : "Stock", null, true, enabled,
+                () -> openAnimationDialog(orbOnly, true, snap)), RamblerUiFactory.weight1(this, 4, 0));
+        contentContainer.addView(styleRow, RamblerUiFactory.matchWrap(this, 0, 8));
+
+        SharedPreferences prefs = RamblerWaveformSettings.preferencesOrNull(this);
+        String listenSel = orbOnly ? RamblerWaveformSettings.readOrbListeningColorSelection(prefs) : RamblerWaveformSettings.readListeningColorSelection(prefs);
+        String procSel = orbOnly ? RamblerWaveformSettings.readOrbProcessingColorSelection(prefs) : RamblerWaveformSettings.readProcessingColorSelection(prefs);
+        String listenCustom = orbOnly ? RamblerWaveformSettings.readOrbListeningCustomColor(prefs) : RamblerWaveformSettings.readListeningCustomColor(prefs);
+        String procCustom = orbOnly ? RamblerWaveformSettings.readOrbProcessingCustomColor(prefs) : RamblerWaveformSettings.readProcessingCustomColor(prefs);
+        String listenColorVal = snap.getListeningColorValue();
+        String procColorVal = snap.getProcessingColorValue();
+        String listenDialogTitle = orbOnly ? "Orb listening color" : "Listening animation color";
+        String procDialogTitle = orbOnly ? "Orb processing color" : "Processing animation color";
+
+        LinearLayout colorRow = RamblerUiFactory.row(this);
+        colorRow.addView(buildComboCard(pal, "Listening color",
+                enabled ? displayColor(listenColorVal, false) : "Stock", listenColorVal, false, enabled,
+                () -> openWaveformColorDialog(orbOnly, false, listenDialogTitle, listenColorVal, listenSel, listenCustom, snap)),
+                RamblerUiFactory.weight1(this, 0, 4));
+        colorRow.addView(buildComboCard(pal, "Processing color",
+                enabled ? displayColor(procColorVal, true) : "Stock", procColorVal, true, enabled,
+                () -> openWaveformColorDialog(orbOnly, true, procDialogTitle, procColorVal, procSel, procCustom, snap)),
+                RamblerUiFactory.weight1(this, 4, 0));
+        contentContainer.addView(colorRow, RamblerUiFactory.matchWrap(this, 0, 10));
     }
 
-    private void addWaveformColorRow(
-            SharedPreferences prefs, RamblerWaveformSettings.SettingsSnapshot snap,
-            boolean orbOnly, boolean isProc, boolean enabled, String prefix) {
-        String label = isProc ? "processing" : "listening";
-        String sel = orbOnly
-                ? (isProc ? RamblerWaveformSettings.readOrbProcessingColorSelection(prefs) : RamblerWaveformSettings.readOrbListeningColorSelection(prefs))
-                : (isProc ? RamblerWaveformSettings.readProcessingColorSelection(prefs) : RamblerWaveformSettings.readListeningColorSelection(prefs));
-        String custom = orbOnly
-                ? (isProc ? RamblerWaveformSettings.readOrbProcessingCustomColor(prefs) : RamblerWaveformSettings.readOrbListeningCustomColor(prefs))
-                : (isProc ? RamblerWaveformSettings.readProcessingCustomColor(prefs) : RamblerWaveformSettings.readListeningCustomColor(prefs));
-        String colorVal = isProc ? snap.getProcessingColorValue() : snap.getListeningColorValue();
-        String rowTitle = prefix + (isProc ? "Processing color" : "Listening color");
-        if (orbOnly) rowTitle = "Orb " + label + " color";
-        String dialogTitle = orbOnly ? rowTitle : (isProc ? "Processing waveform color" : "Listening waveform color");
-        String desc = orbOnly ? ("Border color while " + (isProc ? "transcribing." : "speaking."))
-                : (enabled ? (isProc ? "Animation color shown while Rambler transcribes." : "Waveform color shown while you speak.")
-                        : "Select a Hex listening animation above to customize.");
-        addRow(rowTitle, desc, enabled ? displayColor(colorVal, isProc) : "Stock", enabled,
-                () -> openWaveformColorDialog(orbOnly, isProc, dialogTitle, colorVal, sel, custom, snap));
+    private LinearLayout buildComboCard(
+            RamblerWaveformDialogs.Palette pal, String eyebrow, String valueText,
+            String colorSwatchValue, boolean isProcessingSlot, boolean enabled, Runnable onClick) {
+        LinearLayout card = RamblerUiFactory.card(this, 12, 10, false);
+        card.setEnabled(enabled);
+        card.setClickable(enabled && onClick != null);
+        card.setFocusable(enabled && onClick != null);
+        card.setAlpha(enabled ? 1.0f : 0.55f);
+        if (enabled && onClick != null) {
+            card.setOnClickListener(v -> onClick.run());
+        }
+        LinearLayout top = RamblerUiFactory.rowCenter(this);
+        if (colorSwatchValue != null) {
+            View swatch = new View(this);
+            swatch.setBackground(RamblerWaveformDialogs.colorBadgeDrawable(this, colorSwatchValue, isProcessingSlot, false));
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+            swLp.rightMargin = dp(6);
+            top.addView(swatch, swLp);
+        }
+        top.addView(RamblerUiFactory.text(this, eyebrow, 11f, pal.secondary, true), RamblerUiFactory.weight1());
+        top.addView(RamblerUiFactory.text(this, "\u203a", 14f, enabled ? pal.accent : pal.secondary, true));
+        card.addView(top);
+        card.addView(RamblerUiFactory.text(this, valueText, 13.5f, pal.primary, true), RamblerUiFactory.matchWrap(this, 3, 0));
+        return card;
     }
 
     private void writeWaveformStyle(boolean orbOnly, boolean isProc, String val) {
@@ -1413,9 +1452,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         addAiBrandThemeStudio(activeOrbSnap, !followsWaveform);
         addBool("Full-area animation & toolbar glow", "Expands animations across the entire dictation bar and Floating Toolbar pill surface (turn off for compact / border-only).",
                 c -> activeOrbSnap.isFullBarGlowEnabled(), RamblerWaveformSettings::writeFullBarGlowEnabled);
-        addBool("Match keyboard waveform", "Use the same listening/processing styles and colors as the keyboard waveform.",
+        addBool("Match keyboard animations", "Use the same listening/processing styles and colors as the keyboard bar.",
                 c -> followsWaveform, RamblerWaveformSettings::writeOrbBorderFollowsWaveform);
-        if (!followsWaveform) addWaveformStyleAndColorRows(RamblerWaveformSettings.preferencesOrNull(this), RamblerWaveformSettings.orbCustomSnapshot(this), true, true);
+        if (!followsWaveform) addStyleColorComboCards(RamblerWaveformSettings.orbCustomSnapshot(this), true, true);
 
         addSectionHeader("Orb & wheel controls");
         addToggle("Show Voice Toolbar button", "Adds a draggable Voice Toolbar entry in Gboard's 4-square quick menu.",
@@ -1534,15 +1573,14 @@ public final class RamblerEnhancementsActivity extends Activity {
         LinearLayout wrapper = RamblerUiFactory.col(this);
         wrapper.addView(RamblerUiFactory.text(this, "Full-Area Studio (15 live animations)", 12.5f, pal.secondary, true),
                 RamblerUiFactory.matchWrap(this, 0, 2));
-        wrapper.addView(RamblerUiFactory.text(this, "Tap any Matrix, Plasma, or 3D Sphere tile to animate edge-to-edge across the bar, Toolbar & Orb.", 11.2f, pal.secondary, false),
+        wrapper.addView(RamblerUiFactory.text(this, "Tap any Matrix, Plasma, or 3D Sphere tile to animate both stages across bar, Toolbar & Orb.", 11.2f, pal.secondary, false),
                 RamblerUiFactory.matchWrap(this, 0, 6));
         RamblerFullAreaStyleGridView grid = new RamblerFullAreaStyleGridView(this);
         String activeStyle = activeSnap == null ? null
                 : (isProcessing ? activeSnap.getProcessingStyle() : activeSnap.getListeningStyle());
         String activeColor = activeSnap == null ? RamblerWaveformSettings.COLOR_HEX_DEFAULT
                 : (isProcessing ? activeSnap.getProcessingColorValue() : activeSnap.getListeningColorValue());
-        String previewColor = RamblerWaveformSettings.isBrandColor(activeColor)
-                ? RamblerWaveformSettings.COLOR_HEX_DEFAULT : activeColor;
+        String previewColor = RamblerWaveformDialogs.gridPreviewColorSpec(activeColor);
         grid.setSelectionState(
                 RamblerWaveformSettings.isFullAreaStyle(activeStyle) ? activeStyle : null,
                 previewColor, isProcessing);
@@ -1565,7 +1603,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 new BrandPack(RamblerWaveformSettings.THEME_PACK_CLAUDE, "\u2733 Claude", "Mini Clawd & terracotta", RamblerAiBrandWaveformRenderer.CLAUDE_TERRA_ARGB, RamblerAiBrandWaveformRenderer.CLAUDE_DEEP_ARGB, RamblerAiBrandWaveformRenderer.CLAUDE_TERRA_ARGB, RamblerAiBrandWaveformRenderer.CLAUDE_AMBER_ARGB),
                 new BrandPack(RamblerWaveformSettings.THEME_PACK_SIRI, "\u25c8 Siri Aura", "Apple pastel nebula mesh", RamblerAiBrandWaveformRenderer.SIRI_AMETHYST_ARGB, RamblerAiBrandWaveformRenderer.SIRI_PERIWINKLE_ARGB, RamblerAiBrandWaveformRenderer.SIRI_AMETHYST_ARGB, RamblerAiBrandWaveformRenderer.SIRI_ROSE_ARGB, RamblerAiBrandWaveformRenderer.SIRI_APRICOT_ARGB),
                 new BrandPack(RamblerWaveformSettings.THEME_PACK_LIQUID_GLASS, "\u25c7 Liquid Glass", "Frosted caustic & studio EQ", pal.accent, 0xFFE2E8F0, 0xFF94A3B8, 0xFFF8FAFC),
-                new BrandPack(RamblerWaveformSettings.THEME_PACK_HEX, "\u25cf Hex Classic", "Dot Scope, Flow & Pearl", pal.accent, 0xFFDBD4C4, 0xFF7FA6E8)
+                new BrandPack(RamblerWaveformSettings.THEME_PACK_HEX, "\u25cf Dot Classic", "Dot Scope, Flow & Pearl", pal.accent, 0xFFDBD4C4, 0xFF7FA6E8)
         };
         for (int rowIdx = 0; rowIdx < 3; rowIdx++) {
             LinearLayout row = RamblerUiFactory.row(this);
@@ -2268,7 +2306,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             boolean orbOnly, boolean isProcessing, String title, String currentColor,
             String currentSelection, String customColor, RamblerWaveformSettings.SettingsSnapshot snapshot) {
         String[] summaries = {
-                "Adaptive Hex palette", "System accent", "Blue · Iris · Sky",
+                "Adaptive style palette", "System accent", "Blue · Iris · Sky",
                 "Terracotta · Cream", "Teal · Cyan · Ice", "Periwinkle · Rose · Gold",
                 COLOR_VALUES[6], COLOR_VALUES[7], COLOR_VALUES[8], COLOR_VALUES[9],
                 COLOR_VALUES[10], COLOR_VALUES[11], COLOR_VALUES[12], COLOR_VALUES[13],

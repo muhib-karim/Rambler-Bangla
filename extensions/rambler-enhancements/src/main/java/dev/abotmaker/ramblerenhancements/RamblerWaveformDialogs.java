@@ -40,6 +40,44 @@ final class RamblerWaveformDialogs {
     private static final String TAG = "RamblerWaveform";
     private static final int COLOR_TILE_HEIGHT_DP = 132;
 
+    private static final String[] AI_THEME_VALUES = {
+            RamblerWaveformSettings.LISTENING_PERPLEXITY_SONAR,
+            RamblerWaveformSettings.LISTENING_CLAUDE_SPARK,
+            RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT,
+            RamblerWaveformSettings.LISTENING_SIRI_AURA,
+            RamblerWaveformSettings.LISTENING_LIQUID_GLASS,
+    };
+    private static final String[] AI_THEME_SHORT_LABELS = {
+            "Perplexity", "Claude", "Gemini", "Siri Aura", "Glass",
+    };
+    private static final String[] CLASSIC_LISTEN_VALUES = {
+            RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+            RamblerWaveformSettings.LISTENING_HEX_ANDROID_WAVE,
+            RamblerWaveformSettings.LISTENING_LIQUID_RIBBON,
+            RamblerWaveformSettings.LISTENING_SPECTRUM_BARS,
+            RamblerWaveformSettings.LISTENING_AURORA_WAVE,
+            RamblerWaveformSettings.LISTENING_VOICE_FILAMENT,
+            RamblerWaveformSettings.LISTENING_PARTICLE_STREAM,
+            RamblerWaveformSettings.LISTENING_STOCK,
+            RamblerWaveformSettings.LISTENING_STOCK_GRADIENT,
+    };
+    private static final String[] CLASSIC_LISTEN_SHORT_LABELS = {
+            "Dot Scope", "Dot Wave", "Ribbon", "EQ Bars", "Aurora",
+            "Filament", "Embers", "Stock", "Gradient",
+    };
+    private static final String[] CLASSIC_PROC_VALUES = {
+            RamblerWaveformSettings.PROCESSING_FLOW,
+            RamblerWaveformSettings.PROCESSING_PULSE,
+            RamblerWaveformSettings.PROCESSING_SWEEP,
+            RamblerWaveformSettings.PROCESSING_COMET_ORBIT,
+            RamblerWaveformSettings.PROCESSING_THINKING_WAVE,
+            RamblerWaveformSettings.PROCESSING_HARMONIC_RIPPLE,
+            RamblerWaveformSettings.PROCESSING_PRISM_SHIMMER,
+    };
+    private static final String[] CLASSIC_PROC_SHORT_LABELS = {
+            "Flow", "Pulse", "Sweep", "Orbit", "Thinking", "Ripple", "Prism",
+    };
+
     interface SelectionConsumer { void accept(String value); }
     interface TuningConsumer { void accept(String glowLook, float dotSpacingDp, float glowIntensity, float voiceResponse); }
 
@@ -58,91 +96,74 @@ final class RamblerWaveformDialogs {
                 ? HexDotScopeSimulation.Stage.PROCESSING : HexDotScopeSimulation.Stage.RECORDING;
 
         LinearLayout container = newVertical(context, 0, 0, 0, 0);
-        LinearLayout header = newVertical(context, 18, 8, 18, 4);
+        LinearLayout header = newVertical(context, 18, 8, 18, 6);
         RamblerWaveformPreviewView preview = addPreview(context, header,
-                snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker), stage, 68, 8);
-        addCaption(context, header, whenCaption, 6);
+                snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker), stage, 72, 8);
+        TextView activeTitle = label(context, styleLabelForValue(values, labels, selected[0]));
+        activeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        activeTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams atLp = matchWrap();
+        atLp.bottomMargin = dp(context, 2);
+        header.addView(activeTitle, atLp);
+
+        TextView activeDesc = label(context, styleDescForValue(values, descriptions, whenCaption, selected[0]));
+        activeDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        activeDesc.setTextColor(palette(context).secondary);
+        activeDesc.setMinLines(2);
+        activeDesc.setMaxLines(2);
+        header.addView(activeDesc, matchWrap());
         container.addView(header, matchWrap());
 
-        LinearLayout root = newVertical(context, 18, 4, 18, 4);
+        LinearLayout root = newVertical(context, 18, 4, 18, 8);
 
-        TextView studioHeader = label(context, "Full-Area Studio (15 live styles)");
-        studioHeader.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams shLp = matchWrap();
-        shLp.bottomMargin = dp(context, 6);
-        root.addView(studioHeader, shLp);
-
-        RamblerFullAreaStyleGridView styleGrid = new RamblerFullAreaStyleGridView(context);
         RamblerWaveformSettings.SettingsSnapshot previewInit =
                 snapshotForAnimationChoice(baseSnapshot, selected[0], isProcessingPicker);
         String gridColor = isProcessingPicker
                 ? previewInit.getProcessingColorValue() : previewInit.getListeningColorValue();
+        String neutralGridColor = gridPreviewColorSpec(gridColor);
+
+        addGridSectionHeader(context, root, "Full-Area Studio (15)");
+        RamblerFullAreaStyleGridView styleGrid = new RamblerFullAreaStyleGridView(context);
         styleGrid.setSelectionState(
                 RamblerWaveformSettings.isFullAreaStyle(selected[0]) ? selected[0] : null,
-                gridColor, isProcessingPicker);
-        LinearLayout.LayoutParams gridLp = matchWrap();
-        gridLp.bottomMargin = dp(context, 6);
-        root.addView(styleGrid, gridLp);
+                neutralGridColor, isProcessingPicker);
+        addGridView(context, root, styleGrid, 12);
 
-        TextView gridCaption = label(context, fullAreaGridCaption(values, labels, descriptions, selected[0]));
-        gridCaption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        gridCaption.setTextColor(palette(context).secondary);
-        gridCaption.setMinLines(2);
-        gridCaption.setMaxLines(2);
-        LinearLayout.LayoutParams gcLp = matchWrap();
-        gcLp.bottomMargin = dp(context, 12);
-        root.addView(gridCaption, gcLp);
+        addGridSectionHeader(context, root, "AI Themes (5)");
+        RamblerVisualStyleGridView aiGrid = new RamblerVisualStyleGridView(
+                context, AI_THEME_VALUES, AI_THEME_SHORT_LABELS, 5, isProcessingPicker,
+                "AI Themes animation style grid");
+        aiGrid.setSelectionState(
+                containsValue(AI_THEME_VALUES, selected[0]) ? selected[0] : null, neutralGridColor);
+        addGridView(context, root, aiGrid, 12);
 
-        TextView classicHeader = label(context, "Classic & AI Studio");
-        classicHeader.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams chLp = matchWrap();
-        chLp.bottomMargin = dp(context, 8);
-        root.addView(classicHeader, chLp);
+        String[] classicValues = isProcessingPicker ? CLASSIC_PROC_VALUES : CLASSIC_LISTEN_VALUES;
+        String[] classicLabels = isProcessingPicker ? CLASSIC_PROC_SHORT_LABELS : CLASSIC_LISTEN_SHORT_LABELS;
+        addGridSectionHeader(context, root, isProcessingPicker ? "Classic Visualizers (7)" : "Classic & Stock (9)");
+        RamblerVisualStyleGridView classicGrid = new RamblerVisualStyleGridView(
+                context, classicValues, classicLabels, isProcessingPicker ? 4 : 5, isProcessingPicker,
+                "Classic animation style grid");
+        classicGrid.setSelectionState(
+                containsValue(classicValues, selected[0]) ? selected[0] : null, neutralGridColor);
+        addGridView(context, root, classicGrid, 4);
 
-        LinearLayout[] cards = new LinearLayout[values.length];
-        for (int i = 0; i < values.length; i++) {
-            final int rowIndex = i;
-            final String optionValue = values[i];
-            if (RamblerWaveformSettings.isFullAreaStyle(optionValue)) {
-                continue;
-            }
-            LinearLayout card = optionCard(context, labels[i], descriptions[i], 14, 11, 14, 12, optionValue.equals(selected[0]));
-            cards[i] = card;
-            card.setOnClickListener(v -> runSafely("preview animation choice", () -> {
-                selected[0] = optionValue;
-                for (int j = 0; j < cards.length; j++) {
-                    if (cards[j] != null) {
-                        setCardSelected(context, cards[j], j == rowIndex);
-                    }
-                }
-                RamblerWaveformSettings.SettingsSnapshot nextSnap =
-                        snapshotForAnimationChoice(baseSnapshot, optionValue, isProcessingPicker);
-                String nextColor = isProcessingPicker
-                        ? nextSnap.getProcessingColorValue() : nextSnap.getListeningColorValue();
-                styleGrid.setSelectionState(null, nextColor, isProcessingPicker);
-                gridCaption.setText(fullAreaGridCaption(values, labels, descriptions, null));
-                preview.setPreviewState(nextSnap, stage);
-            }));
-            LinearLayout.LayoutParams lp = matchWrap();
-            lp.bottomMargin = dp(context, 8);
-            root.addView(card, lp);
-        }
-
-        styleGrid.setOnStyleSelectedListener(chosen -> runSafely("select full-area style tile", () -> {
+        RamblerFullAreaStyleGridView.OnStyleSelectedListener onTilePicked = chosen -> runSafely("preview visual animation choice", () -> {
             selected[0] = chosen;
-            for (LinearLayout card : cards) {
-                if (card != null) {
-                    setCardSelected(context, card, false);
-                }
-            }
             RamblerWaveformSettings.SettingsSnapshot nextSnap =
                     snapshotForAnimationChoice(baseSnapshot, chosen, isProcessingPicker);
-            String nextColor = isProcessingPicker
-                    ? nextSnap.getProcessingColorValue() : nextSnap.getListeningColorValue();
-            styleGrid.setSelectionState(chosen, nextColor, isProcessingPicker);
-            gridCaption.setText(fullAreaGridCaption(values, labels, descriptions, chosen));
+            String nextColor = gridPreviewColorSpec(isProcessingPicker
+                    ? nextSnap.getProcessingColorValue() : nextSnap.getListeningColorValue());
+            styleGrid.setSelectionState(
+                    RamblerWaveformSettings.isFullAreaStyle(chosen) ? chosen : null, nextColor, isProcessingPicker);
+            aiGrid.setSelectionState(containsValue(AI_THEME_VALUES, chosen) ? chosen : null, nextColor);
+            classicGrid.setSelectionState(containsValue(classicValues, chosen) ? chosen : null, nextColor);
+            activeTitle.setText(styleLabelForValue(values, labels, chosen));
+            activeDesc.setText(styleDescForValue(values, descriptions, whenCaption, chosen));
             preview.setPreviewState(nextSnap, stage);
-        }));
+        });
+        styleGrid.setOnStyleSelectedListener(onTilePicked);
+        aiGrid.setOnStyleSelectedListener(onTilePicked);
+        classicGrid.setOnStyleSelectedListener(onTilePicked);
 
         ScrollView scroll = new ScrollView(context);
         scroll.addView(root);
@@ -184,9 +205,9 @@ final class RamblerWaveformDialogs {
         lookRowParams.bottomMargin = dp(context, 12);
         root.addView(lookRow, lookRowParams);
 
-        LinearLayout stripCard = optionCard(context, "Strip trace", "Glow under lit dots (Hex desktop/strip).",
+        LinearLayout stripCard = optionCard(context, "Strip trace", "Glow under lit dots and bars.",
                 10, 9, 13, 11, RamblerWaveformSettings.GLOW_LOOK_STRIP.equals(glowLook[0]));
-        LinearLayout iosCard = optionCard(context, "iOS halo", "Side edge lobes + dot halos (Hex iOS).",
+        LinearLayout iosCard = optionCard(context, "iOS halo", "Soft side edge lobes and outer halo glow.",
                 10, 9, 13, 11, RamblerWaveformSettings.GLOW_LOOK_IOS_HALO.equals(glowLook[0]));
         LinearLayout.LayoutParams leftP = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
         leftP.rightMargin = dp(context, 4);
@@ -237,7 +258,7 @@ final class RamblerWaveformDialogs {
         ScrollView scroll = new ScrollView(context);
         scroll.addView(root);
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Hex waveform tuning").setView(scroll)
+                .setTitle("Glow & motion tuning").setView(scroll)
                 .setPositiveButton("Save", (d, w) -> runSafely("save tuning",
                         () -> consumer.accept(glowLook[0], dotSpacing[0], glowIntensity[0], voiceResponse[0])))
                 .setNegativeButton("Cancel", null).setNeutralButton("Reset", null).create();
@@ -426,16 +447,70 @@ final class RamblerWaveformDialogs {
         return resolved.withListeningStyle(value);
     }
 
-    private static String fullAreaGridCaption(
-            String[] values, String[] labels, String[] descriptions, String style) {
-        if (RamblerWaveformSettings.isFullAreaStyle(style) && values != null) {
-            for (int i = 0; i < values.length; i++) {
-                if (style.equals(values[i])) {
-                    return labels[i] + " — " + descriptions[i];
-                }
+    static String gridPreviewColorSpec(String colorSpec) {
+        return RamblerWaveformSettings.isBrandColor(colorSpec)
+                ? RamblerWaveformSettings.COLOR_HEX_DEFAULT
+                : RamblerWaveformSettings.normalizeColorValue(colorSpec);
+    }
+
+    static Drawable colorBadgeDrawable(
+            Context context, String colorValue, boolean isProcessingSlot, boolean selected) {
+        String brandId = RamblerWaveformSettings.brandIdForColor(colorValue);
+        if (RamblerWaveformSettings.isHexDefault(colorValue)) {
+            return swatchDrawable(context,
+                    isProcessingSlot ? RamblerWaveformSettings.PRESET_AGENT_BLUE : RamblerWaveformSettings.PRESET_PEARL,
+                    selected);
+        }
+        if (RamblerWaveformSettings.isThemeAuto(colorValue)) {
+            return swatchDrawable(context,
+                    String.format(Locale.ROOT, "#%06X", RamblerWaveformPrimitives.resolveThemeAccent(context) & 0xFFFFFF),
+                    selected);
+        }
+        if (brandId != null) {
+            return brandSwatchDrawable(context, RamblerWaveformPrimitives.brandSpecOrGemini(brandId).swatchColors, selected);
+        }
+        return swatchDrawable(context, colorValue, selected);
+    }
+
+    private static void addGridSectionHeader(Context context, LinearLayout root, String title) {
+        TextView header = label(context, title);
+        header.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.bottomMargin = dp(context, 6);
+        root.addView(header, lp);
+    }
+
+    private static void addGridView(Context context, LinearLayout root, View grid, int bottomMarginDp) {
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.bottomMargin = dp(context, bottomMarginDp);
+        root.addView(grid, lp);
+    }
+
+    private static boolean containsValue(String[] values, String target) {
+        if (values == null || target == null) return false;
+        for (String v : values) {
+            if (target.equals(v)) return true;
+        }
+        return false;
+    }
+
+    private static String styleLabelForValue(String[] values, String[] labels, String style) {
+        if (values != null && labels != null && style != null) {
+            for (int i = 0; i < values.length && i < labels.length; i++) {
+                if (style.equals(values[i])) return labels[i];
             }
         }
-        return "Tap any tile above to preview full-area LED Matrix, Plasma, or 3D Sphere animations.";
+        return style == null ? "" : style;
+    }
+
+    private static String styleDescForValue(
+            String[] values, String[] descriptions, String fallback, String style) {
+        if (values != null && descriptions != null && style != null) {
+            for (int i = 0; i < values.length && i < descriptions.length; i++) {
+                if (style.equals(values[i])) return descriptions[i];
+            }
+        }
+        return fallback == null ? "" : fallback;
     }
 
     static RamblerWaveformSettings.SettingsSnapshot snapshotWithColor(
@@ -469,7 +544,7 @@ final class RamblerWaveformDialogs {
             swatchView.setTextColor(pal.primary);
             swatchView.setBackground(swatchDrawable(context, null, selected));
         } else if (RamblerWaveformSettings.COLOR_HEX_DEFAULT.equals(value)) {
-            swatchView.setText("H");
+            swatchView.setText("S");
             swatchView.setTextColor(0xFF161B22);
             swatchView.setBackground(swatchDrawable(context,
                     isProcessingSlot ? RamblerWaveformSettings.PRESET_AGENT_BLUE : RamblerWaveformSettings.PRESET_PEARL, selected));
