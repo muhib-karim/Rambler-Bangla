@@ -234,13 +234,67 @@ def verify_akkhor_settings_and_enable():
     _snap_ns("settings-languages-after")
 
 
+def _res_suffix(node):
+    return (node.get("res") or "").split("/")[-1]
+
+
+def is_akkhor_page1(ns, pkg=PKG):
+    """Return True only when the 11-column Akkhor Page 1 layout is active (not stock Bangla)."""
+    expected = {"D01": "ধ", "D02": "থ", "D11": "আ"}
+    matched_slots = 0
+    for rid, ch in expected.items():
+        slot_nodes = [n for n in ns if (not pkg or n["pkg"] == pkg) and _res_suffix(n) == rid]
+        if slot_nodes and any(ch in ((n.get("desc") or "") + (n.get("text") or "")) for n in slot_nodes):
+            matched_slots += 1
+    if matched_slots == len(expected):
+        return True
+    visible = collect_visible_chars(ns, PAGE1_CONSONANTS, pkg=pkg)
+    return all(ch in visible for ch in ("ধ", "থ", "আ", "এ", "ও", "ক", "ল", "ম"))
+
+
+def dismiss_gboard_promos(ns, label_prefix="promo"):
+    """Dismiss one-time Gboard voice/dictation promo modals (e.g., 'Just speak naturally')."""
+    for attempt in range(2):
+        has_kb_keys = any(
+            (not PKG or n["pkg"] == PKG) and _res_suffix(n) in ("key_pos_space", "D01")
+            for n in ns
+        )
+        promo_title = orb_e2e.find_node(ns, r"Just speak naturally", ("text", "desc"), PKG)
+        no_thanks = orb_e2e.find_node(ns, r"^No thanks$", ("text", "desc"), PKG)
+        if not promo_title and not (no_thanks and not has_kb_keys):
+            break
+        dismiss_btn = no_thanks or orb_e2e.find_node(ns, r"^Close$", ("text", "desc"), PKG)
+        if dismiss_btn:
+            _log("dismissing Gboard promo via", dismiss_btn["text"] or dismiss_btn["desc"])
+            orb_e2e.tap(dismiss_btn["cx"], dismiss_btn["cy"], wait=1.0)
+        else:
+            _log("dismissing Gboard promo via Back keyevent")
+            orb_e2e.adb("shell input keyevent 4")
+            time.sleep(1.0)
+        ns = _snap_ns(f"{label_prefix}-{attempt}")
+    return ns
+
+
 def switch_to_akkhor_keyboard(field_res):
     sw, sh = orb_e2e.get_screen_size()
-    ns = _snap_ns("kb-initial")
-    if len(collect_visible_chars(ns, PAGE1_CONSONANTS)) >= 8:
+    ns = dismiss_gboard_promos(_snap_ns("kb-initial"), "kb-promo")
+    if is_akkhor_page1(ns):
         return ns
 
-    # Strategy A: long-press spacebar to open "Change keyboard" subtype picker dialog
+    # Strategy A (primary): tap next-language / globe button repeatedly
+    for idx in range(6):
+        lang_btn = (
+            orb_e2e.find_node(ns, r"key_pos_switch_to_next_language", ("res",), PKG)
+            or orb_e2e.find_node(ns, r"switch to next language|next language", ("desc",), PKG)
+        )
+        if not lang_btn:
+            break
+        orb_e2e.tap(lang_btn["cx"], lang_btn["cy"], wait=1.1)
+        ns = dismiss_gboard_promos(_snap_ns(f"cycle-lang-{idx}"), f"cycle-promo-{idx}")
+        if is_akkhor_page1(ns):
+            return ns
+
+    # Strategy B (fallback): long-press spacebar to open "Change keyboard" subtype picker dialog
     space = next(
         (
             n for n in ns
@@ -259,26 +313,15 @@ def switch_to_akkhor_keyboard(field_res):
         akkhor_item = orb_e2e.find_node(ns_picker, r"Akkhor|অক্ষর")
         if akkhor_item:
             orb_e2e.tap(akkhor_item["cx"], akkhor_item["cy"], wait=1.5)
-            ns = _snap_ns("after-subtype-pick")
-            if len(collect_visible_chars(ns, PAGE1_CONSONANTS)) >= 8:
+            ns = dismiss_gboard_promos(_snap_ns("after-subtype-pick"), "after-subtype-promo")
+            if is_akkhor_page1(ns):
                 return ns
-        elif orb_e2e.find_node(ns_picker, r"Change keyboard|Choose input method|English"):
-            orb_e2e.adb("shell input keyevent 4")
-            time.sleep(0.8)
-            ns = _snap_ns("after-picker-back")
-
-    # Strategy B: tap next-language / globe button repeatedly
-    for idx in range(6):
-        lang_btn = (
-            orb_e2e.find_node(ns, r"key_pos_switch_to_next_language", ("res",), PKG)
-            or orb_e2e.find_node(ns, r"switch to next language|next language|language", ("desc",), PKG)
-        )
-        if not lang_btn:
-            break
-        orb_e2e.tap(lang_btn["cx"], lang_btn["cy"], wait=1.1)
-        ns = _snap_ns(f"cycle-lang-{idx}")
-        if len(collect_visible_chars(ns, PAGE1_CONSONANTS)) >= 8:
-            return ns
+        else:
+            ns_picker = dismiss_gboard_promos(ns_picker, "picker-promo")
+            if orb_e2e.find_node(ns_picker, r"Change keyboard|Choose input method|English"):
+                orb_e2e.adb("shell input keyevent 4")
+                time.sleep(0.8)
+            ns = dismiss_gboard_promos(_snap_ns("after-picker-back"), "after-picker-promo")
 
     return ns
 

@@ -49,6 +49,31 @@ class AkkhorE2eHelperTests(unittest.TestCase):
         self.assertIsNotNone(shift)
         self.assertEqual(shift["cx"], 65)
 
+    def test_is_akkhor_page1_distinguishes_akkhor_from_stock_bangla(self):
+        akkhor_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <hierarchy rotation="0">
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D01" text="" content-desc="ধ" bounds="[0,1500][98,1620]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D02" text="" content-desc="থ" bounds="[98,1500][196,1620]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D11" text="" content-desc="আ" bounds="[980,1500][1078,1620]" />
+        </hierarchy>"""
+        stock_bangla_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <hierarchy rotation="0">
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D01" text="" content-desc="ো" bounds="[0,1500][108,1620]" />
+          <node package="com.aidev2024.ramblerbangla" resource-id="com.aidev2024.ramblerbangla:id/D02" text="" content-desc="র" bounds="[108,1500][216,1620]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ক" bounds="[0,1620][108,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ল" bounds="[108,1620][216,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ম" bounds="[216,1620][324,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ব" bounds="[324,1620][432,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ন" bounds="[432,1620][540,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="ত" bounds="[540,1620][648,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="প" bounds="[648,1620][756,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="স" bounds="[756,1620][864,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="দ" bounds="[864,1620][972,1740]" />
+          <node package="com.aidev2024.ramblerbangla" text="" content-desc="গ" bounds="[972,1620][1080,1740]" />
+        </hierarchy>"""
+        self.assertTrue(akkhor_e2e.is_akkhor_page1(akkhor_e2e.orb_e2e.parse_nodes(akkhor_xml)))
+        self.assertFalse(akkhor_e2e.is_akkhor_page1(akkhor_e2e.orb_e2e.parse_nodes(stock_bangla_xml)))
+
 
 if __name__ == "__main__":
     unittest.main()
