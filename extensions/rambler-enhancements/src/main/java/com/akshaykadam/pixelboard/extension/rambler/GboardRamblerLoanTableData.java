@@ -10,6 +10,8 @@ final class GboardRamblerLoanTableData {
 
     static final int ENTRY_COUNT = 20607;
     static final String ASSET_NAME = "loan_table.bin.gz";
+    static final String ASSET_SHA256 =
+            "86a5f8e6b42607985fd1df71b8e025a00b24a580596b3c5369093b1dc78b860a";
 
     static String assetName() {
         return ASSET_NAME;

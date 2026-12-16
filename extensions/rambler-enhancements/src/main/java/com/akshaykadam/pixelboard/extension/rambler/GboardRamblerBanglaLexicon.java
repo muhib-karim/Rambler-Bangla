@@ -715,8 +715,11 @@ public final class GboardRamblerBanglaLexicon {
     }
 
     private static int cacheSchemaHash() {
-        return (GboardRamblerBanglaLexiconData.SPOKEN_COUNT * 31)
+        int h = (GboardRamblerBanglaLexiconData.SPOKEN_COUNT * 31)
                 ^ GboardRamblerBanglaLexiconData.VALID_COUNT;
+        h = h * 31 + GboardRamblerBanglaLexiconData.SPOKEN_ASSET_SHA256.hashCode();
+        h = h * 31 + GboardRamblerBanglaLexiconData.VALID_ASSET_SHA256.hashCode();
+        return h;
     }
 
     private static Snapshot tryLoadBinaryCache(File cacheFile) {
@@ -1190,9 +1193,5 @@ public final class GboardRamblerBanglaLexicon {
 
     static int appendUtf8(byte[] buf, int pos, String s) {
         return GboardRamblerPayloadCodec.appendUtf8(buf, pos, s);
-    }
-
-    static byte[] decodeBase64Chunks(String[] chunks) {
-        return GboardRamblerPayloadCodec.decodeBase64Chunks(chunks);
     }
 }

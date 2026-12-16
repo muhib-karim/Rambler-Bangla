@@ -10,6 +10,8 @@ final class GboardRamblerBanglishData {
 
     static final int ENTRY_COUNT = 25074;
     static final String ASSET_NAME = "banglish.bin.gz";
+    static final String ASSET_SHA256 =
+            "3a58a13b27076f9c02eb47b47d34d9b0f485faa70cbe231a956e00e1d3c6dd5f";
 
     static String assetName() {
         return ASSET_NAME;

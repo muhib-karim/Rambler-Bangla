@@ -12,6 +12,8 @@ final class GboardRamblerPunctuationData {
     static final int VOCAB_COUNT = 3584;
     static final int SUFFIX_BUCKETS = 1024;
     static final String ASSET_NAME = "rbpn_v2.bin.gz";
+    static final String ASSET_SHA256 =
+            "a86c1fcd2542984e2dc3dcbf318cc0302ecfbeeaa379d0a2294ffd3b0f11fbeb";
 
     static String assetName() {
         return ASSET_NAME;

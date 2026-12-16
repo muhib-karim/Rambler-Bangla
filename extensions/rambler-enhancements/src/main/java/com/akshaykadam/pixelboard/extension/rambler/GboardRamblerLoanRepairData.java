@@ -11,6 +11,8 @@ final class GboardRamblerLoanRepairData {
 
     static final int ENTRY_COUNT = 16412;
     static final String ASSET_NAME = "rblr_v2.bin.gz";
+    static final String ASSET_SHA256 =
+            "0c60bd3c2582353d1f77c672a02a2aa325febbdc6a643215bcd0a003576478ea";
 
     static String assetName() {
         return ASSET_NAME;

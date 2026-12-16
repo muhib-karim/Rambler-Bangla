@@ -12,6 +12,8 @@ final class GboardRamblerCodeSwitchData {
     static final int CHAR_BUCKETS = 8192;
     static final int LEX_COUNT = 1500;
     static final String ASSET_NAME = "rbcs_v2.bin.gz";
+    static final String ASSET_SHA256 =
+            "8209c31d49025d601a77453f3cd4a2c41d796f07d4f80157c8c7980baf4360eb";
 
     static String assetName() {
         return ASSET_NAME;

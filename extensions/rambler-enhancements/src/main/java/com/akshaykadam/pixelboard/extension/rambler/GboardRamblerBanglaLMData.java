@@ -18,6 +18,8 @@ final class GboardRamblerBanglaLMData {
     static final int CONFUSABLE_COUNT = 116;
 
     static final String ASSET_NAME = "rblm_v5.bin.gz";
+    static final String ASSET_SHA256 =
+            "826b68c15d8c2610597020df8f2acc2da0312ecdfaf15a00a526619ad094420b";
 
     static String assetName() {
         return ASSET_NAME;

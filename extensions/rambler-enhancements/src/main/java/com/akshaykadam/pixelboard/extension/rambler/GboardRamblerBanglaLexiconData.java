@@ -20,7 +20,11 @@ final class GboardRamblerBanglaLexiconData {
     static final int VALID_COUNT = 150887;
 
     static final String SPOKEN_ASSET_NAME = "lexicon_spoken.bin.gz";
+    static final String SPOKEN_ASSET_SHA256 =
+            "3acab4ed2c31ac42e2a159d4dc6190490fe2766ba81245024f8aa4b402b8a38d";
     static final String VALID_ASSET_NAME = "lexicon_valid.bin.gz";
+    static final String VALID_ASSET_SHA256 =
+            "6b0f77e5b02f506ad78b89b849e7cabd8191116df7f878fe35b2c7518c01a2ae";
 
     static String spokenAssetName() {
         return SPOKEN_ASSET_NAME;

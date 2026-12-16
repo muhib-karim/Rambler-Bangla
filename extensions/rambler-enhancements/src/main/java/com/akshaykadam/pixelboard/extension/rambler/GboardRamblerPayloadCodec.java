@@ -22,6 +22,8 @@ import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -227,6 +229,43 @@ public final class GboardRamblerPayloadCodec {
             }
         }
         return out.toByteArray();
+    }
+
+    /** Computes lowercase hex SHA-256 of the raw compressed asset stream {@code rambler_ml/<assetName>}. */
+    public static String sha256AssetHex(String assetName) throws IOException {
+        try (InputStream in = openAssetStream(assetName)) {
+            return sha256StreamHex(in);
+        }
+    }
+
+    /** Computes lowercase hex SHA-256 of the gunzipped payload of {@code rambler_ml/<assetName>}. */
+    public static String sha256GunzipAssetHex(String assetName) throws IOException {
+        try (GZIPInputStream gis = openGzipAsset(assetName, 16384)) {
+            return sha256StreamHex(gis);
+        }
+    }
+
+    private static String sha256StreamHex(InputStream in) throws IOException {
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 unavailable", e);
+        }
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            if (n > 0) md.update(buf, 0, n);
+        }
+        byte[] digest = md.digest();
+        char[] hex = new char[digest.length * 2];
+        final char[] digits = "0123456789abcdef".toCharArray();
+        for (int i = 0; i < digest.length; i++) {
+            int v = digest[i] & 0xFF;
+            hex[i * 2] = digits[v >>> 4];
+            hex[i * 2 + 1] = digits[v & 0x0F];
+        }
+        return new String(hex);
     }
 
     private static String appVersionSignature(Object app) {
@@ -568,55 +607,9 @@ public final class GboardRamblerPayloadCodec {
         return t;
     }
 
-    /** Opens a zero-copy streaming Base64 decoder over chunked strings. */
-    public static InputStream openBase64(String[] chunks) {
-        return new ChunkedBase64InputStream(chunks);
-    }
-
     /** Opens a streaming GZIP reader directly over chunked Base64 strings. */
     public static GZIPInputStream openGzip(String[] chunks, int bufferBytes) throws IOException {
         return new GZIPInputStream(new ChunkedBase64InputStream(chunks), Math.max(512, bufferBytes));
-    }
-
-    /** Streams and decompresses chunked Base64+GZIP payload directly into an uncompressed byte[]. */
-    public static byte[] gunzipAll(String[] chunks, int initialCapacity) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(1024, initialCapacity));
-        byte[] buf = new byte[8192];
-        try (GZIPInputStream gis = openGzip(chunks, 8192)) {
-            int n;
-            while ((n = gis.read(buf)) >= 0) {
-                if (n > 0) out.write(buf, 0, n);
-            }
-        }
-        return out.toByteArray();
-    }
-
-    /** Fast pure-Java Base64 decoder returning raw bytes (zero Android API-level dependencies). */
-    public static byte[] decodeBase64Chunks(String[] chunks) {
-        if (chunks == null || chunks.length == 0) return new byte[0];
-        int totalLen = 0;
-        for (String c : chunks) {
-            if (c != null) totalLen += c.length();
-        }
-        byte[] out = new byte[(totalLen * 3) / 4 + 4];
-        int outPos = 0, bitBuf = 0, bits = 0;
-        for (String chunk : chunks) {
-            if (chunk == null) continue;
-            int clen = chunk.length();
-            for (int i = 0; i < clen; i++) {
-                char ch = chunk.charAt(i);
-                if (ch >= 128) continue;
-                int v = B64_LUT[ch];
-                if (v < 0) continue;
-                bitBuf = (bitBuf << 6) | v;
-                bits += 6;
-                if (bits >= 8) {
-                    bits -= 8;
-                    out[outPos++] = (byte) (bitBuf >>> bits);
-                }
-            }
-        }
-        return Arrays.copyOf(out, outPos);
     }
 
     static int u16(byte[] b, int off) {
@@ -675,32 +668,69 @@ public final class GboardRamblerPayloadCodec {
         return m;
     }
 
-    static boolean isBengali(char c) {
+    public static boolean isBengali(char c) {
         return c >= '\u0980' && c <= '\u09FF';
     }
 
-    static boolean isBengaliDigit(char c) {
+    public static boolean isBengaliDigit(char c) {
         return c >= '\u09E6' && c <= '\u09EF';
     }
 
-    static boolean isBengaliWordChar(char c) {
+    public static boolean isBengaliWordChar(char c) {
         return (c >= '\u0980' && c <= '\u09FF'
                 && !(c >= '\u09E6' && c <= '\u09EF')
                 && c != '\u0964' && c != '\u0965' && c != '\u09F7')
                 || c == '\u200C' || c == '\u200D';
     }
 
-    static boolean isHyphen(char c) {
+    public static boolean isHyphen(char c) {
         return c == '-' || c == '\u2010' || c == '\u2011' || c == '\u2012'
                 || c == '\u2013' || c == '\u2014' || c == '\u2212';
     }
 
-    static boolean containsBengali(CharSequence s) {
+    public static boolean containsBengali(CharSequence s) {
         if (s == null) return false;
         for (int i = 0, n = s.length(); i < n; i++) {
             if (isBengali(s.charAt(i))) return true;
         }
         return false;
+    }
+
+    /** Canonical Bengali grapheme well-formedness check shared with benchmark & contract tests. */
+    public static boolean isWellFormedBengali(CharSequence text) {
+        if (text == null || text.length() == 0) {
+            return true;
+        }
+        int n = text.length();
+        for (int i = 0; i < n; i++) {
+            char c = text.charAt(i);
+            if ((c >= '\u09BE' && c <= '\u09CC') || c == '\u09D7') {
+                if (i == 0) return false;
+                char prev = text.charAt(i - 1);
+                boolean validBase = (prev >= '\u0995' && prev <= '\u09B9')
+                        || (prev >= '\u09DC' && prev <= '\u09DF')
+                        || prev == '\u09BC';
+                if (!validBase) return false;
+            }
+            if (c == '\u09BC' && i > 0) {
+                char prev = text.charAt(i - 1);
+                if (prev == '\u09BC' || prev == '\u09DC' || prev == '\u09DD' || prev == '\u09DF') {
+                    return false;
+                }
+            }
+            if (c == '\u09DF' && i > 0 && text.charAt(i - 1) == '\u09CD') {
+                return false;
+            }
+            if (c == '\u09BC' && i >= 2 && text.charAt(i - 1) == '\u09AF' && text.charAt(i - 2) == '\u09CD') {
+                return false;
+            }
+            if (c == '\u09CD') {
+                if (i + 1 == n || !isBengaliWordChar(text.charAt(i + 1))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     static boolean isAsciiLatin(char c) {

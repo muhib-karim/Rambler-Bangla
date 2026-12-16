@@ -1117,6 +1117,7 @@ public final class GboardRamblerBanglaLM {
         h = h * 31 + GboardRamblerBanglaLMData.TRIGRAM_COUNT;
         h = h * 31 + GboardRamblerBanglaLMData.MERGE_COUNT;
         h = h * 31 + GboardRamblerBanglaLMData.CONFUSABLE_COUNT;
+        h = h * 31 + GboardRamblerBanglaLMData.ASSET_SHA256.hashCode();
         return h;
     }
 
