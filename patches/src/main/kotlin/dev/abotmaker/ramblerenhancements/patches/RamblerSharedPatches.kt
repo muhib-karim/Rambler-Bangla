@@ -108,6 +108,10 @@ internal data class NativeAtMentionTargets(
     val controllerAppendMethod: String,
     val candidateClass: String,
     val candidateBuilderClass: String,
+    val builderCopyMethod: String,
+    val wrapperKeyboardField: String,
+    val keyboardGetStatesMethod: String,
+    val keyboardChangeStateMethod: String,
 )
 
 internal object RamblerPatchStateStore {
@@ -348,6 +352,11 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
     }?.parameterTypes?.single()?.toString()
         ?: failPatch("FAIL-CLOSED: Could not find Candidate(Builder) constructor on $candidateType")
 
+    val builderDef = classByType[builderType] ?: failPatch("FAIL-CLOSED: Missing Candidate.Builder class $builderType")
+    val builderCopyMethod = builderDef.methods.singleOrNull {
+        it.matchesSig(params = listOf(candidateType), returnType = "V")
+    } ?: failPatch("FAIL-CLOSED: Could not find Builder.copyFrom($candidateType)V on $builderType")
+
     fun hasBundleField(cls: ClassDef): Boolean {
         var cur: ClassDef? = cls
         repeat(5) {
@@ -366,6 +375,40 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
     val (delegateClassDef, requestCandidatesMethod) = delegateMatches.singleOrNull()
         ?: failPatch("FAIL-CLOSED: Expected 1 IKeyboardDelegate.requestCandidates(IZ)V referencing $bundleType, found ${delegateMatches.size}")
 
+    val appendMatches = classByType.values.filter(::hasBundleField).flatMap { cls ->
+        cls.methods.filter { m ->
+            val p = m.paramTypeList
+            m.returnType == "V" && p.size == 3 &&
+                p[0] == "Ljava/util/List;" && p[1] == candidateType && p[2] == "Z" &&
+                m.hasInstruction {
+                    (it.isInvokeInterface() || it.isInvokeVirtual()) &&
+                        it.methodRefIf(controllerType, appendMethod.name, p, "V") != null
+                }
+        }.map { cls to it }
+    }
+    val (appendDelegateClassDef, imeDelegateAppendMethod) = appendMatches.singleOrNull()
+        ?: failPatch("FAIL-CLOSED: Expected 1 IImeDelegate.appendTextCandidates(List, $candidateType, Z)V referencing $bundleType, found ${appendMatches.size}")
+
+    val changeStateMethod = appendDelegateClassDef.methods.singleOrNull {
+        it.matchesSig(params = listOf("J", "Z"), returnType = "V")
+    } ?: failPatch("FAIL-CLOSED: Could not find changeState(JZ)V on ${appendDelegateClassDef.type}")
+    val gdInsns = changeStateMethod.insns
+    val wrapperFieldCandidates = gdInsns.mapNotNull { it.fieldRefIf(Opcode.IGET_OBJECT, wrapperType) }
+    val keyboardChangeStateRef = gdInsns.firstNotNullOfOrNull { insn ->
+        if (insn.isInvokeInterface() || insn.isInvokeVirtual()) {
+            insn.methodRefIf(params = listOf("J", "Z"), returnType = "V")
+                ?.takeIf { ref -> wrapperFieldCandidates.any { it.type == ref.definingClass } }
+        } else {
+            null
+        }
+    } ?: failPatch("FAIL-CLOSED: Could not resolve Keyboard.changeState(JZ)V call in ${appendDelegateClassDef.type}->${changeStateMethod.name}")
+    val wrapperKeyboardFieldRef = wrapperFieldCandidates.first { it.type == keyboardChangeStateRef.definingClass }
+    val keyboardDef = classByType[wrapperKeyboardFieldRef.type]
+        ?: failPatch("FAIL-CLOSED: Missing Keyboard class ${wrapperKeyboardFieldRef.type}")
+    val keyboardGetStatesMethod = keyboardDef.methods.singleOrNull {
+        it.matchesSig(params = emptyList(), returnType = "J")
+    } ?: failPatch("FAIL-CLOSED: Could not resolve Keyboard.getStates()J on ${keyboardDef.type}")
+
     val activeBundleMethod = imeClass.methods.singleOrNull { it.matchesSig(params = emptyList(), returnType = bundleType) }
         ?: failPatch("FAIL-CLOSED: Could not find getActiveInputBundle()$bundleType on ${imeClass.type}")
     val handleEventMethod = imeClass.methods.singleOrNull { m ->
@@ -380,12 +423,21 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
     installNativeRequestCandidatesHook(
         context.mutableClassDefBy(delegateClassDef.type).methods.single { it.matchesSig(requestCandidatesMethod.name, listOf("I", "Z"), "V") },
     )
+    installNativeAppendCandidatesHook(
+        context.mutableClassDefBy(appendDelegateClassDef.type).methods.single {
+            val p = it.paramTypeList
+            it.name == imeDelegateAppendMethod.name && it.returnType == "V" &&
+                p.size == 3 && p[0] == "Ljava/util/List;" && p[1] == candidateType && p[2] == "Z"
+        },
+    )
     installNativeHandleEventHook(handleEventMethod)
 
     return NativeAtMentionTargets(
         activeBundleMethod.name, textCandidatesMethod.name, bundleWrapperFieldRef.name,
         wrapperControllerFieldRef.name, wrapperActiveMethodRef?.name ?: "p", appendMethod.name,
         descriptorToJavaName(candidateType), descriptorToJavaName(builderType),
+        builderCopyMethod.name, wrapperKeyboardFieldRef.name,
+        keyboardGetStatesMethod.name, keyboardChangeStateRef.name,
     )
 }
 
@@ -413,6 +465,23 @@ internal fun installNativeRequestCandidatesHook(method: MutableMethod) {
         invoke-static {p0, p1}, $AT_MENTION_STRIP_RUNTIME_TYPE->trySupplyNativeCandidatesFromDelegate(Ljava/lang/Object;I)Z
         move-result v0
         if-eqz v0, :rambler_stock_request_candidates
+        return-void
+        """,
+    )
+}
+
+internal fun installNativeAppendCandidatesHook(method: MutableMethod) {
+    val impl = method.requireImpl("appendTextCandidates")
+    if (method.hasMethodRefContaining("RamblerAtMentionStripRuntime;->onNativeAppendTextCandidates")) return
+    if (impl.registerCount !in 5..16) {
+        failPatch("FAIL-CLOSED: appendTextCandidates register count out of range (need 5..16): ${impl.registerCount}")
+    }
+    method.prependGuardedHook(
+        "appendTextCandidates", "rambler_stock_append_candidates",
+        """
+        invoke-static/range {p0 .. p3}, $AT_MENTION_STRIP_RUNTIME_TYPE->onNativeAppendTextCandidates(Ljava/lang/Object;Ljava/util/List;Ljava/lang/Object;Z)Z
+        move-result v0
+        if-eqz v0, :rambler_stock_append_candidates
         return-void
         """,
     )
@@ -1223,6 +1292,10 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "AT_MENTION_CONTROLLER_APPEND_METHOD" to (am?.controllerAppendMethod ?: "c"),
         "AT_MENTION_CANDIDATE_CLASS" to (am?.candidateClass ?: "owu"),
         "AT_MENTION_CANDIDATE_BUILDER_CLASS" to (am?.candidateBuilderClass ?: "owr"),
+        "AT_MENTION_BUILDER_COPY_METHOD" to (am?.builderCopyMethod ?: "b"),
+        "AT_MENTION_WRAPPER_KEYBOARD_FIELD" to (am?.wrapperKeyboardField ?: "d"),
+        "AT_MENTION_KEYBOARD_GET_STATES_METHOD" to (am?.keyboardGetStatesMethod ?: "en"),
+        "AT_MENTION_KEYBOARD_CHANGE_STATE_METHOD" to (am?.keyboardChangeStateMethod ?: "ev"),
         "VOICE_ORB_IME_MANAGER_CLASS" to (vo?.imeManagerClass ?: "pga"),
         "VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD" to (vo?.imeManagerGetInstance ?: "F"),
         "VOICE_ORB_IME_MANAGER_GET_CURRENT_METHOD" to (vo?.imeManagerGetCurrent ?: "C"),
