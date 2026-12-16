@@ -1154,8 +1154,8 @@
     <string name="gboard_patches_rambler_bangla_summary">設定 Bangla Lite 文字保護、音譯轉換與多語言模式。</string>
     <string name="gboard_patches_rambler_playground_title">即時語音實驗室與檢視器</string>
     <string name="gboard_patches_rambler_playground_summary">即時測試語音聽寫並檢視音譯正規化、文字修正與詞元追蹤。</string>
-    <string name="gboard_patches_rambler_waveform_title">波形動畫 (Hex)</string>
-    <string name="gboard_patches_rambler_waveform_summary">自訂語音聽寫波形動畫的十六進位色彩、預設樣式與視覺效果。</string>
+    <string name="gboard_patches_rambler_waveform_title">語音動畫</string>
+    <string name="gboard_patches_rambler_waveform_summary">自訂語音聽寫動畫樣式、色彩、主題與全區視覺效果。</string>
     <string name="gboard_patches_rambler_instructions_title">自訂指令與應用程式規則</string>
     <string name="gboard_patches_rambler_instructions_summary">管理各應用程式的自訂指令與自動規則。</string>
     <string name="gboard_patches_rambler_updates_title">應用程式更新 (OTA)</string>

@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.20.0] - 2026-12-16
+
+### Changed — 100% Visual Voice Animations Studio & Crisp High-DPI Renderers
+- **100% Visual Animation Picker (`RamblerVisualStyleGridView` + `RamblerWaveformDialogs`):** Replaced the long scrolling text-card list in the animation picker with dark live-animated rounded-square galleries across all **3 studio tiers** (**Full-Area Studio (15)**, **AI Themes (5)**, and **Classic & Stock (9 Listening / 7 Processing)**), paired with a pinned **72dp** live preview bar, active title + 2-line description, and zero per-frame allocations (`235` Python tests + Robolectric bitmap & hit-test coverage).
+- **Streamlined Studio Controls (`RamblerEnhancementsActivity`):** Consolidated the Listening/Processing style and color controls into a compact 2×2 interactive combo studio with live circular color swatches and a pinned Listening/Processing stage pill toggle above a **76dp** preview strip, preserving every style combination, custom/auto palette, Full-area glow toggle, Glow & motion tuning, and Floating Toolbar/Orb sync.
+- **UI Rename ("Hex" → "Voice animations" / "Dot Scope"):** Renamed all user-facing tab, summary, tuning, and Gboard settings labels/badges (**Voice animations**, **Voice Animations**, **Dot Scope**, **Dot Wave**, **Dot Classic**, **Studio Pearl/Blue**, **Glow & motion tuning**) while preserving internal preference keys, hidden search keywords, and MIT/GPL legal attributions.
+- **High-DPI 3D Sphere & Plasma Polish (`RamblerFullAreaWaveformRenderer`):** Fixed density double-scaling inside 3D dotted sphere thumbnails (`sphere_fibonacci` `112` pts, `sphere_meridian` `120` pts, `sphere_swarm` `120` pts, `sphere_gyro` delicate dotted orbital ellipses), upgraded compact Plasma tiles with multi-layer volumetric nebula glow clouds, and stripped `BRAND_*` color tinting from neutral studio tile galleries (`gridPreviewColorSpec`).
+
 ## [40.19.0] - 2026-12-16
 
 ### Added — Full-Area Dictation Animations & Live 3×5 Visual Studio

@@ -383,11 +383,11 @@ public final class RamblerOtaAndBackupAuditTest {
 
         // ReleaseInfo.htmlUrl strictly validated against repo URL prefix, else falls back.
         RamblerAutoUpdater.ReleaseInfo untrustedHtml = new RamblerAutoUpdater.ReleaseInfo(
-                "v40.19.0",
-                "40.19.0",
+                "v40.20.0",
+                "40.20.0",
                 "https://evil.example.com/phish",
-                "RamblerBangla-v40.19.0.apk",
-                RamblerAutoUpdater.ALLOWED_DOWNLOAD_PREFIX + "v40.19.0/RamblerBangla-v40.19.0.apk",
+                "RamblerBangla-v40.20.0.apk",
+                RamblerAutoUpdater.ALLOWED_DOWNLOAD_PREFIX + "v40.20.0/RamblerBangla-v40.20.0.apk",
                 1024L,
                 "",
                 "Notes");

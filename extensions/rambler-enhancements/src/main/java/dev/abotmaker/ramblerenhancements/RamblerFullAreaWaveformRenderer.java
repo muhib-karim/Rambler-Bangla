@@ -25,12 +25,12 @@ final class RamblerFullAreaWaveformRenderer {
     private static final int MATRIX_THUMB_N = 5;
     private static final int PLASMA_POINTS = 48;
     private static final int FLARE_RAYS = 14;
-    private static final int FIB_COUNT = 96;
-    private static final int MERIDIAN_COUNT = 108;
-    private static final int SWARM_COUNT = 110;
-    private static final int GYRO_RING_POINTS = 36;
-    private static final int GYRO_AXIS_POINTS = 24;
-    private static final int MAX_3D_POINTS = 128;
+    private static final int FIB_COUNT = 112;
+    private static final int MERIDIAN_COUNT = 120;
+    private static final int SWARM_COUNT = 120;
+    private static final int GYRO_RING_POINTS = 44;
+    private static final int GYRO_AXIS_POINTS = 28;
+    private static final int MAX_3D_POINTS = 144;
 
     private static final float REDUCE_MOTION_TIME = 1.35f;
     private static final float REDUCE_MOTION_PHASE = 2.10f;
@@ -66,13 +66,14 @@ final class RamblerFullAreaWaveformRenderer {
             MORPH_PHI[i] = (float) Math.acos(RamblerWaveformPrimitives.clamp(y, -1.0f, 1.0f));
         }
 
+        // Precomputed Meridian sphere points (6 longitude rings x 16 + 3 latitude rings x 8 = 120).
         int idx = 0;
         for (int ring = 0; ring < 6; ring++) {
             float lon = ring * (PI / 6.0f);
             float cosLon = (float) Math.cos(lon);
             float sinLon = (float) Math.sin(lon);
-            for (int p = 0; p < 14; p++) {
-                float lat = (p / 14.0f) * TAU;
+            for (int p = 0; p < 16; p++) {
+                float lat = (p / 16.0f) * TAU;
                 float cosLat = (float) Math.cos(lat);
                 MER_X[idx] = cosLat * cosLon;
                 MER_Y[idx] = (float) Math.sin(lat);
@@ -602,13 +603,17 @@ final class RamblerFullAreaWaveformRenderer {
         float cloudAlpha = (isDark ? 0.42f : 0.26f) * (0.72f + 0.34f * slowEnvelope) * glowFactor * eff;
         if (compactOrb) {
             float r = Math.min(w, h) * 0.48f;
-            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy, r * 1.25f, r * 1.25f, blueRgb, cloudAlpha * 1.1f);
+            float orbPulse = (0.86f + 0.14f * slowEnvelope) * Math.min(1.25f, glowFactor) * eff;
+            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy,
+                    r * 1.18f, r * 1.18f, blueRgb, 0.62f * orbPulse);
+            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy,
+                    r * 0.96f, r * 0.96f, violetRgb, 0.78f * orbPulse);
             cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect,
-                    cx + r * 0.22f * (float) Math.cos(t * 1.2f), cy + r * 0.22f * (float) Math.sin(t * 1.1f),
-                    r * 0.95f, r * 0.95f, violetRgb, cloudAlpha * 0.95f);
+                    cx + r * 0.14f * (float) Math.cos(t * 1.15f), cy - r * 0.12f * (float) Math.sin(t * 0.95f),
+                    r * 0.74f, r * 0.74f, lavenderRgb, 0.58f * orbPulse);
             cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect,
-                    cx - r * 0.18f * (float) Math.sin(t * 0.9f), cy,
-                    r * 0.65f, r * 0.65f, lavenderRgb, cloudAlpha * 0.68f);
+                    cx - r * 0.18f * (float) Math.sin(t * 1.05f), cy + r * 0.14f * (float) Math.cos(t * 1.25f),
+                    r * 0.46f, r * 0.46f, coreRgb, 0.36f * orbPulse);
         } else {
             for (int c = 0; c < 4; c++) {
                 float anchorU = c == 0 ? 0.12f : (c == 1 ? 0.38f : (c == 2 ? 0.64f : 0.88f));
@@ -644,10 +649,11 @@ final class RamblerFullAreaWaveformRenderer {
             float glowFactor, float eff, boolean compactOrb,
             int blueRgb, int violetRgb, int lavenderRgb, int coreRgb) {
         float midY = top + h * 0.5f;
-        float spanScale = compactOrb ? 0.82f : 0.96f;
+        float spanScale = compactOrb ? 0.84f : 0.96f;
         float startX = left + w * (0.5f - spanScale * 0.5f);
         float spanW = w * spanScale;
         float amp = h * (isProcessing ? 0.22f : (0.16f + 0.24f * Math.min(1.1f, env)));
+        float uStroke = compactOrb ? Math.max(0.8f, Math.min(w, h) / 64.0f) : d;
 
         for (int s = 0; s < 3; s++) {
             float sign = s == 0 ? 1.0f : (s == 1 ? -1.0f : 0.72f);
@@ -664,21 +670,22 @@ final class RamblerFullAreaWaveformRenderer {
             }
             int glowCol = s == 0 ? violetRgb : (s == 1 ? blueRgb : lavenderRgb);
             if (glowFactor > 0.2f) {
+                float haloAlpha = compactOrb ? (0.30f * glowFactor * eff) : ((isDark ? 0.28f : 0.18f) * glowFactor * eff);
                 RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, glowCol,
-                        (isDark ? 0.28f : 0.18f) * glowFactor * eff, 0.55f, (s == 0 ? 7.5f : 5.2f) * d);
+                        haloAlpha, 0.55f, (s == 0 ? 6.4f : 4.4f) * uStroke);
                 RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, lavenderRgb,
-                        (s == 0 ? 0.58f : 0.36f) * eff, 0.82f, (s == 0 ? 3.2f : 2.1f) * d);
+                        (s == 0 ? (compactOrb ? 0.48f : 0.58f) : 0.30f) * eff, 0.82f, (s == 0 ? 2.6f : 1.8f) * uStroke);
             }
             if (s < 2) {
                 RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, coreRgb,
-                        (s == 0 ? 0.92f : 0.60f) * eff, 0.98f, (s == 0 ? 1.45f : 0.95f) * d);
+                        (s == 0 ? (compactOrb ? 0.72f : 0.92f) : 0.48f) * eff, 0.96f, (s == 0 ? 1.15f : 0.80f) * uStroke);
             }
         }
         float orbU = 0.5f + 0.34f * (float) Math.sin(t * 1.45f);
         float nodeX = startX + orbU * spanW;
         float nodeY = midY + (0.62f * (float) Math.sin(orbU * TAU * 1.4f + ph * 1.1f)) * amp;
         cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, nodeX, nodeY,
-                Math.min(w, h) * 0.22f, Math.min(w, h) * 0.22f, coreRgb, 0.58f * eff);
+                Math.min(w, h) * 0.24f, Math.min(w, h) * 0.24f, coreRgb, 0.56f * eff);
     }
 
     private void drawPlasmaRipples(
@@ -690,6 +697,7 @@ final class RamblerFullAreaWaveformRenderer {
         float cy = top + h * 0.5f;
         float baseR = Math.min(w, h) * (compactOrb ? 0.46f : 0.54f);
         int ringCount = compactOrb ? 3 : 5;
+        float uStroke = compactOrb ? Math.max(0.8f, Math.min(w, h) / 64.0f) : d;
 
         for (int i = 0; i < ringCount; i++) {
             float p = RamblerWaveformPrimitives.positiveMod(t * (isProcessing ? 0.55f : 0.42f) + (i / (float) ringCount), 1.0f);
@@ -704,13 +712,17 @@ final class RamblerFullAreaWaveformRenderer {
 
             int shellCol = (i & 1) == 0 ? blueRgb : violetRgb;
             cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect,
-                    cx + shiftX, cy, rx * 0.92f, ry * 0.92f, shellCol, alpha * 0.36f * glowFactor);
+                    cx + shiftX, cy, rx * 0.96f, ry * 0.96f, shellCol, alpha * (compactOrb ? 0.46f : 0.36f) * glowFactor);
 
             scratchRect.set(cx + shiftX - rx, cy - ry, cx + shiftX + rx, cy + ry);
-            strokePaint.setStrokeWidth((compactOrb ? 1.8f : 2.2f) * d * (1.25f - 0.55f * p));
-            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(alpha * 0.75f, 0.92f) << 24) | coreRgb);
+            float arcAlpha = compactOrb ? alpha * 0.54f : alpha * 0.75f;
+            strokePaint.setStrokeWidth((compactOrb ? 2.6f : 2.2f) * uStroke * (1.20f - 0.50f * p));
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(arcAlpha * 0.5f, 0.65f) << 24) | shellCol);
             canvas.drawArc(scratchRect, -110.0f + ph * 8.0f, 130.0f, false, strokePaint);
-            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(alpha * 0.42f, 0.75f) << 24) | deepRgb);
+            strokePaint.setStrokeWidth((compactOrb ? 1.25f : 2.2f) * uStroke * (1.20f - 0.50f * p));
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(arcAlpha, 0.90f) << 24) | coreRgb);
+            canvas.drawArc(scratchRect, -110.0f + ph * 8.0f, 130.0f, false, strokePaint);
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(alpha * 0.36f, 0.70f) << 24) | deepRgb);
             canvas.drawArc(scratchRect, 80.0f + ph * 8.0f, 110.0f, false, strokePaint);
         }
     }
@@ -723,21 +735,25 @@ final class RamblerFullAreaWaveformRenderer {
         float cx = left + w * 0.5f;
         float cy = top + h * 0.5f;
         float pulse = 0.80f + 0.24f * (float) Math.sin(t * 2.4f) + 0.16f * Math.min(1.0f, env);
+        float uStroke = compactOrb ? Math.max(0.8f, Math.min(w, h) / 64.0f) : d;
 
         if (compactOrb) {
-            float r = Math.min(w, h) * 0.43f * RamblerWaveformPrimitives.clamp(pulse, 0.72f, 1.06f);
-            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy, r * 0.92f, r * 0.92f,
-                    violetRgb, 0.32f * glowFactor * eff);
-            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.32f * glowFactor * eff, 0.55f) << 24) | blueRgb);
-            strokePaint.setStrokeWidth(4.5f * d);
+            float r = Math.min(w, h) * 0.42f * RamblerWaveformPrimitives.clamp(pulse, 0.74f, 1.04f);
+            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy, r * 0.95f, r * 0.95f,
+                    violetRgb, 0.42f * glowFactor * eff);
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.30f * glowFactor * eff, 0.52f) << 24) | blueRgb);
+            strokePaint.setStrokeWidth(4.2f * uStroke);
             canvas.drawCircle(cx, cy, r, strokePaint);
-            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.84f * eff, 0.96f) << 24) | coreRgb);
-            strokePaint.setStrokeWidth(1.8f * d);
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.56f * eff, 0.85f) << 24) | lavenderRgb);
+            strokePaint.setStrokeWidth(1.6f * uStroke);
             canvas.drawCircle(cx, cy, r, strokePaint);
             scratchRect.set(cx - r, cy - r, cx + r, cy + r);
-            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.92f * eff, 1.0f) << 24) | coreRgb);
-            strokePaint.setStrokeWidth(2.6f * d);
+            strokePaint.setColor((RamblerWaveformPrimitives.toAlphaByte(0.76f * eff, 0.94f) << 24) | coreRgb);
+            strokePaint.setStrokeWidth(2.1f * uStroke);
             canvas.drawArc(scratchRect, (t * 95.0f) % 360.0f, 88.0f, false, strokePaint);
+            cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect,
+                    cx + r * 0.45f * (float) Math.cos(t * 1.65f), cy + r * 0.45f * (float) Math.sin(t * 1.65f),
+                    r * 0.42f, r * 0.42f, coreRgb, 0.44f * eff);
             return;
         }
 
@@ -778,6 +794,7 @@ final class RamblerFullAreaWaveformRenderer {
         float rx = w * (compactOrb ? 0.41f : 0.48f);
         float ry = h * (compactOrb ? 0.41f : 0.42f);
         float twistScale = 0.72f + 0.34f * Math.min(1.1f, env);
+        float uStroke = compactOrb ? Math.max(0.8f, Math.min(w, h) / 64.0f) : d;
 
         for (int loop = 0; loop < 3; loop++) {
             float rot = t * (loop == 0 ? 1.15f : (loop == 1 ? -0.92f : 1.48f)) + loop * (TAU / 3.0f);
@@ -798,11 +815,11 @@ final class RamblerFullAreaWaveformRenderer {
             wavePath.close();
             int col = loop == 0 ? violetRgb : (loop == 1 ? blueRgb : lavenderRgb);
             RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, col,
-                    (isDark ? 0.28f : 0.18f) * glowFactor * eff, 0.58f, 4.6f * d);
+                    (isDark ? 0.28f : 0.18f) * glowFactor * eff, 0.58f, (compactOrb ? 3.8f : 4.6f) * uStroke);
             RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, lavenderRgb,
-                    0.62f * eff, 0.88f, 2.0f * d);
+                    (compactOrb ? 0.48f : 0.62f) * eff, 0.86f, (compactOrb ? 1.6f : 2.0f) * uStroke);
             RamblerWaveformPrimitives.drawStrokePath(canvas, strokePaint, wavePath, coreRgb,
-                    0.82f * eff, 0.96f, 1.05f * d);
+                    (compactOrb ? 0.64f : 0.82f) * eff, 0.94f, (compactOrb ? 0.85f : 1.05f) * uStroke);
         }
     }
 
@@ -817,9 +834,10 @@ final class RamblerFullAreaWaveformRenderer {
         float maxRx = compactOrb ? minDim * 0.48f : w * 0.49f;
         float maxRy = compactOrb ? minDim * 0.48f : h * 0.48f;
         float burst = 0.72f + 0.35f * Math.min(1.1f, env) + 0.14f * (float) Math.sin(t * 3.8f);
+        float uStroke = compactOrb ? Math.max(0.8f, minDim / 64.0f) : d;
 
         cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy,
-                minDim * 0.55f, minDim * 0.55f, coreRgb, (isDark ? 0.54f : 0.36f) * glowFactor * eff);
+                minDim * 0.55f, minDim * 0.55f, coreRgb, (isDark ? 0.56f : 0.36f) * glowFactor * eff);
 
         float rotOff = t * (isProcessing ? 0.55f : 0.38f);
         for (int i = 0; i < FLARE_RAYS; i++) {
@@ -835,12 +853,15 @@ final class RamblerFullAreaWaveformRenderer {
             float y1 = cy + sin * maxRy * lenMul;
             int col = (i % 3 == 0) ? coreRgb : ((i % 3 == 1) ? lavenderRgb : blueRgb);
             RamblerWaveformPrimitives.drawStrokeLine(canvas, strokePaint, x0, y0, x1, y1,
-                    violetRgb, 0.22f * flicker * glowFactor * eff, 0.45f, 3.8f * d);
+                    violetRgb, 0.24f * flicker * glowFactor * eff, 0.48f, (compactOrb ? 3.0f : 3.8f) * uStroke);
             RamblerWaveformPrimitives.drawStrokeLine(canvas, strokePaint, x0, y0, x1, y1,
-                    col, (0.46f + 0.48f * flicker) * eff, 0.96f, 1.35f * d);
+                    col, (0.42f + 0.44f * flicker) * eff, 0.94f, (compactOrb ? 1.05f : 1.35f) * uStroke);
         }
+        cloudCache.drawCloud(canvas, glowPaint, shaderMatrix, scratchRect, cx, cy,
+                minDim * 0.34f, minDim * 0.34f, coreRgb, 0.68f * eff);
         RamblerWaveformPrimitives.drawFillCircle(canvas, fillPaint, cx, cy,
-                Math.max(2.0f * d, minDim * (0.12f + 0.04f * burst)), coreRgb, 0.92f * eff, 1.0f);
+                Math.max(1.5f * uStroke, minDim * (compactOrb ? 0.09f : 0.12f) + minDim * 0.025f * burst),
+                coreRgb, 0.90f * eff, 1.0f);
     }
 
     // =========================================================================
@@ -897,7 +918,9 @@ final class RamblerFullAreaWaveformRenderer {
         float sinP = (float) Math.sin(pitch);
 
         int count = kind == 2 ? MERIDIAN_COUNT : (kind == 3 ? SWARM_COUNT : FIB_COUNT);
-        float dotScale = (compactOrb ? Math.max(0.75f, minDim / 36.0f) : 1.0f) * d;
+        float dotScale = compactOrb
+                ? RamblerWaveformPrimitives.clamp(minDim * 0.0135f, 0.85f, 2.75f)
+                : RamblerWaveformPrimitives.clamp(minDim * 0.015f, 1.0f, 2.2f * d);
 
         for (int i = 0; i < count; i++) {
             float x0;
@@ -947,7 +970,7 @@ final class RamblerFullAreaWaveformRenderer {
             projY[i] = cy + ry * radiusY * persp;
             projZ[i] = rz;
             float depth01 = RamblerWaveformPrimitives.clamp((rz + 1.05f) * 0.48f, 0.0f, 1.0f);
-            projR[i] = Math.max(0.75f, (0.55f + 0.92f * depth01) * sizeBoost * dotScale);
+            projR[i] = Math.max(0.70f, (0.48f + 0.86f * depth01) * sizeBoost * dotScale);
             projAlpha[i] = (0.20f + 0.78f * depth01 * depth01) * eff;
         }
 
@@ -961,7 +984,7 @@ final class RamblerFullAreaWaveformRenderer {
             boolean front = pass == 1;
             for (int i = 0; i < count; i++) {
                 if ((projZ[i] >= 0.0f) != front) continue;
-                int rgb = front ? (projZ[i] > 0.55f ? coreRgb : brightRgb) : (isDark ? midRgb : deepRgb);
+                int rgb = front ? (projZ[i] > 0.50f ? coreRgb : brightRgb) : (isDark ? midRgb : deepRgb);
                 RamblerWaveformPrimitives.drawFillCircle(canvas, fillPaint, projX[i], projY[i], projR[i], rgb, projAlpha[i], 0.98f);
             }
         }
@@ -997,8 +1020,10 @@ final class RamblerFullAreaWaveformRenderer {
         float cy = top + h * 0.5f;
         float minDim = Math.min(w, h);
         float rx = compactOrb ? minDim * 0.44f : w * 0.46f;
-        float ry = compactOrb ? minDim * 0.44f : h * 0.43f;
-        float dotBase = (compactOrb ? Math.max(0.70f, minDim / 38.0f) : 1.05f) * d;
+        float ry = compactOrb ? minDim * 0.38f : h * 0.43f;
+        float dotBase = compactOrb
+                ? RamblerWaveformPrimitives.clamp(minDim * 0.0125f, 0.80f, 2.35f)
+                : RamblerWaveformPrimitives.clamp(minDim * 0.014f, 1.0f, 2.1f * d);
         float tiltSpin = t * (isProcessing ? 1.15f : (0.72f + 0.55f * env));
 
         // 2 tilted intersecting 3D dotted elliptical rings.
@@ -1038,8 +1063,9 @@ final class RamblerFullAreaWaveformRenderer {
             float x = cx + u * axisHalfX * cosA;
             float y = cy + u * axisHalfY * sinA;
             float edge = 1.0f - 0.32f * Math.abs(u);
+            float spineScale = compactOrb ? (0.82f + 0.32f * edge) : (1.05f + 0.45f * edge);
             RamblerWaveformPrimitives.drawFillCircle(canvas, fillPaint, x, y,
-                    dotBase * (1.05f + 0.45f * edge), coreRgb, (0.78f * edge + 0.18f) * eff, 0.98f);
+                    dotBase * spineScale, coreRgb, (0.78f * edge + 0.18f) * eff, 0.98f);
         }
     }
 }
