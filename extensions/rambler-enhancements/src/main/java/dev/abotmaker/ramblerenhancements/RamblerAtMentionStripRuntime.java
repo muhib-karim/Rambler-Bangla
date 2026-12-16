@@ -142,7 +142,9 @@ public final class RamblerAtMentionStripRuntime {
     private static volatile Method cachedSwiftKeyReadAutoSpace, cachedSwiftKeyOnSuggestionAccepted;
     private static volatile boolean swiftKeyReflectionProbed, candidateTextFieldProbed;
     private static volatile Field cachedEventKeyDataField, cachedKeyDataCodeField, cachedKeyDataPayloadField;
+    private static volatile Class<?> cachedEventKeyDataOwner, cachedKeyDataCodeOwner, cachedKeyDataPayloadOwner;
     private static volatile Field cachedWrapperCandidateField, cachedDelegateBundleField, cachedCandidateTextField;
+    private static volatile Class<?> cachedWrapperCandidateOwner, cachedDelegateBundleOwner;
     private static volatile Field testRestoreTextField, testRestoreDataField;
     private static volatile Method cachedTextCandidatesUpdatedMethod, cachedImeActiveBundleMethod;
     private static volatile Class<?> cachedTextCandidatesUpdatedOwner, cachedImeActiveBundleOwner;
@@ -984,6 +986,16 @@ public final class RamblerAtMentionStripRuntime {
         cachedTextCandidatesUpdatedOwner = null;
         cachedImeActiveBundleMethod = null;
         cachedImeActiveBundleOwner = null;
+        cachedDelegateBundleField = null;
+        cachedDelegateBundleOwner = null;
+        cachedWrapperCandidateField = null;
+        cachedWrapperCandidateOwner = null;
+        cachedEventKeyDataField = null;
+        cachedEventKeyDataOwner = null;
+        cachedKeyDataCodeField = null;
+        cachedKeyDataCodeOwner = null;
+        cachedKeyDataPayloadField = null;
+        cachedKeyDataPayloadOwner = null;
         testRestoreTextField = null;
         testRestoreDataField = null;
     }
@@ -1182,12 +1194,20 @@ public final class RamblerAtMentionStripRuntime {
             Object bundle = resolveActiveBundle(service);
             if (bundle == null) return;
             Class<?> bundleClass = bundle.getClass();
-            Method updateMethod = cachedTextCandidatesUpdatedOwner == bundleClass ? cachedTextCandidatesUpdatedMethod : null;
-            if (updateMethod == null) {
-                updateMethod = bundleClass.getMethod(RamblerDynamicConfig.AT_MENTION_TEXT_CANDIDATES_UPDATED_METHOD, boolean.class);
+            Method updateMethod;
+            if (cachedTextCandidatesUpdatedOwner == bundleClass) {
+                updateMethod = cachedTextCandidatesUpdatedMethod;
+            } else {
+                try {
+                    updateMethod = bundleClass.getMethod(
+                            RamblerDynamicConfig.AT_MENTION_TEXT_CANDIDATES_UPDATED_METHOD, boolean.class);
+                } catch (Throwable ignored) {
+                    updateMethod = null;
+                }
                 cachedTextCandidatesUpdatedMethod = updateMethod;
                 cachedTextCandidatesUpdatedOwner = bundleClass;
             }
+            if (updateMethod == null) return;
             updateMethod.invoke(bundle, Boolean.valueOf(hasCandidates));
         } catch (Throwable ignored) {}
     }
@@ -1198,12 +1218,19 @@ public final class RamblerAtMentionStripRuntime {
         if (cached != null || service == null) return cached;
         try {
             Class<?> serviceClass = service.getClass();
-            Method getter = cachedImeActiveBundleOwner == serviceClass ? cachedImeActiveBundleMethod : null;
-            if (getter == null) {
-                getter = serviceClass.getMethod(RamblerDynamicConfig.AT_MENTION_IME_ACTIVE_BUNDLE_METHOD);
+            Method getter;
+            if (cachedImeActiveBundleOwner == serviceClass) {
+                getter = cachedImeActiveBundleMethod;
+            } else {
+                try {
+                    getter = serviceClass.getMethod(RamblerDynamicConfig.AT_MENTION_IME_ACTIVE_BUNDLE_METHOD);
+                } catch (Throwable ignored) {
+                    getter = null;
+                }
                 cachedImeActiveBundleMethod = getter;
                 cachedImeActiveBundleOwner = serviceClass;
             }
+            if (getter == null) return null;
             Object resolved = getter.invoke(service);
             if (resolved != null) synchronized (LOCK) { activeInputBundle = new WeakReference<>(resolved); }
             return resolved;
@@ -1213,20 +1240,26 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static Object resolveBundleFromDelegate(Object delegate) {
+        if (delegate == null) return null;
         try {
-            Field f = cachedDelegateBundleField;
-            if (f == null) {
+            Class<?> ownerCls = delegate.getClass();
+            Field f;
+            if (cachedDelegateBundleOwner == ownerCls) {
+                f = cachedDelegateBundleField;
+            } else {
+                f = null;
                 outer:
-                for (Class<?> c = delegate.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Class<?> c = ownerCls; c != null && c != Object.class; c = c.getSuperclass()) {
                     for (Field candidate : c.getDeclaredFields()) {
                         if ("a".equals(candidate.getName()) && !candidate.getType().isPrimitive()) {
                             candidate.setAccessible(true);
                             f = candidate;
-                            cachedDelegateBundleField = candidate;
                             break outer;
                         }
                     }
                 }
+                cachedDelegateBundleField = f;
+                cachedDelegateBundleOwner = ownerCls;
             }
             return f != null ? f.get(delegate) : null;
         } catch (Throwable ignored) {
@@ -1260,20 +1293,24 @@ public final class RamblerAtMentionStripRuntime {
             if (handles.candidateClass.isInstance(payload)) {
                 candidateObj = payload;
             } else {
-                Field f = cachedWrapperCandidateField;
-                if (f == null || !f.getDeclaringClass().isInstance(payload)) {
+                Class<?> payloadCls = payload.getClass();
+                Field f;
+                if (cachedWrapperCandidateOwner == payloadCls) {
+                    f = cachedWrapperCandidateField;
+                } else {
                     f = null;
                     outer:
-                    for (Class<?> c = payload.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Class<?> c = payloadCls; c != null && c != Object.class; c = c.getSuperclass()) {
                         for (Field field : c.getDeclaredFields()) {
                             if (handles.candidateClass.isAssignableFrom(field.getType())) {
                                 field.setAccessible(true);
                                 f = field;
-                                cachedWrapperCandidateField = field;
                                 break outer;
                             }
                         }
                     }
+                    cachedWrapperCandidateField = f;
+                    cachedWrapperCandidateOwner = payloadCls;
                 }
                 if (f != null) candidateObj = f.get(payload);
             }
@@ -1285,20 +1322,35 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static Object readEventKeyDataArray(Object event) throws Exception {
-        Field f = cachedEventKeyDataField;
-        if (f == null) cachedEventKeyDataField = f = event.getClass().getField("b");
+        Class<?> cls = event.getClass();
+        Field f = cachedEventKeyDataOwner == cls ? cachedEventKeyDataField : null;
+        if (f == null) {
+            f = cls.getField("b");
+            cachedEventKeyDataField = f;
+            cachedEventKeyDataOwner = cls;
+        }
         return f.get(event);
     }
 
     private static int readKeyDataCode(Object keyData) throws Exception {
-        Field f = cachedKeyDataCodeField;
-        if (f == null) cachedKeyDataCodeField = f = keyData.getClass().getField("c");
+        Class<?> cls = keyData.getClass();
+        Field f = cachedKeyDataCodeOwner == cls ? cachedKeyDataCodeField : null;
+        if (f == null) {
+            f = cls.getField("c");
+            cachedKeyDataCodeField = f;
+            cachedKeyDataCodeOwner = cls;
+        }
         return f.getInt(keyData);
     }
 
     private static Object readKeyDataPayload(Object keyData) throws Exception {
-        Field f = cachedKeyDataPayloadField;
-        if (f == null) cachedKeyDataPayloadField = f = keyData.getClass().getField("e");
+        Class<?> cls = keyData.getClass();
+        Field f = cachedKeyDataPayloadOwner == cls ? cachedKeyDataPayloadField : null;
+        if (f == null) {
+            f = cls.getField("e");
+            cachedKeyDataPayloadField = f;
+            cachedKeyDataPayloadOwner = cls;
+        }
         return f.get(keyData);
     }
 

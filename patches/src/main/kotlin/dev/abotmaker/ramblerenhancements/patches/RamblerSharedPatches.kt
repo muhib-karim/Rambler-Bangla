@@ -1339,6 +1339,7 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
 
         val installBrandIcon = BANGLA_LITE_SCRIPT in selected || BANGLA_PHONETIC in selected
         if (installBrandIcon) copyRamblerBanglaLauncherIconAssets()
+        copyRamblerMlAssets()
         document("AndroidManifest.xml").use { manifestDoc ->
             registerSettingsActivity(manifestDoc)
             if (installBrandIcon) applyRamblerBanglaLauncherIconManifest(manifestDoc)
@@ -1500,6 +1501,18 @@ internal val RAMBLER_BANGLA_ICON_ASSET_PATHS = listOf(
 
 private const val RAMBLER_BANGLA_ICON_RESOURCE_ROOT = "rambler-bangla/icon"
 internal const val RAMBLER_BANGLA_LAUNCHER_ICON_REF = "@mipmap/ic_rambler_bangla_launcher"
+private const val RAMBLER_ML_RESOURCE_ROOT = "rambler_ml"
+private val RAMBLER_ML_ASSET_NAMES = listOf(
+    "rblm_v5.bin.gz",
+    "lexicon_spoken.bin.gz",
+    "lexicon_valid.bin.gz",
+    "loan_table.bin.gz",
+    "banglish.bin.gz",
+    "rblr_v2.bin.gz",
+    "rbpn_v2.bin.gz",
+    "english_words.bin.gz",
+    "rbcs_v2.bin.gz",
+)
 
 context(context: ResourcePatchContext)
 private fun copyRamblerBanglaLauncherIconAssets() = with(context) {
@@ -1509,6 +1522,20 @@ private fun copyRamblerBanglaLauncherIconAssets() = with(context) {
         val bytes = loader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
             ?: failPatch("Missing Rambler Bangla launcher icon resource: $resourcePath")
         this["res/$relPath", false].apply {
+            parentFile?.mkdirs()
+            writeBytes(bytes)
+        }
+    }
+}
+
+context(context: ResourcePatchContext)
+private fun copyRamblerMlAssets() = with(context) {
+    val loader = object {}.javaClass.classLoader
+    for (assetName in RAMBLER_ML_ASSET_NAMES) {
+        val resourcePath = "$RAMBLER_ML_RESOURCE_ROOT/$assetName"
+        val bytes = loader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+            ?: failPatch("Missing Rambler ML asset resource: $resourcePath")
+        this["assets/$resourcePath", false].apply {
             parentFile?.mkdirs()
             writeBytes(bytes)
         }

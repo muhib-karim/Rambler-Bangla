@@ -246,14 +246,6 @@ The following Apache License 2.0 libraries are compiled into the shipped `gboard
 extension (`extensions/extension/build.gradle.kts`) or bundled with the Morphe patch module
 (`patches/build.gradle.kts`, declared in `gradle/libs.versions.toml`):
 
-- **Apache FtpServer Core** (`org.apache.ftpserver:ftpserver-core:1.2.1`) —
-  https://mina.apache.org/ftpserver-project/ — **Apache License 2.0**.
-  Embedded in `gboard-patches.rve` to power the `FTP Server` / `LAN FTP` feature (inherited from
-  `jasonwu1994/Gboard-patches`).
-- **Apache MINA Core** (`org.apache.mina:mina-core:2.2.9`) —
-  https://mina.apache.org/ — **Apache License 2.0**.
-  Embedded in `gboard-patches.rve` as the asynchronous network I/O runtime for `FTP Server` / `LAN FTP`
-  (inherited from `jasonwu1994/Gboard-patches`).
 - **LSPosed AndroidHiddenApiBypass** (`org.lsposed.hiddenapibypass:hiddenapibypass:4.3`) —
   https://github.com/LSPosed/AndroidHiddenApiBypass — **Apache License 2.0**.
   Embedded in `gboard-patches.rve` for Android hidden-API reflection compatibility in `Frosted Glass`
@@ -277,22 +269,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-```
-
-### Apache Software Foundation `NOTICE` Attributions (Apache-2.0 §4(d))
-
-```text
-Apache FtpServer
-Copyright 2003-2022 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (https://www.apache.org/).
-
-Apache MINA
-Copyright 2004-2024 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (https://www.apache.org/).
 ```
 
 > **License & binary-blob confirmation:** All upstream licenses (GNU GPL v3.0, Apache-2.0, MIT,
