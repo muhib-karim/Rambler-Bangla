@@ -93,8 +93,6 @@ PixelBoard (Akshayykadam/PixelBoard)
 The following Apache License, Version 2.0 libraries are bundled in Rambler Bangla
 extensions (gboard-patches.rve) or patch tooling (patches-*.mpp):
 
-- org.apache.ftpserver:ftpserver-core:1.2.1 (Apache FtpServer Core — LAN FTP server runtime)
-- org.apache.mina:mina-core:2.2.9 (Apache MINA Core — LAN FTP network I/O runtime)
 - org.lsposed.hiddenapibypass:hiddenapibypass:4.3 (LSPosed AndroidHiddenApiBypass — Frosted Glass runtime)
 - com.google.code.gson:gson:2.14.0 (Google Gson — patch JSON runtime & binding compiler)
 
@@ -104,24 +102,9 @@ the License at:
 
   https://www.apache.org/licenses/LICENSE-2.0
 
-In accordance with Apache License 2.0 Section 4(d), the following Apache Software
-Foundation NOTICE attributions are preserved:
-
-  Apache FtpServer
-  Copyright 2003-2022 The Apache Software Foundation
-
-  This product includes software developed at
-  The Apache Software Foundation (https://www.apache.org/).
-
-  Apache MINA
-  Copyright 2004-2024 The Apache Software Foundation
-
-  This product includes software developed at
-  The Apache Software Foundation (https://www.apache.org/).
-
 
 Full third-party license texts and notices (including Apache-2.0 notices for
-Apache FtpServer, Apache MINA, LSPosed AndroidHiddenApiBypass, and Google Gson,
+LSPosed AndroidHiddenApiBypass and Google Gson,
 MIT notices for Hex by Anomaly and QuickJS-NG, Apache-2.0 build-time calibration
 credit for csebuetnlp/banglabert_generator, MPL-2.0 for Avro Keyboard, CC-BY-4.0 /
 CC-BY-SA-4.0 linguistic corpus credits, and BSD for CMUdict and smali/baksmali)

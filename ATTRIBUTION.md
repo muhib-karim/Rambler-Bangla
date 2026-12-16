@@ -50,14 +50,6 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   https://github.com/quickjs-ng/quickjs — **MIT License**.
   Native JavaScript engine (`libgboardpatches_quickjs.so`, QuickJS-NG v0.18.0) used by `Snippets & Scripts`
   (inherited from `jasonwu1994/Gboard-patches`). Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
-- **Apache FtpServer Core** (`org.apache.ftpserver:ftpserver-core:1.2.1`, The Apache Software Foundation) —
-  https://mina.apache.org/ftpserver-project/ — **Apache License 2.0**.
-  Embedded in `gboard-patches.rve` for the `FTP Server` / `LAN FTP` feature (inherited from `jasonwu1994/Gboard-patches`).
-  ASF `NOTICE` and Apache-2.0 notice in [`NOTICE`](NOTICE) and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
-- **Apache MINA Core** (`org.apache.mina:mina-core:2.2.9`, The Apache Software Foundation) —
-  https://mina.apache.org/ — **Apache License 2.0**.
-  Embedded in `gboard-patches.rve` as the network I/O engine for `FTP Server` / `LAN FTP` (inherited from `jasonwu1994/Gboard-patches`).
-  ASF `NOTICE` and Apache-2.0 notice in [`NOTICE`](NOTICE) and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **LSPosed AndroidHiddenApiBypass** (`org.lsposed.hiddenapibypass:hiddenapibypass:4.3`, LSPosed contributors) —
   https://github.com/LSPosed/AndroidHiddenApiBypass — **Apache License 2.0**.
   Embedded in `gboard-patches.rve` for Android hidden-API reflection access in `Frosted Glass` (`GboardFrostedGlassRuntime`,
