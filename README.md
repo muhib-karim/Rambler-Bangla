@@ -15,6 +15,8 @@
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml/badge.svg" alt="Static suite"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/muhib-karim/Rambler-Bangla" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/Rambler-Bangla?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
 > **`v40.16.0` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish sends committed text only if explicitly enabled and configured).
@@ -162,6 +164,17 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 </details>
 
+
+## Support
+
+<p align="center">
+  If <strong>Rambler Bangla</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
+</p>
 ## Links
 
 [Website](https://muhib-karim.github.io/Rambler-Bangla/) · [Releases](https://github.com/muhib-karim/Rambler-Bangla/releases) · [Buy Me a Coffee](https://buymeacoffee.com/muhib.karim) · [`CHANGELOG.md`](CHANGELOG.md) · [`USER_GUIDE.md`](docs/USER_GUIDE.md) · [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`SIDE-BY-SIDE.md`](docs/SIDE-BY-SIDE.md) · [`RELEASING.md`](docs/RELEASING.md) · [`LICENSING-AUDIT.md`](docs/LICENSING-AUDIT.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md)
