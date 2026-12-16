@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-16T19:22:37",
-  "description": "Rambler Bangla v40.20.0 \u2014 100% Visual Voice Animations Studio (Full-Area LED Matrix, Plasma, 3D Particle Spheres, AI Themes & Classic visualizers across 56 mix-and-match styles, crisp high-DPI sphere rendering, streamlined 2x2 style & color combinations) alongside 75% lighter extension DEX, zero-copy mmap ML cache, Akkhor layout, and 3-mode offline Bangla dictation \u2014 70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.20.0/patches-40.20.0.mpp",
+  "description": "Rambler Bangla v40.21.0 — 1:1 SwiftKey-style Shift suggestion-strip cycling (opt-in under Patches -> Keyboard -> SwiftKey Mode), flagship Pixel/S25 language model presets enabled by default (Delight Pixel, S25 Ultra NWP & Key Correction, Grammar, SAFT, Lang-id) alongside Visual Voice Animations Studio, 75% lighter extension DEX, zero-copy mmap ML cache, Akkhor layout, and 3-mode offline Bangla dictation — 70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v40.21.0/patches-40.21.0.mpp",
   "signature_download_url": "",
-  "version": "40.20.0"
+  "version": "40.21.0"
 }

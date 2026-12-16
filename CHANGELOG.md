@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.21.0] - 2026-12-16
+
+### Fixed & Improved — 1:1 SwiftKey Suggestion-Strip Shift Cycling (Opt-In) & Flagship Language Models On by Default
+- **1:1 SwiftKey Suggestion-Strip Capitalization Cycling (Opt-In, OFF by default):** Hooked Gboard's `IImeDelegate.appendTextCandidates` (`Lpbd.a`) in `RamblerSharedPatches.kt` and replaced in-place candidate list guessing with an immutable `GboardStripSnapshot` + `Candidate.Builder.copyFrom` (`Lowr.b`) clone engine (`RamblerSwiftKeyStripRecase`). Under **Patches → Keyboard → SwiftKey Mode → SwiftKey-style Shift on the suggestion strip**, tapping Shift preserves all 3 Gboard suggestions (`[ Left | *Center* | Right ]`), slot widths, and bold center styling while cycling `lower → Sentence case → ALL CAPS → lower` (plus next-word predictions after spaces, curly apostrophes `how’s`, synced keyboard Shift/Caps Lock icons via `Lpky.en`/`Lpky.ev`, and Caps Lock persistence after tapping an `ALL CAPS` chip), leaving emoji, numbers, and Bangla untouched.
+- **Flagship Pixel & S25 Language Model Presets Enabled by Default (`GboardLanguageModelCatalog` + `GboardLanguageModelSettings`):** Because package rename prevents Play Services Phenotype server flag delivery, `Dictionaries & Predictions` now defaults ON (`DEFAULT_ENABLED = true`, badge `On`) using the reviewed flagship presets (`Delight` Pixel `2026102122`, `NWP` S25 Ultra `20240611` with TFLite NWP engine, `Key Correction` S25 Ultra `2024052201` with TFLite triggering, `Grammar` Pixel `2026101600`, `SAFT`, and `Lang-id`), while remaining toggleable back to `APK default` at any time.
+
 ## [40.20.0] - 2026-12-16
 
 ### Changed — 100% Visual Voice Animations Studio & Crisp High-DPI Renderers

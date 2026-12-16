@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.20.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 70 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.21.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 70 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
 <p align="center"><b>On-device 3-mode Bangla voice typing, a free-floating Voice Orb, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</b></p>
 
@@ -19,18 +19,18 @@
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
-> **`v40.20.0` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish sends committed text only if explicitly enabled and configured).
+> **`v40.21.0` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish sends committed text only if explicitly enabled and configured).
 
 ## Install
 
 Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` with its own **`র`** icon:
 
-- **Signed APK (recommended):** Download `RamblerBangla-v40.20.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
+- **Signed APK (recommended):** Download `RamblerBangla-v40.21.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
 - **Self-patch via Morphe Manager:** Add **[this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**.
 
 ## 3-Keyboard Bangla Dictation
 
-<p align="center"><img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.20.0 — 3-Mode On-Device Bangla Engine &amp; 56 Zero-Alloc Waveforms" width="100%"></p>
+<p align="center"><img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.21.0 — 3-Mode On-Device Bangla Engine &amp; 56 Zero-Alloc Waveforms" width="100%"></p>
 
 Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboards** under **Languages** (`<1 ms` on-device, zero extra downloads):
 
@@ -42,17 +42,17 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 
 ## Features
 
-<p align="center"><img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.20.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%"></p>
+<p align="center"><img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.21.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%"></p>
 
 | Area | Capabilities |
 | --- | --- |
 | **Voice Orb & AI Studio 2.0** | Free-drag Vertical/Horizontal Floating Toolbar (8 reorderable buttons, Full-Area Glow, customizable `⚙` Settings defaulting to Gboard Settings, `+ Langs` hold, Light/Dark/AMOLED theme sync, zero bottom popup), `58dp` Circular Orb with text-aware Auto-Hide Split Wings (`⌫` & `↵` Enter, same-cursor wake, `20%–95%` dim, side dock), `185 ms` GTA 5 wheel, **56 zero-alloc animations** (`29` Listening + `27` Processing incl. **15 Full-Area Studio styles** — 5 LED Matrix, 5 Luminous Plasma, 5 3D Particle Spheres/Orbits + Perplexity Liquid, Gemini plasma mesh, Claude Mini Clawd, Siri Aura, Liquid Glass, Dot Classic — browsed across 3 live visual tile galleries under **Voice animations** with 2×2 style/color combo cards), 5 procedural sounds, Bluetooth low-latency audio, and live EN & Bangla voice commands. |
 | **Offline Bangla ML** | `150,887`-word BD lexicon, `RBLM v5` Context LM, `RBLR v2` (`16,412` loan repairs), Viterbi `RBCS v2` & `RBPN v2` CRFs, Spoken Bangla ITN, Live Dictation Playground, and Fix & Learn 2.0 in `14.43 MB` flat arrays (`<1 ms`, `0.00%` EN FP). |
 | **Toolbar & QuickJS Scripting** | Second Toolbar Row, QuickJS-NG `v0.18` Snippets & Scripts (`34` Host APIs incl. interactive `showSingleChoice`/`showMultiChoice` pop-ups, `15` examples), Top-Row Horizontal Swipe with group selector, top-toolbar strip drag-to-remove & Legacy/Modern sync, Emoji Kitchen Browse, Unlimited Undo & Translate. |
-| **Productivity & Typing** | Personalized Strip 2.0 (`@`, `#`, `/snippets`, live macros), inline Calculator 2.0, Per-App Autocorrect Disable, Unlimited Clipboard + drag reorder (`1–10` columns), Row Swipe Undo/Redo, Ridmik Spacebar swipe, opt-in SwiftKey Mode. |
+| **Productivity & Typing** | Personalized Strip 2.0 (`@`, `#`, `/snippets`, live macros), inline Calculator 2.0, flagship Pixel/S25 Language Model predictions ON by default, Per-App Autocorrect Disable, Unlimited Clipboard + drag reorder (`1–10` columns), Row Swipe Undo/Redo, Ridmik Spacebar swipe, opt-in SwiftKey Mode (1:1 suggestion-strip Shift cycling). |
 | **Privacy, Theme & OTA** | Zero telemetry, fail-closed password/PIN/OTP/incognito & Direct Boot CE isolation, AMOLED `#000000`, Frosted Glass, 1-tap JSON/ZIP backup, and `SHA256SUMS.txt`-verified in-app updates. |
 
-<p align="center"><img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.20.0 — 6-pillar visual feature overview" width="100%"></p>
+<p align="center"><img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.21.0 — 6-pillar visual feature overview" width="100%"></p>
 
 <details>
 <summary><b>Browse all 70 included Morphe 2.6 patches (Gboard 18.5.4)</b></summary>
@@ -67,8 +67,9 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 
 ## Roadmap
 
-**Status: Completed (`v40.20.0`, 2026-12-16)** — latest production release for Gboard `18.5.4`:
+**Status: Completed (`v40.21.0`, 2026-12-16)** — latest production release for Gboard `18.5.4`:
 
+- **1:1 SwiftKey Suggestion-Strip Cycling (Opt-In) & Flagship Language Model Defaults ([`v40.21.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.21.0)):** Fixes opt-in **SwiftKey-style Shift** so all 3 live Gboard suggestions (`[ Left | *Center* | Right ]`) and next-word predictions stay intact and cycle `lower → Sentence case → ALL CAPS → lower` with live keyboard Shift/Caps Lock icon sync and Caps Lock persistence on tap; and enables reviewed flagship Pixel/S25 presets (`Delight`, `NWP` TFLite, `Key Correction` TFLite, `Grammar`, `SAFT`, `Lang-id`) by default under **Dictionaries & Predictions** (toggleable back to `APK default`).
 - **Visual Voice Animations Studio & High-DPI Polish ([`v40.20.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.20.0)):** Replaced text lists in the **Voice animations** picker with live animated visual galleries across all 3 tiers (**Full-Area Studio (15)**, **AI Themes (5)**, **Classic & Stock**) + streamlined 2×2 style & color combination cards, renamed `"Hex"` out of user-facing tabs/labels (**Voice animations**, **Dot Scope**, **Dot Classic**, **Glow & motion tuning**), fixed high-DPI 3D sphere dot scaling & Plasma glow clouds, and stripped brand tints from neutral tile galleries.
 - **Full-Area Dictation Animations & 3×5 Live Visual Studio ([`v40.19.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.19.0)):** Adds **15 new Full-Area Studio styles** across 3 families (**5×5 LED Pixel Matrix Grid**, **Luminous Blue-Violet Plasma Fields**, and **3D Dotted Particle Spheres & Orbital Gyros**, bringing the suite to **56 total styles**: `29` Listening + `27` Processing), expands edge-to-edge full-area glow across existing styles when Full-Area Glow is enabled, and adds a live **3×5 visual tile picker** synced across the dictation bar, Floating Voice Toolbar, Circular Orb, and perimeter borders with zero per-frame allocations.
 - **75% Lighter Extension DEX, Zero-Copy `mmap` ML Cache & Pure-Java LAN FTP ([`v40.18.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.18.0)):** Trims extension DEX by **75.2%** (`17.25 MB` → `4.27 MB`, `-10.61 MB` patched APK DEX), moves ML/QuickJS/settings payloads out of DEX into compressed APK assets with CE-only `mmap` binary index caches (**3.95x–16.1x faster** cold load, **-54.4%** V40 real-ASR p95 latency), replaces 728 Apache FTPServer/MINA classes with pure-Java LAN FTP, and caches single-pass DEX scans with zero feature loss.

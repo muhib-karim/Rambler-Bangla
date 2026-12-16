@@ -931,7 +931,7 @@
     <string name="language_models_entry_title">Dictionaries &amp; Predictions</string>
     <string name="language_models_title">Language model versions</string>
     <string name="language_models_summary">Per-language dictionary &amp; prediction models.</string>
-    <string name="language_models_enabled_help">Enable to use custom versions; disable to restore APK defaults. Restart Gboard after changes.</string>
+    <string name="language_models_enabled_help">Enabled by default with reviewed flagship language models; disable to restore older APK defaults. Restart Gboard after changes.</string>
     <string name="language_models_apk">APK default</string>
     <string name="language_models_group_suggestions">Word suggestions and dictionaries</string>
     <string name="language_models_group_correction">Input correction</string>
@@ -1174,7 +1174,7 @@
     <string name="gboard_patches_swiftkey_section_shift">Shift &amp; Capitalization</string>
     <string name="gboard_patches_swiftkey_section_typing">Typing</string>
     <string name="gboard_patches_swiftkey_shift_case_title">SwiftKey-style Shift on the suggestion strip</string>
-    <string name="gboard_patches_swiftkey_shift_case_summary">EXPERIMENTAL — still buggy. Gboard does not expose its own suggestion list to the keyboard mod, so this cannot re-case Gboard\'s predictions the way SwiftKey does. While it is on, tapping Shift adds the casings of the word under the cursor after Gboard\'s suggestions. Leave it off for stock Gboard Shift behaviour; turning it off immediately restores the normal strip.</string>
+    <string name="gboard_patches_swiftkey_shift_case_summary">Tapping Shift cycles capitalization across Gboard\'s live suggestions and next-word predictions just like SwiftKey (lower → Sentence case → ALL CAPS → lower), keeping Caps Lock active after tapping an ALL CAPS suggestion while leaving emoji, numbers, and Bangla untouched.</string>
     <string name="gboard_patches_swiftkey_auto_space_title">Space after an applied suggestion</string>
     <string name="gboard_patches_swiftkey_auto_space_summary">On by default, matching Gboard. When you pick a re-cased suggestion from the strip, a space is added after it unless the next character is already a space or is punctuation that must stay attached (, . ; : ! ? and similar). Turn this off to keep the cursor glued to the word.</string>
     <string name="gboard_patches_swiftkey_punct_trim_title">Smart space trim before punctuation</string>

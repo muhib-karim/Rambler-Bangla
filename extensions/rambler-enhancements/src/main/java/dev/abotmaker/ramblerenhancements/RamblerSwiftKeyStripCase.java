@@ -3,25 +3,26 @@ package dev.abotmaker.ramblerenhancements;
 import android.inputmethodservice.InputMethodService;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * SwiftKey-style case handling for Gboard's native suggestion strip. Mirrors Gboard's Shift
  * state and supplies re-cased suggestions; the text only changes when the user taps a suggestion.
  */
 public final class RamblerSwiftKeyStripCase {
-    public static final int CASE_NONE = 0, CASE_TITLE = 1, CASE_UPPER = 2;
+    public static final int CASE_NONE = 0, CASE_TITLE = 1, CASE_UPPER = 2, CASE_LOWER = 3;
+    public static final long KEYBOARD_SHIFT_OFF = 0L;
+    public static final long KEYBOARD_SHIFT_SINGLE = 1L;
+    public static final long KEYBOARD_SHIFT_CAPS_LOCK = 3L;
 
     private static final int MAX_WORD_LEN = 48;
-    private static final int[] CASE_CYCLE = {CASE_NONE, CASE_TITLE, CASE_UPPER};
     private static final String SWIFTKEY_RUNTIME_CLASS =
             "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyRuntime";
 
     private static volatile int shiftCaseMode = CASE_NONE;
+    private static volatile boolean featureEnabled;
     private static volatile Method cachedRuntimeSyncMethod, cachedRuntimeSessionResetMethod;
     private static volatile boolean runtimeSyncLookupDone;
     private static volatile SyncObserver syncObserverForTesting;
@@ -32,26 +33,92 @@ public final class RamblerSwiftKeyStripCase {
 
     private RamblerSwiftKeyStripCase() {}
 
+    public static void setFeatureEnabled(boolean enabled) {
+        featureEnabled = enabled;
+    }
+
+    public static boolean isFeatureEnabled() {
+        return featureEnabled;
+    }
+
     public static void setShiftCaseMode(Object service, int mode) {
-        setShiftCaseMode(service, mode, false);
+        setShiftCaseMode(service, mode, false, true);
     }
 
     /** Updates Shift strip-case mode; {@code forceRestore} refreshes the strip when disabling mode. */
     public static void setShiftCaseMode(Object service, int mode, boolean forceRestore) {
+        setShiftCaseMode(service, mode, forceRestore, true);
+    }
+
+    /** Updates Shift strip-case mode, optionally keeping Gboard's live Shift key state untouched. */
+    public static void setShiftCaseMode(
+            Object service, int mode, boolean forceRestore, boolean syncShiftKey) {
         int previous = shiftCaseMode;
-        int normalized = (mode == CASE_TITLE || mode == CASE_UPPER) ? mode : CASE_NONE;
+        int normalized = normalizeMode(mode);
         shiftCaseMode = normalized;
         notifyRuntime(normalized, false);
         boolean needsRestore = previous != CASE_NONE || RamblerSwiftKeyStripRecase.hasMutations();
         if (service instanceof InputMethodService ims) {
             if (normalized != CASE_NONE || forceRestore) {
-                RamblerAtMentionStripRuntime.refreshForStripCaseChange(ims);
+                RamblerAtMentionStripRuntime.refreshForStripCaseChange(ims, syncShiftKey);
             } else if (needsRestore) {
-                RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(ims);
+                RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(ims, syncShiftKey);
             }
         } else if (normalized == CASE_NONE && needsRestore) {
-            RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(null);
+            RamblerAtMentionStripRuntime.restoreStripCaseCandidatesDirect(null, syncShiftKey);
         }
+    }
+
+    /** Advances strip-case mode on one Shift tap using live keyboard state and active suggestions. */
+    public static int advanceOnShiftTap(Object service) {
+        long preTapShift = RamblerAtMentionStripRuntime.readLiveKeyboardShiftState(service);
+        boolean hasUpper = RamblerAtMentionStripRuntime.activeStripOrWordHasUppercase(service);
+        boolean touchingWord = RamblerAtMentionStripRuntime.hasTouchingWord(service);
+        int next = nextModeOnShiftTap(shiftCaseMode, preTapShift, hasUpper, touchingWord);
+        setShiftCaseMode(service, next, next == CASE_NONE, true);
+        return next;
+    }
+
+    /** Toggles Caps Lock directly using live keyboard state and active suggestions. */
+    public static int toggleCapsLock(Object service) {
+        long preTapShift = RamblerAtMentionStripRuntime.readLiveKeyboardShiftState(service);
+        boolean hasUpper = RamblerAtMentionStripRuntime.activeStripOrWordHasUppercase(service);
+        boolean capsLockOn = (preTapShift & KEYBOARD_SHIFT_CAPS_LOCK) == KEYBOARD_SHIFT_CAPS_LOCK;
+        int next = (capsLockOn || shiftCaseMode == CASE_UPPER)
+                ? (hasUpper ? CASE_LOWER : CASE_NONE)
+                : CASE_UPPER;
+        setShiftCaseMode(service, next, next == CASE_NONE, true);
+        return next;
+    }
+
+    /** Computes the next strip-case mode for a Shift tap using SwiftKey parity rules. */
+    public static int nextModeOnShiftTap(
+            int currentMode,
+            long preTapKeyboardShiftState,
+            boolean hasUppercaseOriginal,
+            boolean touchingWord) {
+        boolean capsLockOn = (preTapKeyboardShiftState & KEYBOARD_SHIFT_CAPS_LOCK) == KEYBOARD_SHIFT_CAPS_LOCK;
+        boolean singleShiftOn = !capsLockOn && (preTapKeyboardShiftState & KEYBOARD_SHIFT_SINGLE) != 0L;
+        if (currentMode == CASE_NONE) {
+            if (capsLockOn || singleShiftOn) {
+                return hasUppercaseOriginal ? CASE_LOWER : CASE_NONE;
+            }
+            return CASE_TITLE;
+        }
+        if (currentMode == CASE_LOWER) {
+            return CASE_TITLE;
+        }
+        if (currentMode == CASE_TITLE) {
+            return CASE_UPPER;
+        }
+        if (currentMode == CASE_UPPER) {
+            return hasUppercaseOriginal ? CASE_LOWER : CASE_NONE;
+        }
+        return CASE_NONE;
+    }
+
+    private static int normalizeMode(int mode) {
+        return (mode == CASE_TITLE || mode == CASE_UPPER || mode == CASE_LOWER) ? mode : CASE_NONE;
     }
 
     /** Resets transient Shift strip-case state on keyboard hide or input-view switch. */
@@ -65,6 +132,7 @@ public final class RamblerSwiftKeyStripCase {
 
     public static void resetForTesting() {
         shiftCaseMode = CASE_NONE;
+        featureEnabled = false;
         syncObserverForTesting = null;
         cachedRuntimeSyncMethod = cachedRuntimeSessionResetMethod = null;
         runtimeSyncLookupDone = false;
@@ -90,21 +158,13 @@ public final class RamblerSwiftKeyStripCase {
         } catch (Throwable ignored) {}
     }
 
-    /** Re-cased suggestions for the word touching the cursor, or {@code null} if not recasable. */
+    /** Single centered fallback chip when Gboard has 0 live suggestions, or {@code null}. */
     public static List<String> buildCaseCandidates(CharSequence before, CharSequence after, int limit) {
         int mode = shiftCaseMode;
         if (mode == CASE_NONE || limit <= 0) return null;
         Word word = touchingWord(before, after);
         if (word == null || !isRecasable(word.text)) return null;
-        Set<String> ordered = new LinkedHashSet<>();
-        ordered.add(applyCase(word.text, mode));
-        for (int step : CASE_CYCLE) ordered.add(applyCase(word.text, step));
-        List<String> result = new ArrayList<>(Math.min(ordered.size(), limit));
-        for (String candidate : ordered) {
-            if (result.size() >= limit) break;
-            result.add(candidate);
-        }
-        return result.isEmpty() ? null : result;
+        return Collections.singletonList(applyCase(word.text, mode));
     }
 
     public static String applyCase(String word, int mode) {
@@ -127,8 +187,8 @@ public final class RamblerSwiftKeyStripCase {
             int type = Character.getType(c);
             if (type == Character.OTHER_SYMBOL || type == Character.SURROGATE
                     || type == Character.MATH_SYMBOL || type == Character.MODIFIER_SYMBOL
-                    || type == Character.INITIAL_QUOTE_PUNCTUATION
-                    || type == Character.FINAL_QUOTE_PUNCTUATION) {
+                    || (type == Character.INITIAL_QUOTE_PUNCTUATION && c != '\u2019')
+                    || (type == Character.FINAL_QUOTE_PUNCTUATION && c != '\u2019')) {
                 return false;
             }
         }
@@ -178,6 +238,14 @@ public final class RamblerSwiftKeyStripCase {
     }
 
     private static boolean isCased(char c) { return Character.toLowerCase(c) != Character.toUpperCase(c); }
+
+    public static boolean hasUppercaseLetter(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isUpperCase(s.charAt(i))) return true;
+        }
+        return false;
+    }
 
     private static boolean hasCasedLetter(String s) {
         for (int i = 0; i < s.length(); i++) if (isCased(s.charAt(i))) return true;

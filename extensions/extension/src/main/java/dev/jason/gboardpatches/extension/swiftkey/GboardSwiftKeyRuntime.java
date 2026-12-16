@@ -35,6 +35,9 @@ public final class GboardSwiftKeyRuntime {
     public static final int CASE_NONE = 0;
     public static final int CASE_TITLE = 1;
     public static final int CASE_UPPER = 2;
+    public static final int CASE_LOWER = 3;
+    static final int KEYCODE_GBOARD_LOCK_SHIFT = -0x271c;
+    static final int KEYCODE_GBOARD_UNLOCK_SHIFT = -0x271d;
 
     /** Matches Android's default double-tap timeout used by Gboard's Caps Lock gesture. */
     private static final long SETTINGS_CACHE_TTL_MS = 1000L;
@@ -74,7 +77,15 @@ public final class GboardSwiftKeyRuntime {
 
     private static volatile CachedConfig cachedConfig;
     private static volatile Method cachedStripCaseSetter;
+    private static volatile Method cachedStripAdvanceShiftTap;
+    private static volatile Method cachedStripToggleCapsLock;
+    private static volatile Method cachedStripFeatureSetter;
     private static volatile boolean stripCaseSetterMissing;
+    private static volatile boolean stripAdvanceMissing;
+    private static volatile boolean stripToggleCapsLockMissing;
+    private static volatile boolean stripFeatureSetterMissing;
+    private static boolean lastPushedFeatureEnabled;
+    private static boolean hasPushedFeatureEnabled;
 
     // Shift state mirror (UI thread only)
     private static int caseMode = CASE_NONE;
@@ -97,6 +108,7 @@ public final class GboardSwiftKeyRuntime {
         }
         try {
             CachedConfig cfg = configFor(ims, SystemClock.elapsedRealtime());
+            pushFeatureEnabledToStrip(cfg.stripCaseEnabled);
             if (!cfg.enabled) {
                 if (caseMode != CASE_NONE) {
                     setCaseModeForceRestore(ims, CASE_NONE);
@@ -123,6 +135,7 @@ public final class GboardSwiftKeyRuntime {
         try {
             long nowMs = SystemClock.elapsedRealtime();
             CachedConfig cfg = configFor(ims, nowMs);
+            pushFeatureEnabledToStrip(cfg.stripCaseEnabled);
             if (!cfg.enabled) {
                 // Fully inert: nothing below may touch Gboard's keys or its strip. Clear our strip
                 // residue exactly once on the transition, so switching SwiftKey Mode off restores
@@ -171,14 +184,19 @@ public final class GboardSwiftKeyRuntime {
                 return false;
             }
             if (isShiftPressCode(code) && press) {
-                sawShiftPressDuringHold = true;
-                if (!chordUsedDuringShift) {
-                    onShiftTap(ims, nowMs);
+                boolean alreadyHandledInHold = shiftDown && sawShiftPressDuringHold;
+                if (shiftDown) {
+                    sawShiftPressDuringHold = true;
                 }
-                return false;
-            }
-            if (code == KeyEvent.KEYCODE_CAPS_LOCK && press) {
-                setCaseMode(ims, CASE_UPPER);
+                if (!chordUsedDuringShift && !alreadyHandledInHold) {
+                    if (code == KEYCODE_GBOARD_LOCK_SHIFT && caseMode != CASE_UPPER) {
+                        setCaseMode(ims, CASE_UPPER);
+                    } else if (code == KeyEvent.KEYCODE_CAPS_LOCK) {
+                        onCapsLockPress(ims);
+                    } else {
+                        onShiftTap(ims, nowMs);
+                    }
+                }
                 return false;
             }
             if (code == ShiftDeleteSession.SHIFT_UP && "UP".equals(action)) {
@@ -199,12 +217,13 @@ public final class GboardSwiftKeyRuntime {
                 }
                 if (press) {
                     lastShiftPressMs = 0L;
-                    // One-shot Shift releases after any other key; Caps Lock stays on unless
-                    // Gboard emits lowercase text (meaning Gboard's own Shift/Caps Lock is off,
-                    // e.g. after a slow second Shift tap).
+                    // One-shot Shift / explicit lowercase releases after any other key; Caps Lock
+                    // stays on unless Gboard emits lowercase text (meaning Gboard's own Shift/Caps
+                    // Lock is off). Do not override Gboard's Shift state on normal keystrokes.
                     if (caseMode == CASE_TITLE
+                            || caseMode == CASE_LOWER
                             || (caseMode == CASE_UPPER && isLowercaseTextPayload(payload))) {
-                        setCaseMode(ims, CASE_NONE);
+                        setCaseMode(ims, CASE_NONE, false);
                     }
                 }
             }
@@ -267,7 +286,9 @@ public final class GboardSwiftKeyRuntime {
         if (pushingCaseModeToStrip) {
             return;
         }
-        int normalized = (mode == CASE_TITLE || mode == CASE_UPPER) ? mode : CASE_NONE;
+        int normalized = (mode == CASE_TITLE || mode == CASE_UPPER || mode == CASE_LOWER)
+                ? mode
+                : CASE_NONE;
         caseMode = normalized;
         if (normalized == CASE_NONE) {
             lastShiftPressMs = 0L;
@@ -295,6 +316,8 @@ public final class GboardSwiftKeyRuntime {
         chordUsedDuringShift = false;
         sawShiftPressDuringHold = false;
         pushingCaseModeToStrip = false;
+        lastPushedFeatureEnabled = false;
+        hasPushedFeatureEnabled = false;
         pendingAutocorrectWord = null;
     }
 
@@ -319,28 +342,113 @@ public final class GboardSwiftKeyRuntime {
     private static void onShiftTap(InputMethodService ims, long nowMs) {
         long since = lastShiftPressMs > 0L ? nowMs - lastShiftPressMs : -1L;
         lastShiftPressMs = nowMs;
+        Integer advanced = advanceViaStripBridge(ims);
+        if (advanced != null) {
+            caseMode = advanced;
+            return;
+        }
         setCaseMode(ims, nextCaseModeOnShiftTap(caseMode, since));
+    }
+
+    private static void onCapsLockPress(InputMethodService ims) {
+        lastShiftPressMs = 0L;
+        Integer toggled = toggleCapsLockViaStripBridge(ims);
+        if (toggled != null) {
+            caseMode = toggled;
+            return;
+        }
+        setCaseMode(ims, caseMode == CASE_UPPER ? CASE_NONE : CASE_UPPER);
     }
 
     /** Clears our strip state even when the target mode is lowercase (one-shot disable path). */
     private static void setCaseModeForceRestore(InputMethodService ims, int mode) {
         caseMode = mode;
-        pushCaseModeToStrip(ims, mode, true);
+        pushCaseModeToStrip(ims, mode, true, false);
     }
 
     private static void setCaseMode(InputMethodService ims, int mode) {
+        setCaseMode(ims, mode, true);
+    }
+
+    private static void setCaseMode(InputMethodService ims, int mode, boolean syncShiftKey) {
         if (caseMode == mode) {
             return;
         }
         caseMode = mode;
-        pushCaseModeToStrip(ims, mode);
+        pushCaseModeToStrip(ims, mode, false, syncShiftKey);
     }
 
-    private static void pushCaseModeToStrip(Object service, int mode) {
-        pushCaseModeToStrip(service, mode, false);
+    private static Integer advanceViaStripBridge(Object service) {
+        if (stripAdvanceMissing) {
+            return null;
+        }
+        try {
+            Method m = cachedStripAdvanceShiftTap;
+            if (m == null) {
+                m = Class.forName(STRIP_CASE_CLASS).getMethod("advanceOnShiftTap", Object.class);
+                cachedStripAdvanceShiftTap = m;
+            }
+            return invokeStripIntBridge(m, service);
+        } catch (ClassNotFoundException | NoSuchMethodException missing) {
+            stripAdvanceMissing = true;
+            return null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
-    private static void pushCaseModeToStrip(Object service, int mode, boolean forceRestore) {
+    private static Integer toggleCapsLockViaStripBridge(Object service) {
+        if (stripToggleCapsLockMissing) {
+            return null;
+        }
+        try {
+            Method m = cachedStripToggleCapsLock;
+            if (m == null) {
+                m = Class.forName(STRIP_CASE_CLASS).getMethod("toggleCapsLock", Object.class);
+                cachedStripToggleCapsLock = m;
+            }
+            return invokeStripIntBridge(m, service);
+        } catch (ClassNotFoundException | NoSuchMethodException missing) {
+            stripToggleCapsLockMissing = true;
+            return null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Integer invokeStripIntBridge(Method m, Object service) throws Exception {
+        pushingCaseModeToStrip = true;
+        try {
+            Object result = m.invoke(null, service);
+            return (result instanceof Integer val) ? val : null;
+        } finally {
+            pushingCaseModeToStrip = false;
+        }
+    }
+
+    private static void pushFeatureEnabledToStrip(boolean enabled) {
+        if (stripFeatureSetterMissing || (hasPushedFeatureEnabled && lastPushedFeatureEnabled == enabled)) {
+            return;
+        }
+        try {
+            Method m = cachedStripFeatureSetter;
+            if (m == null) {
+                Class<?> cls = Class.forName(STRIP_CASE_CLASS);
+                m = cls.getMethod("setFeatureEnabled", boolean.class);
+                cachedStripFeatureSetter = m;
+            }
+            m.invoke(null, Boolean.valueOf(enabled));
+            lastPushedFeatureEnabled = enabled;
+            hasPushedFeatureEnabled = true;
+        } catch (ClassNotFoundException | NoSuchMethodException missing) {
+            stripFeatureSetterMissing = true;
+        } catch (Throwable ignored) {
+            // Never disrupt Gboard.
+        }
+    }
+
+    private static void pushCaseModeToStrip(
+            Object service, int mode, boolean forceRestore, boolean syncShiftKey) {
         if (stripCaseSetterMissing) {
             return;
         }
@@ -348,12 +456,14 @@ public final class GboardSwiftKeyRuntime {
             Method m = cachedStripCaseSetter;
             if (m == null) {
                 Class<?> cls = Class.forName(STRIP_CASE_CLASS);
-                m = cls.getMethod("setShiftCaseMode", Object.class, int.class, boolean.class);
+                m = cls.getMethod(
+                        "setShiftCaseMode", Object.class, int.class, boolean.class, boolean.class);
                 cachedStripCaseSetter = m;
             }
             pushingCaseModeToStrip = true;
             try {
-                m.invoke(null, service, Integer.valueOf(mode), Boolean.valueOf(forceRestore));
+                m.invoke(null, service, Integer.valueOf(mode), Boolean.valueOf(forceRestore),
+                        Boolean.valueOf(syncShiftKey));
             } finally {
                 pushingCaseModeToStrip = false;
             }
@@ -569,14 +679,17 @@ public final class GboardSwiftKeyRuntime {
     }
 
     private static boolean isShiftPressCode(int code) {
-        return code == KeyEvent.KEYCODE_SHIFT_LEFT || code == KeyEvent.KEYCODE_SHIFT_RIGHT;
+        return code == KeyEvent.KEYCODE_SHIFT_LEFT
+                || code == KeyEvent.KEYCODE_SHIFT_RIGHT
+                || code == KeyEvent.KEYCODE_CAPS_LOCK
+                || code == KEYCODE_GBOARD_LOCK_SHIFT
+                || code == KEYCODE_GBOARD_UNLOCK_SHIFT;
     }
 
     private static boolean isShiftKeyCode(int code) {
         return code == ShiftDeleteSession.SHIFT_DOWN
                 || code == ShiftDeleteSession.SHIFT_UP
-                || isShiftPressCode(code)
-                || code == KeyEvent.KEYCODE_CAPS_LOCK;
+                || isShiftPressCode(code);
     }
 
     private static boolean isWordChar(char c) {
