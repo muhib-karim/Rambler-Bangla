@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.19.0] - 2026-12-16
+
+### Added — Full-Area Dictation Animations & Live 3×5 Visual Studio
+- **15 New Full-Area Dictation Animations (`RamblerFullAreaWaveformRenderer` — `56` total visualizer styles: `29` Listening + `27` Processing):**
+  - **LED Pixel Matrix Grid (5 styles):** *Matrix Wave* (`matrix_wave`), *Matrix Corner Rise* (`matrix_corner`), *Matrix Frame Chase* (`matrix_frame`), *Matrix Diamond Pulse* (`matrix_diamond`), and *Matrix Starfield* (`matrix_sparkle`) rendering an edge-to-edge glowing rounded-tile LED grid across the entire dictation area.
+  - **Luminous Plasma / Nebula Fields (5 styles):** *Plasma Filament* (`plasma_filament`), *Plasma Ripples* (`plasma_ripples`), *Plasma Halo* (`plasma_halo`), *Plasma Vortex* (`plasma_vortex`), and *Plasma Flare Burst* (`plasma_flare`) with multi-cloud volumetric blue-violet plasma washes, electric caustics, and starbursts spanning the full bar.
+  - **3D Dotted Particle Spheres & Orbits (5 styles):** *3D Dot Globe* (`sphere_fibonacci`), *3D Morph Cloud* (`sphere_morph`), *3D Meridian Sphere* (`sphere_meridian`), *3D Particle Swarm* (`sphere_swarm`), and *3D Orbital Gyro* (`sphere_gyro`) with depth-sorted 3D perspective projections and panoramic orbital starfield wings.
+- **Full-Area Enhancement Across All Classic & AI Styles:** Expanded edge-to-edge canvas bounds in `RamblerWaveformRuntime` (`0` margin for Full-Area Studio styles, softened edge insets when Full-Area Glow is on) and added a zero-allocation `GaussianCloudCache` full-bar ambient glow bed behind classic visualizers inside `RamblerWaveformEngine`, keeping all existing 26 animations intact.
+- **Live 3×5 Visual Picker & Unified Toolbar/Orb/Border Integration:** Added `RamblerFullAreaStyleGridView` inside **Rambler Enhancements → Waveform animation (Hex)**, **Floating Voice Toolbar & Orb**, and **RamblerWaveformDialogs**, wired matching perimeter borders into `RamblerBorderWaveformRenderer` (including cached `SweepGradient` for Plasma borders) and live Floating Toolbar / Circular Orb centerpieces via `OrbBrandAnimator`.
+
 ## [40.18.0] - 2026-12-16
 
 ### Performance & Binary Diet (Zero Feature Removals)

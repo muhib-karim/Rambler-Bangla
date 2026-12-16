@@ -113,6 +113,21 @@ public final class RamblerEnhancementsActivity extends Activity {
             {RamblerWaveformSettings.LISTENING_GEMINI_STARLIGHT, "Gemini Aurora", "Editorial Google Gemini diffused bottom-up plasma mesh & graceful cubic-Bezier sparkle."},
             {RamblerWaveformSettings.LISTENING_SIRI_AURA, "Siri Aura", "Apple Intelligence chromatic pastel nebula mesh across the full bar & morphing glass orb."},
             {RamblerWaveformSettings.LISTENING_LIQUID_GLASS, "Liquid Glass", "Frosted liquid-glass optical refraction & minimalist studio voice wave (fits every color)."},
+            {RamblerWaveformSettings.LISTENING_MATRIX_WAVE, "Matrix Wave", "5\u00d75 glowing LED matrix sweeping left-to-right across the entire dictation area."},
+            {RamblerWaveformSettings.LISTENING_MATRIX_CORNER, "Matrix Corner Rise", "Diagonal ascending LED wave rising from the lower corner across the full grid."},
+            {RamblerWaveformSettings.LISTENING_MATRIX_FRAME, "Matrix Frame Chase", "Concentric perimeter chase and rippling rings across an edge-to-edge LED grid."},
+            {RamblerWaveformSettings.LISTENING_MATRIX_DIAMOND, "Matrix Diamond Pulse", "Center-out radial diamond and cross-axis LED pulse spanning the full area."},
+            {RamblerWaveformSettings.LISTENING_MATRIX_SPARKLE, "Matrix Starfield", "Twinkling diagonal LED constellation glistening across the whole dictation bar."},
+            {RamblerWaveformSettings.LISTENING_PLASMA_FILAMENT, "Plasma Filament", "Glowing blue-violet nebula with luminous electric caustic ribbons across the full bar."},
+            {RamblerWaveformSettings.LISTENING_PLASMA_RIPPLES, "Plasma Ripples", "Layered volumetric crescent light shells expanding across the full dictation area."},
+            {RamblerWaveformSettings.LISTENING_PLASMA_HALO, "Plasma Halo", "Velvety ethereal halo and soft caustic nebula filling the entire dictation bar."},
+            {RamblerWaveformSettings.LISTENING_PLASMA_VORTEX, "Plasma Vortex", "Intertwined blue-violet plasma ribbons orbiting smoothly across the full area."},
+            {RamblerWaveformSettings.LISTENING_PLASMA_FLARE, "Plasma Flare Burst", "Radiant plasma core with sweeping starburst flare rays filling the whole bar."},
+            {RamblerWaveformSettings.LISTENING_SPHERE_FIBONACCI, "3D Dot Globe", "Rotating 3D Fibonacci dot sphere with panoramic orbital particle wings."},
+            {RamblerWaveformSettings.LISTENING_SPHERE_MORPH, "3D Morph Cloud", "Undulating 3D wave-deformed particle cloud flowing across the full dictation area."},
+            {RamblerWaveformSettings.LISTENING_SPHERE_MERIDIAN, "3D Meridian Sphere", "Rotating 3D latitude-longitude dotted rings and sweeping orbital star waves."},
+            {RamblerWaveformSettings.LISTENING_SPHERE_SWARM, "3D Particle Swarm", "Swirling multi-size 3D glowing particle vortex spanning the whole dictation bar."},
+            {RamblerWaveformSettings.LISTENING_SPHERE_GYRO, "3D Orbital Gyro", "Intersecting 3D dotted elliptical rings and rotating axis spanning edge-to-edge."},
             {RamblerWaveformSettings.LISTENING_STOCK, "Gboard Default", "Disable custom animations and use Gboard's stock Rambler light bar."},
             {RamblerWaveformSettings.LISTENING_STOCK_GRADIENT, "Gboard Default (Gradient)", "Gboard's stock bar in its four-colour GLIF gradient look, which Gboard itself switches to while it listens."}
     };
@@ -128,7 +143,22 @@ public final class RamblerEnhancementsActivity extends Activity {
             {RamblerWaveformSettings.PROCESSING_CLAUDE_SPARK, "Claude Spark", "Claude Code rotating 12-petal terracotta starburst & warm copper-cream shimmer."},
             {RamblerWaveformSettings.PROCESSING_GEMINI_STARLIGHT, "Gemini Aurora", "Google Gemini diffused velvet veil & signature smooth 90\u00b0 quarter-turn sparkle."},
             {RamblerWaveformSettings.PROCESSING_SIRI_AURA, "Siri Aura", "Apple Intelligence rotating pastel nebula aura & morphing pearlescent glass core."},
-            {RamblerWaveformSettings.PROCESSING_LIQUID_GLASS, "Liquid Glass", "Silky frosted-glass diagonal refraction sweep & rippling studio micro-capsules."}
+            {RamblerWaveformSettings.PROCESSING_LIQUID_GLASS, "Liquid Glass", "Silky frosted-glass diagonal refraction sweep & rippling studio micro-capsules."},
+            {RamblerWaveformSettings.PROCESSING_MATRIX_WAVE, "Matrix Wave", "5\u00d75 glowing LED matrix sweeping continuously across the entire dictation area."},
+            {RamblerWaveformSettings.PROCESSING_MATRIX_CORNER, "Matrix Corner Rise", "Diagonal ascending LED wave rising continuously across the full matrix grid."},
+            {RamblerWaveformSettings.PROCESSING_MATRIX_FRAME, "Matrix Frame Chase", "Concentric perimeter chase and rippling rings across an edge-to-edge LED grid."},
+            {RamblerWaveformSettings.PROCESSING_MATRIX_DIAMOND, "Matrix Diamond Pulse", "Center-out radial diamond and cross-axis LED pulse spanning the full area."},
+            {RamblerWaveformSettings.PROCESSING_MATRIX_SPARKLE, "Matrix Starfield", "Twinkling diagonal LED constellation glistening across the whole dictation bar."},
+            {RamblerWaveformSettings.PROCESSING_PLASMA_FILAMENT, "Plasma Filament", "Glowing blue-violet nebula with luminous electric caustic ribbons across the full bar."},
+            {RamblerWaveformSettings.PROCESSING_PLASMA_RIPPLES, "Plasma Ripples", "Layered volumetric crescent light shells expanding across the full dictation area."},
+            {RamblerWaveformSettings.PROCESSING_PLASMA_HALO, "Plasma Halo", "Velvety ethereal halo and soft caustic nebula filling the entire dictation bar."},
+            {RamblerWaveformSettings.PROCESSING_PLASMA_VORTEX, "Plasma Vortex", "Intertwined blue-violet plasma ribbons orbiting smoothly across the full area."},
+            {RamblerWaveformSettings.PROCESSING_PLASMA_FLARE, "Plasma Flare Burst", "Radiant plasma core with sweeping starburst flare rays filling the whole bar."},
+            {RamblerWaveformSettings.PROCESSING_SPHERE_FIBONACCI, "3D Dot Globe", "Rotating 3D Fibonacci dot sphere with panoramic orbital particle wings."},
+            {RamblerWaveformSettings.PROCESSING_SPHERE_MORPH, "3D Morph Cloud", "Undulating 3D wave-deformed particle cloud flowing across the full dictation area."},
+            {RamblerWaveformSettings.PROCESSING_SPHERE_MERIDIAN, "3D Meridian Sphere", "Rotating 3D latitude-longitude dotted rings and sweeping orbital star waves."},
+            {RamblerWaveformSettings.PROCESSING_SPHERE_SWARM, "3D Particle Swarm", "Swirling multi-size 3D glowing particle vortex spanning the whole dictation bar."},
+            {RamblerWaveformSettings.PROCESSING_SPHERE_GYRO, "3D Orbital Gyro", "Intersecting 3D dotted elliptical rings and rotating axis spanning edge-to-edge."}
     };
     private static final String[] LISTENING_VALUES = col(LISTENING_MODES, 0);
     private static final String[] LISTENING_LABELS = col(LISTENING_MODES, 1);
@@ -1262,11 +1292,12 @@ public final class RamblerEnhancementsActivity extends Activity {
         contentContainer.addView(previewHeader);
         RamblerWaveformPreviewView preview = new RamblerWaveformPreviewView(this);
         preview.setPreviewState(snapshot, previewStage);
-        addPreviewContainer(preview, 60);
+        addPreviewContainer(preview, 68);
 
+        addFullAreaStudioGrid(snapshot, false, previewStage == HexDotScopeSimulation.Stage.PROCESSING);
         addAiBrandThemeStudio(snapshot, false);
         addWaveformStyleAndColorRows(RamblerWaveformSettings.preferencesOrNull(this), snapshot, false, hexEnabled);
-        addBool("Full-bar toolbar glow", "Animates the entire Floating Toolbar pill surface with fluid waves, plasma clouds & glass shimmer (turn off for border-only).",
+        addBool("Full-area animation & toolbar glow", "Expands animations across the entire dictation bar and Floating Toolbar pill surface (turn off for compact / border-only).",
                 c -> snapshot.isFullBarGlowEnabled(), RamblerWaveformSettings::writeFullBarGlowEnabled);
         addRow("Hex tuning", hexEnabled ? "Glow style (Strip trace or iOS halo), dot spacing, glow strength, and voice response." : "Select a Hex listening animation above to customize.",
                 hexEnabled ? displayTuning(snapshot) : "Stock", hexEnabled, () -> RamblerWaveformDialogs.showTuningDialog(this, snapshot, (glowLook, spacing, glow, response) -> {
@@ -1285,10 +1316,10 @@ public final class RamblerEnhancementsActivity extends Activity {
     private void addWaveformStyleAndColorRows(
             SharedPreferences prefs, RamblerWaveformSettings.SettingsSnapshot snap, boolean orbOnly, boolean enabled) {
         String prefix = orbOnly ? "Orb " : "";
-        String procDesc = orbOnly ? "Border & surface animation while Rambler transcribes (all 12 styles)."
+        String procDesc = orbOnly ? "Border & surface animation while Rambler transcribes (all 27 styles)."
                 : (enabled ? "Plays after you stop speaking, while Rambler transcribes and formats." : "Select a Hex listening animation above to customize.");
         addRow(orbOnly ? "Orb listening animation" : "Listening animation",
-                orbOnly ? "Border & surface animation while speaking (all 14 styles)." : "14 Listening + 12 Processing styles · also animates the Floating Toolbar & Orb",
+                orbOnly ? "Border & surface animation while speaking (all 29 styles)." : "29 Listening + 27 Processing styles · also animates the Floating Toolbar & Orb",
                 displayListening(snap.getListeningStyle()), true, () -> openAnimationDialog(orbOnly, false, snap));
         addRow(orbOnly ? "Orb processing animation" : "Processing animation", procDesc,
                 enabled ? displayProcessing(snap.getProcessingStyle()) : "Stock", enabled, () -> openAnimationDialog(orbOnly, true, snap));
@@ -1348,6 +1379,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                     String prevColor = isProcessing ? snap.getProcessingColorValue() : snap.getListeningColorValue();
                     if (matchedBrand != null && (RamblerWaveformSettings.isHexDefault(prevColor) || RamblerWaveformSettings.isBrandColor(prevColor))) {
                         writeWaveformColor(orbOnly, isProcessing, matchedBrand);
+                    } else if (RamblerWaveformSettings.isFullAreaStyle(selected) && RamblerWaveformSettings.isBrandColor(prevColor)) {
+                        writeWaveformColor(orbOnly, isProcessing, RamblerWaveformSettings.COLOR_HEX_DEFAULT);
                     }
                     refreshUi();
                 });
@@ -1376,8 +1409,9 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         addSectionHeader("Orb & toolbar border animation");
         boolean followsWaveform = RamblerWaveformSettings.readOrbBorderFollowsWaveform(this);
+        addFullAreaStudioGrid(activeOrbSnap, !followsWaveform, orbPreviewStage == RamblerBorderWaveformRenderer.STAGE_PROCESSING);
         addAiBrandThemeStudio(activeOrbSnap, !followsWaveform);
-        addBool("Full-bar toolbar glow", "Animates the entire Floating Toolbar pill surface with fluid waves, plasma clouds & glass shimmer (turn off for border-only).",
+        addBool("Full-area animation & toolbar glow", "Expands animations across the entire dictation bar and Floating Toolbar pill surface (turn off for compact / border-only).",
                 c -> activeOrbSnap.isFullBarGlowEnabled(), RamblerWaveformSettings::writeFullBarGlowEnabled);
         addBool("Match keyboard waveform", "Use the same listening/processing styles and colors as the keyboard waveform.",
                 c -> followsWaveform, RamblerWaveformSettings::writeOrbBorderFollowsWaveform);
@@ -1492,6 +1526,32 @@ public final class RamblerEnhancementsActivity extends Activity {
         card.addView(RamblerUiFactory.text(this, pack.desc, 11.2f, pal.secondary, false), RamblerUiFactory.matchWrap(this, 3, 0));
         card.setOnClickListener(v -> { RamblerWaveformSettings.applyThemePack(this, pack.id, orbOnly); refreshUi(); });
         row.addView(card, RamblerUiFactory.weight1(this, colIdx == 0 ? 0 : 4, colIdx == 0 ? 4 : 0));
+    }
+
+    private void addFullAreaStudioGrid(
+            RamblerWaveformSettings.SettingsSnapshot activeSnap, boolean orbOnly, boolean isProcessing) {
+        RamblerWaveformDialogs.Palette pal = RamblerUiFactory.palette(this);
+        LinearLayout wrapper = RamblerUiFactory.col(this);
+        wrapper.addView(RamblerUiFactory.text(this, "Full-Area Studio (15 live animations)", 12.5f, pal.secondary, true),
+                RamblerUiFactory.matchWrap(this, 0, 2));
+        wrapper.addView(RamblerUiFactory.text(this, "Tap any Matrix, Plasma, or 3D Sphere tile to animate edge-to-edge across the bar, Toolbar & Orb.", 11.2f, pal.secondary, false),
+                RamblerUiFactory.matchWrap(this, 0, 6));
+        RamblerFullAreaStyleGridView grid = new RamblerFullAreaStyleGridView(this);
+        String activeStyle = activeSnap == null ? null
+                : (isProcessing ? activeSnap.getProcessingStyle() : activeSnap.getListeningStyle());
+        String activeColor = activeSnap == null ? RamblerWaveformSettings.COLOR_HEX_DEFAULT
+                : (isProcessing ? activeSnap.getProcessingColorValue() : activeSnap.getListeningColorValue());
+        String previewColor = RamblerWaveformSettings.isBrandColor(activeColor)
+                ? RamblerWaveformSettings.COLOR_HEX_DEFAULT : activeColor;
+        grid.setSelectionState(
+                RamblerWaveformSettings.isFullAreaStyle(activeStyle) ? activeStyle : null,
+                previewColor, isProcessing);
+        grid.setOnStyleSelectedListener(style -> {
+            RamblerWaveformSettings.applyFullAreaStyle(this, style, orbOnly);
+            refreshUi();
+        });
+        wrapper.addView(grid, RamblerUiFactory.matchWrap(this, 0, 8));
+        contentContainer.addView(wrapper, RamblerUiFactory.matchWrap(this, 0, 6));
     }
 
     private void addAiBrandThemeStudio(RamblerWaveformSettings.SettingsSnapshot activeSnap, boolean orbOnly) {
