@@ -1018,6 +1018,7 @@ class PersonaDriver:
         final_output_text = ""
         has_bangla_output = False
         did_scroll_final = False
+        did_scroll_final_body = False
         for attempt in range(3):
             if attempt > 0:
                 time.sleep(1.0)
@@ -1042,8 +1043,8 @@ class PersonaDriver:
                 cands.sort(key=lambda n: n["b"][1])
                 if cands:
                     cand_text = (cands[0]["text"] or "").strip()
-            if not cand_text and not did_scroll_final:
-                did_scroll_final = True
+            if not cand_text and not did_scroll_final_body:
+                did_scroll_final_body = True
                 self.swipe_scroll()
                 _, pg_after = self.snap("nusrat-playground-final-scroll", run_ad_audit=False)
                 final_hdr = self.find_node(pg_after, r"^Final output$", fields=("text",), pkg=self.pkg)
