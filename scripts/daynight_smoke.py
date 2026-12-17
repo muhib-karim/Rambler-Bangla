@@ -150,7 +150,7 @@ def ensure_adb_root() -> None:
 
 
 def install_daynight_prefs(pkg: str = PKG, out_dir: str = OUT) -> None:
-    """Write Day/Night shared_prefs on the device and force-stop the package once."""
+    """Write Day/Night shared_prefs on the device, recycle the process, and verify default IME."""
     ensure_adb_root()
     os.makedirs(out_dir, exist_ok=True)
     prefs_local = os.path.join(out_dir, "daynight-prefs.xml")
@@ -165,13 +165,24 @@ def install_daynight_prefs(pkg: str = PKG, out_dir: str = OUT) -> None:
         f"mkdir -p {shlex.quote(prefs_dir)} && "
         f"owner=$(stat -c '%u:%g' {shlex.quote(pkg_dir)}) && "
         f"mv /data/local/tmp/daynight-prefs.xml {shlex.quote(prefs_dest)} && "
+        f"rm -f {shlex.quote(prefs_dest + '.bak')} && "
         f"chown \"$owner\" {shlex.quote(prefs_dir)} {shlex.quote(prefs_dest)} && "
         f"chmod 771 {shlex.quote(prefs_dir)} && "
         f"chmod 660 {shlex.quote(prefs_dest)} && "
         f"(command -v restorecon >/dev/null 2>&1 && restorecon -RF {shlex.quote(prefs_dir)} || true)"
     )
     orb_e2e.adb(f"shell {shlex.quote(remote_cmd)}")
-    orb_e2e.adb(f"shell am force-stop {shlex.quote(pkg)}")
+    raw_pids = orb_e2e.adb(f"shell pidof {shlex.quote(pkg)}").strip()
+    pids = [p for p in raw_pids.split() if p.isdigit()]
+    if pids:
+        orb_e2e.adb("shell kill -9 " + " ".join(pids))
+        time.sleep(1.5)
+    ime_id = orb_e2e.wait_and_enable_ime(pkg)
+    if not ime_id:
+        raise RuntimeError(f"IME service missing for {pkg} after prefs update")
+    active_default = orb_e2e.adb("shell settings get secure default_input_method").strip()
+    if not active_default.startswith(pkg + "/"):
+        raise RuntimeError(f"default_input_method expected {pkg}/..., got {active_default!r}")
 
 
 def _find_focus_edit_field(phase: str, step_ref):
@@ -200,7 +211,7 @@ def _capture_ime_state(phase: str, step_ref):
     ime_dump = orb_e2e.adb("shell dumpsys input_method")
     ns = orb_e2e.parse_nodes(orb_e2e.snap(f"{phase}-kb", out_dir=OUT, step_ref=step_ref))
     ns = orb_e2e.dismiss_system_dialogs(ns, prefix=f"{phase}-kb-anr")
-    ime_shown = "mInputShown=true" in ime_dump
+    ime_shown = (f"mCurMethodId={PKG}/" in ime_dump) and ("mInputShown=true" in ime_dump)
     qwerty_keys = orb_e2e.count_qwerty_keys(ns, PKG)
     return pid, ime_dump, ime_shown, qwerty_keys
 
@@ -249,6 +260,9 @@ def open_keyboard_and_capture(phase: str, uimode_night: str, step_ref) -> dict:
         raise RuntimeError(f"[{phase}] Runtime health failure: {health}")
     if not pid:
         raise RuntimeError(f"[{phase}] Empty pidof {PKG}")
+    if f"mCurMethodId={PKG}/" not in ime_dump:
+        cur_line = next((line.strip() for line in ime_dump.splitlines() if "mCurMethodId=" in line), "missing")
+        raise RuntimeError(f"[{phase}] Wrong active IME: {cur_line}")
     if not ime_shown and qwerty_keys < 10:
         raise RuntimeError(
             f"[{phase}] IME did not appear (ime_shown={ime_shown}, qwerty_keys={qwerty_keys})"

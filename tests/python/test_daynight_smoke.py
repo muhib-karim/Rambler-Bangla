@@ -117,6 +117,10 @@ class DayNightSmokeTests(unittest.TestCase):
         self.assertIn("release_tag:", wf)
         self.assertIn("SHA256SUMS.txt", wf)
         self.assertNotIn("pid-day.txt", wf)
+        with open(SCRIPT_PATH, encoding="utf-8") as fh:
+            driver = fh.read()
+        self.assertNotIn("am force-stop", driver)
+        self.assertIn("mCurMethodId=", driver)
 
 
 if __name__ == "__main__":
