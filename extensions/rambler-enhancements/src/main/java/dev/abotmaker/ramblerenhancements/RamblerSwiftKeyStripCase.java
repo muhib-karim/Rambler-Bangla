@@ -271,13 +271,13 @@ public final class RamblerSwiftKeyStripCase {
         if (!isWordChar(before.charAt(end - 1))) return null;
         int start = end - 1;
         while (start > 0 && isWordChar(before.charAt(start - 1))) start--;
-        if (start > 0 && "@/#.+".indexOf(before.charAt(start - 1)) >= 0) return null;
+        if (start > 0 && "@/#.+-".indexOf(before.charAt(start - 1)) >= 0) return null;
         int rightEnd = 0;
         if (after != null) {
             while (rightEnd < after.length() && isWordChar(after.charAt(rightEnd))) rightEnd++;
             if (rightEnd < after.length()) {
                 char next = after.charAt(rightEnd);
-                if (next == '@' || (next == '.' && rightEnd + 1 < after.length()
+                if (next == '@' || ((next == '.' || next == '-') && rightEnd + 1 < after.length()
                         && isWordChar(after.charAt(rightEnd + 1)))) {
                     return null;
                 }

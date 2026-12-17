@@ -1639,29 +1639,35 @@ public final class RamblerAtMentionStripRuntime {
                 return;
             }
 
-            CharSequence liveAfterForCtx = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
-            String liveCtx = stripCaseContextKey(beforeStr, liveAfterForCtx);
             GboardStripSnapshot snapBeforeCtx;
             synchronized (LOCK) { snapBeforeCtx = activeStripSnapshot; }
-            boolean snapMismatch = snapBeforeCtx != null && !snapBeforeCtx.contextKey.isEmpty()
-                    && !liveCtx.equals(snapBeforeCtx.contextKey);
-            boolean armedMismatch = armedStripCaseContextKey != null
-                    && !armedStripCaseContextKey.equals(liveCtx);
-            if (snapMismatch || armedMismatch) {
-                if (snapMismatch) {
-                    synchronized (LOCK) {
-                        if (activeStripSnapshot == snapBeforeCtx) activeStripSnapshot = null;
+            CharSequence liveAfterForCtx = null;
+            boolean needCtxCheck = shiftCaseActive
+                    || (snapBeforeCtx != null && !snapBeforeCtx.contextKey.isEmpty())
+                    || armedStripCaseContextKey != null;
+            if (needCtxCheck) {
+                liveAfterForCtx = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+                String liveCtx = stripCaseContextKey(beforeStr, liveAfterForCtx);
+                boolean snapMismatch = snapBeforeCtx != null && !snapBeforeCtx.contextKey.isEmpty()
+                        && !liveCtx.equals(snapBeforeCtx.contextKey);
+                boolean armedMismatch = armedStripCaseContextKey != null
+                        && !armedStripCaseContextKey.equals(liveCtx);
+                if (snapMismatch || armedMismatch) {
+                    if (snapMismatch) {
+                        synchronized (LOCK) {
+                            if (activeStripSnapshot == snapBeforeCtx) activeStripSnapshot = null;
+                        }
+                        RamblerSwiftKeyStripRecase.setHasMutations(false);
                     }
-                    RamblerSwiftKeyStripRecase.setHasMutations(false);
-                }
-                if (shiftCaseActive) {
-                    int modeNow = RamblerSwiftKeyStripCase.currentShiftCaseMode();
-                    boolean keepCapsLock = modeNow == RamblerSwiftKeyStripCase.CASE_UPPER
-                            && RamblerSwiftKeyStripCase.isCapsLockState(readLiveKeyboardShiftState(service));
-                    armedStripCaseContextKey = null;
-                    RamblerSwiftKeyStripCase.setShiftCaseMode(
-                            service, RamblerSwiftKeyStripCase.CASE_NONE, false, !keepCapsLock);
-                    shiftCaseActive = false;
+                    if (shiftCaseActive) {
+                        int modeNow = RamblerSwiftKeyStripCase.currentShiftCaseMode();
+                        boolean keepCapsLock = modeNow == RamblerSwiftKeyStripCase.CASE_UPPER
+                                && RamblerSwiftKeyStripCase.isCapsLockState(readLiveKeyboardShiftState(service));
+                        armedStripCaseContextKey = null;
+                        RamblerSwiftKeyStripCase.setShiftCaseMode(
+                                service, RamblerSwiftKeyStripCase.CASE_NONE, false, !keepCapsLock);
+                        shiftCaseActive = false;
+                    }
                 }
             }
 
@@ -1694,7 +1700,7 @@ public final class RamblerAtMentionStripRuntime {
                 }
             }
 
-            CharSequence afterCursor = shiftCaseActive ? liveAfterForCtx : "";
+            CharSequence afterCursor = (shiftCaseActive && liveAfterForCtx != null) ? liveAfterForCtx : "";
             ResolvedCandidates resolved = resolveCandidates(
                     service, beforeStr, afterCursor, MAX_CANDIDATES, emailField, phoneField,
                     atMentionsEnabled, shortcutsActive, shiftCaseActive);

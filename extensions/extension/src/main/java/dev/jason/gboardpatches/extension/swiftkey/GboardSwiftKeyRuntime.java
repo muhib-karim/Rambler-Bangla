@@ -127,7 +127,7 @@ public final class GboardSwiftKeyRuntime {
     // Shift state mirror (UI thread only)
     private static int caseMode = CASE_NONE;
     private static long lastShiftPressMs;
-    private static long lastShiftChordUpMs;
+    private static long lastShiftChordUpMs = -1L;
     private static int shiftDownDepth;
     private static boolean chordUsedDuringShift;
     private static boolean sawShiftActionInHold;
@@ -273,11 +273,12 @@ public final class GboardSwiftKeyRuntime {
             }
             if (isShiftPressCode(code) && (press || doubleTap || longPress)) {
                 if (press && (code == KeyEvent.KEYCODE_SHIFT_LEFT || code == KeyEvent.KEYCODE_SHIFT_RIGHT)
-                        && shiftDownDepth == 0 && lastShiftChordUpMs > 0L
+                        && shiftDownDepth == 0 && lastShiftChordUpMs >= 0L
+                        && (nowMs - lastShiftChordUpMs) >= 0L
                         && (nowMs - lastShiftChordUpMs) < ORPHAN_CHORD_PRESS_WINDOW_MS) {
                     return false;
                 }
-                lastShiftChordUpMs = 0L;
+                lastShiftChordUpMs = -1L;
                 boolean duplicateInSameHold = shiftDownDepth > 0 && sawShiftActionInHold;
                 boolean capsLockOverride = (doubleTap || longPress)
                         && (code == KeyEvent.KEYCODE_CAPS_LOCK || code == KEYCODE_GBOARD_LOCK_SHIFT);
@@ -321,7 +322,7 @@ public final class GboardSwiftKeyRuntime {
                 }
                 if (press) {
                     lastShiftPressMs = 0L;
-                    lastShiftChordUpMs = 0L;
+                    lastShiftChordUpMs = -1L;
                     notifyNonShiftKeyViaBridge(ims, code);
                     // One-shot Shift / explicit lowercase releases after any other key; Caps Lock
                     // stays on unless Gboard emits lowercase text or user switches keyboard mode.
@@ -343,7 +344,7 @@ public final class GboardSwiftKeyRuntime {
             shiftDownDepth = 0;
             chordUsedDuringShift = false;
             sawShiftActionInHold = false;
-            lastShiftChordUpMs = 0L;
+            lastShiftChordUpMs = -1L;
         }
     }
 
@@ -410,7 +411,7 @@ public final class GboardSwiftKeyRuntime {
             shiftDownDepth = 0;
             chordUsedDuringShift = false;
             sawShiftActionInHold = false;
-            lastShiftChordUpMs = 0L;
+            lastShiftChordUpMs = -1L;
         }
     }
 
@@ -419,7 +420,7 @@ public final class GboardSwiftKeyRuntime {
         GboardSwiftKeyTypingStats.flushPending();
         caseMode = CASE_NONE;
         lastShiftPressMs = 0L;
-        lastShiftChordUpMs = 0L;
+        lastShiftChordUpMs = -1L;
         shiftDownDepth = 0;
         chordUsedDuringShift = false;
         sawShiftActionInHold = false;
@@ -430,7 +431,7 @@ public final class GboardSwiftKeyRuntime {
         cachedConfig = null;
         caseMode = CASE_NONE;
         lastShiftPressMs = 0L;
-        lastShiftChordUpMs = 0L;
+        lastShiftChordUpMs = -1L;
         shiftDownDepth = 0;
         chordUsedDuringShift = false;
         sawShiftActionInHold = false;
