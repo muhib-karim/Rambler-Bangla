@@ -843,11 +843,13 @@ class PersonaDriver:
 
         has_rambler = bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$"))
         has_offline = bool(self.find_node(vt_nodes, r"^Offline$"))
+        has_offline_coming_soon = bool(self.find_node(vt_nodes, r"Coming soon"))
         has_standard = bool(self.find_node(vt_nodes, r"^(Standard|Traditional|Google Voice Typing)$"))
         self.telemetry["voice_selector_options"] = {
             "rambler_plus": has_rambler,
             "standard_or_traditional": has_standard,
             "offline": has_offline,
+            "offline_coming_soon": has_offline_coming_soon,
         }
         if not (has_rambler and has_standard and has_offline):
             self.blocking_bugs.append(
@@ -858,48 +860,65 @@ class PersonaDriver:
                 }
             )
             return False
+        if not has_offline_coming_soon:
+            self.blocking_bugs.append(
+                {
+                    "type": "offline_coming_soon_missing",
+                    "screen": "voice-typing",
+                    "detail": "Offline option is missing expected 'Coming soon' summary in Voice typing",
+                }
+            )
+            return False
 
         offline_node = self.find_node(vt_nodes, r"^Offline$")
-        self.tap(offline_node, "select-offline-voice", wait=1.0)
+        self.tap(offline_node, "tap-offline-coming-soon", wait=1.0)
         after_off: list[dict] = []
         off_radio = None
-        for attempt in range(3):
-            if attempt > 0:
-                time.sleep(1.0)
-            snap_name = "rafael-voice-offline-selected" if attempt == 0 else f"rafael-voice-offline-selected-{attempt}"
-            _, after_off = self.snap(snap_name, run_ad_audit=False)
-            off_radio = next(
-                (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
-                None,
-            )
-            if off_radio is not None and off_radio.get("checked"):
-                break
+        _, after_off = self.snap("rafael-voice-offline-coming-soon", run_ad_audit=False)
+        off_radio = next(
+            (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
+            None,
+        )
+        offline_nodes_post = [n for n in after_off if re.search(r"^Offline$", (n["text"] or "").strip(), re.I)]
+        offline_disabled = (
+            (off_radio is not None and not off_radio.get("enabled", True))
+            or any(not n.get("enabled", True) for n in offline_nodes_post)
+        )
+        self.telemetry["offline_disabled_coming_soon"] = offline_disabled
         if off_radio is None:
             self.telemetry["offline_radio_checked_after_tap"] = False
             self.blocking_bugs.append(
                 {
                     "type": "offline_selector_state_unobservable",
                     "screen": "voice-typing",
-                    "detail": "Offline RadioButton was missing/unobservable in fresh post-tap snapshots after tapping Offline",
+                    "detail": "Offline RadioButton was missing/unobservable after tapping Offline",
                 }
             )
-        elif not off_radio.get("checked"):
-            self.telemetry["offline_radio_checked_after_tap"] = False
+        elif off_radio.get("checked"):
+            self.telemetry["offline_radio_checked_after_tap"] = True
             self.blocking_bugs.append(
                 {
-                    "type": "offline_selector_tap_no_effect",
+                    "type": "offline_should_not_activate",
                     "screen": "voice-typing",
-                    "detail": "Tapping the Offline voice typing row did not check the Offline RadioButton (Standard remained selected)",
+                    "detail": "Tapping grayed-out Offline (Coming soon) row checked the Offline RadioButton instead of keeping it disabled",
                 }
             )
         else:
-            self.telemetry["offline_radio_checked_after_tap"] = True
+            self.telemetry["offline_radio_checked_after_tap"] = False
+            if not offline_disabled:
+                self.blocking_bugs.append(
+                    {
+                        "type": "offline_not_disabled",
+                        "screen": "voice-typing",
+                        "detail": "Offline option stayed enabled instead of grayed-out disabled",
+                    }
+                )
         rambler_node = next(
             (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Rambler(?:\+)?$", n["text"] or "", re.I)),
             None,
         ) or self.find_node(after_off, r"^Rambler(?:\+)?$")
         if rambler_node:
-            self.tap(rambler_node, "restore-rambler-plus", wait=0.8)
+            self.tap(rambler_node, "ensure-rambler-plus", wait=0.8)
         self.press_back()
         _, after_back = self.snap("rafael-voice-after-back", run_ad_audit=False)
         if self.find_node(after_back, r"^Use voice typing$|^Dictation type$"):
@@ -948,36 +967,35 @@ class PersonaDriver:
     def journey_offline_studio_playground_and_updates(self) -> bool:
         self.launch_rambler_hub("nusrat-hub")
 
-        studio_row, _ = self.scroll_find(r"Offline Voice Studio", "nusrat-find-studio", max_scrolls=5, pkg=self.pkg)
+        studio_row, hub_nodes = self.scroll_find(r"^Offline Voice Studio$", "nusrat-find-studio", max_scrolls=5, pkg=self.pkg)
         if not studio_row:
             self.blocking_bugs.append({"type": "missing_hub_row", "screen": "rambler-hub", "detail": "'Offline Voice Studio' row missing"})
             return False
-        self.tap(studio_row, "open-offline-voice-studio", wait=1.6)
-        _, st_nodes = self.snap("nusrat-offline-studio-top", run_ad_audit=True)
-        offline_chip = self.find_node(st_nodes, r"Offline", pkg=self.pkg)
-        if offline_chip:
-            self.tap(offline_chip, "tap-offline-chip", wait=0.9)
-        packs_node, _ = self.scroll_find(r"On-device ASR & translation packs|Offline translation packs", "nusrat-studio-packs", max_scrolls=6, pkg=self.pkg)
-        if not packs_node:
-            self.blocking_bugs.append({"type": "missing_studio_section", "screen": "offline-studio", "detail": "On-device ASR & translation packs section not reachable"})
+        hub_coming_soon = bool(self.find_node(hub_nodes, r"Coming soon", pkg=self.pkg))
+        self.telemetry["hub_offline_studio_coming_soon"] = hub_coming_soon
+        if not hub_coming_soon:
+            self.blocking_bugs.append(
+                {
+                    "type": "offline_studio_coming_soon_missing",
+                    "screen": "rambler-hub",
+                    "detail": "'Offline Voice Studio' on Hub is missing expected 'Coming soon' indicator",
+                }
+            )
             return False
-
-        self.press_back()
-        _, back_nodes = self.snap("nusrat-back-to-hub", run_ad_audit=False)
-        on_hub = bool(
-            self.find_node(
-                back_nodes,
-                r"^Rambler Enhancements$|Search settings|On-device dictation stats|Live Dictation Playground",
-                pkg=self.pkg,
-            )
-            and not self.find_node(
-                back_nodes,
-                r"Voice typing mode|Hex post-processing|On-device ASR & translation packs",
-                pkg=self.pkg,
-            )
+        self.tap(studio_row, "tap-disabled-offline-studio", wait=1.2)
+        _, after_tap = self.snap("nusrat-offline-studio-tapped-stay-hub", run_ad_audit=False)
+        opened_broken_studio = bool(
+            self.find_node(after_tap, r"Hex post-processing|On-device ASR & translation packs", pkg=self.pkg)
         )
-        if not on_hub:
-            self.blocking_bugs.append({"type": "dead_end_navigation", "screen": "offline-studio", "detail": "Back from Offline Voice Studio did not return to Hub"})
+        self.telemetry["hub_offline_studio_stays_on_hub_on_tap"] = not opened_broken_studio
+        if opened_broken_studio or (studio_row.get("enabled", True) and studio_row.get("clickable", True)):
+            self.blocking_bugs.append(
+                {
+                    "type": "offline_studio_not_gated",
+                    "screen": "rambler-hub",
+                    "detail": f"Disabled Offline Voice Studio opened or stayed clickable (opened={opened_broken_studio}, enabled={studio_row.get('enabled')})",
+                }
+            )
             self.launch_rambler_hub("nusrat-hub-recover")
 
         pg_row, _ = self.scroll_find(r"Live Dictation Playground", "nusrat-find-playground", max_scrolls=5, pkg=self.pkg)
@@ -1079,8 +1097,19 @@ class PersonaDriver:
 
     def journey_low_vision_a11y_and_settings_audit(self) -> bool:
         self.launch_rambler_hub("kamal-hub-200pct")
+        studio_row, kamal_hub = self.scroll_find(r"^Offline Voice Studio$", "kamal-find-offline-studio", max_scrolls=5, pkg=self.pkg)
+        if not studio_row or not self.find_node(kamal_hub, r"Coming soon", pkg=self.pkg):
+            self.blocking_bugs.append({"type": "missing_hub_row", "screen": "rambler-hub-200pct", "detail": "Grayed-out 'Offline Voice Studio' (Coming soon) unreachable at 200% font scale"})
+            return False
+        self.tap(studio_row, "tap-disabled-offline-studio-200pct", wait=1.0)
+        _, kamal_after = self.snap("kamal-offline-studio-stay-hub", run_ad_audit=False)
+        if self.find_node(kamal_after, r"Hex post-processing|On-device ASR & translation packs", pkg=self.pkg):
+            self.blocking_bugs.append({"type": "offline_studio_not_gated", "screen": "rambler-hub-200pct", "detail": "Disabled Offline Voice Studio opened at 200% font scale"})
+            return False
+
+        self.launch_rambler_hub("kamal-hub-200pct-sections")
         for pat, label in (
-            (r"Offline Voice Studio", "kamal-offline-studio"),
+            (r"Rambler Bangla \(engine", "kamal-rambler-bangla"),
             (r"Floating Voice Toolbar", "kamal-floating-toolbar"),
             (r"Voice animations", "kamal-voice-animations"),
         ):
@@ -1115,22 +1144,35 @@ class PersonaDriver:
         self.tap(vt_row, "open-voice-typing-rtl", wait=1.4)
         _, vt_nodes = self.snap("layla-voice-typing-rtl", run_ad_audit=True)
         has_offline = bool(self.find_node(vt_nodes, r"Offline"))
+        has_coming_soon = bool(self.find_node(vt_nodes, r"Coming soon"))
+        off_rtl = next(
+            (n for n in vt_nodes if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
+            None,
+        )
         has_rambler_or_3_radios = (
             bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$|رامبلر|র.?্যাম্বলার"))
             or len([n for n in vt_nodes if n["cls"].endswith("RadioButton")]) >= 3
         )
-        if not (has_offline and has_rambler_or_3_radios):
-            self.blocking_bugs.append({"type": "voice_selector_rtl_missing", "screen": "voice-typing-rtl", "detail": "Offline/Rambler+ missing in RTL"})
+        if not (has_offline and has_coming_soon and has_rambler_or_3_radios):
+            self.blocking_bugs.append({"type": "voice_selector_rtl_missing", "screen": "voice-typing-rtl", "detail": "Offline (Coming soon)/Rambler+ missing in RTL"})
+            return False
+        if (off_rtl is not None and off_rtl.get("checked")) or (off_rtl is not None and off_rtl.get("enabled", True)):
+            self.blocking_bugs.append({"type": "offline_rtl_not_gated", "screen": "voice-typing-rtl", "detail": "Offline radio in RTL is checked or enabled instead of grayed out"})
             return False
         self.press_back()
 
         self.launch_rambler_hub("layla-hub-rtl")
-        studio_row, _ = self.scroll_find(r"Offline Voice Studio", "layla-find-studio-rtl", max_scrolls=5, pkg=self.pkg)
-        if not studio_row:
-            self.blocking_bugs.append({"type": "missing_hub_row", "screen": "rambler-hub-rtl", "detail": "'Offline Voice Studio' unreachable in RTL"})
+        studio_row, hub_rtl = self.scroll_find(r"^Offline Voice Studio$", "layla-find-studio-rtl", max_scrolls=5, pkg=self.pkg)
+        if not studio_row or not self.find_node(hub_rtl, r"Coming soon", pkg=self.pkg):
+            self.blocking_bugs.append({"type": "missing_hub_row", "screen": "rambler-hub-rtl", "detail": "Grayed-out 'Offline Voice Studio' (Coming soon) unreachable in RTL"})
             return False
-        self.tap(studio_row, "open-studio-rtl", wait=1.5)
-        self.snap("layla-studio-rtl", run_ad_audit=True)
+        self.tap(studio_row, "tap-disabled-studio-rtl", wait=1.0)
+        toolbar_row, _ = self.scroll_find(r"Floating Voice Toolbar", "layla-find-toolbar-rtl", max_scrolls=5, pkg=self.pkg)
+        if not toolbar_row:
+            self.blocking_bugs.append({"type": "missing_hub_row", "screen": "rambler-hub-rtl", "detail": "'Floating Voice Toolbar' unreachable in RTL"})
+            return False
+        self.tap(toolbar_row, "open-toolbar-rtl", wait=1.5)
+        self.snap("layla-toolbar-rtl", run_ad_audit=True)
         self.press_back()
 
         return self.verify_ime_inflates("layla-ime-rtl")

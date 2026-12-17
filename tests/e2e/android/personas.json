@@ -12,7 +12,7 @@
     "network": "online",
     "orientation": "portrait",
     "journey": "onboarding_and_voice_selector",
-    "description": "First-time Pixel 5 user in light mode completing onboarding, verifying the 3-way Voice Typing selector (Rambler+/Standard/Offline), Patches, About metadata, and live IME inflation."
+    "description": "First-time Pixel 5 user in light mode completing onboarding, verifying the grayed-out Offline (Coming soon) option plus Rambler+/Standard selection, Patches, About metadata, and live IME inflation."
   },
   {
     "id": "nusrat-bangla-offline-dark",
@@ -27,7 +27,7 @@
     "network": "offline",
     "orientation": "portrait",
     "journey": "offline_studio_playground_and_updates",
-    "description": "Offline dark-mode Pixel 7 user testing Offline Voice Studio, Live Dictation Playground Bengali pipeline trace, and offline App Updates recovery with Wi-Fi & cellular disabled."
+    "description": "Offline dark-mode Pixel 7 user verifying Offline Voice Studio (Coming soon, disabled), Live Dictation Playground Bengali pipeline trace, and offline App Updates recovery with Wi-Fi & cellular disabled."
   },
   {
     "id": "kamal-low-vision-200pct",
@@ -42,7 +42,7 @@
     "network": "online",
     "orientation": "portrait",
     "journey": "low_vision_a11y_and_settings_audit",
-    "description": "Low-vision user on compact Pixel 4 with 200% system font scale and high-contrast text auditing Offline Voice Studio, Voice animations, Floating Toolbar, Custom Theme, and SwiftKey Mode."
+    "description": "Low-vision user on compact Pixel 4 with 200% system font scale and high-contrast text verifying grayed-out Offline Voice Studio (Coming soon) and auditing Rambler Bangla, Voice animations, Floating Toolbar, and Patches."
   },
   {
     "id": "layla-rtl-arabic-dark",
@@ -57,7 +57,7 @@
     "network": "online",
     "orientation": "portrait",
     "journey": "rtl_navigation_and_ime",
-    "description": "RTL dark-mode Pixel 6 user checking right-to-left mirroring, bounds, and navigation across Gboard Voice typing, Patches, Offline Voice Studio, and live IME keyboard."
+    "description": "RTL dark-mode Pixel 6 user checking right-to-left mirroring, grayed-out Offline (Coming soon), bounds, and navigation across Gboard Voice typing, Floating Toolbar, and live IME keyboard."
   },
   {
     "id": "tariq-landscape-dark",
@@ -72,7 +72,7 @@
     "network": "online",
     "orientation": "landscape",
     "journey": "offline_studio_playground_and_updates",
-    "description": "Nightly landscape Pixel 6 user at 1.3x font scale verifying Offline Voice Studio, Live Dictation Playground, and App Updates recovery in landscape orientation."
+    "description": "Nightly landscape Pixel 6 user at 1.3x font scale verifying grayed-out Offline Voice Studio (Coming soon), Live Dictation Playground, and App Updates recovery in landscape orientation."
   },
   {
     "id": "farzana-high-contrast-offline-rtl",
