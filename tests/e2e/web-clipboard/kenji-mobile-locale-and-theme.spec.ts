@@ -29,20 +29,29 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
   });
 
   await test.step("Toggle light/dark theme via mobile Header actions menu", async () => {
-    const initialThemeClass = await page.getByTestId("aurora-background").getAttribute("class") ?? "";
+    const aurora = page.getByTestId("aurora-background");
+    const initialThemeClass = await aurora.getAttribute("class") ?? "";
+    const initiallyDark = /(?:^|\s)dark(?:\s|$)/.test(initialThemeClass);
     await page.getByRole("button", { name: "Header actions" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
     const themeItem = page.getByRole("menuitem", { name: /Switch to (dark|light) mode/ });
     await expect(themeItem).toBeVisible();
     await themeItem.click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
 
-    const updatedThemeClass = await page.getByTestId("aurora-background").getAttribute("class") ?? "";
-    expect(updatedThemeClass).not.toBe(initialThemeClass);
+    if (initiallyDark) {
+      await expect(aurora).not.toHaveClass(/(?:^|\s)dark(?:\s|$)/);
+    } else {
+      await expect(aurora).toHaveClass(/(?:^|\s)dark(?:\s|$)/);
+    }
   });
 
   await test.step("Switch language to Traditional Chinese and verify localized copy without raw placeholders", async () => {
     await page.getByRole("button", { name: "Header actions" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
     await page.getByRole("menuitem", { name: "Language" }).click();
     await page.getByRole("menuitemradio", { name: "繁體中文" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
 
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("已連線");
     await expect(page.getByPlaceholder("輸入要送到手機的內容")).toBeVisible();
@@ -52,13 +61,17 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
 
   await test.step("Switch language to French and then back to English", async () => {
     await page.getByRole("button", { name: "頁首操作" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
     await page.getByRole("menuitem", { name: "語言" }).click();
     await page.getByRole("menuitemradio", { name: "Français" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("Connecté");
 
     await page.getByRole("button", { name: "Actions de l'en-tête" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
     await page.getByRole("menuitem", { name: "Langue" }).click();
     await page.getByRole("menuitemradio", { name: "English" }).click();
+    await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("Connected");
     expect(pageErrors).toEqual([]);
   });

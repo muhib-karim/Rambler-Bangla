@@ -2,10 +2,10 @@
 """Cloud Android 15 multi-persona agentic UX, navigation, and accessibility runner.
 
 Drives com.aidev2024.ramblerbangla on a cloud KVM Android 15 emulator using
-callstack/agent-device CLI (open, snapshot, audit, screenshot, close) paired with
-adb uiautomator dumps, device variation (font scale, high contrast, dark/light
-theme, forced RTL, offline Wi-Fi/cellular), layout/overlap/a11y checks, and logcat
-crash/ART verification. Designed strictly for CI execution.
+callstack/agent-device CLI (open, snapshot --json, audit --json, close),
+device variation (font scale, high contrast, dark/light theme, forced RTL,
+offline Wi-Fi/cellular), layout/overlap/a11y checks, and logcat crash/ART
+verification. Designed strictly for CI execution.
 """
 
 import argparse
@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 ART_ERROR_RE = re.compile(
     r"(VerifyError|Verifier rejected class|Rejecting class|Verification error|Hard fail|"
@@ -80,22 +79,27 @@ class PersonaDriver:
             self.log(f"adb non-zero ({rc}): {args} -> {err.strip()[:200]}")
         return out
 
-    def run_agent_device(self, args: list[str], timeout: int = 25) -> dict:
+    def run_agent_device(self, args: list[str], timeout: int = 30) -> dict:
+        """Run one agent-device CLI command and return the full un-truncated stdout."""
         if not self.telemetry["agent_device_available"]:
-            return {"ok": False, "reason": "agent-device CLI not installed"}
+            return {"ok": False, "stdout": "", "stderr": "", "rc": -1, "reason": "agent-device CLI not installed"}
         cmd = ["agent-device", *args]
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            stdout = proc.stdout or ""
             res = {
                 "cmd": " ".join(cmd),
                 "rc": proc.returncode,
-                "stdout": (proc.stdout or "")[:8000],
+                "stdout": stdout,
                 "stderr": (proc.stderr or "")[:2000],
                 "ok": proc.returncode == 0,
             }
         except Exception as exc:
             res = {"cmd": " ".join(cmd), "rc": -1, "stdout": "", "stderr": repr(exc), "ok": False}
-        self.record_action("agent_device", {"cmd": res["cmd"], "rc": res["rc"], "ok": res["ok"]})
+        self.record_action(
+            "agent_device",
+            {"cmd": res["cmd"], "rc": res["rc"], "ok": res["ok"], "stdout_len": len(res.get("stdout", ""))},
+        )
         return res
 
     def get_screen_size(self) -> tuple[int, int]:
@@ -105,86 +109,146 @@ class PersonaDriver:
             return int(m.group(1)), int(m.group(2))
         return 1080, 2340
 
-    def snap(self, name: str, run_ad_audit: bool = False) -> tuple[str, list[dict]]:
+    def parse_agent_device_nodes(self, raw_nodes: list[dict]) -> list[dict]:
+        """Normalize callstack/agent-device JSON snapshot nodes into unified bounds/a11y dicts."""
+        out: list[dict] = []
+        for n in raw_nodes:
+            if not isinstance(n, dict):
+                continue
+            rect = n.get("rect")
+            if not isinstance(rect, dict):
+                continue
+            x = int(rect.get("x", 0))
+            y = int(rect.get("y", 0))
+            w = max(0, int(rect.get("width", 0)))
+            h = max(0, int(rect.get("height", 0)))
+            label_val = str(n.get("label") or "")
+            raw_val = str(n.get("value") or "")
+            placeholder_val = str(n.get("placeholder") or "")
+            text = label_val or raw_val
+            desc = raw_val if (raw_val and raw_val != label_val) else placeholder_val
+            cls = str(n.get("type") or "")
+            kind = str(n.get("kind") or "")
+            out.append(
+                {
+                    "text": text,
+                    "desc": desc,
+                    "cls": cls,
+                    "kind": kind,
+                    "ref": str(n.get("ref") or ""),
+                    "pkg": str(n.get("bundleId") or ""),
+                    "res": str(n.get("identifier") or ""),
+                    "ime_window": bool(n.get("inputMethodWindow", False)),
+                    "visible": bool(n.get("visibleToUser", True)),
+                    "focused": bool(n.get("focused", False)),
+                    "checked": bool(n.get("checked", False)),
+                    "selected": bool(n.get("selected", False)),
+                    "clickable": bool(n.get("hittable", False)),
+                    "scrollable": (kind == "scroll-area")
+                    or cls.endswith(("ScrollView", "RecyclerView", "ListView")),
+                    "enabled": bool(n.get("enabled", True)),
+                    "b": (x, y, x + w, y + h),
+                    "w": w,
+                    "h": h,
+                    "cx": x + w // 2,
+                    "cy": y + h // 2,
+                }
+            )
+        return out
+
+    def capture_agent_device_nodes(self, prefix: str, save_json: bool = True) -> tuple[dict | None, list[dict], bool]:
+        """Capture UI hierarchy via agent-device snapshot --json with retry and -i fallback."""
+        if not self.telemetry["agent_device_available"]:
+            return None, [], False
+
+        def try_snap(snap_args: list[str]) -> tuple[dict | None, list[dict], dict]:
+            res = self.run_agent_device(snap_args, timeout=30)
+            payload = None
+            raw_nodes = None
+            if res["ok"] and res["stdout"].strip():
+                try:
+                    parsed = json.loads(res["stdout"])
+                    if isinstance(parsed, dict) and parsed.get("success") is not False:
+                        cand = (parsed.get("data") or {}).get("nodes")
+                        if isinstance(cand, list):
+                            payload = parsed
+                            raw_nodes = cand
+                except json.JSONDecodeError:
+                    payload = None
+            return payload, (raw_nodes or []), res
+
+        payload, raw_nodes, last_res = try_snap(["snapshot", "--json"])
+        if payload is None:
+            time.sleep(1.0)
+            payload, raw_nodes, last_res = try_snap(["snapshot", "--json"])
+        if payload is None:
+            payload, raw_nodes, last_res = try_snap(["snapshot", "-i", "--json"])
+
+        ok = payload is not None
+        if save_json:
+            snap_path = os.path.join(self.out_dir, f"{prefix}-snapshot.json")
+            with open(snap_path, "w", encoding="utf-8") as fh:
+                if payload is not None:
+                    json.dump(payload, fh, indent=2, ensure_ascii=False)
+                else:
+                    json.dump(
+                        {
+                            "ok": False,
+                            "rc": last_res.get("rc"),
+                            "stdout_head": (last_res.get("stdout") or "")[:4000],
+                            "stderr": last_res.get("stderr") or "",
+                        },
+                        fh,
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+        return payload, self.parse_agent_device_nodes(raw_nodes), ok
+
+    def snap(self, name: str, run_ad_audit: bool = False) -> tuple[dict | None, list[dict]]:
+        """Capture screenshot, agent-device snapshot JSON, dialog cleanup, and UX audit."""
         self.step_counter += 1
         prefix = f"{self.step_counter:02d}-{name}"
         png_path = os.path.join(self.out_dir, f"{prefix}.png")
-        xml_path = os.path.join(self.out_dir, f"{prefix}.xml")
 
         self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=30)
-        xml = ""
-        for flag in ("--windows ", ""):
-            self.adb("shell rm -f /sdcard/ux_dump.xml")
-            self.adb(f"shell uiautomator dump {flag}/sdcard/ux_dump.xml")
-            xml = self.adb("exec-out cat /sdcard/ux_dump.xml")
-            if "<hierarchy" in xml:
-                break
-        with open(xml_path, "w", encoding="utf-8") as fh:
-            fh.write(xml)
+        snap_payload, nodes, snap_ok = self.capture_agent_device_nodes(prefix, save_json=True)
+        nodes, dismissed = self.dismiss_system_dialogs(nodes, name, prefix=prefix)
+        if dismissed:
+            self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=30)
+            snap_payload, nodes, snap_ok = self.capture_agent_device_nodes(prefix, save_json=True)
 
         ad_audit_data = None
         if run_ad_audit and self.telemetry["agent_device_available"]:
-            snap_res = self.run_agent_device(["snapshot", "-i", "--json"], timeout=25)
-            audit_res = self.run_agent_device(["audit", "--json"], timeout=25)
-            with open(os.path.join(self.out_dir, f"{prefix}-agent-device.json"), "w", encoding="utf-8") as fh:
-                json.dump({"snapshot": snap_res, "audit": audit_res}, fh, indent=2, ensure_ascii=False)
+            audit_res = self.run_agent_device(["audit", "--json"], timeout=30)
             if audit_res["ok"] and audit_res["stdout"].strip():
                 try:
                     ad_audit_data = json.loads(audit_res["stdout"])
                 except Exception:
-                    ad_audit_data = {"raw": audit_res["stdout"][:1000]}
+                    ad_audit_data = {"raw": audit_res["stdout"][:2000]}
+            with open(os.path.join(self.out_dir, f"{prefix}-agent-device.json"), "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "snapshot_ok": snap_ok,
+                        "node_count": len(nodes),
+                        "snapshot": snap_payload,
+                        "audit": ad_audit_data if ad_audit_data is not None else audit_res,
+                    },
+                    fh,
+                    indent=2,
+                    ensure_ascii=False,
+                )
             self.telemetry["agent_device_checks"].append(
                 {
                     "screen": name,
-                    "snapshot_ok": snap_res["ok"],
+                    "snapshot_ok": snap_ok,
+                    "node_count": len(nodes),
                     "audit_ok": audit_res["ok"],
                     "audit_summary": ad_audit_data if isinstance(ad_audit_data, dict) else None,
                 }
             )
 
-        nodes = self.parse_nodes(xml)
-        nodes = self.dismiss_system_dialogs(nodes, name)
         self.audit_screen(name, prefix, nodes, ad_audit_data)
-        return xml, nodes
-
-    def parse_nodes(self, xml: str) -> list[dict]:
-        if not xml or "<hierarchy" not in xml:
-            return []
-        xml = xml[xml.index("<"):]
-        end = xml.rfind(">")
-        if end < 0:
-            return []
-        try:
-            root = ET.fromstring(xml[: end + 1])
-        except ET.ParseError:
-            return []
-        out = []
-        for n in root.iter("node"):
-            coords = re.findall(r"-?\d+", n.get("bounds", ""))
-            if len(coords) != 4:
-                continue
-            x1, y1, x2, y2 = map(int, coords)
-            out.append(
-                {
-                    "text": n.get("text", ""),
-                    "desc": n.get("content-desc", ""),
-                    "cls": n.get("class", ""),
-                    "pkg": n.get("package", ""),
-                    "res": n.get("resource-id", ""),
-                    "focused": n.get("focused") == "true",
-                    "checked": n.get("checked") == "true",
-                    "selected": n.get("selected") == "true",
-                    "clickable": n.get("clickable") == "true",
-                    "scrollable": n.get("scrollable") == "true",
-                    "enabled": n.get("enabled", "true") == "true",
-                    "b": (x1, y1, x2, y2),
-                    "w": max(0, x2 - x1),
-                    "h": max(0, y2 - y1),
-                    "cx": (x1 + x2) // 2,
-                    "cy": (y1 + y2) // 2,
-                }
-            )
-        return out
+        return snap_payload, nodes
 
     def find_node(self, nodes: list[dict], pattern: str, fields: tuple[str, ...] = ("text", "desc"), pkg: str | None = None):
         rx = re.compile(pattern, re.I)
@@ -195,24 +259,26 @@ class PersonaDriver:
                 return n
         return None
 
-    def dismiss_system_dialogs(self, nodes: list[dict], screen_name: str) -> list[dict]:
+    def dismiss_system_dialogs(self, nodes: list[dict], screen_name: str, prefix: str = "") -> tuple[list[dict], bool]:
+        """Dismiss emulator ANR/crash system dialogs without touching UiAutomation."""
+        dismissed_any = False
         for attempt in range(3):
             if not self.find_node(nodes, r"(isn't responding|keeps stopping)"):
-                return nodes
+                return nodes, dismissed_any
             btn = (
                 self.find_node(nodes, r"^Close app$", fields=("text",))
                 or self.find_node(nodes, r"^Wait$", fields=("text",))
                 or self.find_node(nodes, r"^OK$", fields=("text",))
             )
             if not btn:
-                return nodes
+                return nodes, dismissed_any
             self.log(f"Dismissing system dialog ({btn['text']}) on {screen_name}")
             self.adb(f"shell input tap {btn['cx']} {btn['cy']}")
+            self.record_action("dismiss_system_dialog", {"screen": screen_name, "button": btn["text"], "x": btn["cx"], "y": btn["cy"]})
+            dismissed_any = True
             time.sleep(1.5)
-            self.adb("shell uiautomator dump /sdcard/ux_dump.xml")
-            xml = self.adb("exec-out cat /sdcard/ux_dump.xml")
-            nodes = self.parse_nodes(xml)
-        return nodes
+            _, nodes, _ = self.capture_agent_device_nodes(f"{prefix or screen_name}-dismiss-{attempt}", save_json=False)
+        return nodes, dismissed_any
 
     def tap(self, node_or_xy, label: str, wait: float = 1.0) -> None:
         if isinstance(node_or_xy, dict):
@@ -264,7 +330,16 @@ class PersonaDriver:
             for n in pkg_nodes
         )
 
-        clickable_pkg = [n for n in pkg_nodes if n["clickable"] and n["enabled"]]
+        container_kinds = {"scroll-area", "group"}
+        container_suffixes = ("ScrollView", "RecyclerView", "ViewPager", "ListView")
+        clickable_pkg = [
+            n for n in pkg_nodes
+            if n.get("visible", True)
+            and n["clickable"]
+            and n["enabled"]
+            and n.get("kind") not in container_kinds
+            and not n["cls"].endswith(container_suffixes)
+        ]
         for n in clickable_pkg:
             x1, y1, x2, y2 = n["b"]
             label = (n["text"] or n["desc"] or "").strip()
@@ -349,7 +424,8 @@ class PersonaDriver:
                         )
 
         if isinstance(ad_audit_data, dict):
-            issues = ad_audit_data.get("issues") or ad_audit_data.get("findings") or []
+            data_obj = ad_audit_data.get("data") if isinstance(ad_audit_data.get("data"), dict) else ad_audit_data
+            issues = data_obj.get("findings") or data_obj.get("issues") or []
             if isinstance(issues, list):
                 for item in issues[:10]:
                     self.advisory_findings.append(
@@ -383,6 +459,9 @@ class PersonaDriver:
             self.adb("shell svc data enable")
         self.adb("logcat -c")
 
+        if self.persona["journey"] != "onboarding_and_voice_selector":
+            self.enable_and_select_ime()
+
         if self.telemetry["agent_device_available"]:
             ver = self.run_agent_device(["--version"], timeout=15)
             self.telemetry["agent_device_version"] = ver["stdout"].strip()
@@ -399,6 +478,21 @@ class PersonaDriver:
         if self.telemetry["agent_device_available"]:
             self.run_agent_device(["close"], timeout=20)
 
+    def enable_and_select_ime(self) -> str:
+        """Wait for InputMethodManager registration, then enable and select Rambler Bangla IME."""
+        ime_id = ""
+        for _ in range(10):
+            _, out, _ = self.sh(f"adb shell ime list -a -s | tr -d '\\r' | grep -m1 '^{self.pkg}/'")
+            ime_id = out.strip()
+            if ime_id:
+                break
+            time.sleep(2)
+        if ime_id:
+            self.adb(f"shell ime enable {ime_id}")
+            self.adb(f"shell ime set {ime_id}")
+            self.telemetry["ime_id"] = ime_id
+        return ime_id
+
     def launch_gboard_home(self, label: str = "gboard-home") -> list[dict]:
         self.adb(
             f"shell am start -W --activity-clear-task -n "
@@ -406,10 +500,18 @@ class PersonaDriver:
         )
         time.sleep(2.8)
         _, nodes = self.snap(label, run_ad_audit=True)
+        if self.find_node(nodes, r"^(ENABLE IN SETTINGS|SELECT INPUT METHOD)$"):
+            self.enable_and_select_ime()
+            self.adb(
+                f"shell am start -W --activity-clear-task -n "
+                f"{self.pkg}/com.google.android.libraries.inputmethod.launcher.LauncherActivity"
+            )
+            time.sleep(2.5)
+            _, nodes = self.snap(f"{label}-enabled", run_ad_audit=True)
         for idx in range(4):
             if self.find_node(nodes, r"^Languages$|^Patches$|^Voice typing$"):
                 break
-            btn = self.find_node(nodes, r"^(Done|Skip|Get started|Continue|Allow|Next)$")
+            btn = self.find_node(nodes, r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app|Only this time)$")
             if not btn:
                 break
             self.tap(btn, f"onboarding-{btn['text']}", wait=1.8)
@@ -426,25 +528,20 @@ class PersonaDriver:
         return nodes
 
     def verify_ime_inflates(self, label: str = "ime-live") -> bool:
-        ime_id = ""
-        for _ in range(10):
-            _, out, _ = self.sh(f"adb shell ime list -a -s | tr -d '\\r' | grep -m1 '^{self.pkg}/'")
-            ime_id = out.strip()
-            if ime_id:
-                break
-            time.sleep(2)
+        ime_id = self.enable_and_select_ime()
         if not ime_id:
             self.blocking_bugs.append(
                 {"type": "missing_ime_service", "screen": label, "detail": f"No IME found for {self.pkg}"}
             )
             return False
-        self.adb(f"shell ime enable {ime_id}")
-        self.adb(f"shell ime set {ime_id}")
         self.adb("shell am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact")
         for attempt in range(8):
             time.sleep(2.5)
             _, nodes = self.snap(f"{label}-field-{attempt}", run_ad_audit=(attempt == 0))
-            edits = [n for n in nodes if n["cls"].endswith("EditText") and n["pkg"] != self.pkg]
+            edits = [
+                n for n in nodes
+                if (n["cls"].endswith("EditText") or n.get("kind") == "text-field") and n["pkg"] != self.pkg
+            ]
             if edits:
                 target = self.find_node(edits, r"^first name$", fields=("text",)) or edits[0]
                 self.tap(target, "focus-contact-field", wait=1.6)
@@ -452,7 +549,7 @@ class PersonaDriver:
                 keys = {
                     val.strip().lower()
                     for n in kb_nodes
-                    if n["pkg"] == self.pkg and n["w"] > 0 and n["h"] > 0
+                    if (n["pkg"] == self.pkg or n.get("ime_window")) and n["w"] > 0 and n["h"] > 0
                     for val in (n["text"], n["desc"])
                     if val and len(val.strip()) == 1 and val.strip().lower() in QWERTY_LETTERS
                 }
@@ -473,6 +570,16 @@ class PersonaDriver:
         return False
 
     def journey_onboarding_and_voice_selector(self) -> bool:
+        self.adb(
+            f"shell am start -W --activity-clear-task -n "
+            f"{self.pkg}/com.google.android.libraries.inputmethod.launcher.LauncherActivity"
+        )
+        time.sleep(2.5)
+        _, wiz_nodes = self.snap("rafael-first-run-wizard", run_ad_audit=True)
+        self.telemetry["first_run_wizard_seen"] = bool(
+            self.find_node(wiz_nodes, r"Step 1|ENABLE IN SETTINGS|SELECT INPUT METHOD")
+        )
+        self.enable_and_select_ime()
         self.launch_gboard_home("rafael-gboard-home")
         vt_row, _ = self.scroll_find(r"^Voice typing$", "rafael-find-voice-typing", max_scrolls=4)
         if not vt_row:
@@ -593,8 +700,8 @@ class PersonaDriver:
         self.launch_rambler_hub("kamal-hub-200pct")
         for pat, label in (
             (r"Offline Voice Studio", "kamal-offline-studio"),
-            (r"Voice animations", "kamal-voice-animations"),
             (r"Floating Voice Toolbar", "kamal-floating-toolbar"),
+            (r"Voice animations", "kamal-voice-animations"),
         ):
             row, _ = self.scroll_find(pat, f"{label}-find", max_scrolls=5, pkg=self.pkg)
             if not row:
@@ -603,7 +710,7 @@ class PersonaDriver:
             self.tap(row, f"open-{label}", wait=1.5)
             self.snap(label, run_ad_audit=True)
             self.press_back()
-            self.scroll_find(r"Offline Voice Studio|Bangla & voice engine", f"{label}-back", max_scrolls=2, pkg=self.pkg)
+            self.snap(f"{label}-back", run_ad_audit=False)
 
         self.launch_gboard_home("kamal-gboard-200pct")
         patches_row, _ = self.scroll_find(r"^Patches$", "kamal-find-patches", max_scrolls=5)

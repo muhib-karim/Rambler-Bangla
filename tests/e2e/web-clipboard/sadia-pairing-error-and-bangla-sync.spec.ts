@@ -15,7 +15,7 @@ test("sadia: Desktop user recovers from wrong pairing code, sends Bangla text, c
 
   await test.step("Open Web Clipboard portal and hit the pairing code gate", async () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("Pairing code")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pairing code" })).toBeVisible();
   });
 
   await test.step("Submit a wrong pairing code and verify clear rejection feedback", async () => {
@@ -40,22 +40,22 @@ test("sadia: Desktop user recovers from wrong pairing code, sends Bangla text, c
     await page.getByRole("button", { name: "Send to phone" }).click();
 
     await expect(page.getByTestId("clipboard-thread-messages")).toContainText(sample);
-    await expect(page.getByTestId("message-status-indicator").first()).toContainText("Sent to phone endpoint");
+    await expect(page.getByTestId("message-status-indicator").first()).toHaveAttribute("aria-label", "Sent to phone endpoint");
   });
 
   await test.step("Cancel Clear All first, then confirm Clear All to restore empty state", async () => {
     await page.getByRole("button", { name: "Clear all messages" }).click();
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByTestId("clipboard-thread-messages")).toContainText("আমি ঢাকা যাচ্ছি — test 42");
 
     await page.getByRole("button", { name: "Clear all messages" }).click();
-    await page.getByRole("button", { name: "Clear" }).click();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(page.getByTestId("clipboard-thread-empty")).toBeVisible();
   });
 
   await test.step("Log out back to the pairing gate with zero uncaught errors", async () => {
     await page.getByRole("button", { name: "Log out" }).click();
-    await expect(page.getByText("Pairing code")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pairing code" })).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 });

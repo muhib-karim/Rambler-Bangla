@@ -53,7 +53,7 @@ jobs:
           else
             chmod +x gradlew
             ./gradlew --no-daemon :extensions:extension:syncExtension :extensions:calculator:syncExtension :extensions:rambler-enhancements:syncExtension :patches:buildAndroid
-            cp "$(ls -1 patches/build/libs/*.mpp | grep -v -E '-(sources|javadoc)\.mpp$' | head -n 1)" /tmp/target.mpp
+            cp "$(ls -1 patches/build/libs/*.mpp | grep -v -E -e '-(sources|javadoc)\.mpp$' | head -n 1)" /tmp/target.mpp
           fi
           ls -lh /tmp/target.mpp
 

@@ -41,7 +41,7 @@ test("nadia: Low-vision mobile user recovers from network loss at 175% zoom with
     await page.getByRole("button", { name: "Send to phone" }).click();
 
     await expect(page.getByTestId("clipboard-thread-messages")).toContainText("offline test message");
-    await expect(page.getByTestId("message-status-indicator").first()).toContainText(/Send failed|Sending to phone/i);
+    await expect(page.getByTestId("message-status-indicator").first()).toHaveAttribute("aria-label", /Send failed|Sending to phone/i);
   });
 
   await test.step("Restore network connectivity and successfully deliver a new message", async () => {
@@ -50,7 +50,7 @@ test("nadia: Low-vision mobile user recovers from network loss at 175% zoom with
     await page.getByRole("button", { name: "Send to phone" }).click();
 
     await expect(page.getByTestId("clipboard-thread-messages")).toContainText("back online বাংলা");
-    await expect(page.getByTestId("message-status-indicator").last()).toContainText("Sent to phone endpoint");
+    await expect(page.getByTestId("message-status-indicator").last()).toHaveAttribute("aria-label", "Sent to phone endpoint");
     expect(pageErrors).toEqual([]);
   });
 });
