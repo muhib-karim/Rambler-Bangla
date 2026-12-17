@@ -1512,9 +1512,11 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         val installBrandIcon = BANGLA_LITE_SCRIPT in selected || BANGLA_PHONETIC in selected
         if (installBrandIcon) copyRamblerBanglaLauncherIconAssets()
         copyRamblerVoiceDrawableAssets()
+        copyRamblerOfflineNativeAssets()
         copyRamblerMlAssets()
         document("AndroidManifest.xml").use { manifestDoc ->
             registerSettingsActivity(manifestDoc)
+            registerOfflineInferenceService(manifestDoc)
             if (installBrandIcon) applyRamblerBanglaLauncherIconManifest(manifestDoc)
             if (CUSTOM_INSTRUCTIONS in selected || PRODUCTIVITY_TOOLS in selected) ensureLauncherQueries(manifestDoc)
         }
@@ -1696,6 +1698,15 @@ private val RAMBLER_ML_ASSET_NAMES = listOf(
     "rbcs_v2.bin.gz",
 )
 
+private const val OFFLINE_NATIVE_RESOURCE_ROOT = "offline-voice-native/arm64-v8a"
+private val OFFLINE_NATIVE_ASSET_NAMES = listOf(
+    "libonnxruntime.so.gz",
+    "libsherpa-onnx-jni.so.gz",
+    "librambler_shobdo_ort.so.gz",
+)
+internal const val OFFLINE_INFERENCE_SERVICE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerOfflineInferenceService"
+internal const val OFFLINE_INFERENCE_PROCESS = ":offline_voice"
+
 context(context: ResourcePatchContext)
 private fun copyRamblerVoiceDrawableAssets() = with(context) {
     val resourcePath = "rambler-bangla/voice/drawable/ic_voice_offline_hex.xml"
@@ -1704,6 +1715,20 @@ private fun copyRamblerVoiceDrawableAssets() = with(context) {
     this["res/drawable/ic_voice_offline_hex.xml", false].apply {
         parentFile?.mkdirs()
         writeBytes(bytes)
+    }
+}
+
+context(context: ResourcePatchContext)
+private fun copyRamblerOfflineNativeAssets() = with(context) {
+    val loader = object {}.javaClass.classLoader
+    for (name in OFFLINE_NATIVE_ASSET_NAMES) {
+        val resourcePath = "$OFFLINE_NATIVE_RESOURCE_ROOT/$name"
+        val bytes = loader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+            ?: failPatch("Missing Offline Voice native payload resource: $resourcePath")
+        this["assets/rambler-offline-native/arm64-v8a/$name", false].apply {
+            parentFile?.mkdirs()
+            writeBytes(bytes)
+        }
     }
 }
 
@@ -1766,6 +1791,18 @@ internal fun registerSettingsActivity(manifestDoc: Document) {
     if (filter.childElements("category").none { it.androidAttr("name") == "android.intent.category.DEFAULT" }) {
         filter.appendElement("category", "name" to "android.intent.category.DEFAULT")
     }
+}
+
+internal fun registerOfflineInferenceService(manifestDoc: Document) {
+    val manifest = manifestDoc.documentElement
+    val application = manifest.childElements("application").firstOrNull()
+        ?: failPatch("AndroidManifest.xml is missing <application>")
+    val service = application.childElements("service").firstOrNull {
+        it.androidAttr("name") == OFFLINE_INFERENCE_SERVICE_CLASS
+    } ?: application.appendElement("service")
+    service.setAndroidAttr("name", OFFLINE_INFERENCE_SERVICE_CLASS)
+    service.setAndroidAttr("exported", "false")
+    service.setAndroidAttr("process", OFFLINE_INFERENCE_PROCESS)
 }
 
 internal fun ensureLauncherQueries(manifestDoc: Document) {

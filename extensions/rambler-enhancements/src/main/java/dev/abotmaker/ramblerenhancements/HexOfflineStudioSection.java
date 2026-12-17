@@ -216,16 +216,63 @@ final class HexOfflineStudioSection {
                 fixes.size() + " tracked correction rule(s)", "Inspect", !fixes.isEmpty(),
                 fixes.isEmpty() ? null : () -> showLearnedFixesDialog(act, fixes, safHost));
 
-        // 7. Offline Model Engine Selection & Status
+        // 7. Offline Model Engine Selection & Downloadable Catalog
         RamblerUiFactory.addSectionHeader(act, container, "On-device ASR & translation packs", pal);
         RamblerUiFactory.addSettingsRow(act, container, "Preferred ASR engine",
                 HexOfflineSettings.displayEngineName(hex.engine), "Select", true, () -> showEnginePicker(act, safHost));
-        boolean backendReady = RamblerOfflineVoiceController.getSpeechBackend() != null
-                && RamblerOfflineVoiceController.getSpeechBackend().isReady(act, hex.engine, hex.language);
-        RamblerUiFactory.addSettingsRow(act, container, "Offline runtime status",
-                backendReady ? "On-device runtime ready."
-                        : "UI & Hex pipeline ready — native sherpa-onnx / Shobdo & INT8 NMT packs install in next rollout.",
-                backendReady ? "Ready" : "Pack Pending", false, null);
+
+        RamblerOfflineVoiceController.OfflineSpeechBackend backend = RamblerOfflineVoiceController.getSpeechBackend();
+        boolean nativeSupported = RamblerDirectAsrModelManager.hasNativeRuntimeSupport(act);
+        boolean backendReady = backend != null && backend.isReady(act, hex.engine, hex.language);
+        RamblerUiFactory.addSettingsRow(act, container, "Offline runtime & :offline_voice service",
+                backendReady ? "On-device sherpa-onnx + Shobdo ORT ready. Tap to verify process."
+                        : (nativeSupported
+                        ? "Native ORT/Sherpa engine ready — download an ASR pack below."
+                        : "Native ORT/Sherpa assets unavailable in this build."),
+                backendReady ? "Ready" : (nativeSupported ? "Download Pack" : "Missing"),
+                nativeSupported,
+                !nativeSupported ? null : () -> verifyIsolatedProcessAsync(act));
+
+        RamblerDirectAsrModelManager.DownloadProgressSnapshot snap = RamblerDirectAsrModelManager.getProgressSnapshot();
+        if (snap != null && snap.inProgress) {
+            RamblerUiFactory.addSettingsRow(act, container, "Active download: " + snap.packId,
+                    snap.statusMessage, snap.percent + "%", true, () -> {
+                        RamblerDirectAsrModelManager.cancelDownload();
+                        safHost.refreshUi();
+                    });
+        }
+
+        long deviceRamMb = RamblerOfflineModelCatalog.queryDeviceTotalRamMb(act);
+        Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
+        for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerOfflineModelCatalog.getOfflineVoicePacks()) {
+            boolean installed = RamblerDirectAsrModelManager.isPackInstalled(act, pack);
+            boolean fitsRam = RamblerOfflineModelCatalog.fitsDeviceRam(pack, deviceRamMb);
+            String sizeStr = String.format(Locale.US, "%.1f MB", pack.sizeBytes / (1024.0 * 1024.0));
+            String ramNote = pack.minRamMb > 0 ? (" \u00B7 Min " + (pack.minRamMb / 1000.0) + " GB RAM") : "";
+            String summary = pack.description + " (" + sizeStr + ramNote + ")"
+                    + (fitsRam ? "" : " [Low RAM warning]");
+            String badge = installed ? "Installed" : "Get";
+            RamblerUiFactory.addSettingsRow(act, container, pack.displayName, summary, badge, true, () -> {
+                if (installed) {
+                    RamblerEnhancementsActivity.showTrackedDialog(act,
+                            new AlertDialog.Builder(act)
+                                    .setTitle("Remove offline pack?")
+                                    .setMessage("Delete " + pack.displayName + " from local storage?")
+                                    .setPositiveButton("Delete", (d, w) -> {
+                                        RamblerDirectAsrModelManager.deletePack(appCtx, pack.id);
+                                        RamblerOfflineVoiceBackendClient.getInstance().unloadIdleIfBound();
+                                        Toast.makeText(act, "Deleted " + pack.displayName, Toast.LENGTH_SHORT).show();
+                                        safHost.refreshUi();
+                                    })
+                                    .setNegativeButton("Keep", null));
+                } else {
+                    RamblerDirectAsrModelManager.downloadPackAsync(
+                            appCtx, pack, new StudioDownloadCallback(appCtx, safHost, act));
+                    Toast.makeText(act, "Downloading " + pack.displayName + "...", Toast.LENGTH_SHORT).show();
+                    safHost.refreshUi();
+                }
+            });
+        }
 
         // 8. Live Diagnostics Card
         RamblerUiFactory.addSectionHeader(act, container, "Session diagnostics & latency", pal);
@@ -335,5 +382,82 @@ final class HexOfflineStudioSection {
                             host.refreshUi();
                         })
                         .setNegativeButton("Close", null));
+    }
+
+    private static void verifyIsolatedProcessAsync(RamblerEnhancementsActivity act) {
+        Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
+        Toast.makeText(act, "Checking :offline_voice native runtime...", Toast.LENGTH_SHORT).show();
+        Thread t = new Thread(() -> {
+            String result;
+            try {
+                result = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(appCtx);
+            } catch (Throwable err) {
+                result = "Error: " + err.getMessage();
+            }
+            String display = result;
+            act.runOnUiThread(() -> {
+                if (!RamblerUiFactory.isUsable(act)) return;
+                RamblerEnhancementsActivity.showTrackedDialog(act,
+                        new AlertDialog.Builder(act)
+                                .setTitle("Offline Native Runtime Status")
+                                .setMessage(display)
+                                .setPositiveButton("OK", null));
+            });
+        }, "rambler-offline-ping");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static final class StudioDownloadCallback implements RamblerDirectAsrModelManager.DownloadCallback {
+        private final Context appCtx;
+        private final SafHost safHost;
+        private final RamblerEnhancementsActivity act;
+        private int lastBucket = -1;
+
+        StudioDownloadCallback(Context appCtx, SafHost safHost, RamblerEnhancementsActivity act) {
+            this.appCtx = appCtx;
+            this.safHost = safHost;
+            this.act = act;
+        }
+
+        @Override
+        public void onProgress(RamblerDirectAsrModelManager.DownloadProgressSnapshot snapshot) {
+            int bucket = snapshot == null ? -1 : snapshot.percent / 10;
+            if (bucket != lastBucket) {
+                lastBucket = bucket;
+                act.runOnUiThread(() -> {
+                    if (RamblerUiFactory.isUsable(act)) safHost.refreshUi();
+                });
+            }
+        }
+
+        @Override
+        public void onCompleted(
+                RamblerDirectAsrModelManager.ModelPackDescriptor pack,
+                java.io.File packDir,
+                String verifiedSha256) {
+            if (appCtx != null && pack != null) {
+                HexOfflineSettings.DiagnosticsSnapshot diag = HexOfflineSettings.readDiagnostics(appCtx);
+                if (!diag.hasData()) {
+                    HexOfflineSettings.writeString(appCtx, HexOfflineSettings.PREF_KEY_ENGINE,
+                            HexOfflineSettings.ENGINE_AUTO);
+                }
+            }
+            act.runOnUiThread(() -> {
+                if (!RamblerUiFactory.isUsable(act)) return;
+                Toast.makeText(act, "Installed " + (pack != null ? pack.displayName : "pack"),
+                        Toast.LENGTH_SHORT).show();
+                safHost.refreshUi();
+            });
+        }
+
+        @Override
+        public void onError(String packId, String message) {
+            act.runOnUiThread(() -> {
+                if (!RamblerUiFactory.isUsable(act)) return;
+                Toast.makeText(act, "Download failed: " + message, Toast.LENGTH_LONG).show();
+                safHost.refreshUi();
+            });
+        }
     }
 }
