@@ -122,6 +122,7 @@ public final class RamblerDynamicConfig {
     // 3-Way VoiceSettingsFragment & SelectorWithWidgetPreference bindings
     public static String PREF_FRAG_FIND_PREFERENCE_METHOD = "d",
             PREF_SET_SUMMARY_METHOD = "n",
+            PREF_SET_ENABLED_METHOD = "L",
             PREF_FRAGMENT_FIELD = "t",
             SELECTOR_LISTENER_FIELD = "c",
             SELECTOR_EXTRA_CLICK_METHOD = "an",

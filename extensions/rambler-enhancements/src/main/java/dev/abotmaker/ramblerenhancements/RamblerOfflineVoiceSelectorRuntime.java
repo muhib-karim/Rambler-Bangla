@@ -156,17 +156,36 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             clearPreferenceFragment(jetson);
             clearPreferenceFragment(traditional);
 
-            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
-                applyExclusiveCheckedState(jetson, traditional, offline,
-                        RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
-            } else if (RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx)) {
-                applyExclusiveCheckedState(jetson, traditional, offline,
-                        RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+            if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+                String rawMode = RamblerEnhancementsSettings.readRawVoiceTypingModeOrNull(ctx);
+                if (rawMode != null) {
+                    String trimmedRaw = rawMode.trim().toLowerCase(java.util.Locale.US);
+                    if (RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(trimmedRaw)
+                            || "hex".equals(trimmedRaw)) {
+                        RamblerEnhancementsSettings.writeVoiceTypingMode(
+                                ctx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
+                    }
+                }
+                if (RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx)) {
+                    applyExclusiveCheckedState(jetson, traditional, offline,
+                            RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+                } else {
+                    setTwoStateChecked(offline, false);
+                }
+                disableOfflinePreferenceComingSoon(offline);
             } else {
-                // Fresh install: preserve stock VoiceSettingsFragment.aJ() state on Rambler+ / Standard.
-                setTwoStateChecked(offline, false);
+                if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                    applyExclusiveCheckedState(jetson, traditional, offline,
+                            RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
+                } else if (RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx)) {
+                    applyExclusiveCheckedState(jetson, traditional, offline,
+                            RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+                } else {
+                    // Fresh install: preserve stock VoiceSettingsFragment.aJ() state on Rambler+ / Standard.
+                    setTwoStateChecked(offline, false);
+                }
+                updateOfflineSummary(ctx, offline);
             }
-            updateOfflineSummary(ctx, offline);
 
             if (wrapListeners) {
                 wrapSelectorListener(jetson, () -> onModeSelected(
@@ -179,7 +198,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                         RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
                 wrapGearClickListener(fragment, uiCtx, ctx, traditional, jetson, traditional, offline,
                         RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
-                installOfflineSelectorAndGear(fragment, uiCtx, ctx, jetson, traditional, offline);
+                if (RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+                    installOfflineSelectorAndGear(fragment, uiCtx, ctx, jetson, traditional, offline);
+                }
             }
 
             scheduleVoiceSettingsA11yPolish(fragment, uiCtx);
@@ -215,6 +236,10 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     private static void updateOfflineSummary(Context ctx, Object offlinePref) {
+        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+            setPreferenceSummary(offlinePref, "Coming soon \u2014 on-device voice typing");
+            return;
+        }
         try {
             HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(ctx);
             String tStatus = RamblerVoiceTranslateSettings.snapshot(ctx).enabled
@@ -222,15 +247,69 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                     : "";
             String summary = "On-device Hex \u00D7 Humming \u00D7 Shobdo \u00B7 "
                     + HexOfflineSettings.displayStyleName(hex.style) + tStatus;
+            setPreferenceSummary(offlinePref, summary);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void setPreferenceSummary(Object pref, CharSequence summary) {
+        if (pref == null) return;
+        try {
             Method setSummary = findMethod(
-                    offlinePref.getClass(), RamblerDynamicConfig.PREF_SET_SUMMARY_METHOD, CharSequence.class);
+                    pref.getClass(), RamblerDynamicConfig.PREF_SET_SUMMARY_METHOD, CharSequence.class);
             if (setSummary == null) {
-                setSummary = findMethod(offlinePref.getClass(), "setSummary", CharSequence.class);
+                setSummary = findMethod(pref.getClass(), "setSummary", CharSequence.class);
             }
             if (setSummary != null) {
-                setSummary.invoke(offlinePref, summary);
+                setSummary.invoke(pref, summary);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void setPreferenceEnabled(Object pref, boolean enabled) {
+        if (pref == null) return;
+        try {
+            Method setEn = findMethod(
+                    pref.getClass(), RamblerDynamicConfig.PREF_SET_ENABLED_METHOD, boolean.class);
+            if (setEn == null) {
+                setEn = findMethod(pref.getClass(), "setEnabled", boolean.class);
+            }
+            if (setEn != null) {
+                setEn.invoke(pref, enabled);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void disableOfflinePreferenceComingSoon(Object offline) {
+        if (offline == null) return;
+        setTwoStateChecked(offline, false);
+        try {
+            Field listenerField = findSingleAbstractVoidField(offline);
+            if (listenerField != null) {
+                listenerField.setAccessible(true);
+                listenerField.set(offline, null);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Method setClick = findMethodByParamCountAndInterface(offline.getClass(), "setOnPreferenceClickListener");
+            if (setClick != null) {
+                setClick.invoke(offline, (Object) null);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Method an = findMethod(
+                    offline.getClass(), RamblerDynamicConfig.SELECTOR_EXTRA_CLICK_METHOD, View.OnClickListener.class);
+            if (an == null) {
+                an = findMethod(offline.getClass(), "setExtraWidgetOnClickListener", View.OnClickListener.class);
+            }
+            if (an != null) {
+                an.invoke(offline, (Object) null);
+            } else {
+                Field gearField = findGearClickListenerField(offline);
+                if (gearField != null) gearField.set(offline, null);
+            }
+        } catch (Throwable ignored) {}
+        setPreferenceSummary(offline, "Coming soon \u2014 on-device voice typing");
+        setPreferenceEnabled(offline, false);
     }
 
     private static void installOfflineSelectorAndGear(
@@ -742,6 +821,15 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             }
         }
         if (rowRoot == null || TextUtils.isEmpty(titleText)) return;
+
+        if (!rb.isEnabled()) {
+            if (rb.isClickable()) rb.setClickable(false);
+            if (rb.isFocusable()) rb.setFocusable(false);
+            if (rb.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) {
+                rb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
+            return;
+        }
 
         if (!TextUtils.equals(rowRoot.getContentDescription(), titleText)) {
             rowRoot.setContentDescription(titleText);

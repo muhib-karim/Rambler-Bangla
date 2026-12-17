@@ -355,6 +355,37 @@ final class RamblerUiFactory {
         return card;
     }
 
+    /** Renders a visibly grayed-out, non-clickable settings row (e.g. "Coming soon" features). */
+    static LinearLayout addDisabledRow(
+            Context ctx, LinearLayout container, String title, String summary, String badgeValue) {
+        RamblerWaveformDialogs.Palette pal = palette(ctx);
+        LinearLayout card = card(ctx, 16, 13, false);
+        card.setEnabled(false);
+        card.setClickable(false);
+        card.setFocusable(false);
+        card.setAlpha(0.50f);
+
+        LinearLayout topLine = rowCenter(ctx);
+        TextView titleView = text(ctx, title, 15f, pal.secondary, true);
+        titleView.setEnabled(false);
+        topLine.addView(titleView, weight1());
+        if (badgeValue != null && !badgeValue.isEmpty()) {
+            TextView pill = text(ctx, badgeValue, 11.5f, pal.secondary, true);
+            pill.setEnabled(false);
+            pill.setPadding(dp(ctx, 9), dp(ctx, 3), dp(ctx, 9), dp(ctx, 3));
+            pill.setBackground(roundedBg(ctx, Color.TRANSPARENT, 99, 1, pal.stroke));
+            topLine.addView(pill, wrap(ctx, 10, 0));
+        }
+        card.addView(topLine);
+        if (summary != null && !summary.isEmpty()) {
+            TextView summaryView = text(ctx, summary, 13f, pal.secondary, false);
+            summaryView.setEnabled(false);
+            card.addView(summaryView, matchWrap(ctx, 4, 0));
+        }
+        container.addView(card, matchWrap(ctx, 0, 9));
+        return card;
+    }
+
     static LinearLayout addToggleRow(
             Context ctx, LinearLayout container, String title, String tagBadge,
             String summary, boolean initialChecked, Consumer<Boolean> onToggle) {

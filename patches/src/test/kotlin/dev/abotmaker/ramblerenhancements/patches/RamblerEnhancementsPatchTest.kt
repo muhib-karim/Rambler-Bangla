@@ -236,7 +236,10 @@ class RamblerEnhancementsPatchTest {
         assertEquals(3, selectors.length)
         val keys = (0 until selectors.length).map { (selectors.item(it) as org.w3c.dom.Element).androidAttr("key") }
         assertEquals(listOf("dictation_type_jetson", "dictation_type_traditional", "dictation_type_offline"), keys)
-        assertEquals("@drawable/ic_voice_offline_hex", (selectors.item(2) as org.w3c.dom.Element).androidAttr("icon"))
+        val offlineEl = selectors.item(2) as org.w3c.dom.Element
+        assertEquals("@drawable/ic_voice_offline_hex", offlineEl.androidAttr("icon"))
+        assertEquals("false", offlineEl.androidAttr("enabled"))
+        assertEquals("false", offlineEl.androidAttr("selectable"))
     }
 
     @Test

@@ -54,7 +54,10 @@ public final class HexInlineMenuView {
     }
 
     public static boolean show(InputMethodService service, Runnable onConfigUpdated) {
-        if (service == null) return false;
+        if (service == null || !RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+            dismiss();
+            return false;
+        }
         try {
             Dialog d = service.getWindow();
             Window w = d == null ? null : d.getWindow();
@@ -106,7 +109,6 @@ public final class HexInlineMenuView {
         Context ctx = service;
         HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(ctx);
         HexOfflineSettings.DiagnosticsSnapshot diag = HexOfflineSettings.readDiagnostics(ctx);
-        String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(ctx);
 
         // Header: Hex menu | Done
         LinearLayout header = RamblerUiFactory.rowCenter(ctx);
@@ -131,30 +133,8 @@ public final class HexInlineMenuView {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         root.addView(scroll, scrollLp);
 
-        // 1. Voice Typing 3-Way Switcher
-        body.addView(sectionLabel(ctx, "Voice Typing Mode", pal));
-        LinearLayout modeRow = RamblerUiFactory.rowCenter(ctx);
-        addModeChip(ctx, modeRow, "Offline \u2B21", RamblerEnhancementsSettings.VOICE_MODE_OFFLINE, activeMode, pal, () -> {
-            RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
-            RamblerVoiceTranslateRuntime.notifySettingsChanged();
-            if (onConfigUpdated != null) onConfigUpdated.run();
-            renderMenu(service, root, pal, onConfigUpdated);
-        });
-        addModeChip(ctx, modeRow, "Rambler+", RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS, activeMode, pal, () -> {
-            RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
-            RamblerVoiceTranslateRuntime.notifySettingsChanged();
-            dismiss();
-            RamblerOfflineVoiceController.cancelActive();
-        });
-        addModeChip(ctx, modeRow, "Standard", RamblerEnhancementsSettings.VOICE_MODE_STANDARD, activeMode, pal, () -> {
-            RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
-            RamblerVoiceTranslateRuntime.notifySettingsChanged();
-            dismiss();
-            RamblerOfflineVoiceController.cancelActive();
-        });
-        body.addView(modeRow, RamblerUiFactory.matchWrap(ctx, 0, 10));
-
-        // 2. Writing Style
+        // Writing Style (mode switching lives cleanly in Settings -> Voice typing)
+        body.addView(sectionLabel(ctx, "Writing Style", pal));
         body.addView(sectionLabel(ctx, "Writing Style", pal));
         HorizontalScrollView styleScroll = new HorizontalScrollView(ctx);
         styleScroll.setHorizontalScrollBarEnabled(false);
@@ -268,14 +248,6 @@ public final class HexInlineMenuView {
             try { ctx.startActivity(intent); } catch (Throwable ignored) {}
         });
         body.addView(studioBtn, RamblerUiFactory.matchWrap());
-    }
-
-    private static void addModeChip(
-            Context ctx, LinearLayout row, String label, String modeId, String activeMode,
-            RamblerKeyboardThemeSampler.KeyboardPalette pal, Runnable onClick) {
-        TextView tv = makeChip(ctx, label, modeId.equals(activeMode), pal);
-        tv.setOnClickListener(v -> onClick.run());
-        row.addView(tv, RamblerUiFactory.weight1(ctx, 0, 6));
     }
 
     private static void addToggleChip(
