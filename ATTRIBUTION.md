@@ -64,6 +64,10 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   pure-Java BZip2 decompressor for streaming `.tar.bz2` sherpa-onnx model pack installation.
 - **NVIDIA Parakeet, Alibaba SenseVoice & OpenAI Whisper** (`CC-BY-4.0` / `Apache-2.0` / `MIT`) —
   user-initiated downloadable on-device speech model weights verified by SHA-256 checksum.
+- **Helsinki-NLP OPUS-MT & `shhossain/opus-mt-en-to-bn`** (`Helsinki-NLP/opus-mt-bn-en`,
+  `Helsinki-NLP/opus-mt-mul-en`, `Helsinki-NLP/opus-mt-en-mul`, `shhossain/opus-mt-en-to-bn` —
+  **Apache License 2.0**) — user-initiated downloadable INT8 ONNX offline translation packs verified
+  by SHA-256 checksum in `Offline Voice Studio`.
 - **QuickJS / QuickJS-NG** (Fabrice Bellard, Charlie Gordon, QuickJS-NG contributors) —
   https://github.com/quickjs-ng/quickjs — **MIT License**.
   Native JavaScript engine (`libgboardpatches_quickjs.so`, QuickJS-NG v0.18.0) used by `Snippets & Scripts`

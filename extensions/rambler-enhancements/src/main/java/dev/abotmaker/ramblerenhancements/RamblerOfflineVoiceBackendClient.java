@@ -12,15 +12,19 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.IBinder;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Default {@link RamblerOfflineVoiceController.OfflineSpeechBackend} communicating with
+ * Default {@link RamblerOfflineVoiceController.OfflineSpeechBackend} and
+ * {@link RamblerVoiceTranslateEngine.OfflineTranslatorBackend} communicating with
  * {@link RamblerOfflineInferenceService} in the isolated {@code :offline_voice} process.
  */
-public final class RamblerOfflineVoiceBackendClient implements RamblerOfflineVoiceController.OfflineSpeechBackend {
+public final class RamblerOfflineVoiceBackendClient
+        implements RamblerOfflineVoiceController.OfflineSpeechBackend,
+        RamblerVoiceTranslateEngine.OfflineTranslatorBackend {
     private static final RamblerOfflineVoiceBackendClient INSTANCE = new RamblerOfflineVoiceBackendClient();
     private static final long BIND_TIMEOUT_MS = 5_000L;
 
@@ -83,6 +87,40 @@ public final class RamblerOfflineVoiceBackendClient implements RamblerOfflineVoi
         if (binder != null && binder.isBinderAlive()) {
             try { RamblerOfflineIpc.unloadIdle(binder); } catch (Throwable ignored) {}
         }
+    }
+
+    @Override
+    public boolean isPairSupported(Context ctx, String sourceLang, String targetLang) {
+        if (ctx == null || !RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) {
+            return false;
+        }
+        return !RamblerOfflineModelCatalog.resolveTranslationPlan(ctx, sourceLang, targetLang, null).isEmpty();
+    }
+
+    @Override
+    public String translate(Context ctx, String text, String sourceLang, String targetLang) throws Exception {
+        if (ctx == null || text == null || text.trim().isEmpty()) return "";
+        List<RamblerOfflineModelCatalog.TranslationHop> plan =
+                RamblerOfflineModelCatalog.resolveTranslationPlan(ctx, sourceLang, targetLang, text);
+        if (plan.isEmpty()) {
+            throw new IllegalStateException("Offline NMT pack not installed for " + sourceLang + " -> " + targetLang);
+        }
+        IBinder binder = ensureBound(ctx);
+        String current = text.trim();
+        for (int i = 0; i < plan.size(); i++) {
+            RamblerOfflineModelCatalog.TranslationHop hop = plan.get(i);
+            if (binder == null) {
+                RamblerOfflineInferenceService fallback = new RamblerOfflineInferenceService();
+                current = fallback.onTranslateOffline(hop.packId, current, hop.sourceLang, hop.targetLang);
+            } else {
+                current = RamblerOfflineIpc.translateOffline(binder, hop.packId, current, hop.sourceLang, hop.targetLang);
+            }
+            if (current == null || current.trim().isEmpty()) {
+                return "";
+            }
+            current = current.trim();
+        }
+        return current;
     }
 
     private String executeTranscription(

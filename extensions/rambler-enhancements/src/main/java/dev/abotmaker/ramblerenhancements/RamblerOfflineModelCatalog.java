@@ -33,6 +33,10 @@ public final class RamblerOfflineModelCatalog {
     public static final String PACK_SENSEVOICE = "sensevoice-multi-int8";
     public static final String PACK_WHISPER_TINY = "whisper-tiny-multi-int8";
     public static final String PACK_WHISPER_BASE = "whisper-base-multi-int8";
+    public static final String PACK_NMT_BN_EN = "nmt-bn-en-int8";
+    public static final String PACK_NMT_EN_BN = "nmt-en-bn-int8";
+    public static final String PACK_NMT_MUL_EN = "nmt-mul-en-int8";
+    public static final String PACK_NMT_EN_MUL = "nmt-en-mul-int8";
 
     public static final String ENGINE_TYPE_VAD = "silero_vad_onnx";
     public static final String ENGINE_TYPE_SHOBDO_EAR = "shobdo_ear_ort";
@@ -47,6 +51,28 @@ public final class RamblerOfflineModelCatalog {
             "https://github.com/muhib-karim/shobdo/releases/download/v2.0.0/";
     private static final String SHERPA_ASR_BASE =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/";
+    private static final String NMT_V1_BASE =
+            "https://github.com/muhib-karim/Rambler-Bangla/releases/download/offline-nmt-models-v1/";
+
+    /** Verified target ISO-639-1 codes supported directly by {@link #PACK_NMT_EN_MUL} via {@code >>iso3<<} prefix tokens. */
+    public static final java.util.Set<String> EN_MUL_SUPPORTED_TARGETS = Collections.unmodifiableSet(
+            new java.util.HashSet<>(Arrays.asList(
+                    "af", "ar", "bn", "ca", "cs", "da", "de", "el", "es", "fa", "fi", "fr",
+                    "gu", "he", "hi", "hu", "id", "it", "ja", "mr", "ms", "nl", "no", "pa",
+                    "pl", "pt", "ro", "ru", "si", "sv", "ta", "te", "th", "tr", "uk", "ur",
+                    "vi", "zh")));
+
+    public static final class TranslationHop {
+        public final String packId;
+        public final String sourceLang;
+        public final String targetLang;
+
+        public TranslationHop(String packId, String sourceLang, String targetLang) {
+            this.packId = packId;
+            this.sourceLang = sourceLang;
+            this.targetLang = targetLang;
+        }
+    }
 
     private static final List<RamblerDirectAsrModelManager.ModelPackDescriptor> OFFLINE_PACKS =
             Collections.unmodifiableList(Arrays.asList(
@@ -193,16 +219,82 @@ public final class RamblerOfflineModelCatalog {
                             320,
                             "Higher-accuracy 99-language INT8 Whisper pack for global multilingual dictation.")));
 
+    private static final List<RamblerDirectAsrModelManager.ModelPackDescriptor> OFFLINE_TRANSLATE_PACKS =
+            Collections.unmodifiableList(Arrays.asList(
+                    new RamblerDirectAsrModelManager.ModelPackDescriptor(
+                            PACK_NMT_BN_EN,
+                            "Offline NMT: Bangla -> English (INT8)",
+                            ENGINE_TYPE_ONNX_NMT,
+                            176_610_900L,
+                            NMT_V1_BASE + "rambler-nmt-bn-en-int8.zip",
+                            "57046637ba004c0ec927aef843ec2c170524ed683c16625032f7cd38f06160f4",
+                            Arrays.asList("encoder_int8.onnx", "decoder_int8.onnx", "tokenizer.json", "meta.json"),
+                            null,
+                            1500,
+                            160,
+                            "Apache-2.0 Helsinki-NLP OPUS-MT INT8 ONNX model translating Bangla -> English offline."),
+                    new RamblerDirectAsrModelManager.ModelPackDescriptor(
+                            PACK_NMT_EN_BN,
+                            "Offline NMT: English -> Bangla (INT8)",
+                            ENGINE_TYPE_ONNX_NMT,
+                            172_396_005L,
+                            NMT_V1_BASE + "rambler-nmt-en-bn-int8.zip",
+                            "7b27424f753e56f45c953dad8d9fc7acfcee4232a456d768ce017ad7798faef2",
+                            Arrays.asList("encoder_int8.onnx", "decoder_int8.onnx", "tokenizer.json", "meta.json"),
+                            null,
+                            1500,
+                            160,
+                            "Apache-2.0 OPUS-MT INT8 ONNX model translating English -> natural Bangla offline."),
+                    new RamblerDirectAsrModelManager.ModelPackDescriptor(
+                            PACK_NMT_MUL_EN,
+                            "Offline NMT: Multilingual -> English (INT8)",
+                            ENGINE_TYPE_ONNX_NMT,
+                            168_593_566L,
+                            NMT_V1_BASE + "rambler-nmt-mul-en-int8.zip",
+                            "3d289751f9e58e35d5f55521107dd5232a29bc3ec63a51e8693a894f3518519c",
+                            Arrays.asList("encoder_int8.onnx", "decoder_int8.onnx", "tokenizer.json", "meta.json"),
+                            null,
+                            1500,
+                            160,
+                            "Apache-2.0 Helsinki-NLP mul->en INT8 ONNX pack (ES, FR, DE, AR, HI, BN, JA, ZH + more -> EN)."),
+                    new RamblerDirectAsrModelManager.ModelPackDescriptor(
+                            PACK_NMT_EN_MUL,
+                            "Offline NMT: English -> 38 Languages (INT8)",
+                            ENGINE_TYPE_ONNX_NMT,
+                            169_177_288L,
+                            NMT_V1_BASE + "rambler-nmt-en-mul-int8.zip",
+                            "96ec5bb845cb874ca90ca1a68ff22b6a88acc67726bdb810b7990800459a8af2",
+                            Arrays.asList("encoder_int8.onnx", "decoder_int8.onnx", "tokenizer.json", "meta.json"),
+                            null,
+                            1500,
+                            160,
+                            "Apache-2.0 Helsinki-NLP en->mul INT8 ONNX pack covering 38 target languages + English pivot.")));
+
     private RamblerOfflineModelCatalog() {}
 
     public static List<RamblerDirectAsrModelManager.ModelPackDescriptor> getOfflineVoicePacks() {
         return OFFLINE_PACKS;
     }
 
+    public static List<RamblerDirectAsrModelManager.ModelPackDescriptor> getOfflineTranslatePacks() {
+        return OFFLINE_TRANSLATE_PACKS;
+    }
+
+    public static List<RamblerDirectAsrModelManager.ModelPackDescriptor> getAllOfflinePacks() {
+        java.util.ArrayList<RamblerDirectAsrModelManager.ModelPackDescriptor> all =
+                new java.util.ArrayList<>(OFFLINE_PACKS.size() + OFFLINE_TRANSLATE_PACKS.size());
+        all.addAll(OFFLINE_PACKS);
+        all.addAll(OFFLINE_TRANSLATE_PACKS);
+        return Collections.unmodifiableList(all);
+    }
+
     public static RamblerDirectAsrModelManager.ModelPackDescriptor findPack(String id) {
         if (id == null) return null;
         String needle = id.trim();
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : OFFLINE_PACKS) {
+            if (p.id.equals(needle)) return p;
+        }
+        for (RamblerDirectAsrModelManager.ModelPackDescriptor p : OFFLINE_TRANSLATE_PACKS) {
             if (p.id.equals(needle)) return p;
         }
         return null;
@@ -293,6 +385,135 @@ public final class RamblerOfflineModelCatalog {
             if (pack != null && RamblerDirectAsrModelManager.isPackInstalled(ctx, pack)) {
                 return pack;
             }
+        }
+        return null;
+    }
+
+    /**
+     * Resolves a 1-hop direct or 2-hop English-pivot offline NMT execution plan using installed
+     * packs, or an empty list if required packs are absent or target language is unsupported.
+     */
+    public static List<TranslationHop> resolveTranslationPlan(
+            Context ctx, String sourceLang, String targetLang, String sampleText) {
+        if (ctx == null) return Collections.emptyList();
+        java.util.Set<String> installed = new java.util.HashSet<>();
+        for (RamblerDirectAsrModelManager.ModelPackDescriptor p : OFFLINE_TRANSLATE_PACKS) {
+            if (RamblerDirectAsrModelManager.isPackInstalled(ctx, p)) {
+                installed.add(p.id);
+            }
+        }
+        return resolveTranslationPlanFromInstalled(installed, sourceLang, targetLang, sampleText);
+    }
+
+    static List<TranslationHop> resolveTranslationPlanFromInstalled(
+            java.util.Set<String> installedIds, String sourceLang, String targetLang, String sampleText) {
+        if (installedIds == null || installedIds.isEmpty()) return Collections.emptyList();
+        String src = RamblerVoiceTranslateSettings.normalizeSourceCode(sourceLang);
+        String dst = RamblerVoiceTranslateSettings.normalizeTargetCode(targetLang);
+        if (src.equals(dst)) return Collections.emptyList();
+
+        if ("auto".equals(src) && sampleText != null && !sampleText.trim().isEmpty()) {
+            String detected = RamblerVoiceTranslateEngine.detectScriptHeuristic(sampleText);
+            if (detected != null) {
+                if (detected.equals(dst)) return Collections.emptyList();
+                src = detected;
+            }
+        }
+
+        if ("en".equals(dst)) {
+            String toEnPack = resolveSourceToEnPack(installedIds, src);
+            if (toEnPack == null) return Collections.emptyList();
+            return Collections.singletonList(new TranslationHop(toEnPack, src, "en"));
+        }
+
+        if ("en".equals(src)) {
+            String fromEnPack = resolveEnToTargetPack(installedIds, dst);
+            if (fromEnPack == null) return Collections.emptyList();
+            return Collections.singletonList(new TranslationHop(fromEnPack, "en", dst));
+        }
+
+        if ("auto".equals(src)) {
+            // Auto without explicit text (e.g. readiness pre-check) or undetected Latin script:
+            // allow if direct en->dst exists (for spoken English) or 2-hop mul->en->dst exists.
+            String fromEnPack = resolveEnToTargetPack(installedIds, dst);
+            if (fromEnPack == null) return Collections.emptyList();
+            if (sampleText == null || sampleText.trim().isEmpty()) {
+                return Collections.singletonList(new TranslationHop(fromEnPack, "en", dst));
+            }
+            if (installedIds.contains(PACK_NMT_MUL_EN)) {
+                return Arrays.asList(
+                        new TranslationHop(PACK_NMT_MUL_EN, "auto", "en"),
+                        new TranslationHop(fromEnPack, "en", dst));
+            }
+            return Collections.singletonList(new TranslationHop(fromEnPack, "en", dst));
+        }
+
+        // 2-hop English pivot: src -> en -> dst
+        String hop1 = resolveSourceToEnPack(installedIds, src);
+        String hop2 = resolveEnToTargetPack(installedIds, dst);
+        if (hop1 == null || hop2 == null) return Collections.emptyList();
+        return Arrays.asList(
+                new TranslationHop(hop1, src, "en"),
+                new TranslationHop(hop2, "en", dst));
+    }
+
+    public static List<RamblerDirectAsrModelManager.ModelPackDescriptor> recommendedTranslatePacksFor(
+            String sourceLang, String targetLang) {
+        String src = RamblerVoiceTranslateSettings.normalizeSourceCode(sourceLang);
+        String dst = RamblerVoiceTranslateSettings.normalizeTargetCode(targetLang);
+        if (src.equals(dst)) return Collections.emptyList();
+        java.util.ArrayList<RamblerDirectAsrModelManager.ModelPackDescriptor> out = new java.util.ArrayList<>(2);
+        if ("en".equals(dst)) {
+            RamblerDirectAsrModelManager.ModelPackDescriptor p =
+                    findPack("bn".equals(src) ? PACK_NMT_BN_EN : PACK_NMT_MUL_EN);
+            if (p != null) out.add(p);
+            return out;
+        }
+        if ("en".equals(src) || "auto".equals(src)) {
+            if (!"en".equals(src) && !"bn".equals(dst)) {
+                RamblerDirectAsrModelManager.ModelPackDescriptor p1 = findPack(PACK_NMT_MUL_EN);
+                if (p1 != null) out.add(p1);
+            }
+            if ("bn".equals(dst)) {
+                RamblerDirectAsrModelManager.ModelPackDescriptor p = findPack(PACK_NMT_EN_BN);
+                if (p != null) out.add(p);
+            } else if (EN_MUL_SUPPORTED_TARGETS.contains(dst)) {
+                RamblerDirectAsrModelManager.ModelPackDescriptor p = findPack(PACK_NMT_EN_MUL);
+                if (p != null) out.add(p);
+            }
+            return out;
+        }
+        RamblerDirectAsrModelManager.ModelPackDescriptor hop1 =
+                findPack("bn".equals(src) ? PACK_NMT_BN_EN : PACK_NMT_MUL_EN);
+        RamblerDirectAsrModelManager.ModelPackDescriptor hop2 =
+                "bn".equals(dst) ? findPack(PACK_NMT_EN_BN)
+                        : (EN_MUL_SUPPORTED_TARGETS.contains(dst) ? findPack(PACK_NMT_EN_MUL) : null);
+        if (hop1 != null && hop2 != null) {
+            out.add(hop1);
+            out.add(hop2);
+        }
+        return out;
+    }
+
+    private static String resolveSourceToEnPack(java.util.Set<String> installedIds, String src) {
+        if ("bn".equals(src)) {
+            if (installedIds.contains(PACK_NMT_BN_EN)) return PACK_NMT_BN_EN;
+            return installedIds.contains(PACK_NMT_MUL_EN) ? PACK_NMT_MUL_EN : null;
+        }
+        if ("auto".equals(src)) {
+            if (installedIds.contains(PACK_NMT_MUL_EN)) return PACK_NMT_MUL_EN;
+            return installedIds.contains(PACK_NMT_BN_EN) ? PACK_NMT_BN_EN : null;
+        }
+        return installedIds.contains(PACK_NMT_MUL_EN) ? PACK_NMT_MUL_EN : null;
+    }
+
+    private static String resolveEnToTargetPack(java.util.Set<String> installedIds, String dst) {
+        if ("bn".equals(dst)) {
+            if (installedIds.contains(PACK_NMT_EN_BN)) return PACK_NMT_EN_BN;
+            return installedIds.contains(PACK_NMT_EN_MUL) ? PACK_NMT_EN_MUL : null;
+        }
+        if (EN_MUL_SUPPORTED_TARGETS.contains(dst) && installedIds.contains(PACK_NMT_EN_MUL)) {
+            return PACK_NMT_EN_MUL;
         }
         return null;
     }
