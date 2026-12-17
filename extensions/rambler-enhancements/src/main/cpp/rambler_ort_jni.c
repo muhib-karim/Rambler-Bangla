@@ -468,9 +468,24 @@ Java_dev_abotmaker_ramblerenhancements_RamblerOrtBridge_nativeRun(
         ONNXTensorElementDataType out_type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
         size_t ndims = 0u;
         size_t elem_count = 0u;
-        g_api->GetTensorElementType(info, &out_type);
-        g_api->GetDimensionsCount(info, &ndims);
-        g_api->GetTensorShapeElementCount(info, &elem_count);
+        st = g_api->GetTensorElementType(info, &out_type);
+        if (check_ort_status(env, g_api, st, "GetTensorElementType") != 0) {
+            g_api->ReleaseTensorTypeAndShapeInfo(info);
+            result = NULL;
+            goto cleanup;
+        }
+        st = g_api->GetDimensionsCount(info, &ndims);
+        if (check_ort_status(env, g_api, st, "GetDimensionsCount") != 0) {
+            g_api->ReleaseTensorTypeAndShapeInfo(info);
+            result = NULL;
+            goto cleanup;
+        }
+        st = g_api->GetTensorShapeElementCount(info, &elem_count);
+        if (check_ort_status(env, g_api, st, "GetTensorShapeElementCount") != 0) {
+            g_api->ReleaseTensorTypeAndShapeInfo(info);
+            result = NULL;
+            goto cleanup;
+        }
 
         if (out_types_out != NULL && (*env)->GetArrayLength(env, out_types_out) > o) {
             jint t_val = (jint)out_type;
@@ -480,7 +495,12 @@ Java_dev_abotmaker_ramblerenhancements_RamblerOrtBridge_nativeRun(
         if (ndims > 0u && ndims <= 16u && out_shapes_out != NULL
                 && (*env)->GetArrayLength(env, out_shapes_out) > o) {
             int64_t dims[16];
-            g_api->GetDimensions(info, dims, ndims);
+            st = g_api->GetDimensions(info, dims, ndims);
+            if (check_ort_status(env, g_api, st, "GetDimensions") != 0) {
+                g_api->ReleaseTensorTypeAndShapeInfo(info);
+                result = NULL;
+                goto cleanup;
+            }
             jlongArray jdims = (*env)->NewLongArray(env, (jsize)ndims);
             if (jdims != NULL) {
                 jlong jtmp[16];

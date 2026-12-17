@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.ZipInputStream
@@ -106,7 +107,7 @@ fun findNdkClang(sdkRoot: File?, localPropsFile: File?): File {
     val candidates = mutableListOf<File>()
     var localSdkDir: File? = null
     if (localPropsFile != null && localPropsFile.isFile) {
-        val props = java.util.Properties()
+        val props = Properties()
         localPropsFile.inputStream().use { props.load(it) }
         props.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
         props.getProperty("sdk.dir")?.takeIf { it.isNotBlank() }?.let { localSdkDir = File(it) }
