@@ -1415,11 +1415,12 @@ public final class RamblerEnhancementsActivity extends Activity {
             View swatch = new View(this);
             swatch.setBackground(RamblerWaveformDialogs.colorBadgeDrawable(this, colorSwatchValue, isProcessingSlot, false));
             LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(14), dp(14));
-            swLp.rightMargin = dp(6);
+            swLp.setMarginEnd(dp(6));
             top.addView(swatch, swLp);
         }
         top.addView(RamblerUiFactory.text(this, eyebrow, 11f, pal.secondary, true), RamblerUiFactory.weight1());
-        top.addView(RamblerUiFactory.text(this, "\u203a", 14f, enabled ? pal.accent : pal.secondary, true));
+        boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        top.addView(RamblerUiFactory.text(this, rtl ? "\u2039" : "\u203a", 14f, enabled ? pal.accent : pal.secondary, true));
         card.addView(top);
         card.addView(RamblerUiFactory.text(this, valueText, 13.5f, pal.primary, true), RamblerUiFactory.matchWrap(this, 3, 0));
         return card;
@@ -1595,7 +1596,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         sw.setShape(GradientDrawable.OVAL);
         swatch.setBackground(sw);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        swLp.rightMargin = dp(7);
+        swLp.setMarginEnd(dp(7));
         topRow.addView(swatch, swLp);
         topRow.addView(RamblerUiFactory.text(this, pack.label, 13.5f, pal.primary, true), RamblerUiFactory.weight1());
         if (selected) topRow.addView(RamblerUiFactory.text(this, "\u2713", 13f, pack.accent, true));

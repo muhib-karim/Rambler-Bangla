@@ -288,7 +288,6 @@ internal data class PerAppAutocorrectTargets(
 
 internal data class OfflineVoiceTargets(
     val voiceSettingsInitMethod: MutableMethod?,
-    val voiceSettingsSyncMethod: MutableMethod?,
     val voiceInputEventMethod: MutableMethod?,
     val agenticEventMethod: MutableMethod?,
     val latinImeClass: MutableClass?,
@@ -298,6 +297,12 @@ internal data class OfflineVoiceTargets(
     val tokenPartialField: String,
     val eventKeyDataField: String,
     val keyDataCodeField: String,
+    val prefFragFindPreferenceMethod: String = "d",
+    val prefSetSummaryMethod: String = "n",
+    val prefFragmentField: String = "t",
+    val selectorListenerField: String = "c",
+    val selectorExtraClickMethod: String = "an",
+    val twoStateSetCheckedMethod: String = "k",
 )
 
 internal object RamblerDynamicResolver {
@@ -2209,10 +2214,12 @@ internal object RamblerDynamicResolver {
     fun resolveOfflineVoiceTargets(context: BytecodePatchContext): OfflineVoiceTargets {
         val dex = dexIndex(context)
 
-        // 1. VoiceSettingsFragment (aJ()V initializer & g()V radio sync) — never wraps aC/ac/f/aE.
+        // 1. VoiceSettingsFragment (aJ()V initializer) — never wraps aC/ac/f/aE.
         val voiceSettingsType = "Lcom/google/android/apps/inputmethod/latin/preference/VoiceSettingsFragment;"
+        val twoStatePrefType = "Landroidx/preference/TwoStatePreference;"
         val selectorPrefType = "Lcom/android/settingslib/widget/SelectorWithWidgetPreference;"
         val customSelectorType = "Lcom/google/android/libraries/inputmethod/preferencewidgets/CustomSelectorWithWidgetPreference;"
+        val viewOnClickListenerType = "Landroid/view/View\$OnClickListener;"
         val voiceSettingsDef = dex.byType[voiceSettingsType]
         val voiceSettingsMutable = if (voiceSettingsDef != null) context.mutableClassDefBy(voiceSettingsType) else null
         val voiceInitDef = voiceSettingsDef?.methods?.firstOrNull { m ->
@@ -2226,17 +2233,76 @@ internal object RamblerDynamicResolver {
                         insn.methodRefIf(customSelectorType, returnType = "V") != null
                 }
         }
-        val voiceSyncDef = voiceSettingsDef?.methods?.firstOrNull { m ->
-            !m.isStatic && m.parameterTypes.isEmpty() && m.returnType == "V" &&
-                m != voiceInitDef &&
-                m.insns.any { insn -> insn.methodRefIf(customSelectorType, "ao", emptyList(), "V") != null }
-        }
         val voiceInitMutable = voiceInitDef?.let { def ->
             voiceSettingsMutable?.methods?.firstOrNull { it.matchesSig(def.name, emptyList(), "V", static = false) }
         }
-        val voiceSyncMutable = voiceSyncDef?.let { def ->
-            voiceSettingsMutable?.methods?.firstOrNull { it.matchesSig(def.name, emptyList(), "V", static = false) }
+
+        var prefFragFindPreferenceMethod = "d"
+        run {
+            var cur: ClassDef? = voiceSettingsDef
+            val seen = HashSet<String>()
+            while (cur != null && seen.add(cur.type)) {
+                val hit = cur.methods.firstOrNull { m ->
+                    !m.isStatic && m.parameterTypes.size == 1 &&
+                        m.parameterTypes[0].toString() == TYPE_CHAR_SEQUENCE &&
+                        m.returnType == ANDROIDX_PREFERENCE_TYPE
+                }
+                if (hit != null) {
+                    prefFragFindPreferenceMethod = hit.name
+                    break
+                }
+                cur = cur.superclass?.let { dex.byType[it] }
+            }
         }
+
+        val voiceInitInsns = voiceInitDef?.insns.orEmpty()
+        val prefSummaryOwnerTypes = setOf(
+            ANDROIDX_PREFERENCE_TYPE,
+            twoStatePrefType,
+            selectorPrefType,
+            customSelectorType,
+        )
+        val prefSetSummaryMethod = voiceInitInsns.firstNotNullOfOrNull { insn ->
+            insn.methodRefOrNull?.takeIf { ref ->
+                ref.definingClass in prefSummaryOwnerTypes &&
+                    ref.returnType == "V" &&
+                    ref.parameterTypes.size == 1 &&
+                    ref.parameterTypes[0].toString() == TYPE_CHAR_SEQUENCE
+            }?.name
+        } ?: "n"
+
+        val prefFragmentField = voiceInitInsns.firstNotNullOfOrNull { insn ->
+            insn.fieldRefIf(Opcode.IPUT_OBJECT, ANDROIDX_PREFERENCE_TYPE, TYPE_STRING)?.name
+        } ?: "t"
+
+        val selectorListenerField = voiceInitInsns.firstNotNullOfOrNull { insn ->
+            val f = insn.fieldRefIf(Opcode.IPUT_OBJECT, selectorPrefType) ?: return@firstNotNullOfOrNull null
+            if (f.type == viewOnClickListenerType) return@firstNotNullOfOrNull null
+            val ifaceClass = dex.byType[f.type] ?: return@firstNotNullOfOrNull null
+            if (!AccessFlags.INTERFACE.isSet(ifaceClass.accessFlags)) return@firstNotNullOfOrNull null
+            val singleMethod = ifaceClass.methods.singleOrNull() ?: return@firstNotNullOfOrNull null
+            if (singleMethod.parameterTypes.isEmpty() && singleMethod.returnType == "V") f.name else null
+        } ?: "c"
+
+        val selectorExtraClickMethod = voiceInitInsns.firstNotNullOfOrNull { insn ->
+            insn.methodRefOrNull?.takeIf { ref ->
+                (ref.definingClass == selectorPrefType || ref.definingClass == customSelectorType) &&
+                    ref.returnType == "V" &&
+                    ref.parameterTypes.size == 1 &&
+                    ref.parameterTypes[0].toString() == viewOnClickListenerType
+            }?.name
+        } ?: "an"
+
+        val twoStateSetCheckedMethod = voiceInitInsns.firstNotNullOfOrNull { insn ->
+            insn.methodRefOrNull?.takeIf { ref ->
+                (ref.definingClass == twoStatePrefType ||
+                    ref.definingClass == selectorPrefType ||
+                    ref.definingClass == customSelectorType) &&
+                    ref.returnType == "V" &&
+                    ref.parameterTypes.size == 1 &&
+                    ref.parameterTypes[0].toString() == "Z"
+            }?.name
+        } ?: "k"
 
         // 2. VoiceInputManagerWrapper (-10042 / -10043) & AgenticDictationExtension (-10217) event handlers.
         var eventType: String? = null
@@ -2347,7 +2413,6 @@ internal object RamblerDynamicResolver {
 
         return OfflineVoiceTargets(
             voiceSettingsInitMethod = voiceInitMutable,
-            voiceSettingsSyncMethod = voiceSyncMutable,
             voiceInputEventMethod = voiceInputEventMethod,
             agenticEventMethod = agenticEventMethod,
             latinImeClass = latinMutableClass,
@@ -2357,6 +2422,12 @@ internal object RamblerDynamicResolver {
             tokenPartialField = tokenPartialField,
             eventKeyDataField = eventKeyDataField,
             keyDataCodeField = keyDataCodeField,
+            prefFragFindPreferenceMethod = prefFragFindPreferenceMethod,
+            prefSetSummaryMethod = prefSetSummaryMethod,
+            prefFragmentField = prefFragmentField,
+            selectorListenerField = selectorListenerField,
+            selectorExtraClickMethod = selectorExtraClickMethod,
+            twoStateSetCheckedMethod = twoStateSetCheckedMethod,
         )
     }
 }

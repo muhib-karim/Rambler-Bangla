@@ -1146,14 +1146,6 @@ internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext,
             )
         }
     }
-    targets.voiceSettingsSyncMethod?.let { syncMethod ->
-        if (!syncMethod.hasMethodCall(OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE, "afterSyncRadioWidgets")) {
-            syncMethod.replaceReturnVoidsWithHook(
-                "invoke-static/range {p0 .. p0}, $OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE->afterSyncRadioWidgets(Ljava/lang/Object;)V",
-                "VoiceSettingsFragment sync has no return-void",
-            )
-        }
-    }
     targets.voiceInputEventMethod?.let { evMethod ->
         val owner = context.mutableClassDefBy(evMethod.definingClass)
         val helper = "morpheRamblerStockOfflineVoiceEvent"
@@ -1425,6 +1417,12 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "LATIN_IME_TOKEN_PARTIAL_FIELD" to (offline?.tokenPartialField ?: "e"),
         "OFFLINE_EVENT_KEYDATA_FIELD" to (offline?.eventKeyDataField ?: "b"),
         "OFFLINE_KEYDATA_CODE_FIELD" to (offline?.keyDataCodeField ?: "c"),
+        "PREF_FRAG_FIND_PREFERENCE_METHOD" to (offline?.prefFragFindPreferenceMethod ?: "d"),
+        "PREF_SET_SUMMARY_METHOD" to (offline?.prefSetSummaryMethod ?: "n"),
+        "PREF_FRAGMENT_FIELD" to (offline?.prefFragmentField ?: "t"),
+        "SELECTOR_LISTENER_FIELD" to (offline?.selectorListenerField ?: "c"),
+        "SELECTOR_EXTRA_CLICK_METHOD" to (offline?.selectorExtraClickMethod ?: "an"),
+        "TWO_STATE_SET_CHECKED_METHOD" to (offline?.twoStateSetCheckedMethod ?: "k"),
     )
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())

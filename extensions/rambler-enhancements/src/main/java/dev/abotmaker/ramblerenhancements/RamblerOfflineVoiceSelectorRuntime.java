@@ -6,14 +6,26 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
+import android.view.Window;
+import android.widget.CompoundButton;
+import android.widget.RadioButton;
+import android.widget.Switch;
+import android.widget.TextView;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.WeakHashMap;
 
@@ -33,7 +45,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static final int VOICE_KEYCODE_START = -10042;
     public static final int VOICE_KEYCODE_AGENTIC = -10217;
 
-    private static final WeakHashMap<Object, Object> WRAPPED_DELEGATES = new WeakHashMap<>();
+    private static final WeakHashMap<Object, Boolean> WRAPPED_DELEGATES = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> POLISHED_ROOTS = new WeakHashMap<>();
+    private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
     private static volatile Class<?> cachedEventClass;
     private static volatile Field cachedKeyDataArrayField;
     private static volatile Class<?> cachedKeyDataClass;
@@ -49,8 +63,10 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     /**
-     * Hooked at {@code return-void} of {@code VoiceSettingsFragment.g()}.
+     * @deprecated {@code VoiceSettingsFragment.g()} is {@code Fragment.onDestroyView()};
+     *             retained only for backward compatibility.
      */
+    @Deprecated
     public static void afterSyncRadioWidgets(Object fragment) {
         syncThreeWaySelectors(fragment, false);
     }
@@ -131,28 +147,54 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             Object offline = findPreferenceByKeyOrRes(fragment, ctx, KEY_OFFLINE);
             if (offline == null) return;
 
-            String mode = RamblerEnhancementsSettings.readVoiceTypingMode(ctx);
-            applyExclusiveCheckedState(jetson, traditional, offline, mode);
+            Context prefCtx = extractPreferenceContext(offline, jetson, traditional);
+            Context uiCtx = prefCtx != null ? prefCtx : ctx;
+
+            // Keep all 3 rows consistent: tapping the row selects in-place without pushing a sub-fragment;
+            // each row's gear icon opens its settings screen.
+            clearPreferenceFragment(jetson);
+            clearPreferenceFragment(traditional);
+
+            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                applyExclusiveCheckedState(jetson, traditional, offline,
+                        RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
+            } else if (RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx)) {
+                applyExclusiveCheckedState(jetson, traditional, offline,
+                        RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+            } else {
+                // Fresh install: preserve stock VoiceSettingsFragment.aJ() state on Rambler+ / Standard.
+                setTwoStateChecked(offline, false);
+            }
             updateOfflineSummary(ctx, offline);
 
             if (wrapListeners) {
                 wrapSelectorListener(jetson, () -> onModeSelected(
-                        ctx, jetson, traditional, offline, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
+                        fragment, uiCtx, ctx, jetson, traditional, offline,
+                        RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
                 wrapSelectorListener(traditional, () -> onModeSelected(
-                        ctx, jetson, traditional, offline, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
-                installOfflineSelectorAndGear(fragment, ctx, jetson, traditional, offline);
+                        fragment, uiCtx, ctx, jetson, traditional, offline,
+                        RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
+                wrapGearClickListener(fragment, uiCtx, ctx, jetson, jetson, traditional, offline,
+                        RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
+                wrapGearClickListener(fragment, uiCtx, ctx, traditional, jetson, traditional, offline,
+                        RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
+                installOfflineSelectorAndGear(fragment, uiCtx, ctx, jetson, traditional, offline);
             }
+
+            scheduleVoiceSettingsA11yPolish(fragment, uiCtx);
         } catch (Throwable err) {
             Log.w(TAG, "Failed to sync 3-way voice selectors", err);
         }
     }
 
     private static void onModeSelected(
-            Context ctx, Object jetson, Object traditional, Object offline, String newMode) {
+            Object fragment, Context uiCtx, Context ctx,
+            Object jetson, Object traditional, Object offline, String newMode) {
         RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, newMode);
         applyExclusiveCheckedState(jetson, traditional, offline, newMode);
         updateOfflineSummary(ctx, offline);
         RamblerVoiceTranslateRuntime.notifySettingsChanged();
+        scheduleVoiceSettingsA11yPolish(fragment, uiCtx);
     }
 
     static void applyExclusiveCheckedState(Object jetson, Object traditional, Object offline, String mode) {
@@ -179,7 +221,11 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                     : "";
             String summary = "On-device Hex \u00D7 Humming \u00D7 Shobdo \u00B7 "
                     + HexOfflineSettings.displayStyleName(hex.style) + tStatus;
-            Method setSummary = findMethod(offlinePref.getClass(), "setSummary", CharSequence.class);
+            Method setSummary = findMethod(
+                    offlinePref.getClass(), RamblerDynamicConfig.PREF_SET_SUMMARY_METHOD, CharSequence.class);
+            if (setSummary == null) {
+                setSummary = findMethod(offlinePref.getClass(), "setSummary", CharSequence.class);
+            }
             if (setSummary != null) {
                 setSummary.invoke(offlinePref, summary);
             }
@@ -187,22 +233,36 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     private static void installOfflineSelectorAndGear(
-            Object fragment, Context ctx, Object jetson, Object traditional, Object offline) {
+            Object fragment, Context uiCtx, Context ctx,
+            Object jetson, Object traditional, Object offline) {
         // Wire click selection callback on Offline's SelectorWithWidgetPreference SAM listener field
         Field listenerField = findSingleAbstractVoidField(offline);
         if (listenerField != null) {
             try {
                 listenerField.setAccessible(true);
-                Class<?> iface = listenerField.getType();
-                Object proxy = Proxy.newProxyInstance(
-                        iface.getClassLoader(),
-                        new Class<?>[]{iface},
-                        (p, m, args) -> {
-                            onModeSelected(ctx, jetson, traditional, offline,
-                                    RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
-                            return null;
-                        });
-                listenerField.set(offline, proxy);
+                Object current = listenerField.get(offline);
+                boolean alreadyInstalled;
+                synchronized (WRAPPED_DELEGATES) {
+                    alreadyInstalled = current != null && WRAPPED_DELEGATES.containsKey(current);
+                }
+                if (!alreadyInstalled) {
+                    Class<?> iface = listenerField.getType();
+                    Object proxy = Proxy.newProxyInstance(
+                            iface.getClassLoader(),
+                            new Class<?>[]{iface},
+                            (p, m, args) -> {
+                                if (m.getDeclaringClass() == Object.class) {
+                                    return handleProxyObjectMethod(p, m, args);
+                                }
+                                onModeSelected(fragment, uiCtx, ctx, jetson, traditional, offline,
+                                        RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
+                                return null;
+                            });
+                    synchronized (WRAPPED_DELEGATES) {
+                        WRAPPED_DELEGATES.put(proxy, Boolean.TRUE);
+                    }
+                    listenerField.set(offline, proxy);
+                }
             } catch (Throwable err) {
                 Log.w(TAG, "Failed to install Offline selector listener", err);
             }
@@ -217,7 +277,10 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                         clickIface.getClassLoader(),
                         new Class<?>[]{clickIface},
                         (p, m, args) -> {
-                            onModeSelected(ctx, jetson, traditional, offline,
+                            if (m.getDeclaringClass() == Object.class) {
+                                return handleProxyObjectMethod(p, m, args);
+                            }
+                            onModeSelected(fragment, uiCtx, ctx, jetson, traditional, offline,
                                     RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
                             return Boolean.TRUE;
                         });
@@ -227,19 +290,34 @@ public final class RamblerOfflineVoiceSelectorRuntime {
 
         // Wire gear icon (CustomSelectorWithWidgetPreference.an(View.OnClickListener)) to launch Offline Studio
         try {
-            View.OnClickListener gearClick = v -> {
-                Intent intent = new Intent(ctx, RamblerEnhancementsActivity.class)
-                        .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
-                                RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                try { ctx.startActivity(intent); } catch (Throwable ignored) {}
-            };
-            Method an = findMethod(offline.getClass(), "an", View.OnClickListener.class);
-            if (an != null) {
-                an.invoke(offline, gearClick);
-            } else {
-                Method setExtra = findMethod(offline.getClass(), "setExtraWidgetOnClickListener", View.OnClickListener.class);
-                if (setExtra != null) setExtra.invoke(offline, gearClick);
+            Field gearField = findGearClickListenerField(offline);
+            Object currentGear = gearField != null ? gearField.get(offline) : null;
+            boolean gearAlreadyInstalled;
+            synchronized (WRAPPED_DELEGATES) {
+                gearAlreadyInstalled = currentGear != null && WRAPPED_DELEGATES.containsKey(currentGear);
+            }
+            if (!gearAlreadyInstalled) {
+                Context launchCtx = uiCtx != null ? uiCtx : ctx;
+                View.OnClickListener gearClick = v -> {
+                    Intent intent = new Intent(launchCtx, RamblerEnhancementsActivity.class)
+                            .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
+                                    RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    try { launchCtx.startActivity(intent); } catch (Throwable ignored) {}
+                };
+                synchronized (WRAPPED_DELEGATES) {
+                    WRAPPED_DELEGATES.put(gearClick, Boolean.TRUE);
+                }
+                Method an = findMethod(
+                        offline.getClass(), RamblerDynamicConfig.SELECTOR_EXTRA_CLICK_METHOD, View.OnClickListener.class);
+                if (an == null) {
+                    an = findMethod(offline.getClass(), "setExtraWidgetOnClickListener", View.OnClickListener.class);
+                }
+                if (an != null) {
+                    an.invoke(offline, gearClick);
+                } else if (gearField != null) {
+                    gearField.set(offline, gearClick);
+                }
             }
         } catch (Throwable err) {
             Log.w(TAG, "Failed to wire Offline gear icon", err);
@@ -264,6 +342,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                     iface.getClassLoader(),
                     new Class<?>[]{iface},
                     (p, m, args) -> {
+                        if (m.getDeclaringClass() == Object.class) {
+                            return handleProxyObjectMethod(p, m, args);
+                        }
                         if (original != null) {
                             m.invoke(original, args);
                         }
@@ -271,7 +352,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                         return null;
                     });
             synchronized (WRAPPED_DELEGATES) {
-                WRAPPED_DELEGATES.put(proxy, original);
+                WRAPPED_DELEGATES.put(proxy, Boolean.TRUE);
             }
             listenerField.set(pref, proxy);
         } catch (Throwable err) {
@@ -279,13 +360,60 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         }
     }
 
+    private static void wrapGearClickListener(
+            Object fragment, Context uiCtx, Context ctx, Object pref,
+            Object jetson, Object traditional, Object offline, String targetMode) {
+        if (pref == null) return;
+        Field gearField = findGearClickListenerField(pref);
+        if (gearField == null) return;
+        try {
+            gearField.setAccessible(true);
+            Object current = gearField.get(pref);
+            if (!(current instanceof View.OnClickListener existing)) return;
+            synchronized (WRAPPED_DELEGATES) {
+                if (WRAPPED_DELEGATES.containsKey(existing)) {
+                    return;
+                }
+            }
+            View.OnClickListener wrapper = v -> {
+                onModeSelected(fragment, uiCtx, ctx, jetson, traditional, offline, targetMode);
+                existing.onClick(v);
+            };
+            synchronized (WRAPPED_DELEGATES) {
+                WRAPPED_DELEGATES.put(wrapper, Boolean.TRUE);
+            }
+            gearField.set(pref, wrapper);
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to wrap stock gear click listener", err);
+        }
+    }
+
+    private static Object handleProxyObjectMethod(Object proxy, Method method, Object[] args) {
+        String name = method.getName();
+        if ("hashCode".equals(name) && method.getParameterCount() == 0) {
+            return System.identityHashCode(proxy);
+        }
+        if ("equals".equals(name) && method.getParameterCount() == 1) {
+            return args != null && args.length == 1 && proxy == args[0];
+        }
+        if ("toString".equals(name) && method.getParameterCount() == 0) {
+            return proxy.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(proxy));
+        }
+        return null;
+    }
+
     private static Field findSingleAbstractVoidField(Object target) {
+        if (target == null) return null;
+        Field preferred = findField(target.getClass(), RamblerDynamicConfig.SELECTOR_LISTENER_FIELD);
+        if (preferred != null && !Modifier.isStatic(preferred.getModifiers())
+                && isZeroArgVoidSelectorInterface(preferred.getType())) {
+            preferred.setAccessible(true);
+            return preferred;
+        }
         for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
-                Class<?> ft = f.getType();
-                if (!ft.isInterface()) continue;
-                Method[] methods = ft.getDeclaredMethods();
-                if (methods.length == 1 && methods[0].getReturnType() == void.class) {
+                if (!Modifier.isStatic(f.getModifiers()) && isZeroArgVoidSelectorInterface(f.getType())) {
+                    f.setAccessible(true);
                     return f;
                 }
             }
@@ -293,10 +421,69 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         return null;
     }
 
+    private static boolean isZeroArgVoidSelectorInterface(Class<?> ft) {
+        if (ft == null || !ft.isInterface() || View.OnClickListener.class.isAssignableFrom(ft)) {
+            return false;
+        }
+        Method[] methods = ft.getDeclaredMethods();
+        return methods.length == 1
+                && methods[0].getReturnType() == void.class
+                && methods[0].getParameterCount() == 0;
+    }
+
+    private static Field findGearClickListenerField(Object target) {
+        if (target == null) return null;
+        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if ("androidx.preference.Preference".equals(c.getName())) {
+                break;
+            }
+            for (Field f : c.getDeclaredFields()) {
+                int mods = f.getModifiers();
+                if (!Modifier.isStatic(mods) && !Modifier.isFinal(mods)
+                        && View.OnClickListener.class.equals(f.getType())) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void clearPreferenceFragment(Object pref) {
+        if (pref == null) return;
+        try {
+            Field f = findStringField(pref.getClass(), RamblerDynamicConfig.PREF_FRAGMENT_FIELD);
+            if (f == null) f = findStringField(pref.getClass(), "mFragment");
+            if (f != null) f.set(pref, null);
+        } catch (Throwable ignored) {}
+    }
+
+    private static Field findStringField(Class<?> owner, String name) {
+        Field f = findField(owner, name);
+        if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    private static Field findField(Class<?> owner, String name) {
+        if (owner == null || name == null || name.isEmpty()) return null;
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {}
+        }
+        return null;
+    }
+
     private static void setTwoStateChecked(Object pref, boolean checked) {
         if (pref == null) return;
         try {
-            Method m = findMethod(pref.getClass(), "k", boolean.class);
+            Method m = findMethod(
+                    pref.getClass(), RamblerDynamicConfig.TWO_STATE_SET_CHECKED_METHOD, boolean.class);
             if (m == null) m = findMethod(pref.getClass(), "setChecked", boolean.class);
             if (m != null) m.invoke(pref, checked);
         } catch (Throwable ignored) {}
@@ -304,27 +491,48 @@ public final class RamblerOfflineVoiceSelectorRuntime {
 
     private static Object findPreferenceByKeyOrRes(Object fragment, Context ctx, String key) {
         try {
+            int resId = 0;
+            try {
+                resId = ctx != null ? ctx.getResources().getIdentifier(key, "string", ctx.getPackageName()) : 0;
+            } catch (Throwable ignored) {}
+            String resolvedKey = resId != 0 ? ctx.getString(resId) : null;
+
+            Method dynFind = findMethod(
+                    fragment.getClass(), RamblerDynamicConfig.PREF_FRAG_FIND_PREFERENCE_METHOD, CharSequence.class);
+            if (dynFind != null && dynFind.getReturnType() != void.class && !dynFind.getReturnType().isPrimitive()) {
+                Object found = dynFind.invoke(fragment, key);
+                if (found != null) return found;
+                if (resolvedKey != null && !resolvedKey.equals(key)) {
+                    found = dynFind.invoke(fragment, resolvedKey);
+                    if (found != null) return found;
+                }
+            }
+
             // Try CommonPreferenceFragment.aW(int resId) when string key exists in Gboard resources
-            int resId = ctx.getResources().getIdentifier(key, "string", ctx.getPackageName());
             if (resId != 0) {
                 Method aW = findMethod(fragment.getClass(), "aW", int.class);
-                if (aW != null) {
+                if (aW != null && aW.getReturnType() != void.class && !aW.getReturnType().isPrimitive()) {
                     Object found = aW.invoke(fragment, resId);
                     if (found != null) return found;
                 }
             }
-            String resolvedKey = resId != 0 ? ctx.getString(resId) : key;
+
+            Method findPref = findMethod(fragment.getClass(), "findPreference", CharSequence.class);
+            if (findPref != null && findPref.getReturnType() != void.class && !findPref.getReturnType().isPrimitive()) {
+                Object found = findPref.invoke(fragment, key);
+                if (found != null) return found;
+                if (resolvedKey != null && !resolvedKey.equals(key)) {
+                    found = findPref.invoke(fragment, resolvedKey);
+                    if (found != null) return found;
+                }
+            }
+
             Method getScreen = findMethod(fragment.getClass(), "getPreferenceScreen");
             if (getScreen != null) {
                 Object screen = getScreen.invoke(fragment);
-                Object found = findInPreferenceGroup(screen, resolvedKey, key);
+                String lookupB = resolvedKey != null ? resolvedKey : key;
+                Object found = findInPreferenceGroup(screen, lookupB, key);
                 if (found != null) return found;
-            }
-            Method findPref = findMethod(fragment.getClass(), "findPreference", CharSequence.class);
-            if (findPref != null) {
-                Object found = findPref.invoke(fragment, resolvedKey);
-                if (found != null) return found;
-                return findPref.invoke(fragment, key);
             }
         } catch (Throwable ignored) {}
         return null;
@@ -367,7 +575,258 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         return RamblerFlagRuntime.resolveContext();
     }
 
+    private static Context extractPreferenceContext(Object... prefs) {
+        for (Object pref : prefs) {
+            if (pref == null) continue;
+            Field ctxField = findField(pref.getClass(), RamblerDynamicConfig.PREF_CONTEXT_FIELD);
+            if (ctxField != null && !Modifier.isStatic(ctxField.getModifiers())
+                    && Context.class.isAssignableFrom(ctxField.getType())) {
+                try {
+                    Object val = ctxField.get(pref);
+                    if (val instanceof Context c) return c;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    static void scheduleVoiceSettingsA11yPolish(Object fragment, Context ctx) {
+        try {
+            View rootView = resolveFragmentRootView(fragment, ctx);
+            if (rootView == null) return;
+            Context effectiveCtx = ctx != null ? ctx : rootView.getContext();
+            rootView.post(() -> polishVoiceSettingsViewTree(rootView, effectiveCtx));
+
+            boolean attachListener;
+            synchronized (POLISHED_ROOTS) {
+                attachListener = !POLISHED_ROOTS.containsKey(rootView);
+                if (attachListener) {
+                    POLISHED_ROOTS.put(rootView, Boolean.TRUE);
+                }
+            }
+            if (attachListener) {
+                ViewTreeObserver vto = rootView.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.addOnGlobalLayoutListener(() -> polishVoiceSettingsViewTree(rootView, effectiveCtx));
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    static void polishVoiceSettingsViewTree(View root, Context ctx) {
+        if (root == null) return;
+        try {
+            Context effectiveCtx = ctx != null ? ctx : root.getContext();
+            polishSubtree(root, effectiveCtx);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void polishSubtree(View view, Context ctx) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return;
+        if (isSwitchControl(view)) {
+            polishSwitchControl(view);
+        } else if (view instanceof RadioButton rb) {
+            polishRadioRow(rb, ctx);
+        }
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                polishSubtree(vg.getChildAt(i), ctx);
+            }
+        }
+    }
+
+    private static boolean isSwitchControl(View view) {
+        return view instanceof Switch
+                || (view.getId() == android.R.id.switch_widget && view instanceof CompoundButton);
+    }
+
+    private static String getOrRecordBaseContentDescription(View view) {
+        if (view == null) return "";
+        synchronized (BASE_CONTENT_DESCS) {
+            if (!BASE_CONTENT_DESCS.containsKey(view)) {
+                CharSequence desc = view.getContentDescription();
+                String base = desc == null ? "" : desc.toString().trim();
+                BASE_CONTENT_DESCS.put(view, base);
+                return base;
+            }
+            String existing = BASE_CONTENT_DESCS.get(view);
+            return existing != null ? existing : "";
+        }
+    }
+
+    private static void polishSwitchControl(View sw) {
+        String baseDesc = getOrRecordBaseContentDescription(sw);
+        CharSequence text = (sw instanceof TextView tv) ? tv.getText() : null;
+        if (!TextUtils.isEmpty(baseDesc) || !TextUtils.isEmpty(text)) return;
+
+        boolean hasClickableParent = false;
+        ViewParent p = sw.getParent();
+        for (int depth = 0; depth < 2 && p instanceof ViewGroup vg; depth++, p = p.getParent()) {
+            if (vg.isClickable()) {
+                hasClickableParent = true;
+                break;
+            }
+        }
+
+        String siblingText = findSiblingTextInAncestors(sw);
+        if (!TextUtils.isEmpty(siblingText) && !TextUtils.equals(sw.getContentDescription(), siblingText)) {
+            sw.setContentDescription(siblingText);
+        }
+        if (hasClickableParent) {
+            if (sw.isClickable()) sw.setClickable(false);
+            if (sw.isFocusable()) sw.setFocusable(false);
+            if (sw.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) {
+                sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
+        }
+    }
+
+    private static String findSiblingTextInAncestors(View target) {
+        ViewParent p = target.getParent();
+        for (int depth = 0; depth < 2 && p instanceof ViewGroup vg; depth++, p = p.getParent()) {
+            String found = findFirstVisibleText(vg, target);
+            if (!TextUtils.isEmpty(found)) return found;
+        }
+        return null;
+    }
+
+    private static String findFirstVisibleText(View view, View exclude) {
+        if (view == null || view == exclude || view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof TextView tv && !(view instanceof CompoundButton)) {
+            CharSequence t = tv.getText();
+            if (!TextUtils.isEmpty(t)) {
+                String trimmed = t.toString().trim();
+                if (!trimmed.isEmpty()) return trimmed;
+            }
+        }
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                String hit = findFirstVisibleText(vg.getChildAt(i), exclude);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    private static void polishRadioRow(RadioButton rb, Context ctx) {
+        ViewGroup rowRoot = null;
+        String titleText = null;
+        ViewParent p = rb.getParent();
+        for (int depth = 0; depth < 4 && p instanceof ViewGroup vg; depth++, p = p.getParent()) {
+            if (vg.isClickable()) {
+                View titleView = vg.findViewById(android.R.id.title);
+                if (titleView instanceof TextView tv && !TextUtils.isEmpty(tv.getText())) {
+                    rowRoot = vg;
+                    titleText = tv.getText().toString().trim();
+                    break;
+                }
+            }
+        }
+        if (rowRoot == null || TextUtils.isEmpty(titleText)) return;
+
+        if (!TextUtils.equals(rowRoot.getContentDescription(), titleText)) {
+            rowRoot.setContentDescription(titleText);
+        }
+
+        if (rb.isClickable()) rb.setClickable(false);
+        if (rb.isFocusable()) rb.setFocusable(false);
+        if (rb.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO) {
+            rb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        int minW = dpToPx(ctx, 48);
+        polishGearButtonsInRow(rowRoot, titleText, minW);
+    }
+
+    private static void polishGearButtonsInRow(ViewGroup container, String titleText, int minW) {
+        int count = container.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = container.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            if (child.isClickable() && !(child instanceof RadioButton)) {
+                String baseDesc = getOrRecordBaseContentDescription(child);
+                if (!TextUtils.isEmpty(baseDesc)) {
+                    if (child.getMinimumWidth() < minW) {
+                        child.setMinimumWidth(minW);
+                    }
+                    String combined = baseDesc.contains(titleText) ? baseDesc : (titleText + " " + baseDesc);
+                    if (!TextUtils.equals(child.getContentDescription(), combined)) {
+                        child.setContentDescription(combined);
+                    }
+                }
+            }
+            if (child instanceof ViewGroup childGroup) {
+                polishGearButtonsInRow(childGroup, titleText, minW);
+            }
+        }
+    }
+
+    private static View resolveFragmentRootView(Object fragment, Context ctx) {
+        if (fragment != null) {
+            try {
+                Method getView = findMethod(fragment.getClass(), "getView");
+                if (getView != null) {
+                    Object v = getView.invoke(fragment);
+                    if (v instanceof View view) return view;
+                }
+            } catch (Throwable ignored) {}
+
+            // R8 obfuscates Fragment.mView (ad.Q) and PreferenceFragmentCompat.mList (chz.c).
+            View listFallback = null;
+            for (Class<?> c = fragment.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers())) continue;
+                    Class<?> ft = f.getType();
+                    if (ft == View.class) {
+                        try {
+                            f.setAccessible(true);
+                            Object v = f.get(fragment);
+                            if (v instanceof View view) return view;
+                        } catch (Throwable ignored) {}
+                    } else if (listFallback == null && View.class.isAssignableFrom(ft) && ft != ViewGroup.class) {
+                        try {
+                            f.setAccessible(true);
+                            Object v = f.get(fragment);
+                            if (v instanceof View view) listFallback = view;
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+            if (listFallback != null) return listFallback;
+        }
+
+        Activity activity = unwrapActivity(ctx);
+        if (activity != null) {
+            Window window = activity.getWindow();
+            if (window != null) {
+                return window.getDecorView();
+            }
+        }
+        return null;
+    }
+
+    private static Activity unwrapActivity(Context ctx) {
+        Context cur = ctx;
+        for (int i = 0; i < 8 && cur != null; i++) {
+            if (cur instanceof Activity a) return a;
+            if (cur instanceof ContextWrapper cw) {
+                cur = cw.getBaseContext();
+            } else {
+                break;
+            }
+        }
+        return null;
+    }
+
+    private static int dpToPx(Context ctx, int dp) {
+        float density = ctx != null ? ctx.getResources().getDisplayMetrics().density : 1f;
+        return Math.round(dp * density);
+    }
+
     private static Method findMethod(Class<?> owner, String name, Class<?>... params) {
+        if (owner == null || name == null || name.isEmpty()) return null;
         for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
             try {
                 Method m = c.getDeclaredMethod(name, params);
@@ -379,6 +838,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     private static Method findMethodByParamCountAndInterface(Class<?> owner, String name) {
+        if (owner == null || name == null || name.isEmpty()) return null;
         for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
                 if (name.equals(m.getName()) && m.getParameterCount() == 1

@@ -18,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -81,10 +82,10 @@ final class RamblerUiFactory {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    static LinearLayout.LayoutParams wrap(Context ctx, int leftDp, int rightDp) {
+    static LinearLayout.LayoutParams wrap(Context ctx, int startDp, int endDp) {
         LinearLayout.LayoutParams lp = wrap();
-        lp.leftMargin = dp(ctx, leftDp);
-        lp.rightMargin = dp(ctx, rightDp);
+        lp.setMarginStart(dp(ctx, startDp));
+        lp.setMarginEnd(dp(ctx, endDp));
         return lp;
     }
 
@@ -92,10 +93,10 @@ final class RamblerUiFactory {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
     }
 
-    static LinearLayout.LayoutParams weight1(Context ctx, int leftDp, int rightDp) {
+    static LinearLayout.LayoutParams weight1(Context ctx, int startDp, int endDp) {
         LinearLayout.LayoutParams lp = weight1();
-        lp.leftMargin = dp(ctx, leftDp);
-        lp.rightMargin = dp(ctx, rightDp);
+        lp.setMarginStart(dp(ctx, startDp));
+        lp.setMarginEnd(dp(ctx, endDp));
         return lp;
     }
 
@@ -105,9 +106,9 @@ final class RamblerUiFactory {
         return ll;
     }
 
-    static LinearLayout col(Context ctx, int lDp, int tDp, int rDp, int bDp) {
+    static LinearLayout col(Context ctx, int sDp, int tDp, int eDp, int bDp) {
         LinearLayout ll = col(ctx);
-        ll.setPadding(dp(ctx, lDp), dp(ctx, tDp), dp(ctx, rDp), dp(ctx, bDp));
+        ll.setPaddingRelative(dp(ctx, sDp), dp(ctx, tDp), dp(ctx, eDp), dp(ctx, bDp));
         return ll;
     }
 
@@ -123,9 +124,9 @@ final class RamblerUiFactory {
         return ll;
     }
 
-    static LinearLayout rowCenter(Context ctx, int lDp, int tDp, int rDp, int bDp) {
+    static LinearLayout rowCenter(Context ctx, int sDp, int tDp, int eDp, int bDp) {
         LinearLayout ll = rowCenter(ctx);
-        ll.setPadding(dp(ctx, lDp), dp(ctx, tDp), dp(ctx, rDp), dp(ctx, bDp));
+        ll.setPaddingRelative(dp(ctx, sDp), dp(ctx, tDp), dp(ctx, eDp), dp(ctx, bDp));
         return ll;
     }
 
@@ -217,9 +218,15 @@ final class RamblerUiFactory {
 
     static TextView linkAction(
             Context ctx, String label, float sp, int color,
-            int lPadDp, int tPadDp, int rPadDp, int bPadDp, Runnable onClick) {
+            int sPadDp, int tPadDp, int ePadDp, int bPadDp, Runnable onClick) {
         TextView btn = text(ctx, label, sp, color, true);
-        btn.setPadding(dp(ctx, lPadDp), dp(ctx, tPadDp), dp(ctx, rPadDp), dp(ctx, bPadDp));
+        btn.setGravity(Gravity.CENTER);
+        btn.setPaddingRelative(dp(ctx, sPadDp), dp(ctx, tPadDp), dp(ctx, ePadDp), dp(ctx, bPadDp));
+        int minTouch = dp(ctx, 48);
+        btn.setMinWidth(minTouch);
+        btn.setMinimumWidth(minTouch);
+        btn.setMinHeight(minTouch);
+        btn.setMinimumHeight(minTouch);
         btn.setClickable(true);
         btn.setFocusable(true);
         if (onClick != null) btn.setOnClickListener(v -> onClick.run());
@@ -233,7 +240,12 @@ final class RamblerUiFactory {
         btn.setText(label);
         btn.setGravity(Gravity.CENTER);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        btn.setPadding(dp(ctx, hPadDp), dp(ctx, vPadDp), dp(ctx, hPadDp), dp(ctx, vPadDp));
+        btn.setPaddingRelative(dp(ctx, hPadDp), dp(ctx, vPadDp), dp(ctx, hPadDp), dp(ctx, vPadDp));
+        int minTouch = dp(ctx, 48);
+        btn.setMinHeight(minTouch);
+        btn.setMinimumHeight(minTouch);
+        btn.setMinWidth(minTouch);
+        btn.setMinimumWidth(minTouch);
         btn.setClickable(true);
         btn.setFocusable(true);
         styleSelectableChip(ctx, btn, pal, selected, radiusDp, unselectedFill);
@@ -282,12 +294,16 @@ final class RamblerUiFactory {
     static SearchBarViews searchBar(
             Context ctx, String hint, String initialQuery, String actionLabel,
             RamblerWaveformDialogs.Palette pal, Runnable onAction) {
-        LinearLayout bar = rowCenter(ctx, 14, 6, 14, 6);
+        LinearLayout bar = rowCenter(ctx, 14, 2, 14, 2);
         bar.setBackground(RamblerWaveformDialogs.tileBackground(ctx, false));
         EditText input = singleLineInput(ctx, hint, initialQuery == null ? "" : initialQuery,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, pal);
         input.setBackground(null);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        int minTouch = dp(ctx, 48);
+        input.setMinHeight(minTouch);
+        input.setMinimumHeight(minTouch);
+        input.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         bar.addView(input, weight1());
         TextView actionBtn = linkAction(ctx, actionLabel, 12f, pal.accent, 10, 6, 2, 6, onAction);
         bar.addView(actionBtn);
@@ -361,9 +377,24 @@ final class RamblerUiFactory {
 
         Switch toggle = new Switch(ctx);
         toggle.setChecked(initialChecked);
+        toggle.setClickable(false);
+        toggle.setFocusable(false);
+        toggle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int minTouch = dp(ctx, 48);
+        toggle.setMinimumWidth(minTouch);
+        toggle.setMinimumHeight(minTouch);
         toggle.setOnCheckedChangeListener((ignored, checked) -> onToggle.accept(checked));
         topLine.addView(toggle);
         card.addView(topLine);
+        card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Switch.class.getName());
+                info.setCheckable(true);
+                info.setChecked(toggle.isChecked());
+            }
+        });
         card.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
         card.addView(text(ctx, summary, 13f, pal.secondary, false), matchWrap(ctx, 4, 0));
         container.addView(card, matchWrap(ctx, 0, 9));

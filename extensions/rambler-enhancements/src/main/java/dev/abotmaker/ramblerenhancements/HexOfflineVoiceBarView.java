@@ -280,14 +280,14 @@ public final class HexOfflineVoiceBarView extends LinearLayout {
     private LayoutParams wrapMarginLeft(int marginDp) {
         LayoutParams lp = new LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(marginDp);
+        lp.setMarginStart(dp(marginDp));
         return lp;
     }
 
     private LayoutParams wrapMarginRight(int marginDp) {
         LayoutParams lp = new LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(marginDp);
+        lp.setMarginEnd(dp(marginDp));
         return lp;
     }
 
