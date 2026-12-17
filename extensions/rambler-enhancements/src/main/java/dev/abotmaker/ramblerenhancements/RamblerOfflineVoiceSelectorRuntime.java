@@ -139,17 +139,17 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static void syncThreeWaySelectors(Object fragment, boolean wrapListeners) {
         if (fragment == null) return;
         try {
-            Context ctx = extractFragmentContext(fragment);
+            Context fragCtx = extractFragmentContext(fragment);
 
-            Object jetson = findPreferenceByKeyOrRes(fragment, ctx, KEY_JETSON);
-            Object traditional = findPreferenceByKeyOrRes(fragment, ctx, KEY_TRADITIONAL);
-            Object offline = findPreferenceByKeyOrRes(fragment, ctx, KEY_OFFLINE);
+            Object jetson = findPreferenceByKeyOrRes(fragment, fragCtx, KEY_JETSON);
+            Object traditional = findPreferenceByKeyOrRes(fragment, fragCtx, KEY_TRADITIONAL);
+            Object offline = findPreferenceByKeyOrRes(fragment, fragCtx, KEY_OFFLINE);
             if (offline == null) return;
 
             Context prefCtx = extractPreferenceContext(offline, jetson, traditional);
-            if (ctx == null) ctx = prefCtx;
+            final Context ctx = fragCtx != null ? fragCtx : prefCtx;
             if (ctx == null) return;
-            Context uiCtx = prefCtx != null ? prefCtx : ctx;
+            final Context uiCtx = prefCtx != null ? prefCtx : ctx;
 
             // Keep all 3 rows consistent: tapping the row selects in-place without pushing a sub-fragment;
             // each row's gear icon opens its settings screen.
