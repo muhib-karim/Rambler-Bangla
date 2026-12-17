@@ -278,7 +278,8 @@ limitations under the License.
 > distribution. Additional Apache-2.0 / MIT runtime components and inspirations incorporated in
 > `Offline Voice Studio` include `muhib-karim/humming-keyboard` (Apache-2.0), `muhib-karim/shobdo`
 > (Apache-2.0), `k2-fsa/sherpa-onnx` (`v1.13.8`, Apache-2.0), `microsoft/onnxruntime` (`v1.28.2`
-> C/C++ runtime + `onnxruntime_c_api.h`, MIT), `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), and
-> user-downloaded model packs (`snakers4/silero-vad` MIT; NVIDIA Parakeet TDT CC-BY-4.0;
-> FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT); ZERO code is copied from non-GPL-compatible
-> sources.
+> C/C++ runtime + `onnxruntime_c_api.h`, MIT), `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT),
+> user-downloaded speech model packs (`snakers4/silero-vad` MIT; NVIDIA Parakeet TDT CC-BY-4.0;
+> FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT), and INT8 ONNX offline translation packs
+> exported from Helsinki-NLP OPUS-MT (`opus-mt-bn-en`, `opus-mt-mul-en`, `opus-mt-en-mul`) and
+> `shhossain/opus-mt-en-to-bn` (Apache-2.0); ZERO code is copied from non-GPL-compatible sources.

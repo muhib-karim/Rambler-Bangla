@@ -48,6 +48,8 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private String cachedLanguage = "";
     private RamblerShobdoEarEngine earEngine;
     private RamblerSherpaAsrEngine sherpaEngine;
+    private String cachedNmtPackId = "";
+    private RamblerOnnxNmtEngine nmtEngine;
     private Binder serverBinder;
 
     public static void setTranslateDelegate(OfflineTranslateDelegate delegate) {
@@ -145,15 +147,56 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     @Override
     public String onTranslateOffline(String packId, String text, String sourceLang, String targetLang) {
         OfflineTranslateDelegate delegate = translateDelegate;
-        if (delegate == null) {
-            throw new UnsupportedOperationException("Offline NMT packs install in next milestone.");
+        if (delegate != null) {
+            try {
+                return delegate.translate(this, packId, text, sourceLang, targetLang);
+            } catch (RuntimeException re) {
+                throw re;
+            } catch (Exception err) {
+                throw new IllegalStateException(err.getMessage(), err);
+            }
         }
+        return translateWithOnnxNmt(this, packId, text, sourceLang, targetLang);
+    }
+
+    String translateWithOnnxNmt(
+            Context ctx, String packId, String text, String sourceLang, String targetLang) {
+        if (text == null || text.trim().isEmpty()) return "";
+        activeCalls.incrementAndGet();
+        mainHandler.removeCallbacks(idleUnloadRunnable);
         try {
-            return delegate.translate(this, packId, text, sourceLang, targetLang);
+            RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerDirectAsrModelManager.findPackById(packId);
+            if (pack == null
+                    || !RamblerOfflineModelCatalog.ENGINE_TYPE_ONNX_NMT.equals(pack.engineType)
+                    || !RamblerDirectAsrModelManager.isPackInstalled(ctx, pack)) {
+                throw new IllegalStateException("Offline NMT pack not installed: " + packId);
+            }
+            File packDir = RamblerDirectAsrModelManager.getPackDir(ctx, pack.id);
+            if (packDir == null || !packDir.isDirectory()) {
+                throw new IllegalStateException("Offline NMT directory missing: " + pack.id);
+            }
+            if (!RamblerOfflineNativeLoader.ensureLoaded(ctx)) {
+                throw new IllegalStateException(
+                        "Native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
+            }
+
+            synchronized (engineLock) {
+                if (nmtEngine == null || !pack.id.equals(cachedNmtPackId)) {
+                    closeNmtLocked();
+                    nmtEngine = RamblerOnnxNmtEngine.open(
+                            ctx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                    cachedNmtPackId = pack.id;
+                }
+                return nmtEngine.translate(text, targetLang);
+            }
         } catch (RuntimeException re) {
             throw re;
         } catch (Exception err) {
             throw new IllegalStateException(err.getMessage(), err);
+        } finally {
+            if (activeCalls.decrementAndGet() <= 0) {
+                mainHandler.postDelayed(idleUnloadRunnable, IDLE_UNLOAD_DELAY_MS);
+            }
         }
     }
 
@@ -248,6 +291,15 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         if (sherpaEngine != null) {
             try { sherpaEngine.close(); } catch (Throwable ignored) {}
             sherpaEngine = null;
+        }
+        closeNmtLocked();
+    }
+
+    private void closeNmtLocked() {
+        cachedNmtPackId = "";
+        if (nmtEngine != null) {
+            try { nmtEngine.close(); } catch (Throwable ignored) {}
+            nmtEngine = null;
         }
     }
 }

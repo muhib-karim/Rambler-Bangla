@@ -329,6 +329,8 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerOfflineNativeLoader;",
             "Ldev/abotmaker/ramblerenhancements/RamblerOfflineNativeManifest;",
             "Ldev/abotmaker/ramblerenhancements/RamblerOrtBridge;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerUnigramTokenizer;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerOnnxNmtEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerShobdoEarEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerSherpaAsrEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerSherpaOnnxBridge;",

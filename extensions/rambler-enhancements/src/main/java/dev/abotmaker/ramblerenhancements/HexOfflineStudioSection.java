@@ -245,33 +245,12 @@ final class HexOfflineStudioSection {
         long deviceRamMb = RamblerOfflineModelCatalog.queryDeviceTotalRamMb(act);
         Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
         for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerOfflineModelCatalog.getOfflineVoicePacks()) {
-            boolean installed = RamblerDirectAsrModelManager.isPackInstalled(act, pack);
-            boolean fitsRam = RamblerOfflineModelCatalog.fitsDeviceRam(pack, deviceRamMb);
-            String sizeStr = String.format(Locale.US, "%.1f MB", pack.sizeBytes / (1024.0 * 1024.0));
-            String ramNote = pack.minRamMb > 0 ? (" \u00B7 Min " + (pack.minRamMb / 1000.0) + " GB RAM") : "";
-            String summary = pack.description + " (" + sizeStr + ramNote + ")"
-                    + (fitsRam ? "" : " [Low RAM warning]");
-            String badge = installed ? "Installed" : "Get";
-            RamblerUiFactory.addSettingsRow(act, container, pack.displayName, summary, badge, true, () -> {
-                if (installed) {
-                    RamblerEnhancementsActivity.showTrackedDialog(act,
-                            new AlertDialog.Builder(act)
-                                    .setTitle("Remove offline pack?")
-                                    .setMessage("Delete " + pack.displayName + " from local storage?")
-                                    .setPositiveButton("Delete", (d, w) -> {
-                                        RamblerDirectAsrModelManager.deletePack(appCtx, pack.id);
-                                        RamblerOfflineVoiceBackendClient.getInstance().unloadIdleIfBound();
-                                        Toast.makeText(act, "Deleted " + pack.displayName, Toast.LENGTH_SHORT).show();
-                                        safHost.refreshUi();
-                                    })
-                                    .setNegativeButton("Keep", null));
-                } else {
-                    RamblerDirectAsrModelManager.downloadPackAsync(
-                            appCtx, pack, new StudioDownloadCallback(appCtx, safHost, act));
-                    Toast.makeText(act, "Downloading " + pack.displayName + "...", Toast.LENGTH_SHORT).show();
-                    safHost.refreshUi();
-                }
-            });
+            addPackCatalogRow(act, container, appCtx, safHost, pack, deviceRamMb);
+        }
+
+        RamblerUiFactory.addSectionHeader(act, container, "Offline translation packs (INT8 ONNX)", pal);
+        for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerOfflineModelCatalog.getOfflineTranslatePacks()) {
+            addPackCatalogRow(act, container, appCtx, safHost, pack, deviceRamMb);
         }
 
         // 8. Live Diagnostics Card
@@ -283,6 +262,42 @@ final class HexOfflineStudioSection {
                 : "No Offline dictation session recorded yet.";
         RamblerUiFactory.addSettingsRow(act, container, "Last Offline session telemetry",
                 diagBody, diag.hasData() ? String.format(Locale.US, "%.2fx RTF", diag.rtf) : "Idle", false, null);
+    }
+
+    private static void addPackCatalogRow(
+            RamblerEnhancementsActivity act,
+            LinearLayout container,
+            Context appCtx,
+            SafHost safHost,
+            RamblerDirectAsrModelManager.ModelPackDescriptor pack,
+            long deviceRamMb) {
+        boolean installed = RamblerDirectAsrModelManager.isPackInstalled(act, pack);
+        boolean fitsRam = RamblerOfflineModelCatalog.fitsDeviceRam(pack, deviceRamMb);
+        String sizeStr = String.format(Locale.US, "%.1f MB", pack.sizeBytes / (1024.0 * 1024.0));
+        String ramNote = pack.minRamMb > 0 ? (" \u00B7 Min " + (pack.minRamMb / 1000.0) + " GB RAM") : "";
+        String summary = pack.description + " (" + sizeStr + ramNote + ")"
+                + (fitsRam ? "" : " [Low RAM warning]");
+        String badge = installed ? "Installed" : "Get";
+        RamblerUiFactory.addSettingsRow(act, container, pack.displayName, summary, badge, true, () -> {
+            if (installed) {
+                RamblerEnhancementsActivity.showTrackedDialog(act,
+                        new AlertDialog.Builder(act)
+                                .setTitle("Remove offline pack?")
+                                .setMessage("Delete " + pack.displayName + " from local storage?")
+                                .setPositiveButton("Delete", (d, w) -> {
+                                    RamblerDirectAsrModelManager.deletePack(appCtx, pack.id);
+                                    RamblerOfflineVoiceBackendClient.getInstance().unloadIdleIfBound();
+                                    Toast.makeText(act, "Deleted " + pack.displayName, Toast.LENGTH_SHORT).show();
+                                    safHost.refreshUi();
+                                })
+                                .setNegativeButton("Keep", null));
+            } else {
+                RamblerDirectAsrModelManager.downloadPackAsync(
+                        appCtx, pack, new StudioDownloadCallback(appCtx, safHost, act));
+                Toast.makeText(act, "Downloading " + pack.displayName + "...", Toast.LENGTH_SHORT).show();
+                safHost.refreshUi();
+            }
+        });
     }
 
     private static void addModeChip(

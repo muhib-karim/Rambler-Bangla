@@ -63,7 +63,8 @@ public final class RamblerVoiceTranslateEngine {
     }
 
     public static OfflineTranslatorBackend getOfflineBackend() {
-        return offlineBackend;
+        OfflineTranslatorBackend override = offlineBackend;
+        return override != null ? override : RamblerOfflineVoiceBackendClient.getInstance();
     }
 
     static void setHttpTransportForTesting(RamblerByokCleanupEngine.HttpTransport transport) {
@@ -106,7 +107,7 @@ public final class RamblerVoiceTranslateEngine {
         }
 
         if (RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(resolvedEngine) || strictOffline) {
-            OfflineTranslatorBackend backend = offlineBackend;
+            OfflineTranslatorBackend backend = getOfflineBackend();
             if (backend == null || !backend.isPairSupported(ctx, src, dst)) {
                 return new TranslationResult(false, "", RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX,
                         REASON_OFFLINE_PACK_MISSING);
