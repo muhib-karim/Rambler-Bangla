@@ -59,6 +59,7 @@ def main() -> int:
     parser.add_argument("--reports-glob", required=True, help="Glob pattern for persona report.json files")
     parser.add_argument("--expected-personas", default="", help="Comma-separated expected persona IDs")
     parser.add_argument("--bundle-json", default="patches-bundle.json")
+    parser.add_argument("--expected-version", default="", help="Expected release version (defaults to bundle version)")
     parser.add_argument("--out-md", required=True)
     parser.add_argument("--out-json", required=True)
     args = parser.parse_args()
@@ -69,6 +70,7 @@ def main() -> int:
 
     with open(args.bundle_json, encoding="utf-8") as fh:
         bundle_ver = str(json.load(fh).get("version", "")).strip()
+    expected_ver = args.expected_version.strip().lstrip("v") or bundle_ver
 
     reports = []
     for p in paths:
@@ -95,7 +97,7 @@ def main() -> int:
     about_match = re.search(r"(\d+\.\d+\.\d+)", about_joined)
     about_ver = about_match.group(1) if about_match else None
     if checked_about:
-        cross_surface_parity_ok = about_ver is not None and about_ver == bundle_ver
+        cross_surface_parity_ok = about_ver is not None and about_ver == expected_ver
         parity_status = "OK" if cross_surface_parity_ok else ("MISSING" if about_ver is None else "MISMATCH")
     else:
         cross_surface_parity_ok = True
@@ -112,6 +114,7 @@ def main() -> int:
         "total_advisory_findings": total_advisory,
         "total_false_positives_filtered": total_filtered,
         "bundle_version": bundle_ver,
+        "expected_version": expected_ver,
         "android_about_version": about_ver,
         "cross_surface_parity_ok": cross_surface_parity_ok,
         "cross_surface_parity_status": parity_status,
@@ -124,7 +127,7 @@ def main() -> int:
         f"- **Verdict:** **{'PASS' if overall_passed else 'FAIL'}**",
         f"- **Personas Executed:** {len(reports)} | **Missing:** `{missing_ids or 'none'}` | **All Journeys Completed:** `{all_completed}`",
         f"- **High-Confidence Blocking Bugs:** `{total_blocking}` | **Advisory UX/A11y Findings:** `{total_advisory}` | **Filtered False Positives:** `{total_filtered}`",
-        f"- **Cross-Surface Version Parity (`About` vs `patches-bundle.json`):** Android=`{about_ver or 'not captured'}`, Bundle=`{bundle_ver}` -> `{parity_status}`",
+        f"- **Cross-Surface Version Parity (`About` vs Expected Release):** Android=`{about_ver or 'not captured'}`, Expected=`{expected_ver}`, Bundle=`{bundle_ver}` -> `{parity_status}`",
         "",
         "| Persona | Device | Locale / RTL | Font / Contrast | Theme / Net | Journey | Blocking | Advisory | Result |",
         "| --- | --- | --- | --- | --- | --- | ---: | ---: | --- |",

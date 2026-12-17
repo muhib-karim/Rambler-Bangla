@@ -34,6 +34,7 @@ jobs:
       should_run: ${{ steps.plan.outputs.should_run }}
       matrix: ${{ steps.plan.outputs.matrix }}
       release_tag: ${{ steps.plan.outputs.release_tag }}
+      expected_version: ${{ steps.plan.outputs.expected_version }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import json, os, subprocess
+          import json, os, re, subprocess, sys
 
           event = os.environ["EVENT_NAME"]
           should_run = event in ("schedule", "workflow_dispatch")
@@ -84,19 +85,46 @@ jobs:
 
           req = (os.environ.get("INPUT_PERSONAS") or "all").strip()
           if req and req != "all":
-              wanted = {x.strip() for x in req.split(",") if x.strip()}
+              valid_ids = {p["id"] for p in personas}
+              wanted_list = [x.strip() for x in req.split(",") if x.strip()]
+              unknown = [x for x in wanted_list if x not in valid_ids]
+              if unknown:
+                  print(
+                      f"Unknown persona ID(s): {', '.join(unknown)}. Valid IDs: {', '.join(sorted(valid_ids))}",
+                      file=sys.stderr,
+                  )
+                  raise SystemExit(1)
+              if not wanted_list:
+                  print("No valid persona IDs provided in INPUT_PERSONAS.", file=sys.stderr)
+                  raise SystemExit(1)
+              wanted = set(wanted_list)
               personas = [p for p in personas if p["id"] in wanted]
           elif event == "pull_request":
               personas = [p for p in personas if p.get("tier", "pr") == "pr"]
 
           matrix_rows = [{"id": p["id"], "profile": p["profile"], "name": p["name"]} for p in personas]
           tag = (os.environ.get("INPUT_RELEASE_TAG") or "latest").strip() or "latest"
+          if should_run and tag == "latest":
+              tag = subprocess.check_output(
+                  ["gh", "release", "view", "-R", os.environ["REPO"], "--json", "tagName", "--jq", ".tagName"],
+                  text=True,
+              ).strip()
+          if not re.fullmatch(r"[A-Za-z0-9._-]+", tag) or (should_run and tag == "latest"):
+              print(f"Invalid release_tag: {tag!r}", file=sys.stderr)
+              raise SystemExit(1)
+          expected_version = "" if tag == "latest" else (tag[1:] if tag.startswith("v") else tag)
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out_fh:
               out_fh.write(f"should_run={'true' if should_run else 'false'}\n")
               out_fh.write(f"matrix={json.dumps(matrix_rows)}\n")
               out_fh.write(f"release_tag={tag}\n")
-          print("should_run=", should_run, "release_tag=", tag, "personas=", [r["id"] for r in matrix_rows])
+              out_fh.write(f"expected_version={expected_version}\n")
+          print(
+              "should_run=", should_run,
+              "release_tag=", tag,
+              "expected_version=", expected_version,
+              "personas=", [r["id"] for r in matrix_rows],
+          )
           PY
 
   persona-run:
@@ -151,42 +179,44 @@ jobs:
           dl_dir="$RUNNER_TEMP/ux-apk"
           rm -rf "$dl_dir"
           mkdir -p "$dl_dir"
-          if [[ "$RELEASE_TAG" == "latest" ]]; then
-            gh release download -R "$REPO" --pattern "RamblerBangla-*-gboard-*.apk" --pattern "SHA256SUMS.txt" --dir "$dl_dir"
-          else
-            if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
-              echo "Invalid release_tag: $RELEASE_TAG" >&2
-              exit 1
-            fi
-            is_draft="$(gh release view "$RELEASE_TAG" -R "$REPO" --json isDraft --jq .isDraft)"
-            mapfile -t apk_assets < <(gh release view "$RELEASE_TAG" -R "$REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))')
-            apk_asset=""
-            for candidate in "${apk_assets[@]}"; do
-              if [[ "$candidate" == RamblerBangla-*-gboard-*.apk ]]; then
-                apk_asset="$candidate"
-                break
-              fi
-            done
-            if [[ -z "$apk_asset" && "${#apk_assets[@]}" -eq 1 ]]; then
-              apk_asset="${apk_assets[0]}"
-            fi
-            if [[ -z "$apk_asset" ]]; then
-              echo "Could not resolve signed APK asset on release $RELEASE_TAG (found ${#apk_assets[@]} .apk assets)" >&2
-              exit 1
-            fi
-            has_sums="$(gh release view "$RELEASE_TAG" -R "$REPO" --json assets --jq '[.assets[].name] | index("SHA256SUMS.txt") != null')"
-            if [[ "$has_sums" != "true" ]]; then
-              echo "Release $RELEASE_TAG (draft=$is_draft) has no SHA256SUMS.txt; refusing unverified APK" >&2
-              exit 1
-            fi
-            echo "Downloading $apk_asset from release $RELEASE_TAG (draft=$is_draft)"
-            gh release download "$RELEASE_TAG" -R "$REPO" --pattern "$apk_asset" --pattern "SHA256SUMS.txt" --dir "$dl_dir" --clobber
+          if [[ -z "$RELEASE_TAG" || "$RELEASE_TAG" == "latest" || ! "$RELEASE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid release_tag: $RELEASE_TAG" >&2
+            exit 1
           fi
-          apk_file="$(ls -1 "$dl_dir"/*.apk | head -n 1)"
-          apk_name="$(basename "$apk_file")"
+          is_draft="$(gh release view "$RELEASE_TAG" -R "$REPO" --json isDraft --jq .isDraft)"
+          mapfile -t apk_assets < <(gh release view "$RELEASE_TAG" -R "$REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))')
+          matched_apks=()
+          for candidate in "${apk_assets[@]}"; do
+            if [[ "$candidate" == RamblerBangla-*-gboard-*.apk ]]; then
+              matched_apks+=("$candidate")
+            fi
+          done
+          if [[ "${#matched_apks[@]}" -eq 1 ]]; then
+            apk_asset="${matched_apks[0]}"
+          elif [[ "${#matched_apks[@]}" -gt 1 ]]; then
+            echo "Ambiguous signed APK assets on release $RELEASE_TAG: ${matched_apks[*]}" >&2
+            exit 1
+          elif [[ "${#apk_assets[@]}" -eq 1 ]]; then
+            apk_asset="${apk_assets[0]}"
+          else
+            echo "Could not resolve signed APK asset on release $RELEASE_TAG (found ${#apk_assets[@]} .apk assets)" >&2
+            exit 1
+          fi
+          has_sums="$(gh release view "$RELEASE_TAG" -R "$REPO" --json assets --jq '[.assets[].name] | index("SHA256SUMS.txt") != null')"
+          if [[ "$has_sums" != "true" ]]; then
+            echo "Release $RELEASE_TAG (draft=$is_draft) has no SHA256SUMS.txt; refusing unverified APK" >&2
+            exit 1
+          fi
+          echo "Downloading $apk_asset from release $RELEASE_TAG (draft=$is_draft)"
+          gh release download "$RELEASE_TAG" -R "$REPO" --pattern "$apk_asset" --pattern "SHA256SUMS.txt" --dir "$dl_dir" --clobber
+          apk_file="$dl_dir/$apk_asset"
+          if [[ ! -f "$apk_file" ]]; then
+            echo "Expected APK asset not found after download: $apk_file" >&2
+            exit 1
+          fi
           (
             cd "$dl_dir"
-            awk -v target="$apk_name" '$2 == target || $2 == "*" target { print; found=1 } END { exit (found ? 0 : 1) }' SHA256SUMS.txt \
+            awk -v target="$apk_asset" '$2 == target || $2 == "*" target { print; found=1 } END { exit (found ? 0 : 1) }' SHA256SUMS.txt \
               | sha256sum --check --strict
           )
           mv "$apk_file" "$APK_PATH"
@@ -259,12 +289,21 @@ jobs:
           python3 scripts/triage_android_ux_reports.py \
             --reports-glob "downloaded-personas/**/report.json" \
             --expected-personas "${{ join(fromJson(needs.plan-matrix.outputs.matrix).*.id, ',') }}" \
+            --expected-version "${{ needs.plan-matrix.outputs.expected_version }}" \
             --out-md triage-out/triage-report.md \
             --out-json triage-out/triage-report.json
           rc=$?
           set -e
-          cat triage-out/triage-report.md >> "$GITHUB_STEP_SUMMARY"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [[ ! -f triage-out/triage-report.md ]]; then
+            mkdir -p triage-out
+            {
+              echo "## Android 15 Agentic End-User UX Matrix Report"
+              echo
+              echo "- **Verdict:** **FAIL** (no persona reports were produced; triage exited with code \`$rc\`)"
+            } > triage-out/triage-report.md
+          fi
+          cat triage-out/triage-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload triaged UX report
         if: always()
@@ -275,7 +314,7 @@ jobs:
           retention-days: 14
 
       - name: Post or update PR comment
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -3254,7 +3254,8 @@ public final class GboardPatchesSettingsActivity extends Activity
         switchView.setFocusable(false); switchView.setClickable(false);
         switchView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         card.addView(switchView);
-        card.setFocusable(true);
+        card.setEnabled(rowModel.isEnabled());
+        card.setFocusable(rowModel.isEnabled());
         card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
@@ -3270,6 +3271,7 @@ public final class GboardPatchesSettingsActivity extends Activity
                 runToggleInBackground(rowModel, switchView.isChecked(), "toggle master switch");
             }
         });
+        card.setClickable(rowModel.isEnabled());
         return card;
     }
 

@@ -3,7 +3,9 @@
 import { test, expect, devices } from "@playwright/test";
 
 const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
-const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+const isExplicitHtml = /\.html?(?:[?#].*)?$/i.test(rawBaseUrl);
+const baseURL = isExplicitHtml || rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+const entryTarget = isExplicitHtml ? rawBaseUrl : "./";
 
 test.use({
   ...devices["iPhone 14"],
@@ -16,7 +18,7 @@ test("nasreen: Low-vision user reads the site at 200% text zoom without clipping
   await page.emulateMedia({ contrast: "more" });
 
   await test.step("Open the page and zoom root typography to 200%", async () => {
-    await page.goto("./", { waitUntil: "load" });
+    await page.goto(entryTarget, { waitUntil: "load" });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });

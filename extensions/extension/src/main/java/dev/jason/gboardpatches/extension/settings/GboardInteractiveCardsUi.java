@@ -24,6 +24,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import dev.jason.gboardpatches.extension.R;
+
 import java.util.List;
 
 /**
@@ -210,7 +212,7 @@ public final class GboardInteractiveCardsUi {
 
         TextView clearButton = new TextView(context);
         clearButton.setText("\u2715");
-        clearButton.setContentDescription("Clear search");
+        clearButton.setContentDescription(GboardSettingsText.get(context, R.string.gboard_patches_search_clear));
         clearButton.setTextColor(palette.secondaryText);
         clearButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         clearButton.setGravity(Gravity.CENTER);

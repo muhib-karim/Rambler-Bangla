@@ -45,8 +45,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static final int VOICE_KEYCODE_START = -10042;
     public static final int VOICE_KEYCODE_AGENTIC = -10217;
 
-    private static final WeakHashMap<Object, Object> WRAPPED_DELEGATES = new WeakHashMap<>();
+    private static final WeakHashMap<Object, Boolean> WRAPPED_DELEGATES = new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> POLISHED_ROOTS = new WeakHashMap<>();
+    private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
     private static volatile Class<?> cachedEventClass;
     private static volatile Field cachedKeyDataArrayField;
     private static volatile Class<?> cachedKeyDataClass;
@@ -351,7 +352,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                         return null;
                     });
             synchronized (WRAPPED_DELEGATES) {
-                WRAPPED_DELEGATES.put(proxy, original != null ? original : Boolean.TRUE);
+                WRAPPED_DELEGATES.put(proxy, Boolean.TRUE);
             }
             listenerField.set(pref, proxy);
         } catch (Throwable err) {
@@ -379,7 +380,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                 existing.onClick(v);
             };
             synchronized (WRAPPED_DELEGATES) {
-                WRAPPED_DELEGATES.put(wrapper, existing);
+                WRAPPED_DELEGATES.put(wrapper, Boolean.TRUE);
             }
             gearField.set(pref, wrapper);
         } catch (Throwable err) {
@@ -640,10 +641,24 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                 || (view.getId() == android.R.id.switch_widget && view instanceof CompoundButton);
     }
 
+    private static String getOrRecordBaseContentDescription(View view) {
+        if (view == null) return "";
+        synchronized (BASE_CONTENT_DESCS) {
+            if (!BASE_CONTENT_DESCS.containsKey(view)) {
+                CharSequence desc = view.getContentDescription();
+                String base = desc == null ? "" : desc.toString().trim();
+                BASE_CONTENT_DESCS.put(view, base);
+                return base;
+            }
+            String existing = BASE_CONTENT_DESCS.get(view);
+            return existing != null ? existing : "";
+        }
+    }
+
     private static void polishSwitchControl(View sw) {
-        CharSequence desc = sw.getContentDescription();
+        String baseDesc = getOrRecordBaseContentDescription(sw);
         CharSequence text = (sw instanceof TextView tv) ? tv.getText() : null;
-        if (!TextUtils.isEmpty(desc) || !TextUtils.isEmpty(text)) return;
+        if (!TextUtils.isEmpty(baseDesc) || !TextUtils.isEmpty(text)) return;
 
         boolean hasClickableParent = false;
         ViewParent p = sw.getParent();
@@ -731,17 +746,14 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             View child = container.getChildAt(i);
             if (child == null || child.getVisibility() != View.VISIBLE) continue;
             if (child.isClickable() && !(child instanceof RadioButton)) {
-                CharSequence descCs = child.getContentDescription();
-                if (!TextUtils.isEmpty(descCs)) {
+                String baseDesc = getOrRecordBaseContentDescription(child);
+                if (!TextUtils.isEmpty(baseDesc)) {
                     if (child.getMinimumWidth() < minW) {
                         child.setMinimumWidth(minW);
                     }
-                    String existing = descCs.toString().trim();
-                    if (!existing.isEmpty() && !existing.contains(titleText)) {
-                        String combined = titleText + " " + existing;
-                        if (!TextUtils.equals(existing, combined)) {
-                            child.setContentDescription(combined);
-                        }
+                    String combined = baseDesc.contains(titleText) ? baseDesc : (titleText + " " + baseDesc);
+                    if (!TextUtils.equals(child.getContentDescription(), combined)) {
+                        child.setContentDescription(combined);
                     }
                 }
             }

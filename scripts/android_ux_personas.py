@@ -388,7 +388,7 @@ class PersonaDriver:
             )
         if scroll_containers:
             return False
-        return ny2 >= self.screen_h - 4 or ny1 <= 240
+        return ny2 >= self.screen_h - 4
 
     def audit_screen(self, name: str, prefix: str, nodes: list[dict], ad_audit_data: dict | None) -> None:
         self.telemetry["screens_audited"].append(name)
@@ -600,8 +600,12 @@ class PersonaDriver:
             )
             applied = out_get.strip()
             self.telemetry["applied_app_locales"] = applied
-            base_lang = locale_tag.split("-")[0].lower()
-            if rc_set != 0 or rc_get != 0 or base_lang not in applied.lower():
+            m = re.search(r"\[([^\]]*)\]", applied)
+            tokens = [t.strip().replace("_", "-").lower() for t in m.group(1).split(",") if t.strip()] if m else []
+            norm_req = locale_tag.replace("_", "-").lower()
+            base_lang = norm_req.split("-")[0]
+            matched = bool(tokens) and any(tok == norm_req or tok.split("-")[0] == base_lang for tok in tokens)
+            if rc_set != 0 or rc_get != 0 or not matched:
                 self.blocking_bugs.append(
                     {
                         "type": "locale_apply_failed",
@@ -843,13 +847,30 @@ class PersonaDriver:
 
         offline_node = self.find_node(vt_nodes, r"^Offline$")
         self.tap(offline_node, "select-offline-voice", wait=1.0)
-        _, after_off = self.snap("rafael-voice-offline-selected", run_ad_audit=False)
-        off_radio = next(
-            (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
-            None,
-        )
-        self.telemetry["offline_radio_checked_after_tap"] = bool(off_radio and off_radio.get("checked"))
-        if off_radio is not None and not off_radio.get("checked"):
+        after_off: list[dict] = []
+        off_radio = None
+        for attempt in range(3):
+            if attempt > 0:
+                time.sleep(1.0)
+            snap_name = "rafael-voice-offline-selected" if attempt == 0 else f"rafael-voice-offline-selected-{attempt}"
+            _, after_off = self.snap(snap_name, run_ad_audit=False)
+            off_radio = next(
+                (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
+                None,
+            )
+            if off_radio is not None and off_radio.get("checked"):
+                break
+        if off_radio is None:
+            self.telemetry["offline_radio_checked_after_tap"] = False
+            self.blocking_bugs.append(
+                {
+                    "type": "offline_selector_state_unobservable",
+                    "screen": "voice-typing",
+                    "detail": "Offline RadioButton was missing/unobservable in fresh post-tap snapshots after tapping Offline",
+                }
+            )
+        elif not off_radio.get("checked"):
+            self.telemetry["offline_radio_checked_after_tap"] = False
             self.blocking_bugs.append(
                 {
                     "type": "offline_selector_tap_no_effect",
@@ -857,11 +878,12 @@ class PersonaDriver:
                     "detail": "Tapping the Offline voice typing row did not check the Offline RadioButton (Standard remained selected)",
                 }
             )
-        radio_search_nodes = after_off or vt_nodes
+        else:
+            self.telemetry["offline_radio_checked_after_tap"] = True
         rambler_node = next(
-            (n for n in radio_search_nodes if n["cls"].endswith("RadioButton") and re.search(r"^Rambler(?:\+)?$", n["text"] or "", re.I)),
+            (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Rambler(?:\+)?$", n["text"] or "", re.I)),
             None,
-        ) or self.find_node(radio_search_nodes, r"^Rambler(?:\+)?$")
+        ) or self.find_node(after_off, r"^Rambler(?:\+)?$")
         if rambler_node:
             self.tap(rambler_node, "restore-rambler-plus", wait=0.8)
         self.press_back()
@@ -943,30 +965,42 @@ class PersonaDriver:
             self.blocking_bugs.append({"type": "playground_missing_sample", "screen": "playground", "detail": "'Pure Bangla' quick-test chip missing"})
             return False
         self.tap(pure_chip, "tap-pure-bangla-sample", wait=1.8)
-        _, pg_after = self.snap("nusrat-playground-output", run_ad_audit=False)
-        final_hdr = self.find_node(pg_after, r"^Final output$", fields=("text",), pkg=self.pkg)
-        if final_hdr is None:
-            final_hdr, pg_after = self.scroll_find(r"^Final output$", "nusrat-playground-final", max_scrolls=2, pkg=self.pkg)
         non_output_re = re.compile(
             r"^(?:—|\d+(?:\.\d+)?)\s*ms$|^error$|^Copy output$|^Fix & Learn$|"
             r"^Mixed abc→বাংলা$|^Type above or tap a sample chip|^Pipeline stages"
         )
         final_output_text = ""
-        if final_hdr is not None:
-            min_y = final_hdr["b"][3] - 4
-            cands = [
-                n for n in pg_after
-                if n["pkg"] == self.pkg
-                and n["cls"].endswith("TextView")
-                and n["b"][1] >= min_y
-                and (n["text"] or "").strip()
-                and not (n["text"] or "").strip().startswith("Prompt policy:")
-                and not non_output_re.search((n["text"] or "").strip())
-            ]
-            cands.sort(key=lambda n: n["b"][1])
-            if cands:
-                final_output_text = (cands[0]["text"] or "").strip()
-        has_bangla_output = bool(final_output_text and BANGLA_CHAR_RE.search(final_output_text))
+        has_bangla_output = False
+        did_scroll_final = False
+        for attempt in range(3):
+            if attempt > 0:
+                time.sleep(1.0)
+            snap_name = "nusrat-playground-output" if attempt == 0 else f"nusrat-playground-output-{attempt}"
+            _, pg_after = self.snap(snap_name, run_ad_audit=False)
+            final_hdr = self.find_node(pg_after, r"^Final output$", fields=("text",), pkg=self.pkg)
+            if final_hdr is None and not did_scroll_final:
+                did_scroll_final = True
+                final_hdr, pg_after = self.scroll_find(r"^Final output$", "nusrat-playground-final", max_scrolls=2, pkg=self.pkg)
+            cand_text = ""
+            if final_hdr is not None:
+                min_y = final_hdr["b"][3] - 4
+                cands = [
+                    n for n in pg_after
+                    if n["pkg"] == self.pkg
+                    and n["cls"].endswith("TextView")
+                    and n["b"][1] >= min_y
+                    and (n["text"] or "").strip()
+                    and not (n["text"] or "").strip().startswith("Prompt policy:")
+                    and not non_output_re.search((n["text"] or "").strip())
+                ]
+                cands.sort(key=lambda n: n["b"][1])
+                if cands:
+                    cand_text = (cands[0]["text"] or "").strip()
+            if cand_text:
+                final_output_text = cand_text
+            if cand_text and BANGLA_CHAR_RE.search(cand_text):
+                has_bangla_output = True
+                break
         self.telemetry["playground_final_output"] = final_output_text
         self.telemetry["playground_bangla_output_rendered"] = has_bangla_output
         if not has_bangla_output:

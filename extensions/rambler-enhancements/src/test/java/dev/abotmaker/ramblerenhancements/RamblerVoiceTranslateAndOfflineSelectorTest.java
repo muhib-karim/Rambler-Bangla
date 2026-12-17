@@ -397,4 +397,68 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         RamblerOfflineVoiceSelectorRuntime.polishVoiceSettingsViewTree(root, ctx);
         assertEquals("Offline Settings", gearButton.getContentDescription());
     }
+
+    @Test
+    public void polishVoiceSettingsViewTreeUpdatesLabelsWhenViewsAreRecycled() {
+        LinearLayout root = new LinearLayout(ctx);
+
+        // Unlabeled Switch paired with a sibling TextView inside a clickable row
+        LinearLayout switchRow = new LinearLayout(ctx);
+        switchRow.setClickable(true);
+        TextView switchTitle = new TextView(ctx);
+        switchTitle.setText("Option A");
+        Switch switchWidget = new Switch(ctx);
+        switchWidget.setId(android.R.id.switch_widget);
+        switchWidget.setClickable(true);
+        switchRow.addView(switchTitle);
+        switchRow.addView(switchWidget);
+        root.addView(switchRow);
+
+        // App-authored Switch label must not be overwritten across passes
+        LinearLayout customSwitchRow = new LinearLayout(ctx);
+        customSwitchRow.setClickable(true);
+        TextView customSwitchTitle = new TextView(ctx);
+        customSwitchTitle.setText("Option A");
+        Switch customSwitch = new Switch(ctx);
+        customSwitch.setId(android.R.id.switch_widget);
+        customSwitch.setContentDescription("Custom switch");
+        customSwitchRow.addView(customSwitchTitle);
+        customSwitchRow.addView(customSwitch);
+        root.addView(customSwitchRow);
+
+        // Preference row with title + RadioButton + Settings gear button
+        LinearLayout radioRow = new LinearLayout(ctx);
+        radioRow.setClickable(true);
+        TextView radioTitle = new TextView(ctx);
+        radioTitle.setId(android.R.id.title);
+        radioTitle.setText("Rambler");
+        RadioButton radioButton = new RadioButton(ctx);
+        radioButton.setId(android.R.id.checkbox);
+        View gearButton = new View(ctx);
+        gearButton.setClickable(true);
+        gearButton.setContentDescription("Settings");
+        gearButton.setMinimumWidth(0);
+        radioRow.addView(radioTitle);
+        radioRow.addView(radioButton);
+        radioRow.addView(gearButton);
+        root.addView(radioRow);
+
+        // Initial pass
+        RamblerOfflineVoiceSelectorRuntime.polishVoiceSettingsViewTree(root, ctx);
+        assertEquals("Option A", switchWidget.getContentDescription());
+        assertEquals("Custom switch", customSwitch.getContentDescription());
+        assertEquals("Rambler", radioRow.getContentDescription());
+        assertEquals("Rambler Settings", gearButton.getContentDescription());
+
+        // Recycled pass: update sibling and row title texts on the same View instances
+        switchTitle.setText("Option B");
+        customSwitchTitle.setText("Option B");
+        radioTitle.setText("Standard");
+        RamblerOfflineVoiceSelectorRuntime.polishVoiceSettingsViewTree(root, ctx);
+
+        assertEquals("Option B", switchWidget.getContentDescription());
+        assertEquals("Custom switch", customSwitch.getContentDescription());
+        assertEquals("Standard", radioRow.getContentDescription());
+        assertEquals("Standard Settings", gearButton.getContentDescription());
+    }
 }

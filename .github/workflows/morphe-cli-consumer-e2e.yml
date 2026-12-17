@@ -38,6 +38,9 @@ jobs:
           cache: 'gradle'
 
       - name: Build patches .mpp from checked-out HEAD
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail

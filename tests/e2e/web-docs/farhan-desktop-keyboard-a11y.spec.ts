@@ -3,7 +3,9 @@
 import { test, expect, devices } from "@playwright/test";
 
 const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
-const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+const isExplicitHtml = /\.html?(?:[?#].*)?$/i.test(rawBaseUrl);
+const baseURL = isExplicitHtml || rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+const entryTarget = isExplicitHtml ? rawBaseUrl : "./";
 
 test.use({
   ...devices["Desktop Chrome"],
@@ -16,7 +18,7 @@ test("farhan: Keyboard-only visitor checks accessibility, FAQ accordions, privac
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 
   await test.step("Open the page and jump to main content via the keyboard skip link", async () => {
-    await page.goto("./", { waitUntil: "load" });
+    await page.goto(entryTarget, { waitUntil: "load" });
     const skip = page.locator("a.skip");
     await skip.focus();
     await expect(skip).toBeFocused();
