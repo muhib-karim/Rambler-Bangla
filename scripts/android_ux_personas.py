@@ -330,14 +330,28 @@ class PersonaDriver:
         time.sleep(wait)
 
     def scroll_find(self, pattern: str, label: str, max_scrolls: int = 8, pkg: str | None = None, audit_last: bool = False):
+        effective_max = max_scrolls
+        if self.persona.get("orientation") == "landscape" or self.screen_h < self.screen_w:
+            effective_max = max(max_scrolls * 2, max_scrolls + 6)
+
+        def _fp(items: list[dict]) -> tuple:
+            if pkg:
+                return tuple((n["text"], n["desc"], n["b"]) for n in items if n["pkg"] == pkg)
+            return tuple((n["text"], n["desc"], n["b"]) for n in items if n["pkg"] != "com.android.systemui")
+
         _, nodes = self.snap(f"{label}-0", run_ad_audit=audit_last)
         found = self.find_node(nodes, pattern, pkg=pkg)
-        for idx in range(1, max_scrolls + 1):
+        prev_fp = _fp(nodes)
+        for idx in range(1, effective_max + 1):
             if found:
                 return found, nodes
             self.swipe_scroll()
             _, nodes = self.snap(f"{label}-{idx}", run_ad_audit=False)
             found = self.find_node(nodes, pattern, pkg=pkg)
+            cur_fp = _fp(nodes)
+            if cur_fp == prev_fp and not found:
+                break
+            prev_fp = cur_fp
         return found, nodes
 
     def _has_descendant_label(self, parent: dict, nodes: list[dict]) -> bool:
@@ -962,6 +976,8 @@ class PersonaDriver:
         _, pg_nodes = self.snap("nusrat-playground", run_ad_audit=True)
         pure_chip = self.find_node(pg_nodes, r"^Pure Bangla$", pkg=self.pkg)
         if not pure_chip:
+            pure_chip, pg_nodes = self.scroll_find(r"^Pure Bangla$", "nusrat-playground-chip", max_scrolls=3, pkg=self.pkg)
+        if not pure_chip:
             self.blocking_bugs.append({"type": "playground_missing_sample", "screen": "playground", "detail": "'Pure Bangla' quick-test chip missing"})
             return False
         self.tap(pure_chip, "tap-pure-bangla-sample", wait=1.8)
@@ -996,6 +1012,25 @@ class PersonaDriver:
                 cands.sort(key=lambda n: n["b"][1])
                 if cands:
                     cand_text = (cands[0]["text"] or "").strip()
+            if not cand_text and not did_scroll_final:
+                did_scroll_final = True
+                self.swipe_scroll()
+                _, pg_after = self.snap("nusrat-playground-final-scroll", run_ad_audit=False)
+                final_hdr = self.find_node(pg_after, r"^Final output$", fields=("text",), pkg=self.pkg)
+                if final_hdr is not None:
+                    min_y = final_hdr["b"][3] - 4
+                    cands = [
+                        n for n in pg_after
+                        if n["pkg"] == self.pkg
+                        and n["cls"].endswith("TextView")
+                        and n["b"][1] >= min_y
+                        and (n["text"] or "").strip()
+                        and not (n["text"] or "").strip().startswith("Prompt policy:")
+                        and not non_output_re.search((n["text"] or "").strip())
+                    ]
+                    cands.sort(key=lambda n: n["b"][1])
+                    if cands:
+                        cand_text = (cands[0]["text"] or "").strip()
             if cand_text:
                 final_output_text = cand_text
             if cand_text and BANGLA_CHAR_RE.search(cand_text):
@@ -1021,6 +1056,8 @@ class PersonaDriver:
         self.tap(upd_row, "open-updates", wait=1.3)
         _, upd_nodes = self.snap("nusrat-updates-offline", run_ad_audit=True)
         check_btn = self.find_node(upd_nodes, r"Check for updates now", pkg=self.pkg)
+        if not check_btn:
+            check_btn, upd_nodes = self.scroll_find(r"Check for updates now", "nusrat-updates-btn", max_scrolls=3, pkg=self.pkg)
         if not check_btn:
             self.blocking_bugs.append({"type": "missing_update_button", "screen": "updates", "detail": "'Check for updates now' missing"})
             return False

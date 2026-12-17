@@ -140,7 +140,6 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         if (fragment == null) return;
         try {
             Context ctx = extractFragmentContext(fragment);
-            if (ctx == null) return;
 
             Object jetson = findPreferenceByKeyOrRes(fragment, ctx, KEY_JETSON);
             Object traditional = findPreferenceByKeyOrRes(fragment, ctx, KEY_TRADITIONAL);
@@ -148,6 +147,8 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             if (offline == null) return;
 
             Context prefCtx = extractPreferenceContext(offline, jetson, traditional);
+            if (ctx == null) ctx = prefCtx;
+            if (ctx == null) return;
             Context uiCtx = prefCtx != null ? prefCtx : ctx;
 
             // Keep all 3 rows consistent: tapping the row selects in-place without pushing a sub-fragment;
@@ -560,18 +561,34 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     private static Context extractFragmentContext(Object fragment) {
-        try {
-            Method getContext = findMethod(fragment.getClass(), "getContext");
-            if (getContext != null) {
-                Object ctx = getContext.invoke(fragment);
-                if (ctx instanceof Context c) return c;
-            }
-            Method requireContext = findMethod(fragment.getClass(), "requireContext");
-            if (requireContext != null) {
-                Object ctx = requireContext.invoke(fragment);
-                if (ctx instanceof Context c) return c;
-            }
-        } catch (Throwable ignored) {}
+        if (fragment != null) {
+            try {
+                Method getContext = findMethod(fragment.getClass(), "getContext");
+                if (getContext != null) {
+                    Object ctx = getContext.invoke(fragment);
+                    if (ctx instanceof Context c) return c;
+                }
+                Method requireContext = findMethod(fragment.getClass(), "requireContext");
+                if (requireContext != null) {
+                    Object ctx = requireContext.invoke(fragment);
+                    if (ctx instanceof Context c) return c;
+                }
+                // R8 obfuscates androidx.fragment.app.Fragment.getContext()/requireContext() (e.g. w()/x()).
+                for (Class<?> c = fragment.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Method m : c.getDeclaredMethods()) {
+                        if (!Modifier.isStatic(m.getModifiers())
+                                && m.getParameterCount() == 0
+                                && m.getReturnType() == Context.class) {
+                            try {
+                                m.setAccessible(true);
+                                Object ctx = m.invoke(fragment);
+                                if (ctx instanceof Context ctxObj) return ctxObj;
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
         return RamblerFlagRuntime.resolveContext();
     }
 
