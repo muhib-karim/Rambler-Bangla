@@ -141,12 +141,12 @@ val sherpaAarVersion = "1.13.8"
 val sherpaAarSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
 val sherpaAarCacheFile = layout.buildDirectory.file("caches/sherpa-onnx-$sherpaAarVersion.aar")
 val ortShimSource = layout.projectDirectory.file("src/main/cpp/rambler_ort_jni.c")
-val ortHeaderSource = layout.projectDirectory.file("src/main/cpp/include/onnxruntime_c_api.h")
+val ortIncludeDir = layout.projectDirectory.dir("src/main/cpp/include")
 
 val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads") {
     description = "Fetches verified sherpa-onnx 1.13.8 arm64 libs, compiles C11 ORT JNI shim (16KiB), and stages gzip assets."
     inputs.file(ortShimSource)
-    inputs.file(ortHeaderSource)
+    inputs.dir(ortIncludeDir)
     inputs.property("sherpaVersion", sherpaAarVersion)
     inputs.property("sherpaSha256", sherpaAarSha256)
     outputs.dir(offlineNativeAssetsDir)
@@ -198,13 +198,14 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
             clang.absolutePath,
             "-O2",
             "-std=c11",
+            "-D_GNU_SOURCE",
             "-shared",
             "-fPIC",
             "-Wall",
             "-Wextra",
             "-Werror",
             "-Wno-unused-parameter",
-            "-I", ortHeaderSource.asFile.parentFile.absolutePath,
+            "-I", ortIncludeDir.asFile.absolutePath,
             ortShimSource.asFile.absolutePath,
             "-Wl,-z,max-page-size=16384",
             "-Wl,--gc-sections",
