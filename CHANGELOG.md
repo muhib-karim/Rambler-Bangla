@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.23.0] - 2026-12-17
+
+### Added — System Day/Night & Per-App Custom Themes + Separate Day-Mode Frosted Glass Transparency ([#193](https://github.com/muhib-karim/Rambler-Bangla/issues/193))
+- **Automatic System Day/Night & Per-App Custom Themes (`GboardCustomThemeDayNightPatch`, `GboardCustomThemeDayNightRuntime`, `GboardCustomThemeSettings`, `GboardCustomThemeSettingsFeature`, `GboardCustomThemeInstaller`, `GboardCustomThemeGalleryFeature`, `GboardCustomThemeGalleryView`, `GboardCustomThemeManifestPatch`):**
+  - Added opt-in **System Day / Night & Per-App Switching** under **Patches → Keyboard → Custom Theme**, letting Day (Light) and Night (Dark) slots independently use Rboard catalog themes, directly imported `.zip` theme packs, installed `user_theme_*.zip` archives, Material You Dynamic Light/Dark, System Light/Dark, or stock Gboard themes without overwriting each other or forcing restarts mid-configuration.
+  - Added per-slot **Key Border Override** choices (`Follow Gboard`, `Always on`, `Always off`) wired fail-closed at `Lvec.bX(Context)Z`.
+  - Added **Force Day / Force Night Per-App Overrides** (installed launcher app multi-picker backed by `<queries>` `MAIN+LAUNCHER` manifest visibility + manual reverse-DNS package input + Clear All, with automatic mutual exclusivity).
+  - Hooked `Lrmu.v(Context, EditorInfo)`, `Lrmu.a(Context)`, `Lrmq.e(Context)Z`, `Lpit.d(EditorInfo, Z, Z)` → `Lpjh.a()`, and `Lvec.bX(Context)Z` dynamically so theme switching reacts live to system `uiMode`, `EditorInfo.privateImeOptions` (`darkMode`/`lightMode` checked for both stock `com.google.android.inputmethod.latin` and renamed package IDs), and per-app rules without restart loops or Direct Boot CE leaks.
+- **Separate Day-Mode Transparency for Frosted Glass (`GboardFrostedGlassSettings`, `GboardFrostedGlassSettingsRuntime`, `GboardFrostedGlassSettingsFeature`, `GboardFrostedGlassRuntime`):**
+  - Added opt-in **Separate Day-mode transparency** toggles and independent Day background/key transparency controls (`Follow theme` / custom `%` defaulting to `15%`) under **Patches → Keyboard → Frosted Glass**, reacting live via lock-free `isEffectiveDarkModeForDraw` to eliminate washed-out grey Day-mode blur.
+- **Verification & Tests:** Added `GboardCustomThemeDayNightRuntimeTest`, `GboardFrostedGlassDayNightOpacityTest`, `GboardCustomThemeDayNightPatchTest`, and live `cmd uimode night no`/`yes` switching verification in `.github/workflows/android-smoke.yml`.
+
 ## [40.22.1] - 2026-12-17
 
 ### Fixed — SwiftKey Suggestion-Strip Shift-Tap Rendering & Touch-Down Hold Recovery
