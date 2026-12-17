@@ -629,11 +629,41 @@ class PersonaDriver:
 
         offline_node = self.find_node(vt_nodes, r"^Offline$")
         self.tap(offline_node, "select-offline-voice", wait=1.0)
-        self.snap("rafael-voice-offline-selected", run_ad_audit=False)
+        _, after_off = self.snap("rafael-voice-offline-selected", run_ad_audit=False)
+        off_radio = next(
+            (n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)),
+            None,
+        )
+        self.telemetry["offline_radio_checked_after_tap"] = bool(off_radio and off_radio.get("checked"))
+        if off_radio is not None and not off_radio.get("checked"):
+            self.blocking_bugs.append(
+                {
+                    "type": "offline_selector_tap_no_effect",
+                    "screen": "voice-typing",
+                    "detail": "Tapping the Offline voice typing row did not check the Offline RadioButton (Standard remained selected)",
+                }
+            )
         rambler_node = self.find_node(vt_nodes, r"^Rambler(?:\+)?$")
         if rambler_node:
             self.tap(rambler_node, "restore-rambler-plus", wait=0.8)
         self.press_back()
+        _, after_back = self.snap("rafael-voice-after-back", run_ad_audit=False)
+        if self.find_node(after_back, r"^Use voice typing$|^Dictation type$"):
+            self.blocking_bugs.append(
+                {
+                    "type": "back_navigation_stuck",
+                    "screen": "voice-typing",
+                    "detail": "System Back (KEYCODE_BACK) failed to exit Voice typing back to Gboard settings",
+                }
+            )
+            nav_up = self.find_node(after_back, r"^Navigate up$")
+            if nav_up:
+                self.tap(nav_up, "voice-typing-navigate-up", wait=1.5)
+                _, after_up = self.snap("rafael-voice-after-nav-up", run_ad_audit=False)
+                if self.find_node(after_up, r"^Use voice typing$|^Dictation type$"):
+                    self.launch_gboard_home("rafael-gboard-recover")
+            else:
+                self.launch_gboard_home("rafael-gboard-recover")
 
         # Check Patches -> Keyboard
         patches_row, _ = self.scroll_find(r"^Patches$", "rafael-find-patches", max_scrolls=4)
