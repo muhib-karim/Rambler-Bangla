@@ -112,5 +112,12 @@ public final class RamblerDynamicConfig {
             UNDO_STACK_GET_RANGE_METHOD = "b", UNDO_RANGE_OLDER_FIELD = "b",
             UNDO_RANGE_NEWER_FIELD = "c", UNDO_RANGE_CURRENT_ID_FIELD = "d";
 
+    // Standard Gboard LatinIme voice result bindings (Laaru / Laary) & Offline event fields
+    public static String LATIN_IME_RESULT_LIST_FIELD = "b",
+            LATIN_IME_TOKEN_TEXT_FIELD = "c",
+            LATIN_IME_TOKEN_PARTIAL_FIELD = "e",
+            OFFLINE_EVENT_KEYDATA_FIELD = "b",
+            OFFLINE_KEYDATA_CODE_FIELD = "c";
+
     private RamblerDynamicConfig() {}
 }

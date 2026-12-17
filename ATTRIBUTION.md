@@ -44,8 +44,19 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 
 - **Hex by Anomaly** by Christopher Langton —
   https://github.com/anomalyco/hex — **MIT License**.
-  Hex Dot Scope, Hex Android Wave, and Processing (`Flow`, `Pulse`, `Sweep`) waveform
-  animations ported to Android Canvas. Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+  Hex Dot Scope, Hex Android Wave, Processing (`Flow`, `Pulse`, `Sweep`) waveform animations,
+  in-IME Offline Voice Bar & Inline Menu UX, deterministic spoken cleanup (`HexSpokenCleanup`,
+  `HexSpokenText` 5 styles/lists/numbers/punctuation/case), `.hexwords` vocabulary/replacements
+  import/export, and 2-strike learned fixes ported/extended in Java. Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **Humming Keyboard** by `muhib-karim` —
+  https://github.com/muhib-karim/humming-keyboard — **Apache License 2.0**.
+  Streaming Silero-VAD pause chunking architecture, voice edit commands, and low-latency local
+  dictation design integrated into Rambler Offline Voice Mode.
+- **Shobdo** by `muhib-karim` —
+  https://github.com/muhib-karim/shobdo — **Apache License 2.0**.
+  Bangladeshi Bengali ASR & punctuation post-processing integration architecture.
+- **sherpa-onnx & Silero VAD** (`k2-fsa/sherpa-onnx` **Apache License 2.0**; `snakers4/silero-vad` **MIT License**) —
+  target on-device speech & VAD architecture for Offline Voice Mode.
 - **QuickJS / QuickJS-NG** (Fabrice Bellard, Charlie Gordon, QuickJS-NG contributors) —
   https://github.com/quickjs-ng/quickjs — **MIT License**.
   Native JavaScript engine (`libgboardpatches_quickjs.so`, QuickJS-NG v0.18.0) used by `Snippets & Scripts`

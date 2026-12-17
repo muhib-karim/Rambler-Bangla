@@ -206,6 +206,30 @@ class RamblerEnhancementsPatchTest {
         injectSettingsEntryPreference(voiceScreen)
         injectSettingsEntryPreference(voiceScreen)
         assertEquals(1, voiceScreen.getElementsByTagName("Preference").length)
+
+        val unifiedVoiceScreen = parseXml(
+            """
+            <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+                <PreferenceCategory android:title="Typing">
+                    <com.google.android.libraries.inputmethod.preferencewidgets.CustomSelectorWithWidgetPreference
+                        android:key="dictation_type_jetson"
+                        android:title="Rambler+" />
+                    <com.google.android.libraries.inputmethod.preferencewidgets.CustomSelectorWithWidgetPreference
+                        android:key="dictation_type_traditional"
+                        android:title="Standard" />
+                </PreferenceCategory>
+            </PreferenceScreen>
+            """.trimIndent(),
+        )
+        injectOfflineVoiceSelectorPreference(unifiedVoiceScreen)
+        injectOfflineVoiceSelectorPreference(unifiedVoiceScreen)
+        val selectors = unifiedVoiceScreen.getElementsByTagName(
+            "com.google.android.libraries.inputmethod.preferencewidgets.CustomSelectorWithWidgetPreference",
+        )
+        assertEquals(3, selectors.length)
+        val keys = (0 until selectors.length).map { (selectors.item(it) as org.w3c.dom.Element).androidAttr("key") }
+        assertEquals(listOf("dictation_type_jetson", "dictation_type_traditional", "dictation_type_offline"), keys)
+        assertEquals("@drawable/ic_voice_offline_hex", (selectors.item(2) as org.w3c.dom.Element).androidAttr("icon"))
     }
 
     @Test

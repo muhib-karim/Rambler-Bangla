@@ -1965,6 +1965,12 @@ public final class RamblerVoiceOrbRuntime {
 
     static void triggerDictationToggle(Context ctx) {
         try {
+            if (ctx != null && RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                InputMethodService liveIms = activeService.get();
+                if (liveIms != null && RamblerOfflineVoiceController.toggleOrStart(ctx, liveIms)) {
+                    return;
+                }
+            }
             if (ctx != null && RamblerEnhancementsSettings.readDirectAsrEnabled(ctx)) {
                 InputMethodService liveIms = activeService.get();
                 if (liveIms != null) {
@@ -2730,6 +2736,21 @@ public final class RamblerVoiceOrbRuntime {
             chevronPath.lineTo(chevCx - dir * chevHalfW, barCy + chevHalfH);
             canvas.drawPath(chevronPath, chevronPaint);
         }
+    }
+
+    public static void dismissHexInlineMenuIfOpen() {
+        HexInlineMenuView.dismiss();
+    }
+
+    public static void setExternalSpeechLevel(int level0to100) {
+        final int clamped = Math.max(0, Math.min(100, level0to100));
+        latestSpeechLevel = clamped;
+        MAIN_HANDLER.post(() -> {
+            RamblerFloatingVoiceToolbarView toolbar = toolbarViewRef.get();
+            if (toolbar != null) {
+                toolbar.setSpeechLevel(clamped);
+            }
+        });
     }
 
     @TargetApi(Build.VERSION_CODES.Q)

@@ -647,11 +647,16 @@ public final class RamblerTextPipeline {
 
             if (result.imeActionToTrigger != 0 && pcn != null) {
                 dispatchImeAction(pcn, result.imeActionToTrigger);
-            } else if (pcn != null && result.imeActionToTrigger == 0
-                    && RamblerEnhancementsSettings.readByokCleanupEnabled(ctx)
-                    && result.text != null && result.text.length() >= 6) {
+            } else if (pcn != null && result.imeActionToTrigger == 0 && result.text != null) {
                 InputMethodService liveIms = RamblerVoiceOrbRuntime.getActiveInputMethodService();
-                if (liveIms != null) {
+                boolean translated = liveIms != null
+                        && RamblerVoiceTranslateSettings.snapshot(ctx).enabled
+                        && RamblerVoiceTranslateRuntime.schedulePostCommitTranslate(
+                                ctx, liveIms, editorInfo, result.text);
+                if (!translated
+                        && RamblerEnhancementsSettings.readByokCleanupEnabled(ctx)
+                        && result.text.length() >= 6
+                        && liveIms != null) {
                     RamblerByokCleanupEngine.schedulePostCommitRefine(ctx, liveIms, editorInfo, result.text,
                             GboardRamblerScriptFix.currentLayout3(), RamblerEnhancementsSettings.buildByokCleanupConfig(ctx));
                 }
