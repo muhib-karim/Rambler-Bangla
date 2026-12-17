@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.22.0] - 2026-12-17
+
+### Fixed & Improved — Strict 1:1 SwiftKey Shift/Caps Lock Parity & Complete Opt-In SwiftKey Mode
+- **Fixed SwiftKey Shift / Caps Lock Lock-Unlock & Cursor Desync (`RamblerAtMentionStripRuntime`, `RamblerSwiftKeyStripCase`, `GboardSwiftKeyRuntime`, `RamblerSharedPatches.kt`):**
+  - Resolved Gboard 18.5.4's `Keyboard.hasState(J)Z` (`eA`) alongside `getStates()J` (`en`) and `changeState(JZ)V` (`ev`), updated `KEYBOARD_SHIFT_CLEAR_MASK` to `0x60000000063L` (clearing `autoCap` `0x20000000000L` and `CAPS_LOCK` `0x60000000000L`), and stopped forcing `0x3L` (`SHIFT_LOCK`) onto standard QWERTY layouts — eliminating the infinite Caps Lock unlock ping-pong loop so 1 tap unlocks cleanly.
+  - Handled `DOUBLE_TAP` / `LONG_PRESS` (`KEYCODE_CAPS_LOCK`), `KEYCODE_GBOARD_LOCK_SHIFT` / `KEYCODE_GBOARD_UNLOCK_SHIFT`, Auto-Cap (`0x20000000000L`), and post-chord orphan `PRESS` filtering so single Shift taps never skip into Caps Lock and 1 tap cancels Auto-Cap to lowercase cleanly.
+  - Validated `activeStripSnapshot.contextKey` and `armedStripCaseContextKey` on cursor moves (`onSelectionUpdated` / `refreshNativeStrip`), live touching-word bounds before commits, hyphenated non-recasable tokens (`e-mail`), cold-start candidate snapshotting before first keypress, and eliminated duplicate Shift renders per tap.
+  - **1:1 SwiftKey Spacebar Commit Parity:** Pressing Spacebar while Shift strip-case is active commits the highlighted re-cased center suggestion cleanly (`CASE_TITLE` drops Shift to lowercase `0L`; `CASE_UPPER` keeps `CAPS_LOCK` active until Shift is tapped).
+- **Complete Opt-In SwiftKey Features (Individual Toggles, OFF by Default under `Patches → Keyboard → SwiftKey Mode`):**
+  - **Quick prediction insert on Spacebar:** Opt-in toggle (`DEFAULT = false`) inserting the bold center suggestion or next-word prediction on Spacebar (fail-closed in password, URL, email, and filter fields).
+  - **Backspace undoes last suggestion:** Opt-in toggle (`DEFAULT = false`) restoring the original pre-commit word/trigger on single Backspace right after a strip-case commit, quick-predict Spacebar insert, or shortcut expansion.
+  - **Auto-capitalize standalone `"I"`:** Opt-in toggle (`DEFAULT = false`) capitalizing lowercase `i` and contractions (`i'm`, `i'll`, `i've`, `i'd`, curly apostrophes) on Spacebar or punctuation.
+  - **Expand text shortcuts on Spacebar & per-shortcut removal:** Opt-in Spacebar auto-expansion for exact typed shortcut triggers (`DEFAULT = false`) plus a **Remove a text shortcut** command in Settings and backup/restore round-trip support (`RamblerBackupManager`).
+  - **Typing Stats & Fault Isolation Fixes:** Counted stock Gboard suggestion taps, fixed `addSat` `Integer.MAX_VALUE` saturation, flushed stats on keyboard hide, and isolated SwiftKey soft-key exceptions from disabling Shift+Backspace Forward Delete (`GboardShiftDeleteRuntime`).
+
 ## [40.21.0] - 2026-12-16
 
 ### Fixed & Improved — 1:1 SwiftKey Suggestion-Strip Shift Cycling (Opt-In) & Flagship Language Models On by Default

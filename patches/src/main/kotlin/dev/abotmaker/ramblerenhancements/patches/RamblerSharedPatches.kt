@@ -111,6 +111,7 @@ internal data class NativeAtMentionTargets(
     val builderCopyMethod: String,
     val wrapperKeyboardField: String,
     val keyboardGetStatesMethod: String,
+    val keyboardHasStateMethod: String,
     val keyboardChangeStateMethod: String,
 )
 
@@ -408,6 +409,13 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
     val keyboardGetStatesMethod = keyboardDef.methods.singleOrNull {
         it.matchesSig(params = emptyList(), returnType = "J")
     } ?: failPatch("FAIL-CLOSED: Could not resolve Keyboard.getStates()J on ${keyboardDef.type}")
+    val keyboardHasStateRef = gdInsns.firstNotNullOfOrNull { insn ->
+        if (insn.isInvokeInterface() || insn.isInvokeVirtual()) {
+            insn.methodRefIf(wrapperKeyboardFieldRef.type, params = listOf("J"), returnType = "Z")
+        } else {
+            null
+        }
+    } ?: failPatch("FAIL-CLOSED: Could not resolve Keyboard.hasState(J)Z call in ${appendDelegateClassDef.type}->${changeStateMethod.name}")
 
     val activeBundleMethod = imeClass.methods.singleOrNull { it.matchesSig(params = emptyList(), returnType = bundleType) }
         ?: failPatch("FAIL-CLOSED: Could not find getActiveInputBundle()$bundleType on ${imeClass.type}")
@@ -437,7 +445,7 @@ internal fun installAtMentionLifecycleHooks(context: BytecodePatchContext): Nati
         wrapperControllerFieldRef.name, wrapperActiveMethodRef?.name ?: "p", appendMethod.name,
         descriptorToJavaName(candidateType), descriptorToJavaName(builderType),
         builderCopyMethod.name, wrapperKeyboardFieldRef.name,
-        keyboardGetStatesMethod.name, keyboardChangeStateRef.name,
+        keyboardGetStatesMethod.name, keyboardHasStateRef.name, keyboardChangeStateRef.name,
     )
 }
 
@@ -1295,6 +1303,7 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "AT_MENTION_BUILDER_COPY_METHOD" to (am?.builderCopyMethod ?: "b"),
         "AT_MENTION_WRAPPER_KEYBOARD_FIELD" to (am?.wrapperKeyboardField ?: "d"),
         "AT_MENTION_KEYBOARD_GET_STATES_METHOD" to (am?.keyboardGetStatesMethod ?: "en"),
+        "AT_MENTION_KEYBOARD_HAS_STATE_METHOD" to (am?.keyboardHasStateMethod ?: "eA"),
         "AT_MENTION_KEYBOARD_CHANGE_STATE_METHOD" to (am?.keyboardChangeStateMethod ?: "ev"),
         "VOICE_ORB_IME_MANAGER_CLASS" to (vo?.imeManagerClass ?: "pga"),
         "VOICE_ORB_IME_MANAGER_GET_INSTANCE_METHOD" to (vo?.imeManagerGetInstance ?: "F"),

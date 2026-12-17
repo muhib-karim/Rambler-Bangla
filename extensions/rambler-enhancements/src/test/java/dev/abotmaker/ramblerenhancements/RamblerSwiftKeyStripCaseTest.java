@@ -220,7 +220,21 @@ public final class RamblerSwiftKeyStripCaseTest {
     public void nextModeOnShiftTapMatchesSwiftKeyCyclesAcrossLowerTitleAndCapsLock() {
         long off = RamblerSwiftKeyStripCase.KEYBOARD_SHIFT_OFF;
         long single = RamblerSwiftKeyStripCase.KEYBOARD_SHIFT_SINGLE;
-        long caps = RamblerSwiftKeyStripCase.KEYBOARD_SHIFT_CAPS_LOCK;
+        long autoCap = RamblerSwiftKeyStripCase.KEYBOARD_AUTO_CAPS;
+        long shiftLock = RamblerSwiftKeyStripCase.KEYBOARD_SHIFT_LOCK;
+        long caps = RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK;
+
+        // Bitmask helpers distinguish single shift / auto-cap from both Caps Lock representations.
+        assertFalse(RamblerSwiftKeyStripCase.isCapsLockState(off));
+        assertFalse(RamblerSwiftKeyStripCase.isCapsLockState(single));
+        assertFalse(RamblerSwiftKeyStripCase.isCapsLockState(autoCap));
+        assertTrue(RamblerSwiftKeyStripCase.isCapsLockState(caps));
+        assertTrue(RamblerSwiftKeyStripCase.isCapsLockState(shiftLock));
+        assertTrue(RamblerSwiftKeyStripCase.isSingleShiftState(single));
+        assertTrue(RamblerSwiftKeyStripCase.isSingleShiftState(0x41L));
+        assertTrue(RamblerSwiftKeyStripCase.isSingleShiftState(autoCap));
+        assertFalse(RamblerSwiftKeyStripCase.isSingleShiftState(caps));
+        assertFalse(RamblerSwiftKeyStripCase.isSingleShiftState(shiftLock));
 
         // Lowercase word ("how"): OFF -> Title -> UPPER -> OFF (original).
         assertEquals(RamblerSwiftKeyStripCase.CASE_TITLE,
@@ -255,13 +269,35 @@ public final class RamblerSwiftKeyStripCaseTest {
                 RamblerSwiftKeyStripCase.nextModeOnShiftTap(
                         RamblerSwiftKeyStripCase.CASE_NONE, caps, true, false));
 
-        // Auto-Caps sentence start (single Shift on): drops to lower when uppercase suggestions exist.
+        // Auto-Caps sentence start (0x1L or 0x20000000000L): 1 tap cancels to lowercase/OFF, never jumps to Caps Lock.
         assertEquals(RamblerSwiftKeyStripCase.CASE_LOWER,
                 RamblerSwiftKeyStripCase.nextModeOnShiftTap(
                         RamblerSwiftKeyStripCase.CASE_NONE, single, true, false));
         assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
                 RamblerSwiftKeyStripCase.nextModeOnShiftTap(
                         RamblerSwiftKeyStripCase.CASE_NONE, single, false, false));
+        assertEquals(RamblerSwiftKeyStripCase.CASE_LOWER,
+                RamblerSwiftKeyStripCase.nextModeOnShiftTap(
+                        RamblerSwiftKeyStripCase.CASE_NONE, autoCap, true, false));
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.nextModeOnShiftTap(
+                        RamblerSwiftKeyStripCase.CASE_NONE, autoCap, false, false));
+        // Both Caps Lock masks (0x60000000000L and 0x3L) unlock cleanly in one Shift tap.
+        assertEquals(RamblerSwiftKeyStripCase.CASE_LOWER,
+                RamblerSwiftKeyStripCase.nextModeOnShiftTap(
+                        RamblerSwiftKeyStripCase.CASE_UPPER, shiftLock, true, true));
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
+                RamblerSwiftKeyStripCase.nextModeOnShiftTap(
+                        RamblerSwiftKeyStripCase.CASE_NONE, shiftLock, false, true));
+    }
+
+    @Test
+    public void hyphenatedWordsStayNonRecasableSoWordBoundariesNeverCorrupt() {
+        assertFalse(RamblerSwiftKeyStripCase.isRecasable("e-mail"));
+        assertFalse(RamblerSwiftKeyStripCase.isRecasable("well-known"));
+        assertFalse(RamblerSwiftKeyStripCase.isRecasable("e-mail@example.com"));
+        RamblerSwiftKeyStripCase.setShiftCaseMode(null, RamblerSwiftKeyStripCase.CASE_TITLE);
+        assertNull(RamblerSwiftKeyStripCase.buildCaseCandidates("e-mail", "", 5));
     }
 
     @Test

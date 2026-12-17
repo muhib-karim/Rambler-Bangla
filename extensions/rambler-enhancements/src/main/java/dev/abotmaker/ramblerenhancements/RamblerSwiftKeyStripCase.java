@@ -14,8 +14,11 @@ import java.util.Locale;
 public final class RamblerSwiftKeyStripCase {
     public static final int CASE_NONE = 0, CASE_TITLE = 1, CASE_UPPER = 2, CASE_LOWER = 3;
     public static final long KEYBOARD_SHIFT_OFF = 0L;
-    public static final long KEYBOARD_SHIFT_SINGLE = 1L;
-    public static final long KEYBOARD_SHIFT_CAPS_LOCK = 3L;
+    public static final long KEYBOARD_SHIFT_SINGLE = 0x1L;
+    public static final long KEYBOARD_SHIFT_LOCK = 0x3L;
+    public static final long KEYBOARD_AUTO_CAPS = 0x20000000000L;
+    public static final long KEYBOARD_CAPS_LOCK = 0x60000000000L;
+    public static final long KEYBOARD_SHIFT_CAPS_LOCK = KEYBOARD_CAPS_LOCK;
 
     private static final int MAX_WORD_LEN = 48;
     private static final String SWIFTKEY_RUNTIME_CLASS =
@@ -69,26 +72,80 @@ public final class RamblerSwiftKeyStripCase {
         }
     }
 
+    /** True when Gboard's live state represents locked uppercase (standard QWERTY or shift-lock). */
+    public static boolean isCapsLockState(long state) {
+        return (state & KEYBOARD_CAPS_LOCK) == KEYBOARD_CAPS_LOCK
+                || (state & KEYBOARD_SHIFT_LOCK) == KEYBOARD_SHIFT_LOCK;
+    }
+
+    /** True when Gboard is in single-shot manual Shift or Auto-Cap (never Caps Lock). */
+    public static boolean isSingleShiftState(long state) {
+        return !isCapsLockState(state)
+                && ((state & KEYBOARD_SHIFT_SINGLE) != 0L
+                    || (state & KEYBOARD_AUTO_CAPS) == KEYBOARD_AUTO_CAPS);
+    }
+
     /** Advances strip-case mode on one Shift tap using live keyboard state and active suggestions. */
     public static int advanceOnShiftTap(Object service) {
         long preTapShift = RamblerAtMentionStripRuntime.readLiveKeyboardShiftState(service);
         boolean hasUpper = RamblerAtMentionStripRuntime.activeStripOrWordHasUppercase(service);
-        boolean touchingWord = RamblerAtMentionStripRuntime.hasTouchingWord(service);
-        int next = nextModeOnShiftTap(shiftCaseMode, preTapShift, hasUpper, touchingWord);
+        int next = nextModeOnShiftTap(shiftCaseMode, preTapShift, hasUpper, false);
+        RamblerAtMentionStripRuntime.captureArmedShiftCaseContext(service, next);
+        setShiftCaseMode(service, next, next == CASE_NONE, true);
+        return next;
+    }
+
+    /** Handles Caps Lock key press, double-tap, or long-press using live Gboard state. */
+    public static int onCapsLockGesture(Object service, boolean fromDoubleOrLong) {
+        long preTapShift = RamblerAtMentionStripRuntime.readLiveKeyboardShiftState(service);
+        boolean hasUpper = RamblerAtMentionStripRuntime.activeStripOrWordHasUppercase(service);
+        boolean alreadyCapsLock = isCapsLockState(preTapShift)
+                || (!fromDoubleOrLong && shiftCaseMode == CASE_UPPER);
+        int next = alreadyCapsLock ? (hasUpper ? CASE_LOWER : CASE_NONE) : CASE_UPPER;
+        RamblerAtMentionStripRuntime.captureArmedShiftCaseContext(service, next);
         setShiftCaseMode(service, next, next == CASE_NONE, true);
         return next;
     }
 
     /** Toggles Caps Lock directly using live keyboard state and active suggestions. */
     public static int toggleCapsLock(Object service) {
-        long preTapShift = RamblerAtMentionStripRuntime.readLiveKeyboardShiftState(service);
+        return onCapsLockGesture(service, false);
+    }
+
+    /** Explicitly engages Caps Lock without toggling off if already active. */
+    public static int lockShift(Object service) {
+        RamblerAtMentionStripRuntime.captureArmedShiftCaseContext(service, CASE_UPPER);
+        setShiftCaseMode(service, CASE_UPPER, false, true);
+        return CASE_UPPER;
+    }
+
+    /** Explicitly unlocks Shift/Caps Lock back to lowercase without advancing to Title/Upper. */
+    public static int unlockShift(Object service) {
         boolean hasUpper = RamblerAtMentionStripRuntime.activeStripOrWordHasUppercase(service);
-        boolean capsLockOn = (preTapShift & KEYBOARD_SHIFT_CAPS_LOCK) == KEYBOARD_SHIFT_CAPS_LOCK;
-        int next = (capsLockOn || shiftCaseMode == CASE_UPPER)
-                ? (hasUpper ? CASE_LOWER : CASE_NONE)
-                : CASE_UPPER;
+        int next = hasUpper ? CASE_LOWER : CASE_NONE;
+        RamblerAtMentionStripRuntime.captureArmedShiftCaseContext(service, next);
         setShiftCaseMode(service, next, next == CASE_NONE, true);
         return next;
+    }
+
+    /** Commits the active re-cased or quick-predict center suggestion on Spacebar press. */
+    public static int tryCommitCenterOnSpacebar(Object service, boolean allowQuickPredict) {
+        return RamblerAtMentionStripRuntime.tryCommitCenterOnSpacebar(service, allowQuickPredict);
+    }
+
+    /** Expands an exact-matching typed text shortcut on Spacebar press. */
+    public static boolean tryExpandShortcutOnSpacebar(Object service) {
+        return RamblerAtMentionStripRuntime.tryExpandShortcutOnSpacebar(service);
+    }
+
+    /** Restores the original text replaced by the most recent suggestion commit on Backspace. */
+    public static boolean tryUndoLastSuggestionOnBackspace(Object service) {
+        return RamblerAtMentionStripRuntime.tryUndoLastSuggestionOnBackspace(service);
+    }
+
+    /** Notifies the strip bridge of a non-Shift key press so stale context can be cleared. */
+    public static void onNonShiftKeyPressed(Object service, int keyCode) {
+        RamblerAtMentionStripRuntime.onNonShiftKeyPressed(service, keyCode);
     }
 
     /** Computes the next strip-case mode for a Shift tap using SwiftKey parity rules. */
@@ -97,10 +154,13 @@ public final class RamblerSwiftKeyStripCase {
             long preTapKeyboardShiftState,
             boolean hasUppercaseOriginal,
             boolean touchingWord) {
-        boolean capsLockOn = (preTapKeyboardShiftState & KEYBOARD_SHIFT_CAPS_LOCK) == KEYBOARD_SHIFT_CAPS_LOCK;
-        boolean singleShiftOn = !capsLockOn && (preTapKeyboardShiftState & KEYBOARD_SHIFT_SINGLE) != 0L;
+        boolean capsLockOn = isCapsLockState(preTapKeyboardShiftState);
+        boolean singleShiftOn = isSingleShiftState(preTapKeyboardShiftState);
+        if (capsLockOn || currentMode == CASE_UPPER) {
+            return hasUppercaseOriginal ? CASE_LOWER : CASE_NONE;
+        }
         if (currentMode == CASE_NONE) {
-            if (capsLockOn || singleShiftOn) {
+            if (singleShiftOn) {
                 return hasUppercaseOriginal ? CASE_LOWER : CASE_NONE;
             }
             return CASE_TITLE;
@@ -110,9 +170,6 @@ public final class RamblerSwiftKeyStripCase {
         }
         if (currentMode == CASE_TITLE) {
             return CASE_UPPER;
-        }
-        if (currentMode == CASE_UPPER) {
-            return hasUppercaseOriginal ? CASE_LOWER : CASE_NONE;
         }
         return CASE_NONE;
     }
@@ -181,7 +238,7 @@ public final class RamblerSwiftKeyStripCase {
         }
         for (int i = 0; i < word.length(); i++) {
             char c = word.charAt(i);
-            if ((c >= '\u0980' && c <= '\u09ff') || "._+/:#".indexOf(c) >= 0 || Character.isIdeographic(c)) {
+            if ((c >= '\u0980' && c <= '\u09ff') || "._+/:#-".indexOf(c) >= 0 || Character.isIdeographic(c)) {
                 return false;
             }
             int type = Character.getType(c);
@@ -214,13 +271,13 @@ public final class RamblerSwiftKeyStripCase {
         if (!isWordChar(before.charAt(end - 1))) return null;
         int start = end - 1;
         while (start > 0 && isWordChar(before.charAt(start - 1))) start--;
-        if (start > 0 && "@/#.+".indexOf(before.charAt(start - 1)) >= 0) return null;
+        if (start > 0 && "@/#.+-".indexOf(before.charAt(start - 1)) >= 0) return null;
         int rightEnd = 0;
         if (after != null) {
             while (rightEnd < after.length() && isWordChar(after.charAt(rightEnd))) rightEnd++;
             if (rightEnd < after.length()) {
                 char next = after.charAt(rightEnd);
-                if (next == '@' || (next == '.' && rightEnd + 1 < after.length()
+                if (next == '@' || ((next == '.' || next == '-') && rightEnd + 1 < after.length()
                         && isWordChar(after.charAt(rightEnd + 1)))) {
                     return null;
                 }
