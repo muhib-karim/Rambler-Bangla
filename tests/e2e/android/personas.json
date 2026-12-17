@@ -2,6 +2,7 @@
   {
     "id": "rafael-onboarding-light",
     "name": "Rafael",
+    "tier": "pr",
     "profile": "pixel_5",
     "locale": "en-US",
     "force_rtl": false,
@@ -9,12 +10,14 @@
     "high_contrast": false,
     "theme": "light",
     "network": "online",
+    "orientation": "portrait",
     "journey": "onboarding_and_voice_selector",
     "description": "First-time Pixel 5 user in light mode completing onboarding, verifying the 3-way Voice Typing selector (Rambler+/Standard/Offline), Patches, About metadata, and live IME inflation."
   },
   {
     "id": "nusrat-bangla-offline-dark",
     "name": "Nusrat",
+    "tier": "pr",
     "profile": "pixel_7",
     "locale": "bn-BD",
     "force_rtl": false,
@@ -22,12 +25,14 @@
     "high_contrast": false,
     "theme": "dark",
     "network": "offline",
+    "orientation": "portrait",
     "journey": "offline_studio_playground_and_updates",
     "description": "Offline dark-mode Pixel 7 user testing Offline Voice Studio, Live Dictation Playground Bengali pipeline trace, and offline App Updates recovery with Wi-Fi & cellular disabled."
   },
   {
     "id": "kamal-low-vision-200pct",
     "name": "Kamal",
+    "tier": "pr",
     "profile": "pixel_4",
     "locale": "en-US",
     "force_rtl": false,
@@ -35,12 +40,14 @@
     "high_contrast": true,
     "theme": "light",
     "network": "online",
+    "orientation": "portrait",
     "journey": "low_vision_a11y_and_settings_audit",
     "description": "Low-vision user on compact Pixel 4 with 200% system font scale and high-contrast text auditing Offline Voice Studio, Voice animations, Floating Toolbar, Custom Theme, and SwiftKey Mode."
   },
   {
     "id": "layla-rtl-arabic-dark",
     "name": "Layla",
+    "tier": "pr",
     "profile": "pixel_6",
     "locale": "ar-EG",
     "force_rtl": true,
@@ -48,7 +55,38 @@
     "high_contrast": false,
     "theme": "dark",
     "network": "online",
+    "orientation": "portrait",
     "journey": "rtl_navigation_and_ime",
     "description": "RTL dark-mode Pixel 6 user checking right-to-left mirroring, bounds, and navigation across Gboard Voice typing, Patches, Offline Voice Studio, and live IME keyboard."
+  },
+  {
+    "id": "tariq-landscape-dark",
+    "name": "Tariq",
+    "tier": "nightly",
+    "profile": "pixel_6",
+    "locale": "en-US",
+    "force_rtl": false,
+    "font_scale": 1.3,
+    "high_contrast": false,
+    "theme": "dark",
+    "network": "online",
+    "orientation": "landscape",
+    "journey": "offline_studio_playground_and_updates",
+    "description": "Nightly landscape Pixel 6 user at 1.3x font scale verifying Offline Voice Studio, Live Dictation Playground, and App Updates recovery in landscape orientation."
+  },
+  {
+    "id": "farzana-high-contrast-offline-rtl",
+    "name": "Farzana",
+    "tier": "nightly",
+    "profile": "pixel_7",
+    "locale": "bn-BD",
+    "force_rtl": true,
+    "font_scale": 1.5,
+    "high_contrast": true,
+    "theme": "light",
+    "network": "offline",
+    "orientation": "portrait",
+    "journey": "rtl_navigation_and_ime",
+    "description": "Nightly combined stress user on Pixel 7 with Bangla locale, forced RTL, 1.5x font scale, high contrast, light theme, and offline network."
   }
 ]

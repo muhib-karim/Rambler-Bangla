@@ -6,6 +6,7 @@ test.use({
   ...devices["Desktop Chrome"],
   locale: "en-US",
   colorScheme: "dark",
+  video: "on",
   baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4174",
 });
 

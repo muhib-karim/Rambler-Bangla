@@ -5,6 +5,7 @@ import { test, expect, devices } from "@playwright/test";
 test.use({
   ...devices["Desktop Chrome"],
   locale: "en-US",
+  video: "on",
   baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
 });
 

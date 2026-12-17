@@ -87,6 +87,8 @@ jobs:
           if req and req != "all":
               wanted = {x.strip() for x in req.split(",") if x.strip()}
               personas = [p for p in personas if p["id"] in wanted]
+          elif event == "pull_request":
+              personas = [p for p in personas if p.get("tier", "pr") == "pr"]
 
           matrix_rows = [{"id": p["id"], "profile": p["profile"], "name": p["name"]} for p in personas]
           tag = (os.environ.get("INPUT_RELEASE_TAG") or "latest").strip() or "latest"
@@ -175,6 +177,8 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          heap-size: 576M
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
@@ -307,7 +311,7 @@ jobs:
               echo "- LLM credentials configured in repository secrets (ready for unscripted explorer runs)."
             else
               echo "- **Blocker (documented):** Neither \`ANTHROPIC_API_KEY\`, \`OPENAI_API_KEY\`, nor \`MIDSCENE_MODEL_API_KEY\` is configured in repository secrets."
-              echo "- Unscripted generative mobile/web explorers (\`pierridotite/mobile-agent-testers\`, \`web-infra-dev/midscene\`) cannot make model API calls without a provider secret."
+              echo "- Unscripted generative explorers (\`pierridotite/mobile-agent-testers\`, \`web-infra-dev/midscene\`, \`e2e-inc/e2e\`, \`agent-labs-dev/bugpatrol\`) cannot authenticate against an LLM provider without a secret."
               echo "- Deterministic persona execution via \`callstack/agent-device@0.22.5\` + \`pierridotite/web-agent-testers@v0.2.0\` ran live in parallel above."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

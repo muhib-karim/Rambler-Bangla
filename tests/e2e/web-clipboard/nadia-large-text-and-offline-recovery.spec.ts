@@ -4,6 +4,7 @@ import { test, expect, devices } from "@playwright/test";
 test.use({
   ...devices["iPhone 14"],
   locale: "en-GB",
+  video: "on",
   baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4174",
 });
 

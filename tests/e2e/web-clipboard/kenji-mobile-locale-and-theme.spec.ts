@@ -6,6 +6,7 @@ test.use({
   ...devices["Pixel 7"],
   locale: "en-US",
   colorScheme: "light",
+  video: "on",
   baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4174",
 });
 

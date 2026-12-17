@@ -6,6 +6,7 @@ test.use({
   ...devices["Galaxy S24"],
   locale: "en-US",
   colorScheme: "dark",
+  video: "on",
   baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
 });
 

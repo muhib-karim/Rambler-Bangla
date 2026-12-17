@@ -36,6 +36,7 @@ class PersonaDriver:
         self.out_dir = os.path.abspath(out_dir)
         os.makedirs(self.out_dir, exist_ok=True)
         self.step_counter = 0
+        self.screenrecord_proc = None
         self.actions: list[dict] = []
         self.blocking_bugs: list[dict] = []
         self.advisory_findings: list[dict] = []
@@ -49,11 +50,13 @@ class PersonaDriver:
             "high_contrast": persona["high_contrast"],
             "theme": persona["theme"],
             "network": persona["network"],
+            "orientation": persona.get("orientation", "portrait"),
             "journey": persona["journey"],
             "agent_device_available": bool(shutil.which("agent-device")),
             "agent_device_version": "",
             "agent_device_checks": [],
             "screens_audited": [],
+            "recording_bytes": 0,
         }
         self.screen_w, self.screen_h = 1080, 2340
 
@@ -450,6 +453,12 @@ class PersonaDriver:
         self.adb("shell settings put secure anr_show_background 0")
         self.adb("shell wm dismiss-keyguard")
         self.screen_w, self.screen_h = self.get_screen_size()
+        self.adb("shell settings put system accelerometer_rotation 0")
+        if self.persona.get("orientation") == "landscape":
+            self.adb("shell settings put system user_rotation 1")
+            self.screen_w, self.screen_h = max(self.screen_w, self.screen_h), min(self.screen_w, self.screen_h)
+        else:
+            self.adb("shell settings put system user_rotation 0")
 
         night = "yes" if self.persona["theme"] == "dark" else "no"
         self.adb(f"shell cmd uimode night {night}")
@@ -477,6 +486,61 @@ class PersonaDriver:
             opened = self.run_agent_device(["open", self.pkg, "--platform", "android"], timeout=35)
             self.log(f"agent-device open rc={opened['rc']}")
 
+    def start_screen_recording(self) -> None:
+        """Start bounded background MP4 screen recording via adb for cloud artifact evidence."""
+        try:
+            self.adb("shell rm -f /sdcard/persona-recording.mp4", timeout=10)
+            self.screenrecord_proc = subprocess.Popen(
+                [
+                    "adb",
+                    "shell",
+                    "screenrecord",
+                    "--bit-rate",
+                    "1500000",
+                    "--time-limit",
+                    "180",
+                    "/sdcard/persona-recording.mp4",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.record_action("screenrecord_start", {"path": "/sdcard/persona-recording.mp4"})
+        except Exception as exc:
+            self.log(f"start_screen_recording warning: {exc!r}")
+            self.screenrecord_proc = None
+
+    def stop_and_pull_recording(self) -> None:
+        """Finalize and pull session-recording.mp4 into out_dir (best-effort on disconnect)."""
+        try:
+            self.sh("adb shell pkill -2 screenrecord", timeout=10)
+        except Exception as exc:
+            self.log(f"stop screenrecord signal warning: {exc!r}")
+        if self.screenrecord_proc is not None:
+            try:
+                self.screenrecord_proc.wait(timeout=5)
+            except Exception:
+                try:
+                    self.screenrecord_proc.terminate()
+                except Exception:
+                    pass
+            self.screenrecord_proc = None
+        time.sleep(1.2)
+        local_mp4 = os.path.join(self.out_dir, "session-recording.mp4")
+        try:
+            rc, _, err = self.sh(f"adb pull /sdcard/persona-recording.mp4 '{local_mp4}'", timeout=30)
+            if rc == 0 and os.path.isfile(local_mp4):
+                size = os.path.getsize(local_mp4)
+                self.telemetry["recording_bytes"] = size
+                self.record_action("screenrecord_pull", {"ok": True, "bytes": size})
+            else:
+                self.log(f"screenrecord pull incomplete (rc={rc}): {err.strip()[:160]}")
+        except Exception as exc:
+            self.log(f"screenrecord pull warning: {exc!r}")
+        try:
+            self.adb("shell rm -f /sdcard/persona-recording.mp4", timeout=10)
+        except Exception:
+            pass
+
     def restore_environment(self) -> None:
         """Best-effort emulator state restoration resilient to adbd disconnects."""
         for cmd in (
@@ -484,6 +548,8 @@ class PersonaDriver:
             "shell svc data enable",
             "shell settings put system font_scale 1.0",
             "shell settings put secure high_text_contrast_enabled 0",
+            "shell settings put system user_rotation 0",
+            "shell settings put system accelerometer_rotation 1",
             "shell settings put global debug.force_rtl 0",
             "shell setprop debug.force_rtl 0",
             "shell service call activity 1599295570",
@@ -842,6 +908,7 @@ class PersonaDriver:
         completed = False
         try:
             self.apply_persona_environment()
+            self.start_screen_recording()
             journey_name = self.persona["journey"]
             if journey_name == "onboarding_and_voice_selector":
                 completed = self.journey_onboarding_and_voice_selector()
@@ -857,6 +924,7 @@ class PersonaDriver:
             self.blocking_bugs.append({"type": "driver_exception", "screen": "runtime", "detail": repr(exc)})
             completed = False
         finally:
+            self.stop_and_pull_recording()
             health = self.scan_logcat()
             self.restore_environment()
 
