@@ -964,7 +964,19 @@ class PersonaDriver:
 
         self.press_back()
         _, back_nodes = self.snap("nusrat-back-to-hub", run_ad_audit=False)
-        if not self.find_node(back_nodes, r"Offline Voice Studio|Live Dictation Playground", pkg=self.pkg):
+        on_hub = bool(
+            self.find_node(
+                back_nodes,
+                r"^Rambler Enhancements$|Search settings|On-device dictation stats|Live Dictation Playground",
+                pkg=self.pkg,
+            )
+            and not self.find_node(
+                back_nodes,
+                r"Voice typing mode|Hex post-processing|On-device ASR & translation packs",
+                pkg=self.pkg,
+            )
+        )
+        if not on_hub:
             self.blocking_bugs.append({"type": "dead_end_navigation", "screen": "offline-studio", "detail": "Back from Offline Voice Studio did not return to Hub"})
             self.launch_rambler_hub("nusrat-hub-recover")
 
