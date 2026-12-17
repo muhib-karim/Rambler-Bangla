@@ -286,35 +286,8 @@ jobs:
             if grep -A5 "FATAL EXCEPTION" smoke-artifacts/logcat-after-settings.txt | grep -q "Process: $PACKAGE_NAME"; then echo "Fatal exception for $PACKAGE_NAME after RamblerEnhancementsActivity launch" >&2; exit 1; fi
             if grep -B1 -A5 -E "(VerifyError|Verifier rejected class|Rejecting class|Verification error|Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|NoSuchMethodError|NoSuchFieldError|ClassNotFoundException)" smoke-artifacts/logcat-after-settings.txt | grep -E "($PACKAGE_NAME|rambler|gboardpatches|pixelboard|inputmethod|dex2oat|Verifier rejected class|Rejecting class)"; then echo "ART verification or linkage error in RamblerEnhancementsActivity detected" >&2; exit 1; fi
             if grep -q "ANR in $PACKAGE_NAME" smoke-artifacts/logcat-after-settings.txt; then echo "ANR for $PACKAGE_NAME after RamblerEnhancementsActivity launch" >&2; exit 1; fi
-            # Day/Night custom theme live switching E2E verification (system uiMode light -> dark without crashes/ANRs).
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><boolean name="pref_custom_theme_enabled" value="true" /><boolean name="pref_custom_theme_day_night_enabled" value="true" /><string name="pref_custom_theme_day_spec">__stock_system_light__</string><string name="pref_custom_theme_night_spec">__stock_system_dark__</string><string name="pref_custom_theme_day_key_border">on</string><string name="pref_custom_theme_night_key_border">off</string></map>' > smoke-artifacts/daynight-prefs.xml
-            adb push smoke-artifacts/daynight-prefs.xml /data/local/tmp/daynight-prefs.xml
-            adb shell "mkdir -p '/data/user/0/$PACKAGE_NAME/shared_prefs' && owner=\$(stat -c '%u:%g' '/data/user/0/$PACKAGE_NAME') && mv /data/local/tmp/daynight-prefs.xml '/data/user/0/$PACKAGE_NAME/shared_prefs/gboard_patches_settings.xml' && chown \"\$owner\" '/data/user/0/$PACKAGE_NAME/shared_prefs' '/data/user/0/$PACKAGE_NAME/shared_prefs/gboard_patches_settings.xml' && chmod 771 '/data/user/0/$PACKAGE_NAME/shared_prefs' && chmod 660 '/data/user/0/$PACKAGE_NAME/shared_prefs/gboard_patches_settings.xml' && (command -v restorecon >/dev/null 2>&1 && restorecon -RF '/data/user/0/$PACKAGE_NAME/shared_prefs' || true)"
-            adb shell am force-stop "$PACKAGE_NAME"
-            adb shell cmd uimode night no
-            adb logcat -c
-            adb shell am start -a android.intent.action.WEB_SEARCH --es query "" >/dev/null 2>&1 || adb shell input keyevent 84 || true
-            sleep 3
-            adb shell pidof "$PACKAGE_NAME" | tee smoke-artifacts/pid-day.txt
-            test -s smoke-artifacts/pid-day.txt
-            adb exec-out screencap -p > smoke-artifacts/day-theme.png || true
-            adb logcat -d -v threadtime > smoke-artifacts/logcat-day.txt
-            if grep -A5 "FATAL EXCEPTION" smoke-artifacts/logcat-day.txt | grep -q "Process: $PACKAGE_NAME"; then echo "Fatal exception for $PACKAGE_NAME in Day custom-theme mode" >&2; exit 1; fi
-            if grep -B1 -A5 -E "(VerifyError|Verifier rejected class|Rejecting class|Verification error|Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|NoSuchMethodError|NoSuchFieldError|ClassNotFoundException)" smoke-artifacts/logcat-day.txt | grep -E "($PACKAGE_NAME|rambler|gboardpatches|pixelboard|inputmethod|dex2oat|Verifier rejected class|Rejecting class)"; then echo "ART verification or linkage error in Day custom-theme mode" >&2; exit 1; fi
-            if grep -q "ANR in $PACKAGE_NAME" smoke-artifacts/logcat-day.txt; then echo "ANR for $PACKAGE_NAME in Day custom-theme mode" >&2; exit 1; fi
-            adb logcat -c
-            adb shell cmd uimode night yes
-            sleep 2
-            adb shell am start -a android.intent.action.WEB_SEARCH --es query "" >/dev/null 2>&1 || adb shell input keyevent 84 || true
-            sleep 3
-            adb shell pidof "$PACKAGE_NAME" | tee smoke-artifacts/pid-night.txt
-            test -s smoke-artifacts/pid-night.txt
-            adb exec-out screencap -p > smoke-artifacts/night-theme.png || true
-            adb logcat -d -v threadtime > smoke-artifacts/logcat-night.txt
-            if grep -A5 "FATAL EXCEPTION" smoke-artifacts/logcat-night.txt | grep -q "Process: $PACKAGE_NAME"; then echo "Fatal exception for $PACKAGE_NAME in Night custom-theme mode" >&2; exit 1; fi
-            if grep -B1 -A5 -E "(VerifyError|Verifier rejected class|Rejecting class|Verification error|Hard fail|LinkageError|IllegalAccessError|AbstractMethodError|NoSuchMethodError|NoSuchFieldError|ClassNotFoundException)" smoke-artifacts/logcat-night.txt | grep -E "($PACKAGE_NAME|rambler|gboardpatches|pixelboard|inputmethod|dex2oat|Verifier rejected class|Rejecting class)"; then echo "ART verification or linkage error in Night custom-theme mode" >&2; exit 1; fi
-            if grep -q "ANR in $PACKAGE_NAME" smoke-artifacts/logcat-night.txt; then echo "ANR for $PACKAGE_NAME in Night custom-theme mode" >&2; exit 1; fi
-            adb shell cmd uimode night auto || true
+            # Day/Night custom theme live switching E2E verification (system uiMode light -> dark -> light + pixel luminance + zero crashes/ANRs).
+            python3 scripts/daynight_smoke.py
 
       - name: Upload smoke evidence
         if: always()
