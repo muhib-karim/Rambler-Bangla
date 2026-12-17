@@ -98,6 +98,10 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC = "pref_rambler_bluetooth_sco_keep_warm_sec";
     public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK = "pref_rambler_custom_instruction_fallback_ce";
     public static final String PREF_KEY_UPDATE_API_ETAG = "pref_rambler_update_api_etag";
+    public static final String PREF_KEY_VOICE_TYPING_MODE = "pref_rambler_voice_typing_mode";
+    public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
+    public static final String VOICE_MODE_STANDARD = "standard";
+    public static final String VOICE_MODE_OFFLINE = "offline";
     public static final String PREF_KEY_UPDATE_CACHED_JSON = "pref_rambler_update_cached_json";
     public static final String PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS = "pref_rambler_update_rate_limit_reset_ms";
     public static final String PREF_KEY_HIDE_LAUNCHER_ICON = "pref_rambler_hide_launcher_icon";
@@ -1076,6 +1080,65 @@ public final class RamblerEnhancementsSettings {
         return commitEdit(preferencesCredentialOnlyOrNull(ctx),
                 ed -> ed.putStringSet(PREF_KEY_SEEDED_CONTACTS, seeded == null ? Collections.emptySet() : new HashSet<>(seeded)),
                 "Failed to persist seeded contact names");
+    }
+
+    public static String normalizeVoiceTypingMode(String raw) {
+        if (raw == null) return VOICE_MODE_RAMBLER_PLUS;
+        return switch (raw.trim().toLowerCase(Locale.US)) {
+            case VOICE_MODE_STANDARD, "traditional", "basic" -> VOICE_MODE_STANDARD;
+            case VOICE_MODE_OFFLINE, "hex" -> VOICE_MODE_OFFLINE;
+            default -> VOICE_MODE_RAMBLER_PLUS;
+        };
+    }
+
+    public static String readVoiceTypingMode(Context ctx) {
+        if (ctx == null) return VOICE_MODE_RAMBLER_PLUS;
+        SharedPreferences prefs = preferencesOrNull(ctx);
+        if (prefs != null && prefs.contains(PREF_KEY_VOICE_TYPING_MODE)) {
+            return normalizeVoiceTypingMode(prefs.getString(PREF_KEY_VOICE_TYPING_MODE, VOICE_MODE_RAMBLER_PLUS));
+        }
+        try {
+            SharedPreferences gb = ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
+            if (gb != null && gb.contains("gbpatches_advanced_voice_enabled")) {
+                if (!gb.getBoolean("gbpatches_advanced_voice_enabled", true)) {
+                    return VOICE_MODE_STANDARD;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return VOICE_MODE_RAMBLER_PLUS;
+    }
+
+    public static boolean writeVoiceTypingMode(Context ctx, String mode) {
+        String norm = normalizeVoiceTypingMode(mode);
+        boolean ok = putStr(ctx, PREF_KEY_VOICE_TYPING_MODE, norm);
+        try {
+            SharedPreferences gb = ctx == null ? null
+                    : ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
+            if (gb != null) {
+                SharedPreferences.Editor ed = gb.edit();
+                if (VOICE_MODE_STANDARD.equals(norm)) {
+                    ed.putBoolean("gbpatches_advanced_voice_enabled", false);
+                    ed.putString("gbpatches_advanced_voice_backend", "advanced");
+                } else {
+                    ed.putBoolean("gbpatches_advanced_voice_enabled", true);
+                    ed.putString("gbpatches_advanced_voice_backend", "rambler");
+                }
+                ed.commit();
+            }
+        } catch (Throwable ignored) {}
+        return ok;
+    }
+
+    public static boolean isOfflineVoiceMode(Context ctx) {
+        return VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx));
+    }
+
+    public static boolean isStandardVoiceMode(Context ctx) {
+        return VOICE_MODE_STANDARD.equals(readVoiceTypingMode(ctx));
+    }
+
+    public static boolean isRamblerPlusVoiceMode(Context ctx) {
+        return VOICE_MODE_RAMBLER_PLUS.equals(readVoiceTypingMode(ctx));
     }
 
     public static boolean clearSeededContacts(Context ctx) {

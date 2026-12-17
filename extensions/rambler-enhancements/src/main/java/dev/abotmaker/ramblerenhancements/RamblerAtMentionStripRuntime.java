@@ -52,7 +52,7 @@ public final class RamblerAtMentionStripRuntime {
 
     static final class NativeMentionTag {
         final String token, commitText, shortcutTrigger, rawExpansionTemplate;
-        final boolean emailDomainContext, isShortcut, noTrailingSpace, stripCase, pinned, isDynamicMacro;
+        final boolean emailDomainContext, isShortcut, noTrailingSpace, stripCase, pinned, isDynamicMacro, isTranslationUndo;
         final int stripCaseLeftLen, stripCaseRightLen, stripCaseMode;
 
         NativeMentionTag(String token, boolean emailDomainContext) {
@@ -62,7 +62,7 @@ public final class RamblerAtMentionStripRuntime {
         NativeMentionTag(String token, boolean emailDomainContext, boolean isShortcut,
                 String shortcutTrigger, boolean noTrailingSpace) {
             this(token, token, emailDomainContext, isShortcut, shortcutTrigger, noTrailingSpace,
-                    false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE, false, false, null);
+                    false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE, false, false, false, null);
         }
 
         NativeMentionTag(String token, String commitText, boolean emailDomainContext,
@@ -71,13 +71,13 @@ public final class RamblerAtMentionStripRuntime {
                 boolean pinned, boolean isDynamicMacro, String rawExpansionTemplate) {
             this(token, commitText, emailDomainContext, isShortcut, shortcutTrigger, noTrailingSpace,
                     stripCase, stripCaseLeftLen, stripCaseRightLen, RamblerSwiftKeyStripCase.CASE_NONE,
-                    pinned, isDynamicMacro, rawExpansionTemplate);
+                    pinned, isDynamicMacro, false, rawExpansionTemplate);
         }
 
         NativeMentionTag(String token, String commitText, boolean emailDomainContext,
                 boolean isShortcut, String shortcutTrigger, boolean noTrailingSpace,
                 boolean stripCase, int stripCaseLeftLen, int stripCaseRightLen, int stripCaseMode,
-                boolean pinned, boolean isDynamicMacro, String rawExpansionTemplate) {
+                boolean pinned, boolean isDynamicMacro, boolean isTranslationUndo, String rawExpansionTemplate) {
             this.token = token;
             this.commitText = commitText != null ? commitText : token;
             this.emailDomainContext = emailDomainContext;
@@ -90,7 +90,14 @@ public final class RamblerAtMentionStripRuntime {
             this.stripCaseMode = stripCaseMode;
             this.pinned = pinned;
             this.isDynamicMacro = isDynamicMacro;
+            this.isTranslationUndo = isTranslationUndo;
             this.rawExpansionTemplate = rawExpansionTemplate;
+        }
+
+        static NativeMentionTag translationUndo() {
+            return new NativeMentionTag("rambler_translation_undo", "Undo translation",
+                    false, false, null, true, false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE,
+                    false, false, true, null);
         }
 
         static NativeMentionTag stripCase(String text, int leftLen, int rightLen) {
@@ -99,7 +106,7 @@ public final class RamblerAtMentionStripRuntime {
 
         static NativeMentionTag stripCase(String text, int leftLen, int rightLen, int stripCaseMode) {
             return new NativeMentionTag(text, text, false, false, null, true, true,
-                    leftLen, rightLen, stripCaseMode, false, false, null);
+                    leftLen, rightLen, stripCaseMode, false, false, false, null);
         }
 
         static NativeMentionTag entry(String token, boolean emailDomainContext, boolean noTrailingSpace, boolean pinned) {
@@ -187,6 +194,7 @@ public final class RamblerAtMentionStripRuntime {
     private static String lastNativeRenderKey, pendingToken;
     private static GboardStripSnapshot activeStripSnapshot;
     private static volatile PendingSuggestionUndo pendingSuggestionUndo;
+    private static volatile RamblerVoiceTranslateRuntime.PendingTranslationUndo activeTranslationUndo;
     private static volatile String armedStripCaseContextKey;
     private static volatile long swiftKeyStripCacheReadMs;
     private static volatile boolean cachedSwiftKeyStripOrQuickPredict;
@@ -258,6 +266,11 @@ public final class RamblerAtMentionStripRuntime {
             RamblerHiddenFlagOverrideRuntime.ensurePostUnlockMigrationIfNeeded(fieldCtx);
             RamblerLearnedFixesTracker.onFieldChanged(fieldCtx, info);
             RamblerVoiceOrbRuntime.onInputViewStarted(receiver, info);
+            if (receiver instanceof InputMethodService imsStarted) {
+                RamblerOfflineVoiceController.onInputViewStarted(imsStarted);
+                RamblerVoiceTranslateStripOverlay.onInputViewStarted(imsStarted);
+            }
+            activeTranslationUndo = null;
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.scheduleIdleBanglaPreload(fieldCtx);
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || !(receiver instanceof InputMethodService service)) return;
@@ -276,6 +289,10 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewFinished(Object receiver) {
         try {
             RamblerLearnedFixesTracker.finishTracking();
+            RamblerOfflineVoiceController.onInputViewFinished();
+            RamblerVoiceTranslateStripOverlay.onInputViewFinished();
+            RamblerVoiceTranslateSheet.dismiss();
+            activeTranslationUndo = null;
             RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.cancelPendingBanglaPreload();
@@ -516,12 +533,29 @@ public final class RamblerAtMentionStripRuntime {
             int caseMode = phoneField ? RamblerSwiftKeyStripCase.CASE_NONE : RamblerSwiftKeyStripCase.currentShiftCaseMode();
             boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
             boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
-            if (!stripRender && !atMentionsEnabled && !shortcutsActive) return false;
+            RamblerVoiceTranslateRuntime.PendingTranslationUndo transUndo = activeTranslationUndo;
+            if (!stripRender && !atMentionsEnabled && !shortcutsActive && transUndo == null) return false;
 
             NativeBridgeHandles handles = resolveHandles(inputBundle.getClass().getClassLoader());
             if (handles == null) return false;
             Object controller = resolveStripController(handles, inputBundle);
             if (controller == null) return false;
+
+            if (!stripRender && transUndo != null) {
+                String orig = transUndo.originalText == null ? "" : transUndo.originalText.trim();
+                String preview = orig.length() > 26 ? (orig.substring(0, 25) + "\u2026") : orig;
+                Object undoCand = buildCandidateViaBuilder(
+                        handles, "\u21BA Undo: " + preview, false, 0, NativeMentionTag.translationUndo());
+                if (undoCand != null) {
+                    handles.controllerAppendMethod.invoke(
+                            controller, Collections.singletonList(undoCand), null, Boolean.FALSE);
+                    synchronized (LOCK) {
+                        nativeSuggestionsActive = true;
+                        lastNativeRenderKey = "trans-undo|" + transUndo.createdAtMs;
+                    }
+                    return true;
+                }
+            }
 
             if (stripRender && !phoneField) {
                 if (snap != null) {
@@ -640,6 +674,13 @@ public final class RamblerAtMentionStripRuntime {
     private static void handleNativeSelect(InputMethodService service, NativeMentionTag tag) {
         boolean committedStripCase = false;
         try {
+            if (tag.isTranslationUndo) {
+                activeTranslationUndo = null;
+                RamblerVoiceTranslateRuntime.revertPendingUndo(service);
+                synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
+                triggerNativeStripUpdate(service, false);
+                return;
+            }
             InputConnection ic = service.getCurrentInputConnection();
             if (tag.stripCase) {
                 committedStripCase = true;
@@ -1131,7 +1172,28 @@ public final class RamblerAtMentionStripRuntime {
         armedStripCaseContextKey = stripCaseContextKey(before, after);
     }
 
+    static InputMethodService getActiveService() {
+        synchronized (LOCK) {
+            return activeService.get();
+        }
+    }
+
+    static void onTranslationCommitted(
+            InputMethodService service, RamblerVoiceTranslateRuntime.PendingTranslationUndo undo) {
+        if (service == null || undo == null) return;
+        activeTranslationUndo = undo;
+        postToMain(() -> triggerNativeStripUpdate(service, false));
+    }
+
+    static void clearTranslationUndoChip(InputMethodService service) {
+        activeTranslationUndo = null;
+        if (service != null) {
+            postToMain(() -> triggerNativeStripUpdate(service, false));
+        }
+    }
+
     static void onNonShiftKeyPressed(Object serviceObj, int keyCode) {
+        activeTranslationUndo = null;
         if (keyCode != KeyEvent.KEYCODE_DEL) {
             pendingSuggestionUndo = null;
         }

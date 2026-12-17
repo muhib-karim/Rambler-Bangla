@@ -208,6 +208,15 @@ public final class RamblerSpacebarTrigger {
             }
             seedAppContext(ctx);
 
+            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                InputMethodService liveIms = RamblerVoiceOrbRuntime.getActiveInputMethodService();
+                if (liveIms != null) {
+                    RamblerOfflineVoiceController.toggleOrStart(ctx, liveIms);
+                }
+                pendingHoldRelease = false;
+                holdPointerId = MotionEvent.INVALID_POINTER_ID;
+                return true;
+            }
             // Optional Direct Bangladeshi Audio ASR override (OFF by default).
             if (RamblerEnhancementsSettings.readDirectAsrEnabled(ctx)) {
                 InputMethodService liveIms = RamblerVoiceOrbRuntime.getActiveInputMethodService();

@@ -28,7 +28,8 @@ import java.util.function.*;
  * (Voice typing -> Rambler voice typing or Voice typing -> Rambler Enhancements).
  */
 public final class RamblerEnhancementsActivity extends Activity {
-    private static final int REQ_IMPORT_WORDS = 4101, REQ_EXPORT_WORDS = 4102, REQ_CONTACTS_PERMISSION = 4103, PREVIEW_WORD_LIMIT = 8;
+    private static final int REQ_IMPORT_WORDS = 4101, REQ_EXPORT_WORDS = 4102, REQ_CONTACTS_PERMISSION = 4103,
+            REQ_IMPORT_HEXWORDS = 4104, REQ_EXPORT_HEXWORDS = 4105, PREVIEW_WORD_LIMIT = 8;
     private static final String TAG = "RamblerEnhancements", EXPORT_FILE_NAME = "rambler-voice-dictionary.txt";
     static final int MAX_SAF_READ_BYTES = 5 * 1024 * 1024; // 5 MB hard cap for SAF imports
     private static final String SAF_FILE_TOO_LARGE_MSG = "File is too large (maximum supported size is 5 MB).";
@@ -42,7 +43,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager";
     public static final String SECTION_BANGLA = "bangla", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
-            SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions",
+            SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
+            SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions",
             SECTION_BEHAVIOR = "behavior", SECTION_PRODUCTIVITY = "productivity", SECTION_DICTIONARY = "dictionary",
             SECTION_CONTACTS = "contacts", SECTION_HISTORY = "history", SECTION_HISTORY_LIST = "history_list",
             SECTION_PERSONALIZED_STRIP = "personalized_strip", SECTION_UPDATES = "updates";
@@ -187,6 +189,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     };
     private static final Map<String, String> SECTION_TITLES = Map.ofEntries(
             Map.entry(SECTION_BANGLA, "Rambler Bangla (engine & modes)"),
+            Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio (Hex × Humming × Shobdo)"),
             Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
             Map.entry(SECTION_PLAYGROUND, "Live Dictation Playground"),
             Map.entry(SECTION_WAVEFORM, "Voice animations"),
@@ -293,6 +296,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
+            se("Offline Voice Studio (Hex × Humming × Shobdo)", "3-way voice mode (Rambler+, Standard, Offline), Hex post-processing styles, .hexwords vocabulary, and Universal Translation.", SECTION_OFFLINE_VOICE, "offline voice hex humming shobdo translate style vocabulary hexwords whisper parakeet sensevoice rtf"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),
@@ -322,7 +326,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (normalized == null) return true;
         return switch (normalized) {
             case SECTION_BANGLA -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
-            case SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
+            case SECTION_OFFLINE_VOICE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
             case SECTION_WAVEFORM -> RamblerDynamicConfig.FEATURE_WAVEFORM;
             case SECTION_VOICE_ORB -> RamblerDynamicConfig.FEATURE_VOICE_ORB || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
             case SECTION_CUSTOM_INSTRUCTIONS -> RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
@@ -852,6 +856,20 @@ public final class RamblerEnhancementsActivity extends Activity {
                 else toastOnMain(writeTextToUri(uri, RamblerMuseStatsBridge.formatExportText(words))
                         ? "Exported Rambler voice dictionary." : "Failed to write export file.");
             });
+        } else if (requestCode == REQ_IMPORT_HEXWORDS) {
+            runAsync(() -> {
+                BoundedReadResult read = readTextFromUri(uri);
+                if (read.tooLarge) { toastOnMain(SAF_FILE_TOO_LARGE_MSG); return; }
+                if (read.readError) { toastOnMain("Could not read selected .hexwords file."); return; }
+                HexVocabularyStore.ImportSummary summary = HexVocabularyStore.importHexWordsJson(this, read.content);
+                postUi(() -> { showToast(summary.message); refreshUi(); });
+            });
+        } else if (requestCode == REQ_EXPORT_HEXWORDS) {
+            runAsync(() -> {
+                String json = HexVocabularyStore.exportHexWordsJson(HexVocabularyStore.snapshot(this));
+                toastOnMain(writeTextToUri(uri, json)
+                        ? "Exported .hexwords vocabulary." : "Failed to write .hexwords file.");
+            });
         }
     }
 
@@ -894,6 +912,18 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else {
             switch (activeSection) {
                 case SECTION_BANGLA -> buildBanglaSection();
+                case SECTION_OFFLINE_VOICE -> HexOfflineStudioSection.build(this, contentContainer, new HexOfflineStudioSection.SafHost() {
+                    @Override public void launchImportHexWords() {
+                        launchSafDoc(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+                                REQ_IMPORT_HEXWORDS, "Could not open .hexwords file picker.");
+                    }
+                    @Override public void launchExportHexWords() {
+                        launchSafDoc(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/json").putExtra(Intent.EXTRA_TITLE, HexVocabularyStore.EXPORT_FILE_NAME),
+                                REQ_EXPORT_HEXWORDS, "Could not open .hexwords save dialog.");
+                    }
+                    @Override public void refreshUi() { RamblerEnhancementsActivity.this.refreshUi(); }
+                });
                 case SECTION_AI_ENGINE -> buildAiEngineSection();
                 case SECTION_PLAYGROUND -> RamblerPlaygroundSection.build(this, contentContainer, playgroundState, mainHandler);
                 case SECTION_WAVEFORM -> buildWaveformSection();
@@ -977,6 +1007,14 @@ public final class RamblerEnhancementsActivity extends Activity {
             addNavRow("Rambler Bangla (engine & modes)", converted > 0 ? (base + " · " + converted + " converted") : base,
                     GboardRamblerScriptFixSettings.isEnabled(this) ? "ON" : "OFF", SECTION_BANGLA);
         }
+        String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this);
+        HexOfflineSettings.Snapshot hexSnap = HexOfflineSettings.snapshot(this);
+        String offlineBadge = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(activeMode)
+                ? ("Active · " + HexOfflineSettings.displayStyleName(hexSnap.style))
+                : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(activeMode) ? "Standard" : "Rambler+");
+        addNavRow("Offline Voice Studio (Hex × Humming × Shobdo)",
+                "On-device dictation, 5 Hex styles, .hexwords vocab & Universal Translation",
+                offlineBadge, SECTION_OFFLINE_VOICE);
         if (isSectionAvailable(SECTION_VOICE_ORB)) {
             boolean floatingOn = RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(this);
             String badge = !floatingOn ? "Off" : (RamblerEnhancementsSettings.readFloatingToolbarShrunk(this)

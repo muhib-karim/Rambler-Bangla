@@ -286,6 +286,20 @@ internal data class PerAppAutocorrectTargets(
     val shouldAutoCorrectMethod: MutableMethod,
 )
 
+internal data class OfflineVoiceTargets(
+    val voiceSettingsInitMethod: MutableMethod?,
+    val voiceSettingsSyncMethod: MutableMethod?,
+    val voiceInputEventMethod: MutableMethod?,
+    val agenticEventMethod: MutableMethod?,
+    val latinImeClass: MutableClass?,
+    val latinVoiceCommitMethod: MutableMethod?,
+    val resultListField: String,
+    val tokenTextField: String,
+    val tokenPartialField: String,
+    val eventKeyDataField: String,
+    val keyDataCodeField: String,
+)
+
 internal object RamblerDynamicResolver {
     private const val ANDROIDX_PREFERENCE_TYPE = "Landroidx/preference/Preference;"
     private const val RUNTIME_SHADER_TYPE = "Landroid/graphics/RuntimeShader;"
@@ -2190,5 +2204,159 @@ internal object RamblerDynamicResolver {
             it.matchesSig(resolvedName, resolvedParams, "Z", static = false)
         } ?: return null
         return PerAppAutocorrectTargets(mutableClass, mutableMethod)
+    }
+
+    fun resolveOfflineVoiceTargets(context: BytecodePatchContext): OfflineVoiceTargets {
+        val dex = dexIndex(context)
+
+        // 1. VoiceSettingsFragment (aJ()V initializer & g()V radio sync) — never wraps aC/ac/f/aE.
+        val voiceSettingsType = "Lcom/google/android/apps/inputmethod/latin/preference/VoiceSettingsFragment;"
+        val selectorPrefType = "Lcom/android/settingslib/widget/SelectorWithWidgetPreference;"
+        val customSelectorType = "Lcom/google/android/libraries/inputmethod/preferencewidgets/CustomSelectorWithWidgetPreference;"
+        val voiceSettingsDef = dex.byType[voiceSettingsType]
+        val voiceSettingsMutable = if (voiceSettingsDef != null) context.mutableClassDefBy(voiceSettingsType) else null
+        val voiceInitDef = voiceSettingsDef?.methods?.firstOrNull { m ->
+            !m.isStatic && m.parameterTypes.isEmpty() && m.returnType == "V" &&
+                m.insns.any { insn ->
+                    val f = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference
+                    f?.definingClass == selectorPrefType
+                } &&
+                m.insns.any { insn ->
+                    insn.methodRefIf(selectorPrefType, returnType = "V") != null ||
+                        insn.methodRefIf(customSelectorType, returnType = "V") != null
+                }
+        }
+        val voiceSyncDef = voiceSettingsDef?.methods?.firstOrNull { m ->
+            !m.isStatic && m.parameterTypes.isEmpty() && m.returnType == "V" &&
+                m != voiceInitDef &&
+                m.insns.any { insn -> insn.methodRefIf(customSelectorType, "ao", emptyList(), "V") != null }
+        }
+        val voiceInitMutable = voiceInitDef?.let { def ->
+            voiceSettingsMutable?.methods?.firstOrNull { it.matchesSig(def.name, emptyList(), "V", static = false) }
+        }
+        val voiceSyncMutable = voiceSyncDef?.let { def ->
+            voiceSettingsMutable?.methods?.firstOrNull { it.matchesSig(def.name, emptyList(), "V", static = false) }
+        }
+
+        // 2. VoiceInputManagerWrapper (-10042 / -10043) & AgenticDictationExtension (-10217) event handlers.
+        var eventType: String? = null
+        var eventKeyDataField = "b"
+        var keyDataCodeField = "c"
+        var voiceEventOwnerDef: ClassDef? = null
+        var voiceEventMethodDef: Method? = null
+        for (cls in dex.allClasses) {
+            for (m in cls.methods) {
+                if (m.isStatic || m.returnType != "Z" || m.parameterTypes.size != 1) continue
+                val insns = m.insns
+                val hasStart = insns.any { it.literalIntValue() == -10042 }
+                val hasStop = insns.any { it.literalIntValue() == -10043 }
+                if (hasStart && hasStop) {
+                    val pType = m.parameterTypes[0].toString()
+                    val evClass = dex.byType[pType]
+                    val arrField = evClass?.instanceFields?.firstOrNull { it.type.startsWith("[L") }
+                    if (arrField != null) {
+                        eventKeyDataField = arrField.name
+                        val elemType = arrField.type.substring(1)
+                        val elemClass = dex.byType[elemType]
+                        val codeField = insns.firstNotNullOfOrNull { insn ->
+                            (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET, elemType, "I")?.name
+                        } ?: elemClass?.instanceFields?.firstOrNull { it.type == "I" }?.name
+                        if (codeField != null) keyDataCodeField = codeField
+                    }
+                    eventType = pType
+                    voiceEventOwnerDef = cls
+                    voiceEventMethodDef = m
+                    break
+                }
+            }
+            if (voiceEventMethodDef != null) break
+        }
+        val voiceInputEventMethod = if (voiceEventOwnerDef != null && voiceEventMethodDef != null && eventType != null) {
+            context.mutableClassDefBy(voiceEventOwnerDef.type).methods.firstOrNull {
+                it.matchesSig(voiceEventMethodDef.name, listOf(eventType), "Z", static = false)
+            }
+        } else null
+
+        var agenticOwnerDef: ClassDef? = null
+        var agenticMethodDef: Method? = null
+        if (eventType != null) {
+            val resolvedEv = eventType
+            for (cls in dex.allClasses) {
+                val hit = cls.methods.firstOrNull { m ->
+                    !m.isStatic && m.returnType == "Z" &&
+                        m.parameterTypes.size == 1 && m.parameterTypes[0].toString() == resolvedEv &&
+                        m.insns.any { it.literalIntValue() == -10217 }
+                }
+                if (hit != null) {
+                    agenticOwnerDef = cls
+                    agenticMethodDef = hit
+                    break
+                }
+            }
+        }
+        val agenticEventMethod = if (agenticOwnerDef != null && agenticMethodDef != null && eventType != null) {
+            context.mutableClassDefBy(agenticOwnerDef.type).methods.firstOrNull {
+                it.matchesSig(agenticMethodDef.name, listOf(eventType), "Z", static = false)
+            }
+        } else null
+
+        // 3. LatinIme voice result commit handler (Laaru; Lsgm; Ljava/lang/String;)V.
+        val latinImeType = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
+        val latinImeDef = dex.byType[latinImeType]
+        var latinCommitMethodDef: Method? = null
+        var resultListField = "b"
+        var tokenTextField = "c"
+        var tokenPartialField = "e"
+        if (latinImeDef != null) {
+            latinCommitMethodDef = latinImeDef.methods.firstOrNull { m ->
+                !m.isStatic && m.returnType == "V" && m.parameterTypes.size == 3 &&
+                    m.parameterTypes[2].toString() == TYPE_STRING &&
+                    m.insns.any { it.methodRefIf("Ljava/lang/StringBuilder;", "toString", returnType = TYPE_STRING) != null } &&
+                    dex.byType[m.parameterTypes[0].toString()]?.instanceFields?.any {
+                        val fClass = dex.byType[it.type]
+                        fClass != null && "Ljava/util/List;" in fClass.interfaces
+                    } == true
+            }
+            if (latinCommitMethodDef != null) {
+                val resClass = dex.byType[latinCommitMethodDef.parameterTypes[0].toString()]
+                resClass?.instanceFields?.firstOrNull {
+                    val fc = dex.byType[it.type]
+                    fc != null && "Ljava/util/List;" in fc.interfaces
+                }?.let { resultListField = it.name }
+
+                val insns = latinCommitMethodDef.insns
+                val strGet = insns.firstNotNullOfOrNull { insn ->
+                    val tw = insn as? TwoRegisterInstruction ?: return@firstNotNullOfOrNull null
+                    val f = (tw as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.FieldReference ?: return@firstNotNullOfOrNull null
+                    if (tw.opcode == Opcode.IGET_OBJECT && f.type == TYPE_STRING) f else null
+                }
+                if (strGet != null) {
+                    tokenTextField = strGet.name
+                    val tokType = strGet.definingClass
+                    dex.byType[tokType]?.instanceFields?.firstOrNull { it.type == "Z" && it.name == "e" }
+                        ?.let { tokenPartialField = it.name }
+                }
+            }
+        }
+        val latinMutableClass = if (latinCommitMethodDef != null) context.mutableClassDefBy(latinImeType) else null
+        val latinVoiceCommitMethod = latinCommitMethodDef?.let { def ->
+            latinMutableClass?.methods?.firstOrNull {
+                it.matchesSig(def.name, def.parameterTypes.map { p -> p.toString() }, "V", static = false)
+            }
+        }
+
+        return OfflineVoiceTargets(
+            voiceSettingsInitMethod = voiceInitMutable,
+            voiceSettingsSyncMethod = voiceSyncMutable,
+            voiceInputEventMethod = voiceInputEventMethod,
+            agenticEventMethod = agenticEventMethod,
+            latinImeClass = latinMutableClass,
+            latinVoiceCommitMethod = latinVoiceCommitMethod,
+            resultListField = resultListField,
+            tokenTextField = tokenTextField,
+            tokenPartialField = tokenPartialField,
+            eventKeyDataField = eventKeyDataField,
+            keyDataCodeField = keyDataCodeField,
+        )
     }
 }
