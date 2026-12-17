@@ -276,7 +276,11 @@ public final class RamblerUnigramTokenizer {
         }
         String joined = sb.toString().replace('\u2581', ' ').trim();
         if (joined.isEmpty()) return "";
-        return Normalizer.normalize(joined, Normalizer.Form.NFC);
+        String normalized = Normalizer.normalize(joined, Normalizer.Form.NFC);
+        return normalized
+                .replace("\u09A1\u09BC", "\u09DC")
+                .replace("\u09A2\u09BC", "\u09DD")
+                .replace("\u09AF\u09BC", "\u09DF");
     }
 
     public boolean hasSpecialToken(String token) {

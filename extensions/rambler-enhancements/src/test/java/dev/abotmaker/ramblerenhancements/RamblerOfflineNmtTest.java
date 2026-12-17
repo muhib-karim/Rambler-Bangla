@@ -103,6 +103,7 @@ public final class RamblerOfflineNmtTest {
         tgtVocab.put(10, "\u2581Hola");
         tgtVocab.put(13, "\u2581mundo");
         tgtVocab.put(15, "\u2581\u09AF\u09BC");
+        tgtVocab.put(16, "\u2581caf\u0065\u0301");
         tgtVocab.put(50, ">>spa<<");
         tgtVocab.put(99, "<pad>");
         tokJson.put("tgt_vocab", tgtVocab);
@@ -113,7 +114,7 @@ public final class RamblerOfflineNmtTest {
         assertArrayEquals(new int[] {10, 14, 1, 0}, tok.encode("hello \uD83D\uDE00", null));
         assertArrayEquals(new int[] {50, 0}, tok.encode("   ", ">>spa<<"));
 
-        assertEquals("Hola mundo \u09DF", tok.decode(new int[] {99, 50, 10, 13, 15, 0}, 6));
+        assertEquals("Hola mundo \u09DF caf\u00e9", tok.decode(new int[] {99, 50, 10, 13, 15, 16, 0}, 7));
     }
 
     @Test
