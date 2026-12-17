@@ -230,6 +230,7 @@ jobs:
             adb shell dumpsys package "$PACKAGE_NAME" > smoke-artifacts/package-dump.txt
             grep -F -q "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity" smoke-artifacts/package-dump.txt
             grep -F -q "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS" smoke-artifacts/package-dump.txt
+            grep -F -q "dev.abotmaker.ramblerenhancements.RamblerOfflineInferenceService" smoke-artifacts/package-dump.txt
             # Launch via monkey: no activity class name needed; exits non-zero if no launchable activity exists.
             adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1 | tee smoke-artifacts/launch.txt
             grep -F -q "Events injected: 1" smoke-artifacts/launch.txt
