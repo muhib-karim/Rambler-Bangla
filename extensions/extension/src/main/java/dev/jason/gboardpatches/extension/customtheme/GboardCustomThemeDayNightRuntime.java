@@ -197,7 +197,7 @@ public final class GboardCustomThemeDayNightRuntime {
         return false;
     }
 
-    static void resetForTesting() {
+    public static void resetForTesting() {
         lastObservedDarkMode = false;
         lastObservedPackage = "";
         lastObservedEditorHint = 0;
