@@ -76,13 +76,21 @@ public final class RamblerShobdoEarFrontendTest {
         };
         assertEquals("\u0995\u09b0\u09be", RamblerShobdoEarEngine.ctcPrefixBeamDecode(logProbs, pieces, 8, 0));
 
-        // Blank between repeated same tokens preserves both emissions: [ক, <blank>, ক] -> "কক"
+        // Blank between repeated same tokens preserves both emissions: [\u2581ক, <blank>, \u2581ক] -> "ক ক"
         float[][] doubleEmit = new float[][] {
                 {lo, hi, lo, lo},
                 {hi, lo, lo, lo},
                 {lo, hi, lo, lo},
         };
-        assertEquals("\u0995\u0995", RamblerShobdoEarEngine.ctcPrefixBeamDecode(doubleEmit, pieces, 8, 0));
+        assertEquals("\u0995 \u0995", RamblerShobdoEarEngine.ctcPrefixBeamDecode(doubleEmit, pieces, 8, 0));
+
+        // Un-prefixed token across blank joins directly without inserting a space: [র, <blank>, র] -> "রর"
+        float[][] unprefixedDoubleEmit = new float[][] {
+                {lo, lo, hi, lo},
+                {hi, lo, lo, lo},
+                {lo, lo, hi, lo},
+        };
+        assertEquals("\u09b0\u09b0", RamblerShobdoEarEngine.ctcPrefixBeamDecode(unprefixedDoubleEmit, pieces, 8, 0));
         assertEquals("", RamblerShobdoEarEngine.ctcPrefixBeamDecode(doubleEmit, pieces, 0, 0));
         assertEquals("", RamblerShobdoEarEngine.ctcPrefixBeamDecode(new float[0][], pieces, 8, 0));
     }
