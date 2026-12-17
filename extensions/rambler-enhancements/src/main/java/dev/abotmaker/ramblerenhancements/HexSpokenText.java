@@ -163,7 +163,13 @@ public final class HexSpokenText {
         m.appendTail(sb);
         String out = sb.toString();
         if (bengaliDigits) {
-            out = BN_PERCENT_PATTERN.matcher(out).replaceAll(mr -> toBengaliDigits(mr.group(1)) + "%");
+            Matcher pm = BN_PERCENT_PATTERN.matcher(out);
+            StringBuffer pb = new StringBuffer();
+            while (pm.find()) {
+                pm.appendReplacement(pb, Matcher.quoteReplacement(toBengaliDigits(pm.group(1)) + "%"));
+            }
+            pm.appendTail(pb);
+            out = pb.toString();
         }
         return out;
     }
