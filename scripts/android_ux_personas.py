@@ -28,8 +28,18 @@ ART_SCOPE_RE = re.compile(
 QWERTY_LETTERS = set("qwertyuiopasdfghjklzxcvbnm")
 BANGLA_CHAR_RE = re.compile(r"[\u0980-\u09FF]")
 ARABIC_CHAR_RE = re.compile(r"[\u0621-\u064A]")
-VOICE_TYPING_ROW_RE = r"^(Voice typing|الكتابة بالصوت|الكتابة الصوتية|ভয়েস টাইপিং|ভয়েস টাইপিং)$"
-HOME_READY_ROW_RE = r"^Languages$|^Patches$|^Voice typing$|الكتابة بالصوت|الكتابة الصوتية|ভয়েস টাইপিং|ভয়েস টাইপিং"
+VOICE_TYPING_ROW_RE = r"^[\u200e\u200f]*(Voice typing|الكتابة بالصوت|الكتابة الصوتية|الإملاء الصوتي|ভয়েস টাইপিং|ভয়েস টাইপিং)[\u200e\u200f]*$"
+HOME_READY_ROW_RE = r"^[\u200e\u200f]*(Languages|Patches|Voice typing|اللغات|الكتابة بالصوت|الكتابة الصوتية|الإملاء الصوتي|ভয়েস টাইপিং|ভয়েস টাইপিং)[\u200e\u200f]*$"
+WIZARD_STEP_RE = (
+    r"ENABLE IN SETTINGS|SELECT INPUT METHOD|"
+    r"تحديد أسلوب الإدخال|تمكين في الإعدادات|تفعيل في الإعدادات|الانتقال إلى الإعدادات|الخطوة\s*[١٢12]|"
+    r"সেটিংসে চালু|ইনপুট পদ্ধতি"
+)
+ONBOARDING_BTN_RE = (
+    r"^[\u200e\u200f]*(Done|Skip|Get started|Continue|Allow|Next|While using the app|Only this time|"
+    r"تم|تخطي|البدء|متابعة|السماح|التالي|عند استخدام التطبيق|هذه المرة فقط|"
+    r"সম্পন্ন|এড়িয়ে যান|শুরু করুন|চালিয়ে যান|অনুমতি দিন|পরবর্তী)[\u200e\u200f]*$"
+)
 
 
 def sanitize_md_text(text: str) -> str:
@@ -608,6 +618,7 @@ class PersonaDriver:
         if ime_id:
             self.adb(f"shell ime enable {ime_id}")
             self.adb(f"shell ime set {ime_id}")
+            time.sleep(0.8)
             self.telemetry["ime_id"] = ime_id
         return ime_id
 
@@ -618,18 +629,20 @@ class PersonaDriver:
         )
         time.sleep(2.8)
         _, nodes = self.snap(label, run_ad_audit=True)
-        if self.find_node(nodes, r"^(ENABLE IN SETTINGS|SELECT INPUT METHOD)$"):
+        for wizard_try in range(2):
+            if not self.find_node(nodes, WIZARD_STEP_RE):
+                break
             self.enable_and_select_ime()
             self.adb(
                 f"shell am start -W --activity-clear-task -n "
                 f"{self.pkg}/com.google.android.libraries.inputmethod.launcher.LauncherActivity"
             )
             time.sleep(2.5)
-            _, nodes = self.snap(f"{label}-enabled", run_ad_audit=True)
+            _, nodes = self.snap(f"{label}-enabled-{wizard_try}", run_ad_audit=True)
         for idx in range(4):
             if self.find_node(nodes, HOME_READY_ROW_RE):
                 break
-            btn = self.find_node(nodes, r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app|Only this time)$")
+            btn = self.find_node(nodes, ONBOARDING_BTN_RE)
             if not btn:
                 break
             self.tap(btn, f"onboarding-{btn['text']}", wait=1.8)
