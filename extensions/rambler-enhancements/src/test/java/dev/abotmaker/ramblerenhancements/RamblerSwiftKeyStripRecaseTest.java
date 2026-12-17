@@ -86,10 +86,18 @@ public final class RamblerSwiftKeyStripRecaseTest {
 
     public static final class FakeKeyboard {
         public long state;
+        public boolean supportsCapsLock = true;
         public final List<String> evLog = new ArrayList<>();
 
         public long en() {
             return state;
+        }
+
+        public boolean eA(long mask) {
+            if (mask == RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK) {
+                return supportsCapsLock;
+            }
+            return true;
         }
 
         public void ev(long mask, boolean enable) {
@@ -216,6 +224,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
     public static final class FakeIme extends InputMethodService {
         final FakeBundle bundle;
         final RecordingInputConnection ic;
+        EditorInfo editorInfo;
 
         FakeIme(FakeBundle bundle, RecordingInputConnection ic) {
             this.bundle = bundle;
@@ -230,6 +239,11 @@ public final class RamblerSwiftKeyStripRecaseTest {
         @Override
         public InputConnection getCurrentInputConnection() {
             return ic;
+        }
+
+        @Override
+        public EditorInfo getCurrentInputEditorInfo() {
+            return editorInfo != null ? editorInfo : super.getCurrentInputEditorInfo();
         }
     }
 
@@ -279,6 +293,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         FakeIme ime = new FakeIme(bundle, ic);
         EditorInfo info = new EditorInfo();
         info.inputType = android.text.InputType.TYPE_CLASS_TEXT;
+        ime.editorInfo = info;
         RamblerAtMentionStripRuntime.onInputViewStarted(ime, info);
         return ime;
     }
@@ -381,7 +396,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         assertTrue(ctrl.lastHasMore);
         assertEquals(0x41L, bundle.k.d.state);
 
-        // Tap 2: Title -> ALL CAPS [HOW'S | *HOW* | HOW ARE], keyboard syncs to 0x3L (CAPS_LOCK).
+        // Tap 2: Title -> ALL CAPS [HOW'S | *HOW* | HOW ARE], keyboard syncs to 0x60000000000L (CAPS_LOCK).
         assertEquals(RamblerSwiftKeyStripCase.CASE_UPPER,
                 RamblerSwiftKeyStripCase.advanceOnShiftTap(ime));
         Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -389,7 +404,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         assertEquals("HOW'S", ((FakeCandidate) ctrl.lastShown.get(0)).a.toString());
         assertEquals("HOW", ((FakeCandidate) ctrl.lastShown.get(1)).a.toString());
         assertEquals("HOW ARE", ((FakeCandidate) ctrl.lastShown.get(2)).a.toString());
-        assertEquals(0x3L, bundle.k.d.state);
+        assertEquals(RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK, bundle.k.d.state);
 
         // Tap 3: ALL CAPS -> OFF restores exact original FakeCandidate objects & Shift OFF.
         assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
@@ -425,7 +440,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         RamblerSwiftKeyStripCase.advanceOnShiftTap(ime);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(0x3L, bundle.k.d.state);
+        assertEquals(RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK, bundle.k.d.state);
 
         FakeCandidate howCaps = (FakeCandidate) bundle.k.s.lastBest;
         int kBeforeSelect = bundle.kCalls;
@@ -442,7 +457,7 @@ public final class RamblerSwiftKeyStripRecaseTest {
         assertEquals(0, ic.lastDeletedRight);
         assertEquals("HOW ", ic.before);
         assertEquals(kBeforeSelect, bundle.kCalls);
-        assertEquals(0x3L, bundle.k.d.state);
+        assertEquals(RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK, bundle.k.d.state);
         assertTrue(bundle.k.d.evLog.isEmpty());
         assertEquals(RamblerSwiftKeyStripCase.CASE_NONE,
                 RamblerSwiftKeyStripCase.currentShiftCaseMode());
@@ -504,5 +519,126 @@ public final class RamblerSwiftKeyStripRecaseTest {
         assertEquals(1, bundle.k.s.lastShown.size());
         assertEquals("Hello", ((FakeCandidate) bundle.k.s.lastShown.get(0)).a.toString());
         assertNull(bundle.k.s.lastBest);
+    }
+
+    @Test
+    public void capsLockFallbackMaskAutoCapClearAndSingleTapUnlockNeverPingPong() {
+        FakeBundle bundle = new FakeBundle();
+        FakeDelegate delegate = new FakeDelegate(bundle);
+        bundle.onKTrue = () -> RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(delegate, 5);
+        RecordingInputConnection ic = new RecordingInputConnection();
+        ic.before = "how";
+        FakeIme ime = startImeSession(bundle, ic);
+
+        // 1. Verify full clear mask clears Gboard's Auto-Cap bit (0x20000000000L) cleanly.
+        bundle.k.d.state = RamblerSwiftKeyStripCase.KEYBOARD_AUTO_CAPS;
+        RamblerAtMentionStripRuntime.syncKeyboardShiftState(ime, RamblerSwiftKeyStripCase.CASE_NONE);
+        assertEquals(0L, bundle.k.d.state);
+
+        // 2. When Keyboard.eA(CAPS_LOCK) is false (non-QWERTY layout), sync falls back to 0x3L.
+        bundle.k.d.supportsCapsLock = false;
+        RamblerSwiftKeyStripCase.setFeatureEnabled(true);
+        FakeCandidate left = new FakeCandidate("how's", null, "n0", 1, "m0");
+        FakeCandidate center = new FakeCandidate("how", null, "n1", 7, "m1");
+        FakeCandidate right = new FakeCandidate("how are", null, "n2", 1, "m2");
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(
+                delegate, Arrays.asList(left, center, right), center, false));
+
+        assertEquals(RamblerSwiftKeyStripCase.CASE_UPPER, RamblerSwiftKeyStripCase.onCapsLockGesture(ime, true));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(RamblerSwiftKeyStripCase.KEYBOARD_SHIFT_LOCK, bundle.k.d.state);
+
+        // 3. Single toggle/tap on Shift cleanly unlocks back to OFF without ping-ponging.
+        bundle.k.d.supportsCapsLock = true;
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE, RamblerSwiftKeyStripCase.onCapsLockGesture(ime, false));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0L, bundle.k.d.state);
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE, RamblerSwiftKeyStripCase.currentShiftCaseMode());
+    }
+
+    @Test
+    public void spacebarCommitsRecasedCenterQuickPredictShortcutAndBackspaceUndoesCleanly() {
+        FakeBundle bundle = new FakeBundle();
+        FakeDelegate delegate = new FakeDelegate(bundle);
+        bundle.onKTrue = () -> RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(delegate, 5);
+        RecordingInputConnection ic = new RecordingInputConnection();
+        ic.before = "how";
+        FakeIme ime = startImeSession(bundle, ic);
+
+        RamblerSwiftKeyStripCase.setFeatureEnabled(true);
+        FakeCandidate left = new FakeCandidate("how's", null, "n0", 1, "m0");
+        FakeCandidate center = new FakeCandidate("how", null, "n1", 7, "m1");
+        FakeCandidate right = new FakeCandidate("how are", null, "n2", 1, "m2");
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(
+                delegate, Arrays.asList(left, center, right), center, false));
+
+        // Single-tap Shift -> *How*, then Spacebar commits "How " and drops Shift to OFF!
+        RamblerSwiftKeyStripCase.advanceOnShiftTap(ime);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, RamblerSwiftKeyStripCase.tryCommitCenterOnSpacebar(ime, false));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("How ", ic.before);
+        assertEquals(0L, bundle.k.d.state);
+
+        // Backspace undo restores original lowercase "how"!
+        assertTrue(RamblerSwiftKeyStripCase.tryUndoLastSuggestionOnBackspace(ime));
+        assertEquals("how", ic.before);
+
+        // Double-tap Shift -> *HOW*, then Spacebar commits "HOW " and KEEPS Caps Lock active!
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(
+                delegate, Arrays.asList(left, center, right), center, false));
+        RamblerSwiftKeyStripCase.advanceOnShiftTap(ime);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        RamblerSwiftKeyStripCase.advanceOnShiftTap(ime);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(2, RamblerSwiftKeyStripCase.tryCommitCenterOnSpacebar(ime, false));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("HOW ", ic.before);
+        assertEquals(RamblerSwiftKeyStripCase.KEYBOARD_CAPS_LOCK, bundle.k.d.state);
+
+        // Unlock Caps Lock cleanly, then test Quick Prediction Insert after a space!
+        RamblerSwiftKeyStripCase.unlockShift(ime);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0L, bundle.k.d.state);
+        FakeCandidate nwpLeft = new FakeCandidate("are", null, "nw0", 1, "nm0");
+        FakeCandidate nwpBest = new FakeCandidate("are you", null, "nw1", 7, "nm1");
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(
+                delegate, Arrays.asList(nwpLeft, nwpBest), nwpBest, false));
+        assertEquals(1, RamblerSwiftKeyStripCase.tryCommitCenterOnSpacebar(ime, true));
+        assertEquals("HOW are you ", ic.before);
+
+        // Backspace undoes quick-predict Spacebar insert back to "HOW ".
+        assertTrue(RamblerSwiftKeyStripCase.tryUndoLastSuggestionOnBackspace(ime));
+        assertEquals("HOW ", ic.before);
+    }
+
+    @Test
+    public void cursorJumpInvalidatesStaleCaseModeAndStockSuggestionStillCountsPassThrough() {
+        FakeBundle bundle = new FakeBundle();
+        FakeDelegate delegate = new FakeDelegate(bundle);
+        RecordingInputConnection ic = new RecordingInputConnection();
+        ic.before = "hello";
+        FakeIme ime = startImeSession(bundle, ic);
+
+        RamblerSwiftKeyStripCase.setFeatureEnabled(true);
+        FakeCandidate center = new FakeCandidate("hello", null, "native-stock", 7, "m1");
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(
+                delegate, Arrays.asList(center), center, false));
+
+        // Arm single Shift on "hello".
+        RamblerSwiftKeyStripCase.advanceOnShiftTap(ime);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(RamblerSwiftKeyStripCase.CASE_TITLE, RamblerSwiftKeyStripCase.currentShiftCaseMode());
+
+        // Move cursor to another word ("world") -> stale CASE_TITLE and snapshot reset cleanly.
+        ic.before = "world";
+        RamblerAtMentionStripRuntime.onSelectionUpdated(ime, null, 5, 5);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(RamblerSwiftKeyStripCase.CASE_NONE, RamblerSwiftKeyStripCase.currentShiftCaseMode());
+
+        // Tapping a stock Gboard suggestion (tag == null) must return false (never swallow Gboard).
+        FakeEvent stockEvent = new FakeEvent(new FakeKeyData(
+                RamblerAtMentionStripRuntime.KEYCODE_SELECT_TEXT_CANDIDATE, center));
+        assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, stockEvent));
     }
 }

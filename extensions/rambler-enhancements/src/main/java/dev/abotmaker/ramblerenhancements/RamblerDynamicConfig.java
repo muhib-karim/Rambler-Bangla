@@ -82,6 +82,7 @@ public final class RamblerDynamicConfig {
             AT_MENTION_CANDIDATE_CLASS = "owu", AT_MENTION_CANDIDATE_BUILDER_CLASS = "owr",
             AT_MENTION_BUILDER_COPY_METHOD = "b", AT_MENTION_WRAPPER_KEYBOARD_FIELD = "d",
             AT_MENTION_KEYBOARD_GET_STATES_METHOD = "en",
+            AT_MENTION_KEYBOARD_HAS_STATE_METHOD = "eA",
             AT_MENTION_KEYBOARD_CHANGE_STATE_METHOD = "ev";
 
     // Floating Voice Toolbar / Voice Orb IME language switching & native toolbar bindings

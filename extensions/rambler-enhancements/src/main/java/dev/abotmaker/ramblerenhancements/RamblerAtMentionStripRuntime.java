@@ -7,7 +7,9 @@ import android.content.Context;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -39,9 +41,12 @@ public final class RamblerAtMentionStripRuntime {
     private static final int MAX_SESSION_LEARNED_KEYS = 1024;
     static final int KEYCODE_SELECT_TEXT_CANDIDATE = -10002;
     static final int KEYCODE_DELETE_CANDIDATE = -10031;
-    private static final long KEYBOARD_SHIFT_CLEAR_MASK = 0x63L;
+    private static final long KEYBOARD_SHIFT_CLEAR_MASK = 0x60000000063L;
     private static final long KEYBOARD_SHIFT_MANUAL_MASK = 0x41L;
-    private static final long KEYBOARD_SHIFT_CAPS_LOCK_MASK = 0x3L;
+    private static final long KEYBOARD_CAPS_LOCK_MASK = 0x60000000000L;
+    private static final long KEYBOARD_SHIFT_LOCK_MASK = 0x3L;
+    private static final long SUGGESTION_UNDO_WINDOW_MS = 15_000L;
+    private static final long SETTINGS_READ_CACHE_TTL_MS = 1_000L;
     private static final String CASE_NATIVE_KEY_PREFIX = "case-native|";
     private static final Object MISSING_FIELD = new Object();
 
@@ -160,6 +165,19 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
+    private static final class PendingSuggestionUndo {
+        final String originalText;
+        final String committedText;
+        final long createdAtMs;
+        volatile int settledCursor = -1;
+
+        PendingSuggestionUndo(String originalText, String committedText, long createdAtMs) {
+            this.originalText = originalText == null ? "" : originalText;
+            this.committedText = committedText == null ? "" : committedText;
+            this.createdAtMs = createdAtMs;
+        }
+    }
+
     private static final Object LOCK = new Object();
     private static WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static WeakReference<Object> activeInputBundle = new WeakReference<>(null);
@@ -168,6 +186,10 @@ public final class RamblerAtMentionStripRuntime {
     private static volatile boolean gboardHasNativeCandidates, pendingStripCaseRender;
     private static String lastNativeRenderKey, pendingToken;
     private static GboardStripSnapshot activeStripSnapshot;
+    private static volatile PendingSuggestionUndo pendingSuggestionUndo;
+    private static volatile String armedStripCaseContextKey;
+    private static volatile long swiftKeyStripCacheReadMs;
+    private static volatile boolean cachedSwiftKeyStripOrQuickPredict;
     private static final ConcurrentHashMap<Class<?>, Object> DELEGATE_BUNDLE_FIELDS = new ConcurrentHashMap<>();
     private static final Set<String> sessionLearnedKeys = new LinkedHashSet<>();
     private static int pendingBeforeLen = -1;
@@ -185,6 +207,7 @@ public final class RamblerAtMentionStripRuntime {
     private static volatile String cachedFailedCandidateClass, cachedFailedBuilderClass;
     private static volatile Method cachedSwiftKeyReadEnabled, cachedSwiftKeyReadTypingStats;
     private static volatile Method cachedSwiftKeyReadAutoSpace, cachedSwiftKeyOnSuggestionAccepted;
+    private static volatile Method cachedSwiftKeyReadShiftCase, cachedSwiftKeyReadQuickPredict;
     private static volatile boolean swiftKeyReflectionProbed;
     private static volatile Field cachedEventKeyDataField, cachedKeyDataCodeField, cachedKeyDataPayloadField;
     private static volatile Class<?> cachedEventKeyDataOwner, cachedKeyDataCodeOwner, cachedKeyDataPayloadOwner;
@@ -216,6 +239,8 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static void resetStripCaseOnSessionBoundary() {
+        pendingSuggestionUndo = null;
+        armedStripCaseContextKey = null;
         clearStripCaseState();
         RamblerSwiftKeyStripRecase.setHasMutations(false);
         RamblerSwiftKeyStripCase.resetSessionState();
@@ -266,13 +291,35 @@ public final class RamblerAtMentionStripRuntime {
         try {
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || !(receiver instanceof InputMethodService service)) return;
             boolean collapsed = selectionStart >= 0 && selectionStart == selectionEnd;
+            PendingSuggestionUndo undo = pendingSuggestionUndo;
+            if (undo != null) {
+                if (!collapsed) {
+                    pendingSuggestionUndo = null;
+                } else if (undo.settledCursor >= 0 && selectionStart != undo.settledCursor) {
+                    pendingSuggestionUndo = null;
+                } else if (undo.settledCursor < 0 && (SystemClock.uptimeMillis() - undo.createdAtMs) > 250L) {
+                    undo.settledCursor = selectionStart;
+                }
+            }
             boolean shouldClearStrip = false, shouldStop = false;
+            boolean clearShiftCase = false;
             synchronized (LOCK) {
                 if (activeService.get() != service) activeService = new WeakReference<>(service);
-                if (!collapsed) clearPendingLocked();
+                if (!collapsed) {
+                    clearPendingLocked();
+                    activeStripSnapshot = null;
+                    clearShiftCase = RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE;
+                }
                 if (noSuggestSession || !collapsed) {
                     shouldClearStrip = clearActiveStripLocked(true);
                     shouldStop = true;
+                }
+            }
+            if (!collapsed) {
+                armedStripCaseContextKey = null;
+                RamblerSwiftKeyStripRecase.setHasMutations(false);
+                if (clearShiftCase) {
+                    RamblerSwiftKeyStripCase.setShiftCaseMode(service, RamblerSwiftKeyStripCase.CASE_NONE, false, false);
                 }
             }
             if (shouldStop) {
@@ -353,8 +400,13 @@ public final class RamblerAtMentionStripRuntime {
         try {
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || delegate == null) return false;
             int caseMode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
+            InputMethodService cachedService;
+            synchronized (LOCK) {
+                cachedService = activeService.get();
+            }
             if (!RamblerSwiftKeyStripCase.isFeatureEnabled()
-                    && caseMode == RamblerSwiftKeyStripCase.CASE_NONE) {
+                    && caseMode == RamblerSwiftKeyStripCase.CASE_NONE
+                    && !isSwiftKeyStripOrQuickPredictSettingActive(cachedService)) {
                 return false;
             }
             if (candidates == null || candidates.isEmpty()) {
@@ -535,7 +587,12 @@ public final class RamblerAtMentionStripRuntime {
                 int keyCode = readKeyDataCode(keyData);
                 if (keyCode != KEYCODE_SELECT_TEXT_CANDIDATE && keyCode != KEYCODE_DELETE_CANDIDATE) continue;
                 NativeMentionTag tag = extractMentionTag(readKeyDataPayload(keyData), service.getClassLoader());
-                if (tag == null) continue;
+                if (tag == null) {
+                    if (keyCode == KEYCODE_SELECT_TEXT_CANDIDATE) {
+                        recordSwiftKeySuggestionAccepted(service);
+                    }
+                    continue;
+                }
                 if (keyCode == KEYCODE_DELETE_CANDIDATE) handleNativeDelete(service, tag);
                 else handleNativeSelect(service, tag);
                 return true;
@@ -567,8 +624,9 @@ public final class RamblerAtMentionStripRuntime {
             InputConnection ic = service.getCurrentInputConnection();
             if (tag.stripCase) {
                 committedStripCase = true;
-                commitStripCase(service, ic, tag);
+                String committedText = commitStripCaseInternal(service, ic, tag);
                 clearStripCaseState();
+                armedStripCaseContextKey = null;
                 synchronized (LOCK) {
                     gboardHasNativeCandidates = false;
                     clearPendingLocked();
@@ -581,6 +639,13 @@ public final class RamblerAtMentionStripRuntime {
                 if (!keepCapsLock) {
                     postDeferredToMain(() -> syncKeyboardShiftState(service, RamblerSwiftKeyStripCase.CASE_NONE));
                 }
+                if (committedText != null && !committedText.endsWith(" ")) {
+                    postDeferredToMain(() -> {
+                        boolean hasNext;
+                        synchronized (LOCK) { hasNext = gboardHasNativeCandidates; }
+                        if (!hasNext) triggerNativeStripUpdate(service, false);
+                    });
+                }
                 if (ic != null) recordSwiftKeySuggestionAccepted(service);
                 return;
             }
@@ -591,13 +656,18 @@ public final class RamblerAtMentionStripRuntime {
             boolean committed = false;
             CharSequence beforeCursor = null;
             int deleteCount = -1;
+            String originalTrigger = "";
+            String committedShortcut = null;
             if (ic != null) {
                 beforeCursor = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
                 CharSequence afterCursor = ic.getTextAfterCursor(2, 0);
                 if (tag.isShortcut) {
                     RamblerSwiftKeyShortcutsStore.ActiveMatch m =
                             RamblerSwiftKeyShortcutsStore.matchBeforeCursor(service, beforeCursor, 1);
-                    if (m != null) deleteCount = m.deleteCount;
+                    if (m != null) {
+                        deleteCount = m.deleteCount;
+                        originalTrigger = m.triggerPrefix != null ? m.triggerPrefix : "";
+                    }
                 } else {
                     RamblerAtMentionStore.ActivePrefix current =
                             RamblerAtMentionStore.extractActivePrefix(beforeCursor, emailField);
@@ -612,9 +682,16 @@ public final class RamblerAtMentionStripRuntime {
                     } finally {
                         ic.endBatchEdit();
                     }
+                    if (committed && tag.isShortcut) {
+                        committedShortcut = commit;
+                    }
                 }
             }
             if (committed) {
+                if (committedShortcut != null) {
+                    pendingSuggestionUndo = new PendingSuggestionUndo(
+                            originalTrigger, committedShortcut, SystemClock.uptimeMillis());
+                }
                 recordSwiftKeySuggestionAccepted(service);
                 recordAcceptedChipUsage(service, tag, beforeCursor, deleteCount, latestSelectionStart, noLearn);
             }
@@ -625,17 +702,60 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     static void commitStripCase(InputMethodService service, InputConnection ic, NativeMentionTag tag) {
-        if (ic == null) return;
+        commitStripCaseInternal(service, ic, tag);
+    }
+
+    private static String commitStripCaseInternal(
+            InputMethodService service, InputConnection ic, NativeMentionTag tag) {
+        if (ic == null || tag == null || tag.token == null) return null;
+        CharSequence sel = ic.getSelectedText(0);
+        if (sel != null && sel.length() > 0) {
+            ic.beginBatchEdit();
+            String committed;
+            try {
+                ic.finishComposingText();
+                boolean appendSpace = isAutoSpaceEnabled(service)
+                        && needsTrailingSpace(ic.getTextAfterCursor(2, 0));
+                committed = appendSpace ? (tag.token + " ") : tag.token;
+                ic.commitText(committed, 1);
+            } finally {
+                ic.endBatchEdit();
+            }
+            pendingSuggestionUndo = new PendingSuggestionUndo(
+                    sel.toString(), committed, SystemClock.uptimeMillis());
+            return committed;
+        }
+        CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+        CharSequence after = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+        int delLeft = tag.stripCaseLeftLen;
+        int delRight = tag.stripCaseRightLen;
+        if (delLeft > 0 || delRight > 0) {
+            int[] liveLengths = RamblerSwiftKeyStripCase.touchingWordLengths(before, after);
+            if (liveLengths != null) {
+                delLeft = liveLengths[0];
+                delRight = liveLengths[1];
+            } else {
+                delLeft = 0;
+                delRight = 0;
+            }
+        }
+        String originalWord = sliceWord(before, after, delLeft, delRight);
         ic.beginBatchEdit();
+        String committed;
         try {
             ic.finishComposingText();
-            if (tag.stripCaseRightLen > 0) ic.deleteSurroundingText(0, tag.stripCaseRightLen);
-            if (tag.stripCaseLeftLen > 0) ic.deleteSurroundingText(tag.stripCaseLeftLen, 0);
-            ic.commitText(tag.token, 1);
-            if (isAutoSpaceEnabled(service) && needsTrailingSpace(ic.getTextAfterCursor(2, 0))) ic.commitText(" ", 1);
+            if (delRight > 0) ic.deleteSurroundingText(0, delRight);
+            if (delLeft > 0) ic.deleteSurroundingText(delLeft, 0);
+            boolean appendSpace = isAutoSpaceEnabled(service)
+                    && needsTrailingSpace(ic.getTextAfterCursor(2, 0));
+            committed = appendSpace ? (tag.token + " ") : tag.token;
+            ic.commitText(committed, 1);
         } finally {
             ic.endBatchEdit();
         }
+        pendingSuggestionUndo = new PendingSuggestionUndo(
+                originalWord, committed, SystemClock.uptimeMillis());
+        return committed;
     }
 
     private static void markSessionLearnedIfValid(String token, int relPos, int oldBeforeLen, int cursorOffset) {
@@ -695,6 +815,8 @@ public final class RamblerAtMentionStripRuntime {
             cachedSwiftKeyReadEnabled = settingsCls.getMethod("readEnabled", Context.class);
             cachedSwiftKeyReadTypingStats = settingsCls.getMethod("readTypingStatsEnabled", Context.class);
             cachedSwiftKeyReadAutoSpace = settingsCls.getMethod("readAutoSpaceEnabled", Context.class);
+            cachedSwiftKeyReadShiftCase = settingsCls.getMethod("readShiftCaseEnabled", Context.class);
+            cachedSwiftKeyReadQuickPredict = settingsCls.getMethod("readQuickPredictSpaceEnabled", Context.class);
             try {
                 cachedSwiftKeyOnSuggestionAccepted = Class.forName(
                         "dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyTypingStats")
@@ -704,6 +826,30 @@ public final class RamblerAtMentionStripRuntime {
         } finally {
             swiftKeyReflectionProbed = true;
         }
+    }
+
+    private static boolean isSwiftKeyStripOrQuickPredictSettingActive(Context context) {
+        if (context == null) return false;
+        long nowMs = SystemClock.elapsedRealtime();
+        if (swiftKeyStripCacheReadMs > 0L && (nowMs - swiftKeyStripCacheReadMs) < SETTINGS_READ_CACHE_TTL_MS) {
+            return cachedSwiftKeyStripOrQuickPredict;
+        }
+        boolean result = false;
+        try {
+            ensureSwiftKeyReflection();
+            if (cachedSwiftKeyReadEnabled != null && Boolean.TRUE.equals(cachedSwiftKeyReadEnabled.invoke(null, context))) {
+                boolean shiftCase = cachedSwiftKeyReadShiftCase != null
+                        && Boolean.TRUE.equals(cachedSwiftKeyReadShiftCase.invoke(null, context));
+                boolean quickPredict = cachedSwiftKeyReadQuickPredict != null
+                        && Boolean.TRUE.equals(cachedSwiftKeyReadQuickPredict.invoke(null, context));
+                result = shiftCase || quickPredict;
+            }
+        } catch (Throwable ignored) {
+            result = false;
+        }
+        cachedSwiftKeyStripOrQuickPredict = result;
+        swiftKeyStripCacheReadMs = nowMs;
+        return result;
     }
 
     private static void recordSwiftKeySuggestionAccepted(Context context) {
@@ -936,10 +1082,379 @@ public final class RamblerAtMentionStripRuntime {
                 handles.keyboardChangeStateMethod.invoke(
                         kbd, Long.valueOf(KEYBOARD_SHIFT_MANUAL_MASK), Boolean.TRUE);
             } else if (mode == RamblerSwiftKeyStripCase.CASE_UPPER) {
-                handles.keyboardChangeStateMethod.invoke(
-                        kbd, Long.valueOf(KEYBOARD_SHIFT_CAPS_LOCK_MASK), Boolean.TRUE);
+                long lockMask = KEYBOARD_CAPS_LOCK_MASK;
+                if (handles.keyboardHasStateMethod != null) {
+                    boolean supportsCapsLock = Boolean.TRUE.equals(
+                            handles.keyboardHasStateMethod.invoke(kbd, Long.valueOf(KEYBOARD_CAPS_LOCK_MASK)));
+                    if (!supportsCapsLock) {
+                        lockMask = KEYBOARD_SHIFT_LOCK_MASK;
+                    }
+                }
+                handles.keyboardChangeStateMethod.invoke(kbd, Long.valueOf(lockMask), Boolean.TRUE);
             }
         } catch (Throwable ignored) {}
+    }
+
+    static void captureArmedShiftCaseContext(Object service, int targetMode) {
+        if (targetMode == RamblerSwiftKeyStripCase.CASE_NONE) {
+            armedStripCaseContextKey = null;
+            return;
+        }
+        if (!(service instanceof InputMethodService ims)) {
+            return;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null) {
+            return;
+        }
+        CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+        CharSequence after = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+        armedStripCaseContextKey = stripCaseContextKey(before, after);
+    }
+
+    static void onNonShiftKeyPressed(Object serviceObj, int keyCode) {
+        if (keyCode != KeyEvent.KEYCODE_DEL) {
+            pendingSuggestionUndo = null;
+        }
+        if (keyCode != KeyEvent.KEYCODE_DEL && keyCode >= 0) {
+            return;
+        }
+        boolean clearCaseMode = keyCode < 0;
+        synchronized (LOCK) {
+            activeStripSnapshot = null;
+        }
+        RamblerSwiftKeyStripRecase.setHasMutations(false);
+        if (clearCaseMode) {
+            armedStripCaseContextKey = null;
+            if (RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE) {
+                RamblerSwiftKeyStripCase.setShiftCaseMode(
+                        serviceObj, RamblerSwiftKeyStripCase.CASE_NONE, false, false);
+            }
+        }
+    }
+
+    /**
+     * Commits the highlighted center suggestion on Spacebar when Strip-Case is active on a touching
+     * word or when SwiftKey Quick Prediction Insert is enabled. Returns {@code 0} (pass-through),
+     * {@code 1} (committed and dropped Shift OFF), or {@code 2} (committed with Caps Lock kept ON).
+     */
+    static int tryCommitCenterOnSpacebar(Object serviceObj, boolean allowQuickPredict) {
+        if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS
+                || !(serviceObj instanceof InputMethodService ims)) {
+            return 0;
+        }
+        boolean noSuggest, phoneField, emailField;
+        GboardStripSnapshot snap;
+        synchronized (LOCK) {
+            noSuggest = noSuggestSession;
+            phoneField = phoneFieldSession;
+            emailField = emailFieldSession;
+            snap = activeStripSnapshot;
+        }
+        if (noSuggest || phoneField || isLiveEditorSensitiveOrIncognito(ims)) {
+            return 0;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null || hasActiveSelection(ic)) {
+            return 0;
+        }
+        CharSequence beforeRaw = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+        CharSequence afterRaw = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+        CharSequence before = beforeRaw == null ? "" : beforeRaw;
+        CharSequence after = afterRaw == null ? "" : afterRaw;
+        int mode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
+        long liveShift = readLiveKeyboardShiftState(ims);
+        int[] liveLengths = RamblerSwiftKeyStripCase.touchingWordLengths(before, after);
+        String liveCtx = stripCaseContextKey(before, after);
+        boolean snapValid = snap != null
+                && (snap.contextKey.isEmpty() || liveCtx.isEmpty() || liveCtx.equals(snap.contextKey));
+
+        // Path A: Active Shift-case cycling on the word touching the cursor -> Space commits *Recased* + ' '.
+        if (mode != RamblerSwiftKeyStripCase.CASE_NONE && liveLengths != null) {
+            String touching = sliceWord(before, after, liveLengths[0], liveLengths[1]);
+            String bestWord = extractRecasableBestText(snapValid ? snap : null);
+            String target = bestWord != null ? bestWord : touching;
+            if (target != null && RamblerSwiftKeyStripCase.isRecasable(target)) {
+                String recased = RamblerSwiftKeyStripCase.applyCase(target, mode);
+                String trailing = shouldAppendSpaceOnSpacebar(after) ? " " : "";
+                String commit = recased + trailing;
+                boolean keepCaps = mode == RamblerSwiftKeyStripCase.CASE_UPPER;
+                if (commitSpaceReplacement(ims, ic, liveLengths[0], liveLengths[1],
+                        touching, commit, keepCaps)) {
+                    return keepCaps ? 2 : 1;
+                }
+            }
+            return 0;
+        }
+
+        // Path B: Opt-in SwiftKey Quick Prediction Insert (Spacebar always inserts bold center candidate).
+        if (!allowQuickPredict
+                || isUrlOrEmailOrFilterEditor(ims.getCurrentInputEditorInfo(), emailField, before)) {
+            return 0;
+        }
+        if (!snapValid || snap.bestCandidate == null) {
+            return 0;
+        }
+        String beforeStr = before.toString();
+        if (beforeStr.endsWith("  ") || hasMentionOrCommandPrefix(beforeStr)) {
+            return 0;
+        }
+        String bestText = extractBestCandidateTextForSpacebar(snap);
+        if (bestText == null || bestText.isEmpty()) {
+            return 0;
+        }
+        if (mode != RamblerSwiftKeyStripCase.CASE_NONE && RamblerSwiftKeyStripCase.isRecasable(bestText)) {
+            bestText = RamblerSwiftKeyStripCase.applyCase(bestText, mode);
+        }
+        int delLeft = liveLengths != null ? liveLengths[0] : 0;
+        int delRight = liveLengths != null ? liveLengths[1] : 0;
+        String original = liveLengths != null ? sliceWord(before, after, delLeft, delRight) : "";
+        boolean hasAfterSpace = after.length() > 0 && Character.isWhitespace(after.charAt(0));
+        String trailing = (hasAfterSpace || !isAutoSpaceEnabled(ims)) ? "" : " ";
+        String commit = bestText + trailing;
+        boolean keepCaps = mode == RamblerSwiftKeyStripCase.CASE_UPPER
+                || (mode == RamblerSwiftKeyStripCase.CASE_NONE && RamblerSwiftKeyStripCase.isCapsLockState(liveShift));
+        if (commitSpaceReplacement(ims, ic, delLeft, delRight, original, commit, keepCaps)) {
+            return keepCaps ? 2 : 1;
+        }
+        return 0;
+    }
+
+    /** Expands an exact-matching typed text shortcut on Spacebar press. */
+    static boolean tryExpandShortcutOnSpacebar(Object serviceObj) {
+        if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS
+                || !(serviceObj instanceof InputMethodService ims)) {
+            return false;
+        }
+        boolean noSuggest, phoneField;
+        synchronized (LOCK) {
+            noSuggest = noSuggestSession;
+            phoneField = phoneFieldSession;
+        }
+        if (noSuggest || phoneField || isLiveEditorSensitiveOrIncognito(ims)) {
+            return false;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null || hasActiveSelection(ic)) {
+            return false;
+        }
+        CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+        if (before == null || before.length() == 0) {
+            return false;
+        }
+        RamblerSwiftKeyShortcutsStore.ActiveMatch match =
+                RamblerSwiftKeyShortcutsStore.matchBeforeCursor(ims, before, 1);
+        if (match == null || match.matches == null || match.matches.isEmpty() || match.deleteCount <= 0) {
+            return false;
+        }
+        RamblerSwiftKeyShortcutsStore.Shortcut sc = match.matches.get(0);
+        if (sc == null || sc.trigger == null || !sc.trigger.equalsIgnoreCase(match.triggerPrefix)) {
+            return false;
+        }
+        CharSequence after = ic.getTextAfterCursor(2, 0);
+        boolean noSpace = RamblerAtMentionStore.isValidFullEmail(sc.expansion) || sc.expansion.contains("\n");
+        NativeMentionTag tag = NativeMentionTag.shortcut(sc.expansion, sc.trigger, noSpace, sc.pinned);
+        String commit = computeCommitText(
+                tag, after, isAutoSpaceEnabled(ims), RamblerStripMacroResolver.activeClock());
+        ic.beginBatchEdit();
+        boolean ok;
+        try {
+            ic.finishComposingText();
+            ok = ic.deleteSurroundingText(match.deleteCount, 0) && ic.commitText(commit, 1);
+        } finally {
+            ic.endBatchEdit();
+        }
+        if (!ok) {
+            return false;
+        }
+        pendingSuggestionUndo = new PendingSuggestionUndo(
+                match.triggerPrefix, commit, SystemClock.uptimeMillis());
+        boolean keepCaps = RamblerSwiftKeyStripCase.currentShiftCaseMode() == RamblerSwiftKeyStripCase.CASE_UPPER
+                || RamblerSwiftKeyStripCase.isCapsLockState(readLiveKeyboardShiftState(ims));
+        clearStripAfterExternalCommit(ims, !keepCaps, true);
+        recordSwiftKeySuggestionAccepted(ims);
+        return true;
+    }
+
+    /** Restores the exact pre-commit text on Backspace immediately after accepting a suggestion. */
+    static boolean tryUndoLastSuggestionOnBackspace(Object serviceObj) {
+        if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS
+                || !(serviceObj instanceof InputMethodService ims)) {
+            return false;
+        }
+        PendingSuggestionUndo undo = pendingSuggestionUndo;
+        if (undo == null || undo.committedText.isEmpty()) {
+            return false;
+        }
+        if ((SystemClock.uptimeMillis() - undo.createdAtMs) > SUGGESTION_UNDO_WINDOW_MS) {
+            pendingSuggestionUndo = null;
+            return false;
+        }
+        if (isLiveEditorSensitiveOrIncognito(ims)) {
+            pendingSuggestionUndo = null;
+            return false;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null || hasActiveSelection(ic)) {
+            pendingSuggestionUndo = null;
+            return false;
+        }
+        CharSequence before = ic.getTextBeforeCursor(
+                Math.max(TEXT_LOOKBACK, undo.committedText.length() + 8), 0);
+        if (before == null || !before.toString().endsWith(undo.committedText)) {
+            pendingSuggestionUndo = null;
+            return false;
+        }
+        pendingSuggestionUndo = null;
+        ic.beginBatchEdit();
+        boolean ok;
+        try {
+            ic.finishComposingText();
+            ok = ic.deleteSurroundingText(undo.committedText.length(), 0);
+            if (ok && !undo.originalText.isEmpty()) {
+                ok = ic.commitText(undo.originalText, 1);
+            }
+        } finally {
+            ic.endBatchEdit();
+        }
+        if (ok) {
+            boolean clearSingleShift = !RamblerSwiftKeyStripCase.isCapsLockState(
+                    readLiveKeyboardShiftState(ims));
+            clearStripAfterExternalCommit(ims, clearSingleShift, false);
+        }
+        return ok;
+    }
+
+    private static boolean commitSpaceReplacement(
+            InputMethodService ims,
+            InputConnection ic,
+            int delLeft,
+            int delRight,
+            String original,
+            String commit,
+            boolean keepCapsLock) {
+        ic.beginBatchEdit();
+        boolean ok;
+        try {
+            ic.finishComposingText();
+            if (delRight > 0) ic.deleteSurroundingText(0, delRight);
+            if (delLeft > 0) ic.deleteSurroundingText(delLeft, 0);
+            ok = ic.commitText(commit, 1);
+        } finally {
+            ic.endBatchEdit();
+        }
+        if (!ok) {
+            return false;
+        }
+        pendingSuggestionUndo = new PendingSuggestionUndo(
+                original, commit, SystemClock.uptimeMillis());
+        clearStripAfterExternalCommit(ims, !keepCapsLock, true);
+        recordSwiftKeySuggestionAccepted(ims);
+        return true;
+    }
+
+    private static void clearStripAfterExternalCommit(
+            InputMethodService service, boolean clearShiftKey, boolean dismissStrip) {
+        armedStripCaseContextKey = null;
+        clearStripCaseState();
+        synchronized (LOCK) {
+            gboardHasNativeCandidates = false;
+            clearPendingLocked();
+            clearActiveStripLocked(false);
+        }
+        RamblerSwiftKeyStripRecase.setHasMutations(false);
+        RamblerSwiftKeyStripCase.setShiftCaseMode(
+                service, RamblerSwiftKeyStripCase.CASE_NONE, false, false);
+        if (clearShiftKey) {
+            syncKeyboardShiftState(service, RamblerSwiftKeyStripCase.CASE_NONE);
+        }
+        if (dismissStrip) {
+            postDeferredToMain(() -> {
+                boolean hasNext;
+                synchronized (LOCK) { hasNext = gboardHasNativeCandidates; }
+                if (!hasNext) triggerNativeStripUpdate(service, false);
+            });
+        }
+    }
+
+    private static boolean hasActiveSelection(InputConnection ic) {
+        CharSequence sel = ic.getSelectedText(0);
+        return sel != null && sel.length() > 0;
+    }
+
+    private static String sliceWord(CharSequence before, CharSequence after, int leftLen, int rightLen) {
+        StringBuilder sb = new StringBuilder(Math.max(0, leftLen + rightLen));
+        if (leftLen > 0 && before != null && before.length() >= leftLen) {
+            sb.append(before, before.length() - leftLen, before.length());
+        }
+        if (rightLen > 0 && after != null && after.length() >= rightLen) {
+            sb.append(after, 0, rightLen);
+        }
+        return sb.toString();
+    }
+
+    private static String extractRecasableBestText(GboardStripSnapshot snap) {
+        String text = extractBestCandidateTextForSpacebar(snap);
+        return (text != null && RamblerSwiftKeyStripCase.isRecasable(text)) ? text : null;
+    }
+
+    private static String extractBestCandidateTextForSpacebar(GboardStripSnapshot snap) {
+        if (snap == null || snap.bestCandidate == null) {
+            return null;
+        }
+        NativeBridgeHandles handles = cachedHandles;
+        if (handles == null) {
+            return null;
+        }
+        BridgeCloneAdapter adapter = new BridgeCloneAdapter(handles);
+        if (!RamblerSwiftKeyStripRecase.isRecasableRenderStyle(adapter.getRenderStyle(snap.bestCandidate))) {
+            return null;
+        }
+        CharSequence cs = adapter.getText(snap.bestCandidate);
+        if (cs == null || cs.length() == 0) {
+            return null;
+        }
+        String text = cs.toString();
+        return text.trim().isEmpty() ? null : text;
+    }
+
+    private static boolean shouldAppendSpaceOnSpacebar(CharSequence after) {
+        return after == null || after.length() == 0
+                || (!Character.isWhitespace(after.charAt(0)) && after.charAt(0) != '\u00A0');
+    }
+
+    private static boolean hasMentionOrCommandPrefix(String beforeStr) {
+        if (beforeStr.isEmpty()) return false;
+        int end = beforeStr.length();
+        int i = end - 1;
+        while (i >= 0 && !Character.isWhitespace(beforeStr.charAt(i))) {
+            char c = beforeStr.charAt(i);
+            if (c == '@' || c == '/' || c == '#' || c == ':') return true;
+            i--;
+        }
+        return false;
+    }
+
+    private static boolean isUrlOrEmailOrFilterEditor(
+            EditorInfo info, boolean emailField, CharSequence before) {
+        if (emailField) return true;
+        if (info != null) {
+            int cls = info.inputType & InputType.TYPE_MASK_CLASS;
+            int var = info.inputType & InputType.TYPE_MASK_VARIATION;
+            if (cls == InputType.TYPE_CLASS_TEXT
+                    && (var == InputType.TYPE_TEXT_VARIATION_URI
+                        || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                        || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                        || var == InputType.TYPE_TEXT_VARIATION_FILTER)) {
+                return true;
+            }
+        }
+        if (before == null) return false;
+        String s = before.toString();
+        int ws = s.length() - 1;
+        while (ws >= 0 && !Character.isWhitespace(s.charAt(ws))) ws--;
+        String tok = s.substring(ws + 1).toLowerCase(Locale.US);
+        return tok.contains("://") || tok.startsWith("www.") || tok.contains("@");
     }
 
     static void restoreStripCaseCandidatesDirect(InputMethodService service) {
@@ -1097,6 +1612,7 @@ public final class RamblerAtMentionStripRuntime {
             String beforeStr = beforeCursor == null ? "" : beforeCursor.toString();
 
             if (beforeStr.isEmpty()) {
+                pendingSuggestionUndo = null;
                 boolean fieldTrulyEmpty = false;
                 if (!noLearn && hadPending && hadPendingLen > 1) {
                     CharSequence afterCheck = ic.getTextAfterCursor(1, 0);
@@ -1111,10 +1627,42 @@ public final class RamblerAtMentionStripRuntime {
                     sessionLearnedKeys.clear();
                     if (!shouldFlush) clearPendingLocked();
                 }
+                boolean resetCase = armedStripCaseContextKey != null && !armedStripCaseContextKey.equals("\u0000");
+                armedStripCaseContextKey = null;
                 RamblerSwiftKeyStripRecase.setHasMutations(false);
+                if (resetCase && shiftCaseActive) {
+                    RamblerSwiftKeyStripCase.setShiftCaseMode(
+                            service, RamblerSwiftKeyStripCase.CASE_NONE, false, false);
+                }
                 if (shouldFlush) flushPendingToken(service);
                 if (showingNow) triggerNativeStripUpdate(service, false);
                 return;
+            }
+
+            CharSequence liveAfterForCtx = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+            String liveCtx = stripCaseContextKey(beforeStr, liveAfterForCtx);
+            GboardStripSnapshot snapBeforeCtx;
+            synchronized (LOCK) { snapBeforeCtx = activeStripSnapshot; }
+            boolean snapMismatch = snapBeforeCtx != null && !snapBeforeCtx.contextKey.isEmpty()
+                    && !liveCtx.equals(snapBeforeCtx.contextKey);
+            boolean armedMismatch = armedStripCaseContextKey != null
+                    && !armedStripCaseContextKey.equals(liveCtx);
+            if (snapMismatch || armedMismatch) {
+                if (snapMismatch) {
+                    synchronized (LOCK) {
+                        if (activeStripSnapshot == snapBeforeCtx) activeStripSnapshot = null;
+                    }
+                    RamblerSwiftKeyStripRecase.setHasMutations(false);
+                }
+                if (shiftCaseActive) {
+                    int modeNow = RamblerSwiftKeyStripCase.currentShiftCaseMode();
+                    boolean keepCapsLock = modeNow == RamblerSwiftKeyStripCase.CASE_UPPER
+                            && RamblerSwiftKeyStripCase.isCapsLockState(readLiveKeyboardShiftState(service));
+                    armedStripCaseContextKey = null;
+                    RamblerSwiftKeyStripCase.setShiftCaseMode(
+                            service, RamblerSwiftKeyStripCase.CASE_NONE, false, !keepCapsLock);
+                    shiftCaseActive = false;
+                }
             }
 
             if (!noLearn && atMentionsEnabled) {
@@ -1146,7 +1694,7 @@ public final class RamblerAtMentionStripRuntime {
                 }
             }
 
-            CharSequence afterCursor = shiftCaseActive ? ic.getTextAfterCursor(TEXT_LOOKBACK, 0) : "";
+            CharSequence afterCursor = shiftCaseActive ? liveAfterForCtx : "";
             ResolvedCandidates resolved = resolveCandidates(
                     service, beforeStr, afterCursor, MAX_CANDIDATES, emailField, phoneField,
                     atMentionsEnabled, shortcutsActive, shiftCaseActive);
@@ -1291,6 +1839,17 @@ public final class RamblerAtMentionStripRuntime {
             resetSessionStateLocked(true, true, false, false, true, true);
             refreshInProgress = false;
         }
+        pendingSuggestionUndo = null;
+        armedStripCaseContextKey = null;
+        swiftKeyStripCacheReadMs = 0L;
+        cachedSwiftKeyStripOrQuickPredict = false;
+        swiftKeyReflectionProbed = false;
+        cachedSwiftKeyReadEnabled = null;
+        cachedSwiftKeyReadTypingStats = null;
+        cachedSwiftKeyReadAutoSpace = null;
+        cachedSwiftKeyReadShiftCase = null;
+        cachedSwiftKeyReadQuickPredict = null;
+        cachedSwiftKeyOnSuggestionAccepted = null;
         cachedMainHandler = null;
         cachedHandles = null;
         cachedFailedHandlesLoader = null;
@@ -1353,26 +1912,36 @@ public final class RamblerAtMentionStripRuntime {
             if (syncShiftKey && !phoneField) {
                 syncKeyboardShiftState(service, mode);
             }
+            InputConnection liveIc = service.getCurrentInputConnection();
+            CharSequence liveBefore = liveIc != null ? liveIc.getTextBeforeCursor(TEXT_LOOKBACK, 0) : null;
+            CharSequence liveAfter = liveIc != null ? liveIc.getTextAfterCursor(TEXT_LOOKBACK, 0) : null;
+            String liveCtx = stripCaseContextKey(liveBefore, liveAfter);
+            int[] liveLengths = RamblerSwiftKeyStripCase.touchingWordLengths(liveBefore, liveAfter);
+            if (!phoneField && snap != null && !snap.contextKey.isEmpty()
+                    && !liveCtx.isEmpty() && !liveCtx.equals(snap.contextKey)) {
+                synchronized (LOCK) {
+                    if (activeStripSnapshot == snap) activeStripSnapshot = null;
+                }
+                snap = null;
+            }
             if (!phoneField && snap != null) {
+                int leftLen = liveLengths != null ? liveLengths[0] : snap.leftLen;
+                int rightLen = liveLengths != null ? liveLengths[1] : snap.rightLen;
                 Object bundle = resolveActiveBundle(service);
                 NativeBridgeHandles handles = bundle == null
                         ? null : resolveHandles(bundle.getClass().getClassLoader());
                 Object controller = handles == null ? null : resolveStripController(handles, bundle);
-                if (handles != null && controller != null) {
-                    applySnapshotForCaseMode(handles, controller, snap, mode, snap.leftLen, snap.rightLen);
+                if (handles != null && controller != null
+                        && applySnapshotForCaseMode(handles, controller, snap, mode, leftLen, rightLen)) {
+                    return;
                 }
                 triggerNativeStripUpdateWithPendingFlag(service, true);
                 return;
             }
             if (!phoneField && mode != RamblerSwiftKeyStripCase.CASE_NONE) {
-                InputConnection ic = service.getCurrentInputConnection();
-                if (ic != null) {
-                    CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
-                    CharSequence after = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
-                    if (RamblerSwiftKeyStripCase.buildCaseCandidates(before, after, 1) != null) {
-                        triggerNativeStripUpdateWithPendingFlag(service, true);
-                        return;
-                    }
+                if (liveIc != null && RamblerSwiftKeyStripCase.buildCaseCandidates(liveBefore, liveAfter, 1) != null) {
+                    triggerNativeStripUpdateWithPendingFlag(service, true);
+                    return;
                 }
             }
             RamblerSwiftKeyStripRecase.setHasMutations(false);
@@ -1792,7 +2361,7 @@ public final class RamblerAtMentionStripRuntime {
             synchronized (LOCK) { bundle = activeInputBundle.get(); }
             Field bundleWrapperField = null, wrapperControllerField = null, wrapperKeyboardField = null;
             Method wrapperActiveMethod = null, controllerAppendMethod = null;
-            Method keyboardGetStatesMethod = null, keyboardChangeStateMethod = null;
+            Method keyboardGetStatesMethod = null, keyboardHasStateMethod = null, keyboardChangeStateMethod = null;
             if (bundle != null) {
                 bundleWrapperField = bundle.getClass().getField(RamblerDynamicConfig.AT_MENTION_BUNDLE_WRAPPER_FIELD);
                 Class<?> wrapperClass = bundleWrapperField.getType();
@@ -1805,6 +2374,8 @@ public final class RamblerAtMentionStripRuntime {
                     Class<?> kbdClass = wrapperKeyboardField.getType();
                     keyboardGetStatesMethod = getMethodOptional(
                             kbdClass, RamblerDynamicConfig.AT_MENTION_KEYBOARD_GET_STATES_METHOD);
+                    keyboardHasStateMethod = getMethodOptional(
+                            kbdClass, RamblerDynamicConfig.AT_MENTION_KEYBOARD_HAS_STATE_METHOD, long.class);
                     keyboardChangeStateMethod = getMethodOptional(
                             kbdClass, RamblerDynamicConfig.AT_MENTION_KEYBOARD_CHANGE_STATE_METHOD,
                             long.class, boolean.class);
@@ -1820,7 +2391,7 @@ public final class RamblerAtMentionStripRuntime {
                     builderClass.getMethod("a"),
                     getMethodOptional(builderClass, RamblerDynamicConfig.AT_MENTION_BUILDER_COPY_METHOD, candidateClass),
                     bundleWrapperField, wrapperControllerField, wrapperActiveMethod, controllerAppendMethod,
-                    wrapperKeyboardField, keyboardGetStatesMethod, keyboardChangeStateMethod);
+                    wrapperKeyboardField, keyboardGetStatesMethod, keyboardHasStateMethod, keyboardChangeStateMethod);
             if (bundleWrapperField != null) cachedHandles = built;
             return built;
         } catch (Throwable ignored) {
@@ -1839,7 +2410,7 @@ public final class RamblerAtMentionStripRuntime {
         final Field builderRankField, builderPosField, builderDataField, builderRenderStyleField;
         final Field bundleWrapperField, wrapperControllerField, wrapperKeyboardField;
         final Method builderBuildMethod, builderCopyMethod, wrapperActiveMethod, controllerAppendMethod;
-        final Method keyboardGetStatesMethod, keyboardChangeStateMethod;
+        final Method keyboardGetStatesMethod, keyboardHasStateMethod, keyboardChangeStateMethod;
 
         NativeBridgeHandles(Class<?> candidateClass, Field candidateTextField, Field candidateLabelField,
                 Field candidateRenderStyleField, Field candidateDataField, Constructor<?> builderCtor,
@@ -1848,7 +2419,7 @@ public final class RamblerAtMentionStripRuntime {
                 Field builderDataField, Field builderRenderStyleField, Method builderBuildMethod,
                 Method builderCopyMethod, Field bundleWrapperField, Field wrapperControllerField,
                 Method wrapperActiveMethod, Method controllerAppendMethod, Field wrapperKeyboardField,
-                Method keyboardGetStatesMethod, Method keyboardChangeStateMethod) {
+                Method keyboardGetStatesMethod, Method keyboardHasStateMethod, Method keyboardChangeStateMethod) {
             this.candidateClass = candidateClass;
             this.candidateTextField = candidateTextField;
             this.candidateLabelField = candidateLabelField;
@@ -1871,6 +2442,7 @@ public final class RamblerAtMentionStripRuntime {
             this.controllerAppendMethod = controllerAppendMethod;
             this.wrapperKeyboardField = wrapperKeyboardField;
             this.keyboardGetStatesMethod = keyboardGetStatesMethod;
+            this.keyboardHasStateMethod = keyboardHasStateMethod;
             this.keyboardChangeStateMethod = keyboardChangeStateMethod;
         }
     }
