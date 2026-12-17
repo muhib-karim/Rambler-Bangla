@@ -460,7 +460,7 @@ class PersonaDriver:
                             "type": "agent_device_audit",
                             "screen": name,
                             "screenshot": f"{prefix}.png",
-                            "detail": json.dumps(item, ensure_ascii=False)[:300],
+                            "detail": json.dumps(item, ensure_ascii=False),
                         }
                     )
 
@@ -979,9 +979,22 @@ class PersonaDriver:
                 continue
             m = LOGCAT_PID_RE.match(line)
             pid = m.group(1) if m else None
-            window = "\n".join(lines[max(0, idx - 2) : min(len(lines), idx + 8)])
+            same_pid_lines = []
+            for cand in lines[max(0, idx - 2) : min(len(lines), idx + 8)]:
+                cm = LOGCAT_PID_RE.match(cand)
+                if pid is None or cm is None or cm.group(1) == pid:
+                    same_pid_lines.append(cand)
+            window = "\n".join(same_pid_lines)
             if (pid is not None and pid in pkg_pids) or self.pkg in window or ART_SCOPE_RE.search(window):
                 art_hits.append(line.strip())
+            elif len(self.false_positives_filtered) < 50:
+                self.false_positives_filtered.append(
+                    {
+                        "type": "unrelated_process_art_warning",
+                        "screen": "logcat",
+                        "detail": line.strip()[:200],
+                    }
+                )
         anr = (f"ANR in {self.pkg}") in lc
         if fatal:
             self.blocking_bugs.append({"type": "fatal_exception", "screen": "logcat", "detail": f"FATAL EXCEPTION for {self.pkg}"})
