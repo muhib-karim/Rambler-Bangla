@@ -143,7 +143,8 @@ public final class RamblerOfflineNativeLoaderAndIpcTest {
 
     @Test
     public void isolatedServiceBinderTracksAudioAndOfflineTranslateDelegate() throws Exception {
-        RamblerOfflineInferenceService service = Robolectric.setupService(RamblerOfflineInferenceService.class);
+        RamblerOfflineInferenceService service =
+                Robolectric.buildService(RamblerOfflineInferenceService.class).create().get();
         IBinder binder = service.onBind(new Intent());
         assertNotNull(binder);
 

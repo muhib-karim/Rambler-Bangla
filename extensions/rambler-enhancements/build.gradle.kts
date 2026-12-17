@@ -25,7 +25,8 @@ android {
 
     sourceSets.named("main") {
         // Hosts rambler_ml/*.bin.gz for JVM/Robolectric tests and patches module resource bundling.
-        resources.setSrcDirs(listOf("src/main/resources"))
+        resources.directories.clear()
+        resources.directories.add("src/main/resources")
         java.directories.add(offlineNativeJavaDir.get().asFile.absolutePath)
     }
 
@@ -101,18 +102,29 @@ fun gzipLevel9Deterministic(raw: ByteArray): ByteArray {
     return baos.toByteArray()
 }
 
-fun findNdkClang(sdkRoot: File?, ndkFromAgp: File?): File {
+fun findNdkClang(sdkRoot: File?, localPropsFile: File?): File {
     val candidates = mutableListOf<File>()
-    ndkFromAgp?.let { candidates += it }
+    var localSdkDir: File? = null
+    if (localPropsFile != null && localPropsFile.isFile) {
+        val props = java.util.Properties()
+        localPropsFile.inputStream().use { props.load(it) }
+        props.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
+        props.getProperty("sdk.dir")?.takeIf { it.isNotBlank() }?.let { localSdkDir = File(it) }
+    }
     listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT").forEach { env ->
         System.getenv(env)?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
     }
-    listOfNotNull(sdkRoot, System.getenv("ANDROID_HOME")?.let(::File), System.getenv("ANDROID_SDK_ROOT")?.let(::File))
-        .forEach { sdk ->
-            File(sdk, "ndk").listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }
-                ?.forEach { candidates += it }
-            File(sdk, "ndk-bundle").takeIf { it.isDirectory }?.let { candidates += it }
-        }
+    listOfNotNull(
+        sdkRoot,
+        localSdkDir,
+        System.getenv("ANDROID_HOME")?.let(::File),
+        System.getenv("ANDROID_SDK_ROOT")?.let(::File),
+        File("/usr/local/lib/android/sdk").takeIf { it.isDirectory },
+    ).forEach { sdk ->
+        File(sdk, "ndk").listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }
+            ?.forEach { candidates += it }
+        File(sdk, "ndk-bundle").takeIf { it.isDirectory }?.let { candidates += it }
+    }
     for (ndk in candidates) {
         val prebuilt = File(ndk, "toolchains/llvm/prebuilt")
         val hosts = prebuilt.listFiles()?.filter { it.isDirectory }.orEmpty()
@@ -139,8 +151,8 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
     outputs.dir(offlineNativeAssetsDir)
     outputs.dir(offlineNativeJavaDir)
 
-    val resolvedSdk = runCatching { androidComponents.sdkComponents.sdkDirectory.get().asFile }.getOrNull()
-    val resolvedNdk = runCatching { android.ndkDirectory }.getOrNull()
+    val sdkDirectoryProvider = androidComponents.sdkComponents.sdkDirectory
+    val localPropertiesFile = rootProject.file("local.properties")
 
     doLast {
         val aarFile = sherpaAarCacheFile.get().asFile
@@ -179,7 +191,8 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
 
         val shimOut = layout.buildDirectory.file("caches/librambler_shobdo_ort.so").get().asFile
         shimOut.parentFile.mkdirs()
-        val clang = findNdkClang(resolvedSdk, resolvedNdk)
+        val resolvedSdk = runCatching { sdkDirectoryProvider.orNull?.asFile }.getOrNull()
+        val clang = findNdkClang(resolvedSdk, localPropertiesFile)
         val cmd = listOf(
             clang.absolutePath,
             "-O2",
