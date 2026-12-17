@@ -1139,10 +1139,16 @@ internal fun installPerAppAutocorrectHooks(targets: PerAppAutocorrectTargets) {
 
 internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext, targets: OfflineVoiceTargets) {
     targets.voiceSettingsInitMethod?.let { initMethod ->
-        if (!initMethod.hasMethodCall(OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE, "afterInitializePreferences")) {
-            initMethod.replaceReturnVoidsWithHook(
-                "invoke-static/range {p0 .. p0}, $OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE->afterInitializePreferences(Ljava/lang/Object;)V",
-                "VoiceSettingsFragment init has no return-void",
+        val owner = context.mutableClassDefBy(initMethod.definingClass)
+        val helper = "morpheRamblerStockVoiceSettingsInit"
+        if (owner.methods.none { it.name == helper }) {
+            owner.wrapMethodWithHelper(
+                initMethod, helper, wrapperRegisters = 2,
+                body = """
+                    invoke-direct {p0}, ${owner.type}->$helper()V
+                    invoke-static {p0}, $OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE->afterInitializePreferences(Ljava/lang/Object;)V
+                    return-void
+                """,
             )
         }
     }

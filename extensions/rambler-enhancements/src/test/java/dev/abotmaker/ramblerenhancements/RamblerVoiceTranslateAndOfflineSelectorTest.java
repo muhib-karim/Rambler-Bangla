@@ -110,6 +110,24 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         }
     }
 
+    public static final class FakeR8ContextVoiceFragment {
+        private final Context context;
+        private final Map<String, Object> prefs;
+
+        FakeR8ContextVoiceFragment(Context context, Map<String, Object> prefs) {
+            this.context = context;
+            this.prefs = prefs;
+        }
+
+        public Context w() {
+            return context;
+        }
+
+        public Object d(CharSequence key) {
+            return key == null ? null : prefs.get(key.toString());
+        }
+    }
+
     @Before
     public void setUp() {
         ctx = RuntimeEnvironment.getApplication();
@@ -460,5 +478,35 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertEquals("Custom switch", customSwitch.getContentDescription());
         assertEquals("Standard", radioRow.getContentDescription());
         assertEquals("Standard Settings", gearButton.getContentDescription());
+    }
+
+    @Test
+    public void syncThreeWaySelectorsResolvesObfuscatedFragmentContextAndSwitchesToOffline() {
+        FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();
+
+        jetson.checked = false;
+        traditional.checked = true;
+        offline.checked = false;
+
+        Map<String, Object> prefs = new HashMap<>();
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_JETSON, jetson);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_TRADITIONAL, traditional);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_OFFLINE, offline);
+        FakeR8ContextVoiceFragment fragment = new FakeR8ContextVoiceFragment(ctx, prefs);
+
+        RamblerOfflineVoiceSelectorRuntime.syncThreeWaySelectors(fragment, true);
+        assertNotNull(offline.c);
+        assertNotNull(offline.i);
+        assertFalse(offline.checked);
+
+        offline.c.a();
+        assertTrue(offline.checked);
+        assertFalse(jetson.checked);
+        assertFalse(traditional.checked);
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_OFFLINE,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
     }
 }
