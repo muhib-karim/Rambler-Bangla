@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [41.1.0] - 2026-12-18
+
+### Fixed
+- **Voice Typing Selector & Back Navigation (Android R8 Resilience):** Dynamically resolved obfuscated AndroidX/Gboard fields (`PreferenceFragmentCompat.d`, `Preference.n`/`Preference.t`, `SelectorWithWidgetPreference.c`/`an`, `TwoStatePreference.k`) at runtime, removed the broken `onDestroyView` sync hook, fixed `findSingleAbstractVoidField` zero-arg selection, preserved fresh-install `Standard` default state, cleared conflicting intent wiring on `Rambler`/`Standard`, and wrapped gear icon click listeners so selecting `Offline` and pressing system Back inside **Settings -> Voice typing** work reliably on obfuscated Gboard `18.5.4`.
+- **Accessibility, Touch Targets & RTL Layout Polish:** Added recycle-safe `AccessibilityDelegate` Switch labeling (`BASE_CONTENT_DESCS` / `WRAPPED_DELEGATES`) and `48dp` minimum touch targets across Voice Typing, `GboardPatchesSettingsActivity`, `RamblerEnhancementsActivity`, `RamblerUiFactory`, `RamblerPlaygroundSection`, and overlays; switched hardcoded left/right margins and padding to RTL-aware `setMarginStart`/`setMarginEnd`/`setPaddingRelative` and mirrored chevrons; localized `gboard_patches_search_clear`; and disabled focus/click on disabled master cards.
+- **Web Clipboard Portal & Product Website:** Fixed mobile WebKit header menu dismissal when toggling Light/Dark theme (`onSelect:()=>{h(null)}` + updated `PORTAL_ASSETS_SHA256`), resolved `200%` mobile zoom horizontal overflow (`456px` -> `<=390px`) in `docs/index.html`, and fixed the contradictory `"26 waveforms"` label to `"56 waveforms"`.
+
+### Added
+- **100% Cloud-Only Agentic E2E QA Layer (#206):** Added additive GitHub Actions workflows for multi-browser Playwright Docs & Web Clipboard persona suites (`web-agent-e2e.yml`), Morphe CLI consumer & cross-surface parity checks (`morphe-cli-consumer-e2e.yml`), and KVM Android 15 UX persona matrix & accessibility/RTL triage (`android-agent-ux-matrix.yml`).
+
 ## [41.0.0] - 2026-12-17
 
 ### Added — Unified Offline Voice Typing, Native ASR Runtime (`:offline_voice`) & On-Device INT8 ONNX NMT Translation

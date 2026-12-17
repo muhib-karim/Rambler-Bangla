@@ -383,7 +383,7 @@ public class RamblerBanglaRuntimeTest {
         Assert.assertNull(RamblerAutoUpdater.parseExpectedSha256(sums, "missing.apk"));
 
         // About → App auto-updates section routes directly to SECTION_UPDATES
-        Assert.assertEquals("41.0.0", RamblerAutoUpdater.CURRENT_VERSION);
+        Assert.assertEquals("41.1.0", RamblerAutoUpdater.CURRENT_VERSION);
         Assert.assertTrue(RamblerAutoUpdater.isNewerVersion("v38.0.0", "37.4.0"));
         Assert.assertEquals(
                 RamblerEnhancementsActivity.SECTION_UPDATES,
