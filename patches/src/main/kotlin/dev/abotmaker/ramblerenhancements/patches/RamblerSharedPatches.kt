@@ -1425,6 +1425,7 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "OFFLINE_KEYDATA_CODE_FIELD" to (offline?.keyDataCodeField ?: "c"),
         "PREF_FRAG_FIND_PREFERENCE_METHOD" to (offline?.prefFragFindPreferenceMethod ?: "d"),
         "PREF_SET_SUMMARY_METHOD" to (offline?.prefSetSummaryMethod ?: "n"),
+        "PREF_SET_ENABLED_METHOD" to (offline?.prefSetEnabledMethod ?: "L"),
         "PREF_FRAGMENT_FIELD" to (offline?.prefFragmentField ?: "t"),
         "SELECTOR_LISTENER_FIELD" to (offline?.selectorListenerField ?: "c"),
         "SELECTOR_EXTRA_CLICK_METHOD" to (offline?.selectorExtraClickMethod ?: "an"),
@@ -1531,7 +1532,7 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             "rambler_custom_instructions_entry_title" to "自訂指示",
             "rambler_custom_instructions_entry_summary" to "Rambler 預設提示詞、快捷範本、依應用程式與依語言規則",
             "rambler_voice_offline_title" to "離線",
-            "rambler_voice_offline_summary" to "裝置端離線語音輸入 · Hex × Humming × Shobdo",
+            "rambler_voice_offline_summary" to "即將推出 — 裝置端離線語音輸入",
         )
         val stringsByFolder = mapOf(
             "values" to listOf(
@@ -1540,7 +1541,7 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
                 "rambler_custom_instructions_entry_title" to "Custom instructions",
                 "rambler_custom_instructions_entry_summary" to "Default prompt, quick presets, per-app rules & per-language rules for Rambler",
                 "rambler_voice_offline_title" to "Offline",
-                "rambler_voice_offline_summary" to "On-device voice typing · Hex × Humming × Shobdo",
+                "rambler_voice_offline_summary" to "Coming soon — on-device voice typing",
             ),
             "values-zh-rTW" to zhHant,
             "values-b+zh+Hant" to zhHant,
@@ -1844,6 +1845,8 @@ internal fun injectOfflineVoiceSelectorPreference(screenDoc: Document) {
     val offlineEl = screenDoc.createElement(selectorTag).apply {
         setAndroidAttr("icon", "@drawable/ic_voice_offline_hex")
         setAndroidAttr("persistent", "false")
+        setAndroidAttr("enabled", "false")
+        setAndroidAttr("selectable", "false")
         setAndroidAttr("title", "@string/rambler_voice_offline_title")
         setAndroidAttr("key", "dictation_type_offline")
         setAndroidAttr("summary", "@string/rambler_voice_offline_summary")

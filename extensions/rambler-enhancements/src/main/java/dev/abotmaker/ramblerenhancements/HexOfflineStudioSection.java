@@ -10,7 +10,6 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,37 +31,23 @@ final class HexOfflineStudioSection {
             RamblerEnhancementsActivity act,
             LinearLayout container,
             SafHost safHost) {
+        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+            RamblerUiFactory.addDisabledRow(
+                    act,
+                    container,
+                    "Offline Voice Studio",
+                    "Coming soon \u2014 100% on-device voice typing is being rebuilt to use the exact same interface as Rambler+ (Floating Voice Toolbar, Circular Orb & animations) and will unlock once every feature passes full end-to-end verification.",
+                    "Coming soon");
+            return;
+        }
         RamblerWaveformDialogs.Palette pal = RamblerUiFactory.palette(act);
-        String voiceMode = RamblerEnhancementsSettings.readVoiceTypingMode(act);
         HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(act);
         HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(act);
         List<HexLearnedFixesStore.FixRule> fixes = HexLearnedFixesStore.readAll(act);
         RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(act);
         HexOfflineSettings.DiagnosticsSnapshot diag = HexOfflineSettings.readDiagnostics(act);
 
-        // 1. Voice Typing Mode (3-Way Selector mirror)
-        RamblerUiFactory.addSectionHeader(act, container, "Voice typing mode", pal);
-        LinearLayout modeRow = RamblerUiFactory.rowCenter(act);
-        addModeChip(act, modeRow, "Rambler+", RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
-                voiceMode, pal, safHost, 0);
-        addModeChip(act, modeRow, "Standard", RamblerEnhancementsSettings.VOICE_MODE_STANDARD,
-                voiceMode, pal, safHost, 4);
-        addModeChip(act, modeRow, "Offline \u2B21", RamblerEnhancementsSettings.VOICE_MODE_OFFLINE,
-                voiceMode, pal, safHost, 4);
-        container.addView(modeRow, RamblerUiFactory.matchWrap(act, 0, 10));
-
-        String modeDesc = switch (voiceMode) {
-            case RamblerEnhancementsSettings.VOICE_MODE_OFFLINE ->
-                    "Offline \u2B21 active: 100% on-device Hex \u00D7 Humming \u00D7 Shobdo dictation with zero network access.";
-            case RamblerEnhancementsSettings.VOICE_MODE_STANDARD ->
-                    "Standard Gboard active: stock Google Voice Typing (plus opt-in Universal Translation).";
-            default ->
-                    "Rambler+ active: full Rambler Bangla script & cloud enhancements.";
-        };
-        RamblerUiFactory.addSettingsRow(act, container, "Active voice engine", modeDesc,
-                voiceMode.toUpperCase(Locale.US), false, null);
-
-        // 2. Hex Writing Style & Engine
+        // 1. Hex Writing Style & Engine (mode selection stays cleanly in Settings -> Voice typing)
         RamblerUiFactory.addSectionHeader(act, container, "Hex post-processing & style", pal);
         LinearLayout styleRow = RamblerUiFactory.rowCenter(act);
         String[] styles = {
@@ -224,14 +209,14 @@ final class HexOfflineStudioSection {
         RamblerOfflineVoiceController.OfflineSpeechBackend backend = RamblerOfflineVoiceController.getSpeechBackend();
         boolean nativeSupported = RamblerDirectAsrModelManager.hasNativeRuntimeSupport(act);
         boolean backendReady = backend != null && backend.isReady(act, hex.engine, hex.language);
-        RamblerUiFactory.addSettingsRow(act, container, "Offline runtime & :offline_voice service",
-                backendReady ? "On-device sherpa-onnx + Shobdo ORT ready. Tap to verify process."
+        RamblerUiFactory.addSettingsRow(act, container, "Offline ASR readiness",
+                backendReady ? "On-device ASR runtime and pack ready."
                         : (nativeSupported
-                        ? "Native ORT/Sherpa engine ready — download an ASR pack below."
-                        : "Native ORT/Sherpa assets unavailable in this build."),
+                        ? "Offline runtime ready \u2014 download an ASR pack below."
+                        : "Native offline ASR assets unavailable in this build."),
                 backendReady ? "Ready" : (nativeSupported ? "Download Pack" : "Missing"),
-                nativeSupported,
-                !nativeSupported ? null : () -> verifyIsolatedProcessAsync(act));
+                false,
+                null);
 
         RamblerDirectAsrModelManager.DownloadProgressSnapshot snap = RamblerDirectAsrModelManager.getProgressSnapshot();
         if (snap != null && snap.inProgress) {
@@ -298,20 +283,6 @@ final class HexOfflineStudioSection {
                 safHost.refreshUi();
             }
         });
-    }
-
-    private static void addModeChip(
-            Context act, LinearLayout row, String label, String modeId, String activeMode,
-            RamblerWaveformDialogs.Palette pal, SafHost host, int leftMarginDp) {
-        TextView chip = RamblerUiFactory.chipButton(
-                act, label, pal, modeId.equals(activeMode), 12, pal.surface, 10, 10);
-        chip.setGravity(Gravity.CENTER);
-        chip.setOnClickListener(v -> {
-            RamblerEnhancementsSettings.writeVoiceTypingMode(act, modeId);
-            RamblerVoiceTranslateRuntime.notifySettingsChanged();
-            host.refreshUi();
-        });
-        row.addView(chip, RamblerUiFactory.weight1(act, leftMarginDp, 0));
     }
 
     private static void addBool(
@@ -397,30 +368,6 @@ final class HexOfflineStudioSection {
                             host.refreshUi();
                         })
                         .setNegativeButton("Close", null));
-    }
-
-    private static void verifyIsolatedProcessAsync(RamblerEnhancementsActivity act) {
-        Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
-        Toast.makeText(act, "Checking :offline_voice native runtime...", Toast.LENGTH_SHORT).show();
-        Thread t = new Thread(() -> {
-            String result;
-            try {
-                result = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(appCtx);
-            } catch (Throwable err) {
-                result = "Error: " + err.getMessage();
-            }
-            String display = result;
-            act.runOnUiThread(() -> {
-                if (!RamblerUiFactory.isUsable(act)) return;
-                RamblerEnhancementsActivity.showTrackedDialog(act,
-                        new AlertDialog.Builder(act)
-                                .setTitle("Offline Native Runtime Status")
-                                .setMessage(display)
-                                .setPositiveButton("OK", null));
-            });
-        }, "rambler-offline-ping");
-        t.setDaemon(true);
-        t.start();
     }
 
     private static final class StudioDownloadCallback implements RamblerDirectAsrModelManager.DownloadCallback {

@@ -189,7 +189,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     };
     private static final Map<String, String> SECTION_TITLES = Map.ofEntries(
             Map.entry(SECTION_BANGLA, "Rambler Bangla (engine & modes)"),
-            Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio (Hex × Humming × Shobdo)"),
+            Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio"),
             Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
             Map.entry(SECTION_PLAYGROUND, "Live Dictation Playground"),
             Map.entry(SECTION_WAVEFORM, "Voice animations"),
@@ -296,7 +296,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
-            se("Offline Voice Studio (Hex × Humming × Shobdo)", "3-way voice mode (Rambler+, Standard, Offline), Hex post-processing styles, .hexwords vocabulary, and Universal Translation.", SECTION_OFFLINE_VOICE, "offline voice hex humming shobdo translate style vocabulary hexwords whisper parakeet sensevoice rtf"),
+            se("Offline Voice Studio", "Coming soon — 100% on-device voice typing with the Rambler+ interface.", SECTION_OFFLINE_VOICE, "offline voice coming soon on-device hex humming shobdo translate"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),
@@ -983,8 +983,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                 return;
             }
             for (SettingsSearchEntry entry : matches) {
-                RamblerUiFactory.addSettingsRow(this, searchResultsBox, entry.title, entry.summary, titleForSection(entry.section),
-                        true, () -> { hubSearchQuery = ""; openSection(entry.section); }).setTag(entry.section);
+                if (SECTION_OFFLINE_VOICE.equals(entry.section)
+                        && !RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+                    RamblerUiFactory.addDisabledRow(this, searchResultsBox, entry.title, entry.summary, "Coming soon")
+                            .setTag(entry.section);
+                } else {
+                    RamblerUiFactory.addSettingsRow(this, searchResultsBox, entry.title, entry.summary, titleForSection(entry.section),
+                            true, () -> { hubSearchQuery = ""; openSection(entry.section); }).setTag(entry.section);
+                }
             }
         };
         RamblerUiFactory.onTextChanged(search.input, text -> { hubSearchQuery = text; applyFilter.run(); });
@@ -1007,14 +1013,23 @@ public final class RamblerEnhancementsActivity extends Activity {
             addNavRow("Rambler Bangla (engine & modes)", converted > 0 ? (base + " · " + converted + " converted") : base,
                     GboardRamblerScriptFixSettings.isEnabled(this) ? "ON" : "OFF", SECTION_BANGLA);
         }
-        String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this);
-        HexOfflineSettings.Snapshot hexSnap = HexOfflineSettings.snapshot(this);
-        String offlineBadge = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(activeMode)
-                ? ("Active · " + HexOfflineSettings.displayStyleName(hexSnap.style))
-                : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(activeMode) ? "Standard" : "Rambler+");
-        addNavRow("Offline Voice Studio (Hex × Humming × Shobdo)",
-                "On-device dictation, 5 Hex styles, .hexwords vocab & Universal Translation",
-                offlineBadge, SECTION_OFFLINE_VOICE);
+        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+            RamblerUiFactory.addDisabledRow(
+                    this,
+                    contentContainer,
+                    "Offline Voice Studio",
+                    "Coming soon \u2014 100% on-device voice typing with the Rambler+ interface.",
+                    "Coming soon");
+        } else {
+            String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this);
+            HexOfflineSettings.Snapshot hexSnap = HexOfflineSettings.snapshot(this);
+            String offlineBadge = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(activeMode)
+                    ? ("Active \u00B7 " + HexOfflineSettings.displayStyleName(hexSnap.style))
+                    : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(activeMode) ? "Standard" : "Rambler+");
+            addNavRow("Offline Voice Studio",
+                    "On-device dictation, 5 Hex styles, .hexwords vocab & Universal Translation",
+                    offlineBadge, SECTION_OFFLINE_VOICE);
+        }
         if (isSectionAvailable(SECTION_VOICE_ORB)) {
             boolean floatingOn = RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(this);
             String badge = !floatingOn ? "Off" : (RamblerEnhancementsSettings.readFloatingToolbarShrunk(this)

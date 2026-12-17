@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [41.1.1] - 2026-12-18
+
+### Changed & Fixed
+- **Offline Voice Mode Temporarily Gated as "Coming soon" & Auto-Rescue to Rambler+:** Keeps `Offline` visibly listed in **Settings -> Voice typing**, **Rambler Enhancements** (**Offline Voice Studio**), and the **Voice Translate** sheet, but visibly grayed out and non-activatable with **Coming soon** labels (`RamblerEnhancementsSettings.OFFLINE_VOICE_MODE_PUBLIC = false`) while offline ASR, keyboard mic-icon switching, and unified Rambler+ Floating Voice Toolbar / Circular Orb UI parity are completed and verified end-to-end. Anyone upgrading from `v41.0.0`/`v41.1.0` with `Offline` selected is automatically migrated back to working **Rambler+** (`Rambler+` and `Standard` switching plus system Back navigation remain intact).
+- **Cleaned Up Offline Settings Surface (`HexOfflineStudioSection` & `HexInlineMenuView`):** Removed the redundant 3-way `Voice typing mode` selector from `Offline Voice Studio` and the inline Hex menu, and removed the raw JSON `Offline Native Runtime Status` developer dialog from user-facing controls.
+
 ## [41.1.0] - 2026-12-18
 
 ### Fixed

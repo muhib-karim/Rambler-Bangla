@@ -69,9 +69,14 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     public static class FakeObfuscatedPreference {
         public String t;
         public CharSequence summary;
+        public boolean enabled = true;
 
         public void n(CharSequence s) {
             this.summary = s;
+        }
+
+        public void L(boolean v) {
+            this.enabled = v;
         }
     }
 
@@ -131,6 +136,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     @Before
     public void setUp() {
         ctx = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerEnhancementsSettings.preferencesOrNull(ctx).edit().clear().commit();
         RamblerVoiceTranslateEngine.setOfflineBackend(null);
         RamblerVoiceTranslateEngine.setHttpTransportForTesting(null);
@@ -138,12 +144,83 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @After
     public void tearDown() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerVoiceTranslateEngine.setOfflineBackend(null);
         RamblerVoiceTranslateEngine.setHttpTransportForTesting(null);
     }
 
     @Test
+    public void offlineModeIsDisabledComingSoonByDefaultAndRescuesLegacyOfflineUsers() {
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
+
+        // Simulate a user upgrading from v41.0.0/v41.1.0 with Offline mode persisted.
+        RamblerEnhancementsSettings.preferencesOrNull(ctx).edit()
+                .putString(
+                        RamblerEnhancementsSettings.PREF_KEY_VOICE_TYPING_MODE,
+                        RamblerEnhancementsSettings.VOICE_MODE_OFFLINE)
+                .commit();
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
+
+        RamblerEnhancementsSettings.writeVoiceTypingMode(
+                ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+
+        FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();
+        offline.checked = true;
+        offline.enabled = true;
+        offline.c = () -> {};
+        offline.i = v -> {};
+        jetson.c = () -> {
+            jetson.k(true);
+            traditional.k(false);
+        };
+        traditional.c = () -> {
+            jetson.k(false);
+            traditional.k(true);
+        };
+
+        Map<String, Object> prefs = new HashMap<>();
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_JETSON, jetson);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_TRADITIONAL, traditional);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_OFFLINE, offline);
+        FakeObfuscatedVoiceFragment fragment = new FakeObfuscatedVoiceFragment(ctx, prefs);
+
+        RamblerOfflineVoiceSelectorRuntime.syncThreeWaySelectors(fragment, true);
+
+        assertFalse(offline.checked);
+        assertFalse(offline.enabled);
+        assertNull(offline.c);
+        assertNull(offline.i);
+        assertNotNull(offline.summary);
+        assertTrue(offline.summary.toString().contains("Coming soon"));
+        assertTrue(jetson.checked);
+        assertFalse(traditional.checked);
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+
+        // Switching between Standard and Rambler+ keeps Offline disabled and Coming soon.
+        traditional.c.a();
+        assertTrue(traditional.checked);
+        assertFalse(jetson.checked);
+        assertFalse(offline.checked);
+        assertTrue(offline.summary.toString().contains("Coming soon"));
+        jetson.c.a();
+        assertTrue(jetson.checked);
+        assertFalse(offline.checked);
+    }
+
+    @Test
     public void threeWayVoiceModeExclusivitySyncsAndIsolatesStandardAndOffline() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
         FakeTwoStatePref jetson = new FakeTwoStatePref();
         FakeTwoStatePref traditional = new FakeTwoStatePref();
         FakeTwoStatePref offline = new FakeTwoStatePref();
@@ -176,6 +253,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @Test
     public void offlineModeHardBlocksCloudTranslateNetworkCallsAndConsumesNextOnly() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
         RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
         RamblerEnhancementsSettings.writeByokApiKey(ctx, "AIzaFakeKey123");
         RamblerVoiceTranslateSettings.writeEnabled(ctx, true);
@@ -242,6 +320,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @Test
     public void syncThreeWaySelectorsPreservesFreshInstallAndSwitchesModesWithoutClobberingGear() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
         FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
         FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
         FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();
@@ -482,6 +561,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @Test
     public void syncThreeWaySelectorsResolvesObfuscatedFragmentContextAndSwitchesToOffline() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
         FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
         FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
         FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();

@@ -102,6 +102,22 @@ public final class RamblerEnhancementsSettings {
     public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
+    /**
+     * Public availability gate for Offline Voice mode. Kept {@code false} ("Coming soon") until
+     * offline ASR, keyboard mic-icon switching, and the unified Rambler+ Floating Voice Toolbar /
+     * Circular Orb UI are 100% verified end-to-end.
+     */
+    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = false;
+    private static volatile Boolean offlineVoiceEnabledOverrideForTesting;
+
+    public static boolean isOfflineVoicePubliclyAvailable() {
+        Boolean override = offlineVoiceEnabledOverrideForTesting;
+        return override != null ? override : OFFLINE_VOICE_MODE_PUBLIC;
+    }
+
+    static void setOfflineVoiceEnabledForTesting(Boolean enabled) {
+        offlineVoiceEnabledOverrideForTesting = enabled;
+    }
     public static final String PREF_KEY_UPDATE_CACHED_JSON = "pref_rambler_update_cached_json";
     public static final String PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS = "pref_rambler_update_rate_limit_reset_ms";
     public static final String PREF_KEY_HIDE_LAUNCHER_ICON = "pref_rambler_hide_launcher_icon";
@@ -1086,9 +1102,16 @@ public final class RamblerEnhancementsSettings {
         if (raw == null) return VOICE_MODE_RAMBLER_PLUS;
         return switch (raw.trim().toLowerCase(Locale.US)) {
             case VOICE_MODE_STANDARD, "traditional", "basic" -> VOICE_MODE_STANDARD;
-            case VOICE_MODE_OFFLINE, "hex" -> VOICE_MODE_OFFLINE;
+            case VOICE_MODE_OFFLINE, "hex" ->
+                    isOfflineVoicePubliclyAvailable() ? VOICE_MODE_OFFLINE : VOICE_MODE_RAMBLER_PLUS;
             default -> VOICE_MODE_RAMBLER_PLUS;
         };
+    }
+
+    static String readRawVoiceTypingModeOrNull(Context ctx) {
+        if (ctx == null) return null;
+        SharedPreferences prefs = preferencesOrNull(ctx);
+        return prefs == null ? null : prefs.getString(PREF_KEY_VOICE_TYPING_MODE, null);
     }
 
     public static String readVoiceTypingMode(Context ctx) {
@@ -1136,7 +1159,7 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static boolean isOfflineVoiceMode(Context ctx) {
-        return VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx));
+        return isOfflineVoicePubliclyAvailable() && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx));
     }
 
     public static boolean isStandardVoiceMode(Context ctx) {

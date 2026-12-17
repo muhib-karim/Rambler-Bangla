@@ -299,6 +299,7 @@ internal data class OfflineVoiceTargets(
     val keyDataCodeField: String,
     val prefFragFindPreferenceMethod: String = "d",
     val prefSetSummaryMethod: String = "n",
+    val prefSetEnabledMethod: String = "L",
     val prefFragmentField: String = "t",
     val selectorListenerField: String = "c",
     val selectorExtraClickMethod: String = "an",
@@ -2271,6 +2272,11 @@ internal object RamblerDynamicResolver {
             }?.name
         } ?: "n"
 
+        val prefSetEnabledMethod = dex.byType[customSelectorType]?.methods?.firstOrNull { m ->
+            !m.isStatic && m.parameterTypes.size == 1 &&
+                m.parameterTypes[0].toString() == "Z" && m.returnType == "V"
+        }?.name ?: "L"
+
         val prefFragmentField = voiceInitInsns.firstNotNullOfOrNull { insn ->
             insn.fieldRefIf(Opcode.IPUT_OBJECT, ANDROIDX_PREFERENCE_TYPE, TYPE_STRING)?.name
         } ?: "t"
@@ -2424,6 +2430,7 @@ internal object RamblerDynamicResolver {
             keyDataCodeField = keyDataCodeField,
             prefFragFindPreferenceMethod = prefFragFindPreferenceMethod,
             prefSetSummaryMethod = prefSetSummaryMethod,
+            prefSetEnabledMethod = prefSetEnabledMethod,
             prefFragmentField = prefFragmentField,
             selectorListenerField = selectorListenerField,
             selectorExtraClickMethod = selectorExtraClickMethod,

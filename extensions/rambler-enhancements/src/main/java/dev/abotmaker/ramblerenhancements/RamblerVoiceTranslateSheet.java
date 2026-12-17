@@ -329,15 +329,24 @@ public final class RamblerVoiceTranslateSheet {
         infoTv.setSingleLine(true);
         footer.addView(infoTv, RamblerUiFactory.weight1());
 
-        TextView studioBtn = makeChip(ctx, "Offline Studio", false, pal);
-        studioBtn.setOnClickListener(v -> {
-            dismiss();
-            Intent intent = new Intent(ctx, RamblerEnhancementsActivity.class)
-                    .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
-                            RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            try { ctx.startActivity(intent); } catch (Throwable ignored) {}
-        });
+        boolean offlinePublic = RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable();
+        TextView studioBtn = makeChip(
+                ctx, offlinePublic ? "Offline Studio" : "Offline (Coming soon)", false, pal);
+        if (offlinePublic) {
+            studioBtn.setOnClickListener(v -> {
+                dismiss();
+                Intent intent = new Intent(ctx, RamblerEnhancementsActivity.class)
+                        .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,
+                                RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                try { ctx.startActivity(intent); } catch (Throwable ignored) {}
+            });
+        } else {
+            studioBtn.setEnabled(false);
+            studioBtn.setClickable(false);
+            studioBtn.setFocusable(false);
+            studioBtn.setAlpha(0.45f);
+        }
         footer.addView(studioBtn);
         card.addView(footer);
     }
