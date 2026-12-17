@@ -21,11 +21,13 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowUserManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.Collections;
 import java.util.List;
 
 import dev.jason.gboardpatches.extension.customtheme.GboardCustomThemeDayNightRuntime;
+import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsTestHost;
@@ -41,6 +43,7 @@ public final class GboardFrostedGlassDayNightOpacityTest {
 
     @Before
     public void setUp() {
+        ReflectionHelpers.setStaticField(GboardFlagRuntimeContext.class, "applicationContext", null);
         GboardCustomThemeDayNightRuntime.resetForTesting();
         app = RuntimeEnvironment.getApplication();
         originalUiMode = app.getResources().getConfiguration().uiMode;
@@ -62,6 +65,7 @@ public final class GboardFrostedGlassDayNightOpacityTest {
             shadowUserManager.setUserUnlocked(true);
         }
         GboardCustomThemeDayNightRuntime.resetForTesting();
+        ReflectionHelpers.setStaticField(GboardFlagRuntimeContext.class, "applicationContext", null);
     }
 
     @Test
