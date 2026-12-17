@@ -108,9 +108,9 @@ public final class RamblerOfflineNmtTest {
         tokJson.put("tgt_vocab", tgtVocab);
 
         RamblerUnigramTokenizer tok = RamblerUnigramTokenizer.fromJson(tokJson);
-        assertArrayEquals(new int[] {50, 10, 13, 0}, tok.encode("  \uff28\uff45\uff4c\uff4c\uff4f   world ", ">>spa<<"));
+        assertArrayEquals(new int[] {50, 10, 13, 0}, tok.encode("  \uff48\uff45\uff4c\uff4c\uff4f   world ", ">>spa<<"));
         assertArrayEquals(new int[] {50, 10, 13, 0}, tok.encode(">>spa<< hello world", null));
-        assertArrayEquals(new int[] {10, 1, 0}, tok.encode("hello \uD83D\uDE00", null));
+        assertArrayEquals(new int[] {10, 14, 1, 0}, tok.encode("hello \uD83D\uDE00", null));
         assertArrayEquals(new int[] {50, 0}, tok.encode("   ", ">>spa<<"));
 
         assertEquals("Hola mundo \u09DF", tok.decode(new int[] {99, 50, 10, 13, 15, 0}, 6));
