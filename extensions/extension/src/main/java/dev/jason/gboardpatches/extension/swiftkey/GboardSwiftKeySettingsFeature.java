@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 import dev.jason.gboardpatches.extension.R;
+import dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesFeatureAvailability;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesIcons;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract;
@@ -45,8 +46,7 @@ public final class GboardSwiftKeySettingsFeature
     public boolean isAvailable(Context context) {
         return GboardPatchesFeatureAvailability.hasFeature(
                 context, GboardPatchesFeatureAvailability.FEATURE_SHIFT_FORWARD_DELETE)
-                || GboardPatchesFeatureAvailability.hasFeature(
-                        context, GboardPatchesFeatureAvailability.FEATURE_AT_MENTION_SUGGESTIONS);
+                || GboardRamblerKeyboardPrefs.isAtMentionFeatureAvailable();
     }
 
     @Override
