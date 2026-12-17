@@ -272,14 +272,19 @@ public final class RamblerToolbarAccessPoint {
         });
     }
 
+    private static Paint createStrokePaint() {
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setColor(Color.WHITE);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+        return stroke;
+    }
+
     /** Draws a 24dp monochrome floating-toolbar pill + Rambler+ mic-sparkle icon. */
     static Icon createVoiceToolbarIcon(Context context) {
         return renderIcon(context, "Failed to render Voice Toolbar icon", (canvas, scale, fill) -> {
-            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-            stroke.setColor(Color.WHITE);
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setStrokeJoin(Paint.Join.ROUND);
+            Paint stroke = createStrokePaint();
 
             stroke.setStrokeWidth(1.75f * scale);
             canvas.drawRoundRect(
@@ -303,18 +308,22 @@ public final class RamblerToolbarAccessPoint {
         });
     }
 
+    /** Draws a 24dp monochrome globe + speech-translation arrow icon tinted by the toolbar. */
     public static Icon createVoiceTranslateIcon(Context context) {
-        return createCanvasIcon(context, (canvas, scale, fill, stroke) -> {
-            stroke.setStrokeWidth(1.65f * scale);
+        return renderIcon(context, "Failed to render Voice Translate icon", (canvas, scale, fill) -> {
+            Paint stroke = createStrokePaint();
+            stroke.setStrokeWidth(1.6f * scale);
             canvas.drawCircle(9.0f * scale, 9.2f * scale, 5.2f * scale, stroke);
             canvas.drawOval(new RectF(6.8f * scale, 4.0f * scale, 11.2f * scale, 14.4f * scale), stroke);
             canvas.drawLine(3.8f * scale, 9.2f * scale, 14.2f * scale, 9.2f * scale, stroke);
 
             // Bidirectional speech-translate arrows bottom right
-            canvas.drawLine(12.2f * scale, 16.2f * scale, 20.0f * scale, 16.2f * scale, stroke);
-            canvas.drawLine(17.6f * scale, 13.8f * scale, 20.0f * scale, 16.2f * scale, stroke);
-            canvas.drawLine(17.6f * scale, 18.6f * scale, 20.0f * scale, 16.2f * scale, stroke);
-            canvas.drawLine(14.5f * scale, 19.6f * scale, 12.2f * scale, 16.2f * scale, stroke);
+            canvas.drawLine(12.2f * scale, 15.6f * scale, 20.0f * scale, 15.6f * scale, stroke);
+            canvas.drawLine(17.8f * scale, 13.4f * scale, 20.0f * scale, 15.6f * scale, stroke);
+            canvas.drawLine(17.8f * scale, 17.8f * scale, 20.0f * scale, 15.6f * scale, stroke);
+            canvas.drawLine(12.2f * scale, 19.2f * scale, 17.8f * scale, 19.2f * scale, stroke);
+            canvas.drawLine(14.4f * scale, 17.0f * scale, 12.2f * scale, 19.2f * scale, stroke);
+            canvas.drawLine(14.4f * scale, 21.4f * scale, 12.2f * scale, 19.2f * scale, stroke);
         });
     }
 
