@@ -8,27 +8,58 @@ language/theme switching, error states, and recovery without an Android emulator
 """
 
 import argparse
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import os
 import queue
+import re
 import threading
 import time
 import urllib.parse
+import uuid
+
+SESSION_COOKIE = "rambler_preview_sid"
 
 
 class PortalState:
+    """In-memory portal state partitioned by session cookie for parallel test isolation."""
+
     def __init__(self, assets_dir: str, pairing_code: str, port: int) -> None:
         self.assets_dir = os.path.abspath(assets_dir)
         self.pairing_code = pairing_code
         self.port = port
         self.lock = threading.Lock()
-        self.latest_text = ""
-        self.updated_at_ms = 0
-        self.next_client_seq = 1
-        self.sse_clients: list[dict] = []
+        self.sessions: dict[str, dict] = {}
         self.portal_instance_id = f"preview-{int(time.time() * 1000)}"
+
+    def get_session_id(self, headers) -> str:
+        """Extract validated rambler_preview_sid cookie or fall back to 'default'."""
+        if headers is not None:
+            raw = headers.get("Cookie") or ""
+            if raw:
+                jar = SimpleCookie()
+                try:
+                    jar.load(raw)
+                    morsel = jar.get(SESSION_COOKIE)
+                    if morsel and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", morsel.value or ""):
+                        return morsel.value
+                except Exception:
+                    pass
+        return "default"
+
+    def _get_bucket_locked(self, sid: str) -> dict:
+        bucket = self.sessions.get(sid)
+        if bucket is None:
+            bucket = {
+                "latest_text": "",
+                "updated_at_ms": 0,
+                "next_client_seq": 1,
+                "sse_clients": [],
+            }
+            self.sessions[sid] = bucket
+        return bucket
 
     def is_authorized(self, query: dict[str, list[str]], headers, body_text: str = "") -> bool:
         if not self.pairing_code:
@@ -50,8 +81,9 @@ class PortalState:
                 supplied = ""
         return supplied == self.pairing_code
 
-    def build_clients_payload(self) -> dict:
+    def build_clients_payload(self, sid: str) -> dict:
         with self.lock:
+            bucket = self._get_bucket_locked(sid)
             items = [
                 {
                     "id": c["id"],
@@ -59,12 +91,12 @@ class PortalState:
                     "browser": c["browser"],
                     "connectedAtMs": c["connectedAtMs"],
                 }
-                for c in self.sse_clients
+                for c in bucket["sse_clients"]
             ]
         return {"clients": items}
 
-    def build_status_json(self, authorized: bool) -> bytes:
-        clients = self.build_clients_payload()["clients"] if authorized else []
+    def build_status_json(self, authorized: bool, sid: str) -> bytes:
+        clients = self.build_clients_payload(sid)["clients"] if authorized else []
         payload = {
             "ok": True,
             "pairingRequired": bool(self.pairing_code),
@@ -76,39 +108,43 @@ class PortalState:
         }
         return json.dumps(payload).encode("utf-8")
 
-    def build_state_json(self) -> bytes:
+    def build_state_json(self, sid: str) -> bytes:
         with self.lock:
+            bucket = self._get_bucket_locked(sid)
             payload: dict[str, object] = {
-                "text": self.latest_text,
-                "updatedAtMs": self.updated_at_ms,
+                "text": bucket["latest_text"],
+                "updatedAtMs": bucket["updated_at_ms"],
             }
-            if self.latest_text:
+            if bucket["latest_text"]:
                 payload["kind"] = "text"
         return json.dumps(payload).encode("utf-8")
 
-    def register_sse_client(self, requested_id: str, user_agent: str) -> dict:
+    def register_sse_client(self, sid: str, requested_id: str, user_agent: str) -> dict:
         with self.lock:
-            cid = requested_id.strip() if requested_id.strip() else f"web-{self.next_client_seq}"
-            self.next_client_seq += 1
-            self.sse_clients = [c for c in self.sse_clients if c["id"] != cid]
+            bucket = self._get_bucket_locked(sid)
+            cid = requested_id.strip() if requested_id.strip() else f"web-{bucket['next_client_seq']}"
+            bucket["next_client_seq"] += 1
+            bucket["sse_clients"] = [c for c in bucket["sse_clients"] if c["id"] != cid]
             entry = {
                 "id": cid,
                 "browser": "PreviewBrowser" if not user_agent else user_agent[:40],
                 "connectedAtMs": int(time.time() * 1000),
                 "queue": queue.Queue(),
             }
-            self.sse_clients.append(entry)
+            bucket["sse_clients"].append(entry)
             return entry
 
-    def unregister_sse_client(self, entry: dict) -> None:
+    def unregister_sse_client(self, sid: str, entry: dict) -> None:
         with self.lock:
-            self.sse_clients = [c for c in self.sse_clients if c is not entry]
-        self.broadcast("clients", json.dumps(self.build_clients_payload()))
+            bucket = self._get_bucket_locked(sid)
+            bucket["sse_clients"] = [c for c in bucket["sse_clients"] if c is not entry]
+        self.broadcast(sid, "clients", json.dumps(self.build_clients_payload(sid)))
 
-    def broadcast(self, event_name: str, data_json: str) -> None:
+    def broadcast(self, sid: str, event_name: str, data_json: str) -> None:
         frame = f"event: {event_name}\ndata: {data_json}\n\n".encode("utf-8")
         with self.lock:
-            targets = list(self.sse_clients)
+            bucket = self._get_bucket_locked(sid)
+            targets = list(bucket["sse_clients"])
         for c in targets:
             try:
                 c["queue"].put_nowait(frame)
@@ -132,7 +168,7 @@ def make_handler(state: PortalState):
             self.end_headers()
             self.wfile.write(body)
 
-        def _serve_asset(self, rel_path: str) -> None:
+        def _serve_asset(self, rel_path: str, assign_sid: str | None = None) -> None:
             clean = os.path.normpath(rel_path.lstrip("/"))
             if clean in (".", ""):
                 clean = "index.html"
@@ -160,6 +196,8 @@ def make_handler(state: PortalState):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            if assign_sid:
+                self.send_header("Set-Cookie", f"{SESSION_COOKIE}={assign_sid}; Path=/; SameSite=Lax")
             self.end_headers()
             self.wfile.write(data)
 
@@ -177,13 +215,19 @@ def make_handler(state: PortalState):
                 self.wfile.write(body)
                 return
 
-            if path in ("/", "/index.html", "/favicon.svg") or path.startswith("/assets/"):
+            sid = state.get_session_id(self.headers)
+            if path in ("/", "/index.html"):
+                assign_sid = uuid.uuid4().hex if sid == "default" else None
+                self._serve_asset(path, assign_sid=assign_sid)
+                return
+
+            if path == "/favicon.svg" or path.startswith("/assets/"):
                 self._serve_asset(path)
                 return
 
             authorized = state.is_authorized(query, self.headers)
             if path == "/status":
-                self._send_json(200, state.build_status_json(authorized))
+                self._send_json(200, state.build_status_json(authorized, sid))
                 return
 
             if not authorized:
@@ -191,17 +235,17 @@ def make_handler(state: PortalState):
                 return
 
             if path == "/state":
-                self._send_json(200, state.build_state_json())
+                self._send_json(200, state.build_state_json(sid))
                 return
 
             if path == "/clients":
-                self._send_json(200, json.dumps(state.build_clients_payload()).encode("utf-8"))
+                self._send_json(200, json.dumps(state.build_clients_payload(sid)).encode("utf-8"))
                 return
 
             if path == "/events":
                 req_cid = (query.get("clientId") or [""])[0]
                 ua = self.headers.get("User-Agent") or ""
-                entry = state.register_sse_client(req_cid, ua)
+                entry = state.register_sse_client(sid, req_cid, ua)
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -216,10 +260,10 @@ def make_handler(state: PortalState):
                         "httpPort": state.port,
                     }
                     self.wfile.write(f"event: meta\ndata: {json.dumps(meta)}\n\n".encode("utf-8"))
-                    clients_json = json.dumps(state.build_clients_payload())
+                    clients_json = json.dumps(state.build_clients_payload(sid))
                     self.wfile.write(f"event: clients\ndata: {clients_json}\n\n".encode("utf-8"))
                     self.wfile.flush()
-                    state.broadcast("clients", clients_json)
+                    state.broadcast(sid, "clients", clients_json)
                     while True:
                         try:
                             frame = entry["queue"].get(timeout=5.0)
@@ -231,7 +275,7 @@ def make_handler(state: PortalState):
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 finally:
-                    state.unregister_sse_client(entry)
+                    state.unregister_sse_client(sid, entry)
                 return
 
             self._send_json(404, b'{"ok":false,"error":"not_found"}')
@@ -243,6 +287,7 @@ def make_handler(state: PortalState):
             length = int(self.headers.get("Content-Length") or "0")
             raw_body = self.rfile.read(max(0, min(length, 2 * 1024 * 1024)))
             body_text = raw_body.decode("utf-8", "replace")
+            sid = state.get_session_id(self.headers)
 
             if not state.is_authorized(query, self.headers, body_text):
                 self._send_json(401, b'{"ok":false,"error":"pairing_required"}')
@@ -261,8 +306,9 @@ def make_handler(state: PortalState):
                 client_id = str(data.get("clientId") or (query.get("clientId") or [""])[0] or "")
                 message_id = str(data.get("messageId") or (query.get("messageId") or [""])[0] or "")
                 with state.lock:
-                    state.latest_text = text
-                    state.updated_at_ms = now_ms
+                    bucket = state._get_bucket_locked(sid)
+                    bucket["latest_text"] = text
+                    bucket["updated_at_ms"] = now_ms
                 ack = {
                     "ok": True,
                     "status": "applied",
@@ -273,14 +319,15 @@ def make_handler(state: PortalState):
                 if client_id:
                     ack["clientId"] = client_id
                 ack_json = json.dumps(ack)
-                state.broadcast("ack", ack_json)
+                state.broadcast(sid, "ack", ack_json)
                 self._send_json(200, ack_json.encode("utf-8"))
                 return
 
             if path == "/clear":
                 with state.lock:
-                    state.latest_text = ""
-                    state.updated_at_ms = 0
+                    bucket = state._get_bucket_locked(sid)
+                    bucket["latest_text"] = ""
+                    bucket["updated_at_ms"] = 0
                 self._send_json(200, b'{"ok":true}')
                 return
 

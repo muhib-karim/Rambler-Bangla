@@ -16,7 +16,7 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
   await test.step("Open portal and pair with code 4242 on mobile viewport", async () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByPlaceholder("0000").fill("4242");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue" }).tap();
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("Connected");
   });
 
@@ -32,11 +32,12 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
     const aurora = page.getByTestId("aurora-background");
     const initialThemeClass = await aurora.getAttribute("class") ?? "";
     const initiallyDark = /(?:^|\s)dark(?:\s|$)/.test(initialThemeClass);
-    await page.getByRole("button", { name: "Header actions" }).click();
+    await page.getByRole("button", { name: "Header actions" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
     const themeItem = page.getByRole("menuitem", { name: /Switch to (dark|light) mode/ });
     await expect(themeItem).toBeVisible();
-    await themeItem.click();
+    await themeItem.tap();
+    expect(pageErrors, "Uncaught JS error when toggling theme").toEqual([]);
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
 
     if (initiallyDark) {
@@ -47,10 +48,10 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
   });
 
   await test.step("Switch language to Traditional Chinese and verify localized copy without raw placeholders", async () => {
-    await page.getByRole("button", { name: "Header actions" }).click();
+    await page.getByRole("button", { name: "Header actions" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
-    await page.getByRole("menuitem", { name: "Language" }).click();
-    await page.getByRole("menuitemradio", { name: "繁體中文" }).click();
+    await page.getByRole("menuitem", { name: "Language" }).tap();
+    await page.getByRole("menuitemradio", { name: "繁體中文" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
 
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("已連線");
@@ -60,17 +61,17 @@ test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pi
   });
 
   await test.step("Switch language to French and then back to English", async () => {
-    await page.getByRole("button", { name: "頁首操作" }).click();
+    await page.getByRole("button", { name: "頁首操作" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
-    await page.getByRole("menuitem", { name: "語言" }).click();
-    await page.getByRole("menuitemradio", { name: "Français" }).click();
+    await page.getByRole("menuitem", { name: "語言" }).tap();
+    await page.getByRole("menuitemradio", { name: "Français" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("Connecté");
 
-    await page.getByRole("button", { name: "Actions de l'en-tête" }).click();
+    await page.getByRole("button", { name: "Actions de l'en-tête" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeVisible();
-    await page.getByRole("menuitem", { name: "Langue" }).click();
-    await page.getByRole("menuitemradio", { name: "English" }).click();
+    await page.getByRole("menuitem", { name: "Langue" }).tap();
+    await page.getByRole("menuitemradio", { name: "English" }).tap();
     await expect(page.getByTestId("clipboard-workspace-mobile-actions-panels")).toBeHidden();
     await expect(page.getByTestId("clipboard-workspace-connection-chip")).toContainText("Connected");
     expect(pageErrors).toEqual([]);

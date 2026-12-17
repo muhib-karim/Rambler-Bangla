@@ -210,11 +210,17 @@ class PersonaDriver:
         prefix = f"{self.step_counter:02d}-{name}"
         png_path = os.path.join(self.out_dir, f"{prefix}.png")
 
-        self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=30)
+        try:
+            self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=25)
+        except Exception as exc:
+            self.log(f"screencap failed on {name}: {exc!r}")
         snap_payload, nodes, snap_ok = self.capture_agent_device_nodes(prefix, save_json=True)
         nodes, dismissed = self.dismiss_system_dialogs(nodes, name, prefix=prefix)
         if dismissed:
-            self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=30)
+            try:
+                self.sh(f"adb exec-out screencap -p > '{png_path}'", timeout=25)
+            except Exception as exc:
+                self.log(f"post-dismiss screencap failed on {name}: {exc!r}")
             snap_payload, nodes, snap_ok = self.capture_agent_device_nodes(prefix, save_json=True)
 
         ad_audit_data = None
@@ -449,7 +455,10 @@ class PersonaDriver:
         self.adb(f"shell cmd uimode night {night}")
         self.adb(f"shell settings put system font_scale {self.persona['font_scale']}")
         self.adb(f"shell settings put secure high_text_contrast_enabled {1 if self.persona['high_contrast'] else 0}")
-        self.adb(f"shell settings put global debug.force_rtl {1 if self.persona['force_rtl'] else 0}")
+        rtl_val = "1" if self.persona["force_rtl"] else "0"
+        self.adb(f"shell settings put global debug.force_rtl {rtl_val}")
+        self.adb(f"shell setprop debug.force_rtl {rtl_val}")
+        self.adb("shell service call activity 1599295570")
 
         if self.persona["network"] == "offline":
             self.adb("shell svc wifi disable")
@@ -469,14 +478,26 @@ class PersonaDriver:
             self.log(f"agent-device open rc={opened['rc']}")
 
     def restore_environment(self) -> None:
-        self.adb("shell svc wifi enable")
-        self.adb("shell svc data enable")
-        self.adb("shell settings put system font_scale 1.0")
-        self.adb("shell settings put secure high_text_contrast_enabled 0")
-        self.adb("shell settings put global debug.force_rtl 0")
-        self.adb("shell cmd uimode night no")
+        """Best-effort emulator state restoration resilient to adbd disconnects."""
+        for cmd in (
+            "shell svc wifi enable",
+            "shell svc data enable",
+            "shell settings put system font_scale 1.0",
+            "shell settings put secure high_text_contrast_enabled 0",
+            "shell settings put global debug.force_rtl 0",
+            "shell setprop debug.force_rtl 0",
+            "shell service call activity 1599295570",
+            "shell cmd uimode night no",
+        ):
+            try:
+                self.adb(cmd, timeout=10)
+            except Exception as exc:
+                self.log(f"restore_environment warning on '{cmd}': {exc!r}")
         if self.telemetry["agent_device_available"]:
-            self.run_agent_device(["close"], timeout=20)
+            try:
+                self.run_agent_device(["close"], timeout=15)
+            except Exception as exc:
+                self.log(f"restore_environment agent-device close warning: {exc!r}")
 
     def enable_and_select_ime(self) -> str:
         """Wait for InputMethodManager registration, then enable and select Rambler Bangla IME."""
@@ -588,7 +609,7 @@ class PersonaDriver:
         self.tap(vt_row, "open-voice-typing", wait=1.5)
         _, vt_nodes = self.snap("rafael-voice-typing", run_ad_audit=True)
 
-        has_rambler = bool(self.find_node(vt_nodes, r"Rambler\+"))
+        has_rambler = bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$"))
         has_offline = bool(self.find_node(vt_nodes, r"^Offline$"))
         has_standard = bool(self.find_node(vt_nodes, r"^(Standard|Traditional|Google Voice Typing)$|Standard|Traditional"))
         self.telemetry["voice_selector_options"] = {
@@ -609,7 +630,7 @@ class PersonaDriver:
         offline_node = self.find_node(vt_nodes, r"^Offline$")
         self.tap(offline_node, "select-offline-voice", wait=1.0)
         self.snap("rafael-voice-offline-selected", run_ad_audit=False)
-        rambler_node = self.find_node(vt_nodes, r"Rambler\+")
+        rambler_node = self.find_node(vt_nodes, r"^Rambler(?:\+)?$")
         if rambler_node:
             self.tap(rambler_node, "restore-rambler-plus", wait=0.8)
         self.press_back()
@@ -733,7 +754,7 @@ class PersonaDriver:
             return False
         self.tap(vt_row, "open-voice-typing-rtl", wait=1.4)
         _, vt_nodes = self.snap("layla-voice-typing-rtl", run_ad_audit=True)
-        if not self.find_node(vt_nodes, r"Offline") or not self.find_node(vt_nodes, r"Rambler\+"):
+        if not self.find_node(vt_nodes, r"Offline") or not self.find_node(vt_nodes, r"^Rambler(?:\+)?$"):
             self.blocking_bugs.append({"type": "voice_selector_rtl_missing", "screen": "voice-typing-rtl", "detail": "Offline/Rambler+ missing in RTL"})
             return False
         self.press_back()
@@ -750,8 +771,17 @@ class PersonaDriver:
         return self.verify_ime_inflates("layla-ime-rtl")
 
     def scan_logcat(self) -> dict:
+        """Capture bounded logcat safely so adb timeouts still preserve report outputs."""
         logcat_path = os.path.join(self.out_dir, "logcat.txt")
-        self.sh(f"adb logcat -d -v threadtime > '{logcat_path}'", timeout=25)
+        logcat_err = None
+        try:
+            self.sh(f"adb logcat -d -t 5000 -v threadtime > '{logcat_path}'", timeout=25)
+        except Exception as exc:
+            logcat_err = repr(exc)
+            self.log(f"scan_logcat failed: {logcat_err}")
+            self.blocking_bugs.append(
+                {"type": "emulator_or_adb_disconnect", "screen": "logcat", "detail": logcat_err}
+            )
         lc = ""
         if os.path.isfile(logcat_path):
             with open(logcat_path, encoding="utf-8", errors="replace") as fh:
@@ -776,7 +806,7 @@ class PersonaDriver:
             self.blocking_bugs.append({"type": "anr", "screen": "logcat", "detail": f"ANR in {self.pkg}"})
         if art_hits:
             self.blocking_bugs.append({"type": "art_linkage_error", "screen": "logcat", "detail": art_hits[0]})
-        return {"fatal": fatal, "anr": anr, "art_errors": art_hits[:10]}
+        return {"fatal": fatal, "anr": anr, "art_errors": art_hits[:10], "logcat_error": logcat_err}
 
     def run(self) -> int:
         completed = False
