@@ -56,7 +56,14 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   https://github.com/muhib-karim/shobdo — **Apache License 2.0**.
   Bangladeshi Bengali ASR & punctuation post-processing integration architecture.
 - **sherpa-onnx & Silero VAD** (`k2-fsa/sherpa-onnx` **Apache License 2.0**; `snakers4/silero-vad` **MIT License**) —
-  target on-device speech & VAD architecture for Offline Voice Mode.
+  pinned `v1.13.8` native on-device speech & Silero VAD runtime integrated into Offline Voice Mode.
+- **ONNX Runtime** (`microsoft/onnxruntime` **MIT License**) —
+  C-API runtime (`libonnxruntime.so` v1.28.2 / `ORT_API_VERSION = 26`) powering `sherpa-onnx`, Shobdo Ear,
+  Shobdo Sense, and offline INT8 NMT models via our custom C11 JNI shim (`librambler_shobdo_ort.so`).
+- **Itadaki `jbzip2`** (`org.itadaki:bzip2:0.9.1` **MIT License**) —
+  pure-Java BZip2 decompressor for streaming `.tar.bz2` sherpa-onnx model pack installation.
+- **NVIDIA Parakeet, Alibaba SenseVoice & OpenAI Whisper** (`CC-BY-4.0` / `Apache-2.0` / `MIT`) —
+  user-initiated downloadable on-device speech model weights verified by SHA-256 checksum.
 - **QuickJS / QuickJS-NG** (Fabrice Bellard, Charlie Gordon, QuickJS-NG contributors) —
   https://github.com/quickjs-ng/quickjs — **MIT License**.
   Native JavaScript engine (`libgboardpatches_quickjs.so`, QuickJS-NG v0.18.0) used by `Snippets & Scripts`

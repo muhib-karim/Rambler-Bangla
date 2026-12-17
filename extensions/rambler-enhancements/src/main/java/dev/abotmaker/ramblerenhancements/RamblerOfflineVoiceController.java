@@ -62,6 +62,7 @@ public final class RamblerOfflineVoiceController {
     private static WeakReference<FrameLayout> barHostRef = new WeakReference<>(null);
     private static WeakReference<HexOfflineVoiceBarView> barViewRef = new WeakReference<>(null);
 
+    private static volatile boolean backendExplicitlySetForTesting;
     private static volatile OfflineSpeechBackend speechBackend;
     private static volatile RamblerDirectAsrEngine.AudioRecorderFactory recorderFactoryOverride;
     private static volatile ActiveSession currentSession;
@@ -107,10 +108,19 @@ public final class RamblerOfflineVoiceController {
     private RamblerOfflineVoiceController() {}
 
     public static void setSpeechBackend(OfflineSpeechBackend backend) {
+        backendExplicitlySetForTesting = true;
         speechBackend = backend;
     }
 
+    static void resetBackendToDefault() {
+        backendExplicitlySetForTesting = false;
+        speechBackend = null;
+    }
+
     public static OfflineSpeechBackend getSpeechBackend() {
+        if (!backendExplicitlySetForTesting && speechBackend == null) {
+            return RamblerOfflineVoiceBackendClient.getInstance();
+        }
         return speechBackend;
     }
 
@@ -167,7 +177,7 @@ public final class RamblerOfflineVoiceController {
 
         MAIN.post(() -> attachBarAndStartUi(session));
 
-        OfflineSpeechBackend backend = speechBackend;
+        OfflineSpeechBackend backend = getSpeechBackend();
         if (backend == null || !backend.isReady(appCtx, hexCfg.engine, hexCfg.language)) {
             String msg = backend != null
                     ? backend.getMissingModelMessage(appCtx, hexCfg.engine, hexCfg.language)

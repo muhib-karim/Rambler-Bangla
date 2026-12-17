@@ -275,7 +275,10 @@ limitations under the License.
 
 > **License & binary-blob confirmation:** All upstream licenses (GNU GPL v3.0, Apache-2.0, MIT,
 > MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD) are 100% compatible with Rambler Bangla's GNU GPL v3.0
-> distribution. Additional Apache-2.0 / MIT inspirations incorporated in `Offline Voice Studio`
-> include `muhib-karim/humming-keyboard` (Apache-2.0), `muhib-karim/shobdo` (Apache-2.0),
-> `k2-fsa/sherpa-onnx` (Apache-2.0), and `snakers4/silero-vad` (MIT); ZERO code is copied from
-> non-GPL-compatible sources.
+> distribution. Additional Apache-2.0 / MIT runtime components and inspirations incorporated in
+> `Offline Voice Studio` include `muhib-karim/humming-keyboard` (Apache-2.0), `muhib-karim/shobdo`
+> (Apache-2.0), `k2-fsa/sherpa-onnx` (`v1.13.8`, Apache-2.0), `microsoft/onnxruntime` (`v1.28.2`
+> C/C++ runtime + `onnxruntime_c_api.h`, MIT), `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), and
+> user-downloaded model packs (`snakers4/silero-vad` MIT; NVIDIA Parakeet TDT CC-BY-4.0;
+> FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT); ZERO code is copied from non-GPL-compatible
+> sources.
