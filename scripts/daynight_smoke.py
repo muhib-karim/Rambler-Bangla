@@ -145,6 +145,8 @@ def ensure_adb_root() -> None:
         orb_e2e.adb("root")
         time.sleep(2.0)
         orb_e2e.adb("wait-for-device")
+    orb_e2e.adb("shell settings put secure anr_show_background 0")
+    orb_e2e.adb("shell wm dismiss-keyguard")
 
 
 def install_daynight_prefs(pkg: str = PKG, out_dir: str = OUT) -> None:
@@ -197,6 +199,7 @@ def _capture_ime_state(phase: str, step_ref):
     pid = orb_e2e.adb(f"shell pidof {shlex.quote(PKG)}").strip()
     ime_dump = orb_e2e.adb("shell dumpsys input_method")
     ns = orb_e2e.parse_nodes(orb_e2e.snap(f"{phase}-kb", out_dir=OUT, step_ref=step_ref))
+    ns = orb_e2e.dismiss_system_dialogs(ns, prefix=f"{phase}-kb-anr")
     ime_shown = "mInputShown=true" in ime_dump
     qwerty_keys = orb_e2e.count_qwerty_keys(ns, PKG)
     return pid, ime_dump, ime_shown, qwerty_keys

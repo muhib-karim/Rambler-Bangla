@@ -112,6 +112,7 @@ class DayNightSmokeTests(unittest.TestCase):
         wf_path = os.path.join(ROOT, ".github", "workflows", "android-smoke.yml")
         with open(wf_path, encoding="utf-8") as fh:
             wf = fh.read()
+        self.assertIn("actions/checkout@", wf)
         self.assertIn("python3 scripts/daynight_smoke.py", wf)
         self.assertIn("release_tag:", wf)
         self.assertIn("SHA256SUMS.txt", wf)
