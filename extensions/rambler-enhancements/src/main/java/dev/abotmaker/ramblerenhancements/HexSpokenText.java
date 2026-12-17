@@ -50,10 +50,12 @@ public final class HexSpokenText {
     private static final Pattern FRENCH_SPACE = Pattern.compile("\\s*([;:?!])");
     private static final Pattern SPACE_BEFORE_PUNCT = Pattern.compile("\\s+([,.;:!?।])");
     private static final Pattern TRAILING_PERIOD_ONLY = Pattern.compile("(?<!\\.)\\.$");
-    private static final Pattern SPOKEN_NUM_SEQ_PATTERN = Pattern.compile(
-            "(?iu)\\b(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    private static final String EN_NUM_WORD =
+            "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
                     + "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|"
-                    + "thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)(?:\\s+|\\s*-\\s*)?)+\\b");
+                    + "thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)";
+    private static final Pattern SPOKEN_NUM_SEQ_PATTERN = Pattern.compile(
+            "(?iu)\\b" + EN_NUM_WORD + "(?:(?:\\s+|\\s*-\\s*)" + EN_NUM_WORD + ")*\\b");
     private static final Pattern BN_PERCENT_PATTERN = Pattern.compile(
             "(?u)\\b(\\d+)\\s*(?:percent|শতাংশ)\\b", Pattern.CASE_INSENSITIVE);
 
@@ -356,7 +358,7 @@ public final class HexSpokenText {
     private static boolean containsBengali(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c >= '\u0980' && c <= '\u09FF') return true;
+            if (c >= '\u0980' && c <= '\u09FF' && (c < '\u09E6' || c > '\u09EF')) return true;
         }
         return false;
     }

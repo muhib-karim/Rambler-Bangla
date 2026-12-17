@@ -2311,7 +2311,7 @@ internal object RamblerDynamicResolver {
             latinCommitMethodDef = latinImeDef.methods.firstOrNull { m ->
                 !m.isStatic && m.returnType == "V" && m.parameterTypes.size == 3 &&
                     m.parameterTypes[2].toString() == TYPE_STRING &&
-                    m.insns.any { it.methodRefIf(definingClass = "Ljava/lang/StringBuilder;", name = "toString", returnType = TYPE_STRING) != null } &&
+                    m.insns.any { it.methodRefIf("Ljava/lang/StringBuilder;", "toString", returnType = TYPE_STRING) != null } &&
                     dex.byType[m.parameterTypes[0].toString()]?.instanceFields?.any {
                         val fClass = dex.byType[it.type]
                         fClass != null && "Ljava/util/List;" in fClass.interfaces

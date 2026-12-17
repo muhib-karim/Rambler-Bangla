@@ -78,7 +78,7 @@ public final class HexLearnedFixesStore {
         if (RamblerTextPipeline.isSensitiveOrIncognitoField(editorInfo)) return null;
         String h = heard == null ? "" : heard.trim();
         String m = meant == null ? "" : meant.trim();
-        if (h.isEmpty() || m.isEmpty() || h.equalsIgnoreCase(m)) return null;
+        if (h.isEmpty() || m.isEmpty() || h.equals(m)) return null;
         if (h.length() > 64 || m.length() > 64 || h.contains(" ") || m.contains(" ")) return null;
 
         Map<String, FixRule> map = readMap(ctx);
@@ -91,7 +91,7 @@ public final class HexLearnedFixesStore {
             FixRule existing = map.get(existingKey);
             if (existing != null
                     && existing.heard.toLowerCase(Locale.ROOT).equals(heardLower)
-                    && !existing.meant.equalsIgnoreCase(m)) {
+                    && !existing.meant.equals(m)) {
                 map.put(existingKey, new FixRule(
                         existing.id, existing.heard, existing.meant,
                         existing.count, existing.contradictions + 1,
@@ -201,6 +201,6 @@ public final class HexLearnedFixesStore {
     }
 
     public static String buildId(String heard, String meant) {
-        return heard.trim().toLowerCase(Locale.ROOT) + "\u2192" + meant.trim().toLowerCase(Locale.ROOT);
+        return heard.trim().toLowerCase(Locale.ROOT) + "\u2192" + meant.trim();
     }
 }
