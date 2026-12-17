@@ -119,5 +119,13 @@ public final class RamblerDynamicConfig {
             OFFLINE_EVENT_KEYDATA_FIELD = "b",
             OFFLINE_KEYDATA_CODE_FIELD = "c";
 
+    // 3-Way VoiceSettingsFragment & SelectorWithWidgetPreference bindings
+    public static String PREF_FRAG_FIND_PREFERENCE_METHOD = "d",
+            PREF_SET_SUMMARY_METHOD = "n",
+            PREF_FRAGMENT_FIELD = "t",
+            SELECTOR_LISTENER_FIELD = "c",
+            SELECTOR_EXTRA_CLICK_METHOD = "an",
+            TWO_STATE_SET_CHECKED_METHOD = "k";
+
     private RamblerDynamicConfig() {}
 }

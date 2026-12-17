@@ -92,7 +92,7 @@ public final class RamblerVoiceTranslateStripOverlay {
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                             Gravity.TOP | Gravity.END);
                     lp.topMargin = dp(service, 44);
-                    lp.rightMargin = dp(service, 8);
+                    lp.setMarginEnd(dp(service, 8));
                     targetParent.addView(pill, lp);
                 }
             }

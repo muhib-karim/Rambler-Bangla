@@ -1108,6 +1108,12 @@ public final class RamblerEnhancementsSettings {
         return VOICE_MODE_RAMBLER_PLUS;
     }
 
+    public static boolean hasExplicitVoiceTypingMode(Context ctx) {
+        if (ctx == null) return false;
+        SharedPreferences prefs = preferencesOrNull(ctx);
+        return prefs != null && prefs.contains(PREF_KEY_VOICE_TYPING_MODE);
+    }
+
     public static boolean writeVoiceTypingMode(Context ctx, String mode) {
         String norm = normalizeVoiceTypingMode(mode);
         boolean ok = putStr(ctx, PREF_KEY_VOICE_TYPING_MODE, norm);

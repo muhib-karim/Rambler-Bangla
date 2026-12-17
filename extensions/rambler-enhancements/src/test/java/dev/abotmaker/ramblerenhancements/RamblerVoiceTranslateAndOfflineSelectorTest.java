@@ -2,11 +2,19 @@ package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.Switch;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -18,7 +26,9 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -50,6 +60,54 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     public static final class FakeLaaru {
         public List<FakeToken> b;
         FakeLaaru(List<FakeToken> items) { this.b = items; }
+    }
+
+    public interface FakeSelectorCallback {
+        void a();
+    }
+
+    public static class FakeObfuscatedPreference {
+        public String t;
+        public CharSequence summary;
+
+        public void n(CharSequence s) {
+            this.summary = s;
+        }
+    }
+
+    public static class FakeObfuscatedTwoStatePref extends FakeObfuscatedPreference {
+        public boolean checked;
+
+        public void k(boolean v) {
+            this.checked = v;
+        }
+    }
+
+    public static final class FakeObfuscatedSelectorPref extends FakeObfuscatedTwoStatePref {
+        public View.OnClickListener i;
+        public FakeSelectorCallback c;
+
+        public void an(View.OnClickListener listener) {
+            this.i = listener;
+        }
+    }
+
+    public static final class FakeObfuscatedVoiceFragment {
+        private final Context context;
+        private final Map<String, Object> prefs;
+
+        FakeObfuscatedVoiceFragment(Context context, Map<String, Object> prefs) {
+            this.context = context;
+            this.prefs = prefs;
+        }
+
+        public Context getContext() {
+            return context;
+        }
+
+        public Object d(CharSequence key) {
+            return key == null ? null : prefs.get(key.toString());
+        }
     }
 
     @Before
@@ -162,5 +220,181 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertEquals(List.of("clipboard", RamblerToolbarAccessPoint.TOKEN,
                 RamblerToolbarAccessPoint.VOICE_ORB_TOKEN,
                 RamblerToolbarAccessPoint.VOICE_TRANSLATE_TOKEN), expanded);
+    }
+
+    @Test
+    public void syncThreeWaySelectorsPreservesFreshInstallAndSwitchesModesWithoutClobberingGear() {
+        FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();
+
+        jetson.checked = false;
+        jetson.t = "com.google.android.apps.inputmethod.latin.preference.JetsonVoiceSettingsFragment";
+        traditional.checked = true;
+        traditional.t = "com.google.android.apps.inputmethod.latin.preference.TraditionalVoiceSettingsFragment";
+        offline.checked = true;
+
+        AtomicInteger stockJetsonCalls = new AtomicInteger(0);
+        AtomicInteger stockTraditionalCalls = new AtomicInteger(0);
+        AtomicInteger stockJetsonGearCalls = new AtomicInteger(0);
+        AtomicInteger stockTraditionalGearCalls = new AtomicInteger(0);
+
+        jetson.c = () -> {
+            stockJetsonCalls.incrementAndGet();
+            jetson.k(true);
+            traditional.k(false);
+        };
+        traditional.c = () -> {
+            stockTraditionalCalls.incrementAndGet();
+            jetson.k(false);
+            traditional.k(true);
+        };
+        View.OnClickListener origJetsonGear = v -> {
+            stockJetsonGearCalls.incrementAndGet();
+            jetson.k(true);
+            traditional.k(false);
+        };
+        View.OnClickListener origTraditionalGear = v -> {
+            stockTraditionalGearCalls.incrementAndGet();
+            jetson.k(false);
+            traditional.k(true);
+        };
+        jetson.i = origJetsonGear;
+        traditional.i = origTraditionalGear;
+
+        Map<String, Object> prefs = new HashMap<>();
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_JETSON, jetson);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_TRADITIONAL, traditional);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_OFFLINE, offline);
+        FakeObfuscatedVoiceFragment fragment = new FakeObfuscatedVoiceFragment(ctx, prefs);
+
+        // Fresh install: no explicit mode persisted -> preserve stock Standard=true and set Offline=false.
+        assertFalse(RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx));
+        RamblerOfflineVoiceSelectorRuntime.syncThreeWaySelectors(fragment, true);
+
+        assertFalse(RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx));
+        assertFalse(jetson.checked);
+        assertTrue(traditional.checked);
+        assertFalse(offline.checked);
+        assertNull(jetson.t);
+        assertNull(traditional.t);
+        assertNotNull(offline.summary);
+        assertTrue(offline.summary.toString().contains("On-device Hex"));
+        assertNotNull(offline.c);
+        assertNotNull(offline.i);
+        assertNotSame(origJetsonGear, jetson.i);
+        assertNotSame(origTraditionalGear, traditional.i);
+
+        View.OnClickListener wiredOfflineGear = offline.i;
+
+        // Re-syncing must be idempotent and keep the wired Offline gear listener intact.
+        RamblerOfflineVoiceSelectorRuntime.syncThreeWaySelectors(fragment, true);
+        assertSame(wiredOfflineGear, offline.i);
+
+        // Trigger Offline selector callback: checks Offline, unchecks others, updates summary, keeps gear.
+        offline.c.a();
+        assertTrue(offline.checked);
+        assertFalse(jetson.checked);
+        assertFalse(traditional.checked);
+        assertTrue(RamblerEnhancementsSettings.hasExplicitVoiceTypingMode(ctx));
+        assertEquals(RamblerEnhancementsSettings.VOICE_MODE_OFFLINE,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        assertNotNull(offline.summary);
+        assertSame(wiredOfflineGear, offline.i);
+
+        // Trigger Rambler+ selector callback: switches back to VOICE_MODE_RAMBLER_PLUS and unchecks Offline.
+        jetson.c.a();
+        assertEquals(1, stockJetsonCalls.get());
+        assertTrue(jetson.checked);
+        assertFalse(traditional.checked);
+        assertFalse(offline.checked);
+        assertEquals(RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+
+        // Switch back to Offline, then verify Rambler+ gear syncs mode out of Offline and calls stock gear.
+        offline.c.a();
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        jetson.i.onClick(new View(ctx));
+        assertEquals(1, stockJetsonGearCalls.get());
+        assertEquals(RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertTrue(jetson.checked);
+        assertFalse(offline.checked);
+
+        // Switch back to Offline, then verify Standard gear syncs mode out of Offline and calls stock gear.
+        offline.c.a();
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        traditional.i.onClick(new View(ctx));
+        assertEquals(1, stockTraditionalGearCalls.get());
+        assertEquals(RamblerEnhancementsSettings.VOICE_MODE_STANDARD,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertTrue(traditional.checked);
+        assertFalse(offline.checked);
+
+        // Trigger Standard selector callback directly.
+        offline.c.a();
+        traditional.c.a();
+        assertEquals(1, stockTraditionalCalls.get());
+        assertFalse(jetson.checked);
+        assertTrue(traditional.checked);
+        assertFalse(offline.checked);
+        assertEquals(RamblerEnhancementsSettings.VOICE_MODE_STANDARD,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+    }
+
+    @Test
+    public void polishVoiceSettingsViewTreeFixesSwitchRadioAndGearAccessibility() {
+        LinearLayout root = new LinearLayout(ctx);
+
+        // Clickable MainSwitchBar-like parent containing a TextView + unlabeled Switch
+        LinearLayout switchRow = new LinearLayout(ctx);
+        switchRow.setClickable(true);
+        TextView switchTitle = new TextView(ctx);
+        switchTitle.setText("Voice typing");
+        Switch switchWidget = new Switch(ctx);
+        switchWidget.setId(android.R.id.switch_widget);
+        switchWidget.setClickable(true);
+        switchRow.addView(switchTitle);
+        switchRow.addView(switchWidget);
+        root.addView(switchRow);
+
+        // SelectorWithWidgetPreference row with clickable root, RadioButton, and Settings gear
+        LinearLayout radioRow = new LinearLayout(ctx);
+        radioRow.setClickable(true);
+        TextView radioTitle = new TextView(ctx);
+        radioTitle.setId(android.R.id.title);
+        radioTitle.setText("Offline");
+        RadioButton radioButton = new RadioButton(ctx);
+        radioButton.setId(android.R.id.checkbox);
+        radioButton.setClickable(true);
+        radioButton.setFocusable(true);
+        View gearButton = new View(ctx);
+        gearButton.setClickable(true);
+        gearButton.setContentDescription("Settings");
+        gearButton.setMinimumWidth(0);
+        radioRow.addView(radioTitle);
+        radioRow.addView(radioButton);
+        radioRow.addView(gearButton);
+        root.addView(radioRow);
+
+        RamblerOfflineVoiceSelectorRuntime.polishVoiceSettingsViewTree(root, ctx);
+
+        assertEquals("Voice typing", switchWidget.getContentDescription());
+        assertFalse(switchWidget.isClickable());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, switchWidget.getImportantForAccessibility());
+
+        assertEquals("Offline", radioRow.getContentDescription());
+        assertFalse(radioButton.isClickable());
+        assertFalse(radioButton.isFocusable());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, radioButton.getImportantForAccessibility());
+
+        assertEquals("Offline Settings", gearButton.getContentDescription());
+        int expectedMinW = Math.round(48 * ctx.getResources().getDisplayMetrics().density);
+        assertTrue(gearButton.getMinimumWidth() >= expectedMinW);
+
+        // Second pass must remain idempotent (no duplicate prefixing)
+        RamblerOfflineVoiceSelectorRuntime.polishVoiceSettingsViewTree(root, ctx);
+        assertEquals("Offline Settings", gearButton.getContentDescription());
     }
 }

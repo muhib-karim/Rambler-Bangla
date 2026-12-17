@@ -349,6 +349,47 @@ class PersonaDriver:
                     return True
         return False
 
+    def _is_viewport_edge_scroll_clipped_row(
+        self, item: dict, node: dict, scroll_containers: list[dict]
+    ) -> bool:
+        """Return True when agent-device audit flags a scroll-clipped list row sliver."""
+        if item.get("kind") not in ("small-target", "missing-name"):
+            return False
+        cls = node.get("cls") or ""
+        if cls.endswith(("EditText", "Button", "ImageButton", "CheckBox", "RadioButton", "Switch", "SeekBar")):
+            return False
+        if node.get("w", 0) < int(0.85 * self.screen_w):
+            return False
+        nx1, ny1, nx2, ny2 = node["b"]
+        approx_density = max(1.0, min(self.screen_w, self.screen_h) / 390.0)
+        det = item.get("detail")
+        if isinstance(det, dict) and isinstance(det.get("height"), (int, float)):
+            rec_size = det.get("recommendedSize")
+            rec_dp = float(rec_size) if isinstance(rec_size, (int, float)) else 48.0
+            if float(det["height"]) >= rec_dp:
+                return False
+        elif node.get("h", 0) >= int(48 * approx_density):
+            return False
+
+        containing_scrolls = [
+            sc for sc in scroll_containers
+            if sc["b"][0] - 8 <= nx1
+            and nx2 <= sc["b"][2] + 8
+            and sc["b"][1] - 4 <= ny1
+            and ny2 <= sc["b"][3] + 4
+        ]
+        if containing_scrolls:
+            bottom_inset_slop = int(52 * approx_density)
+            return any(
+                abs(ny1 - sc["b"][1]) <= 6
+                or abs(ny2 - sc["b"][3]) <= 6
+                or (sc["b"][3] >= self.screen_h - 4 and ny2 >= sc["b"][3] - bottom_inset_slop)
+                for sc in containing_scrolls
+            )
+        if scroll_containers:
+            return False
+        return ny2 >= self.screen_h - 4 or ny1 <= 240
+
     def audit_screen(self, name: str, prefix: str, nodes: list[dict], ad_audit_data: dict | None) -> None:
         self.telemetry["screens_audited"].append(name)
         pkg_nodes = [n for n in nodes if n["pkg"] == self.pkg]
@@ -454,15 +495,67 @@ class PersonaDriver:
             data_obj = ad_audit_data.get("data") if isinstance(ad_audit_data.get("data"), dict) else ad_audit_data
             issues = data_obj.get("findings") or data_obj.get("issues") or []
             if isinstance(issues, list):
-                for item in issues[:10]:
-                    self.advisory_findings.append(
-                        {
-                            "type": "agent_device_audit",
-                            "screen": name,
-                            "screenshot": f"{prefix}.png",
-                            "detail": json.dumps(item, ensure_ascii=False),
-                        }
-                    )
+                nodes_by_ref: dict[str, dict] = {}
+                for node in nodes:
+                    ref_key = str(node.get("ref") or "").strip().lstrip("@")
+                    if ref_key:
+                        nodes_by_ref[ref_key] = node
+                scroll_containers = [
+                    n for n in nodes
+                    if n.get("scrollable") and n.get("w", 0) > 0 and n.get("h", 0) > 0
+                ]
+                added_audit = 0
+                for item in issues:
+                    if not isinstance(item, dict):
+                        if added_audit < 10:
+                            self.advisory_findings.append(
+                                {
+                                    "type": "agent_device_audit",
+                                    "screen": name,
+                                    "screenshot": f"{prefix}.png",
+                                    "detail": json.dumps(item, ensure_ascii=False),
+                                }
+                            )
+                            added_audit += 1
+                        continue
+                    ref_key = str(item.get("ref") or "").strip().lstrip("@")
+                    matched_node = nodes_by_ref.get(ref_key) if ref_key else None
+                    if matched_node is not None:
+                        node_pkg = str(matched_node.get("pkg") or "").strip()
+                        if node_pkg and node_pkg != self.pkg:
+                            self.false_positives_filtered.append(
+                                {
+                                    "type": "foreign_package_audit_finding",
+                                    "screen": name,
+                                    "detail": (
+                                        f"Filtered {node_pkg} audit {item.get('kind') or 'issue'} "
+                                        f"({ref_key}): {json.dumps(item, ensure_ascii=False)}"
+                                    ),
+                                }
+                            )
+                            continue
+                        if self._is_viewport_edge_scroll_clipped_row(item, matched_node, scroll_containers):
+                            self.false_positives_filtered.append(
+                                {
+                                    "type": "viewport_edge_scroll_clipped_row",
+                                    "screen": name,
+                                    "detail": (
+                                        f"Filtered scroll-clipped row audit {item.get('kind') or 'issue'} "
+                                        f"({ref_key} @ {matched_node['b']}): {json.dumps(item, ensure_ascii=False)}"
+                                    ),
+                                }
+                            )
+                            continue
+                    if added_audit < 10:
+                        self.advisory_findings.append(
+                            {
+                                "type": "agent_device_audit",
+                                "screen": name,
+                                "screenshot": f"{prefix}.png",
+                                "detail": json.dumps(item, ensure_ascii=False),
+                            }
+                        )
+                        added_audit += 1
 
     def apply_persona_environment(self) -> None:
         self.adb("root")
@@ -756,7 +849,11 @@ class PersonaDriver:
                     "detail": "Tapping the Offline voice typing row did not check the Offline RadioButton (Standard remained selected)",
                 }
             )
-        rambler_node = self.find_node(vt_nodes, r"^Rambler(?:\+)?$")
+        radio_search_nodes = after_off or vt_nodes
+        rambler_node = next(
+            (n for n in radio_search_nodes if n["cls"].endswith("RadioButton") and re.search(r"^Rambler(?:\+)?$", n["text"] or "", re.I)),
+            None,
+        ) or self.find_node(radio_search_nodes, r"^Rambler(?:\+)?$")
         if rambler_node:
             self.tap(rambler_node, "restore-rambler-plus", wait=0.8)
         self.press_back()
