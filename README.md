@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v40.23.0 — Floating Voice Orb, 3-Mode On-Device Bangla Dictation &amp; 70 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v41.0.0 — Offline Voice Mode, ONNX NMT Translation, Floating Voice Orb &amp; 70 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
 <p align="center"><b>On-device 3-mode Bangla voice typing, a free-floating Voice Orb, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</b></p>
 
@@ -19,18 +19,18 @@
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
-> **`v40.23.0` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (optional off-by-default AI text polish sends committed text only if explicitly enabled and configured).
+> **`v41.0.0` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (core 3-mode Bangla voice typing needs zero downloads; optional Offline Voice ASR/NMT packs verify pinned SHA-256 digests, and optional off-by-default BYOK AI polish/translation sends text only if explicitly enabled and configured).
 
 ## Install
 
 Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` with its own **`র`** icon:
 
-- **Signed APK (recommended):** Download `RamblerBangla-v40.23.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
+- **Signed APK (recommended):** Download `RamblerBangla-v41.0.0-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
 - **Self-patch via Morphe Manager:** Add **[this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**.
 
 ## 3-Keyboard Bangla Dictation
 
-<p align="center"><img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v40.23.0 — 3-Mode On-Device Bangla Engine &amp; 56 Zero-Alloc Waveforms" width="100%"></p>
+<p align="center"><img src="docs/assets/bangla-modes-waveforms.png" alt="Rambler Bangla v41.0.0 — 3-Mode On-Device Bangla Engine &amp; 56 Zero-Alloc Waveforms" width="100%"></p>
 
 Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboards** under **Languages** (`<1 ms` on-device, zero extra downloads):
 
@@ -42,17 +42,18 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 
 ## Features
 
-<p align="center"><img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v40.23.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%"></p>
+<p align="center"><img src="docs/assets/orb-toolbar-showcase.png" alt="Rambler Bangla v41.0.0 — Reorderable Floating Voice Toolbar, Circular Orb with Auto-Hide Split Wings &amp; GTA 5 Radial Wheel" width="100%"></p>
 
 | Area | Capabilities |
 | --- | --- |
+| **Offline Voice Mode & NMT** | 3-way Voice Typing selector (**`Rambler+` · `Standard` · `Offline`**), isolated `:offline_voice` `sherpa-onnx v1.13.8` + `ONNX Runtime v1.28.2` engine, 9 curated ASR/VAD packs (Shobdo Ear/Sense, Silero VAD, Parakeet 110M/0.6B, SenseVoice, Whisper Tiny/Base), Anomaly Hex cleanup/styles, `.hexwords` SAF import/export, 2-strike learned fixes, Humming VAD chunk streaming, and **Universal Dictation Translation Mode** (4 Apache-2.0 INT8 ONNX NMT packs covering 38 languages + English pivot across Offline, Rambler+, and Standard modes, plus off-by-default BYOK fallback). |
 | **Voice Orb & AI Studio 2.0** | Free-drag Vertical/Horizontal Floating Toolbar (8 reorderable buttons, Full-Area Glow, customizable `⚙` Settings defaulting to Gboard Settings, `+ Langs` hold, Light/Dark/AMOLED theme sync, zero bottom popup), `58dp` Circular Orb with text-aware Auto-Hide Split Wings (`⌫` & `↵` Enter, same-cursor wake, `20%–95%` dim, side dock), `185 ms` GTA 5 wheel, **56 zero-alloc animations** (`29` Listening + `27` Processing incl. **15 Full-Area Studio styles** — 5 LED Matrix, 5 Luminous Plasma, 5 3D Particle Spheres/Orbits + Perplexity Liquid, Gemini plasma mesh, Claude Mini Clawd, Siri Aura, Liquid Glass, Dot Classic — browsed across 3 live visual tile galleries under **Voice animations** with 2×2 style/color combo cards), 5 procedural sounds, Bluetooth low-latency audio, and live EN & Bangla voice commands. |
 | **Offline Bangla ML** | `150,887`-word BD lexicon, `RBLM v5` Context LM, `RBLR v2` (`16,412` loan repairs), Viterbi `RBCS v2` & `RBPN v2` CRFs, Spoken Bangla ITN, Live Dictation Playground, and Fix & Learn 2.0 in `14.43 MB` flat arrays (`<1 ms`, `0.00%` EN FP). |
 | **Toolbar & QuickJS Scripting** | Second Toolbar Row, QuickJS-NG `v0.18` Snippets & Scripts (`34` Host APIs incl. interactive `showSingleChoice`/`showMultiChoice` pop-ups, `15` examples), Top-Row Horizontal Swipe with group selector, top-toolbar strip drag-to-remove & Legacy/Modern sync, Emoji Kitchen Browse, Unlimited Undo & Translate. |
 | **Productivity & Typing** | Personalized Strip 2.0 (`@`, `#`, `/snippets`, live macros), inline Calculator 2.0, flagship Pixel/S25 Language Model predictions ON by default, Per-App Autocorrect Disable, Unlimited Clipboard + drag reorder (`1–10` columns), Row Swipe Undo/Redo, Ridmik Spacebar swipe, and full opt-in SwiftKey Mode (1:1 strip Shift/Caps Lock cycling, Spacebar center commit/quick predict, Backspace suggestion undo, auto-cap "I", shortcuts & stats). |
 | **Privacy, Theme & OTA** | Zero telemetry, fail-closed password/PIN/OTP/incognito & Direct Boot CE isolation, AMOLED `#000000`, Frosted Glass, 1-tap JSON/ZIP backup, and `SHA256SUMS.txt`-verified in-app updates. |
 
-<p align="center"><img src="docs/feature-showcase.svg" alt="Rambler Bangla v40.23.0 — 6-pillar visual feature overview" width="100%"></p>
+<p align="center"><img src="docs/feature-showcase.svg" alt="Rambler Bangla v41.0.0 — 6-pillar visual feature overview" width="100%"></p>
 
 <details>
 <summary><b>Browse all 70 included Morphe 2.6 patches (Gboard 18.5.4)</b></summary>
@@ -67,7 +68,9 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 
 ## Roadmap
 
-**Status: Completed (`v40.23.0`, 2026-12-17)** — latest production release for Gboard `18.5.4`:
+**Status: Completed (`v41.0.0`, 2026-12-17)** — latest production release for Gboard `18.5.4`:
+
+- **Unified Offline Voice Mode, Native `:offline_voice` ASR & On-Device INT8 NMT Translation ([`v41.0.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v41.0.0), [#200](https://github.com/muhib-karim/Rambler-Bangla/pull/200), [#201](https://github.com/muhib-karim/Rambler-Bangla/pull/201), [#202](https://github.com/muhib-karim/Rambler-Bangla/pull/202)):** Adds a 3-way Voice Typing selector (`Rambler+ · Standard · Offline`), isolated `:offline_voice` `sherpa-onnx v1.13.8` + `ONNX Runtime v1.28.2` inference service with 9 SHA-256-verified ASR/VAD model packs (Shobdo Ear/Sense, Silero VAD, Parakeet 110M/0.6B, SenseVoice, Whisper Tiny/Base), Anomaly Hex cleanup/styles + `.hexwords` + 2-strike learned fixes + Humming VAD chunk streaming, and **Universal Dictation Translation Mode** powered by 4 Apache-2.0 INT8 ONNX MarianMT packs (`38` languages + English pivot) across Offline, Rambler+, and Standard modes.
 
 - **Automatic System Day/Night & Per-App Custom Themes + Separate Day-Mode Frosted Glass ([`v40.23.0`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.23.0), [#193](https://github.com/muhib-karim/Rambler-Bangla/issues/193)):** Adds opt-in independent Day (Light) and Night (Dark) slots under **Patches → Keyboard → Custom Theme** (Rboard catalog packs, direct `.zip` imports, installed `user_theme_*.zip` archives, Material You Dynamic/System presets, per-slot Key Borders, and Force Day / Force Night per-app overrides reacting live to system `uiMode`, `privateImeOptions`, and app rules) plus opt-in **Separate Day-mode transparency** controls in **Frosted Glass** to keep light-mode glass crisp.
 - **Restored Suggestion-Strip Shift Cycling, Stale Hold Recovery & Shortcut Boundary Fix ([`v40.22.1`](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v40.22.1)):** Fixes opt-in SwiftKey Shift-tap suggestion-strip cycling on Gboard 18.5.4 by arming Gboard's strip clear gate (`triggerNativeStripUpdateWithPendingFlag` / `Leyo.o`) before replacing 3-slot chips, clears wedged Shift-hold state on `MotionEvent.ACTION_DOWN` and Shift-chord Backspace before Typing Stats, and blocks mid-word Spacebar shortcut expansion.
@@ -107,7 +110,7 @@ Stats card auto-refreshed daily via [`.github/workflows/update-stats.yml`](.gith
 | **Patches → Rambler & Voice** | Rambler+ Hub, Floating Voice Toolbar & Orb, Waveform & Orb Animations, Custom Instructions, AI & Voice Input (AI Writing Tools, Advanced Voice Typing, Bluetooth Mic, Bluetooth Earbuds Audio), Language Models |
 | **Patches → Clipboard & Sharing** | Unlimited Clipboard, drag-to-reorder clips, Custom Columns (`1–10`), Web Clipboard, LAN FTP |
 | **Patches → System & Preferences** | Hide launcher icon, 1-tap App Updates, Backup & Restore, Help & feedback, Developer Options |
-| **Voice typing → Rambler+ → Enhancements** | 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 56 Waveforms (3×5 Full-Area Studio), 5 Dictation Sounds, Voice Commands, Fix & Learn 2.0, Insights 2.0 |
+| **Voice typing → Rambler+ / Offline → Enhancements** | 3-Way Voice Mode (`Rambler+ · Standard · Offline`), **Offline Voice Studio** (`:offline_voice` ASR & NMT packs, Hex cleanup/styles, `.hexwords`, learned fixes), **Universal Dictation Translation** sheet, 3-Mode Bangla Engine, ITN & Auto-Punct, Live Dictation Playground, 56 Waveforms (3×5 Full-Area Studio), 5 Dictation Sounds, Voice Commands, Fix & Learn 2.0, Insights 2.0 |
 
 ### How it works
 
@@ -165,7 +168,7 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 ### FAQ
 
-- **Need an API key or model download?** No — everything runs 100% on-device immediately after install.
+- **Need an API key or model download?** No for core 3-mode Bangla voice typing — `RBLM v5`, `RBLR v2`, `RBCS v2`, and `RBPN v2` run 100% on-device immediately after install with zero downloads or API keys. Optional **Offline Voice Mode** speech packs (`Shobdo`, `Silero VAD`, `Parakeet`, `SenseVoice`, `Whisper`) and **Offline NMT** translation packs download on demand in **Offline Voice Studio** with pinned SHA-256 verification.
 - **How do I update without losing my dictionary?** Use **Settings → About → App updates** (allow 20–30 s while Android optimizes the ~91 MB package).
 - **Do I need `Bangla (Latin)` enabled?** No — keep only `English (US)`, `বাংলা`, and `abc → বাংলা`.
 - **Where are AMOLED Dark and Hide launcher icon?** **Patches → Keyboard → Appearance & Theme** and **Patches → System & Preferences**.
@@ -187,4 +190,4 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 
 [Website](https://muhib-karim.github.io/Rambler-Bangla/) · [Releases](https://github.com/muhib-karim/Rambler-Bangla/releases) · [Buy Me a Coffee](https://buymeacoffee.com/muhib.karim) · [`CHANGELOG.md`](CHANGELOG.md) · [`USER_GUIDE.md`](docs/USER_GUIDE.md) · [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`SIDE-BY-SIDE.md`](docs/SIDE-BY-SIDE.md) · [`RELEASING.md`](docs/RELEASING.md) · [`LICENSING-AUDIT.md`](docs/LICENSING-AUDIT.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md)
 
-**Licence & Credits (`GNU GPL v3.0`):** Built on [Morphe](https://morphe.software) `2.6.0` (GPL-3.0 + §7c), integrating [Gboard Patches](https://github.com/jasonwu1994/Gboard-patches) `v4.7.0`, [Gboard Rambler Enhancements](https://github.com/abotmaker/gboard-rambler-enhancements) `v2.0`, [`nl-morphe-patches`](https://gitlab.com/johninnld/nl-morphe-patches), [PixelBoard](https://github.com/Akshayykadam/PixelBoard) `v1.4.0`, [Hex by Anomaly](https://github.com/anomalyco/hex), and [QuickJS-NG](https://github.com/quickjs-ng/quickjs) `v0.18.0`. Full notices: [`ATTRIBUTION.md`](ATTRIBUTION.md), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), [`NOTICE`](NOTICE), [`LICENSE`](LICENSE). Not affiliated with Google LLC, Microsoft SwiftKey, or Morphe.
+**Licence & Credits (`GNU GPL v3.0`):** Built on [Morphe](https://morphe.software) `2.6.0` (GPL-3.0 + §7c), integrating [Gboard Patches](https://github.com/jasonwu1994/Gboard-patches) `v4.7.0`, [Gboard Rambler Enhancements](https://github.com/abotmaker/gboard-rambler-enhancements) `v2.0`, [`nl-morphe-patches`](https://gitlab.com/johninnld/nl-morphe-patches), [PixelBoard](https://github.com/Akshayykadam/PixelBoard) `v1.4.0`, [Hex by Anomaly](https://github.com/anomalyco/hex), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) `v0.18.0`, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) `v1.13.8`, [ONNX Runtime](https://github.com/microsoft/onnxruntime) `v1.28.2`, [Humming Keyboard](https://github.com/muhib-karim/humming-keyboard), and [Shobdo](https://github.com/muhib-karim/shobdo). Full notices: [`ATTRIBUTION.md`](ATTRIBUTION.md), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), [`NOTICE`](NOTICE), [`LICENSE`](LICENSE). Not affiliated with Google LLC, Microsoft SwiftKey, or Morphe.

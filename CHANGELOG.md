@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [41.0.0] - 2026-12-17
+
+### Added — Unified Offline Voice Typing, Native ASR Runtime (`:offline_voice`) & On-Device INT8 ONNX NMT Translation
+- **Unified Offline Voice Mode, 3-Way Voice Typing Selector & Anomaly Hex UX ([#200](https://github.com/muhib-karim/Rambler-Bangla/pull/200)):**
+  - Added a 3-way voice mode selector (**`Rambler+` · `Standard` · `Offline`**) inside Gboard **Settings → Voice typing** (`VoiceSettingsFragment` dynamic bytecode wiring) plus custom `ic_voice_offline_hex.xml` drawable, Voice Mic keycode interception (`krc`/`fhv`), and **Offline Voice Studio** (`SECTION_OFFLINE_VOICE`) inside Rambler Enhancements.
+  - Added Anomaly Hex-inspired deterministic spoken cleanup and formatting (`HexSpokenCleanup`, `HexSpokenText`: 5 formatting styles, spoken lists, numbers, punctuation, casing, custom replacements, Bangla honorifics), `.hexwords` SAF v1/v2 import/export + undo (`HexVocabularyStore`), 2-strike learned fixes (`HexLearnedFixesStore`), zero-focus-loss `HexInlineMenuView`, and Humming-style Silero VAD pause chunking (`HexOfflineVoiceBarView`, `RamblerOfflineVoiceController`).
+  - Added **Universal Dictation Translation Mode** (`RamblerVoiceTranslateSettings`, `RamblerVoiceTranslateEngine`, `RamblerVoiceTranslateRuntime`, `RamblerVoiceTranslateSheet`, `RamblerVoiceTranslateStripOverlay`) working across **Offline**, **Rambler+**, and **Standard** voice modes (hooking `LatinIme.j(Laaru;Lsgm;String)` for Standard commits), featuring an in-IME zero-focus-loss language sheet, optional under-strip **Translate** pill, and off-by-default BYOK cloud fallback.
+- **Native Offline ASR Runtime & Isolated `:offline_voice` Service ([#201](https://github.com/muhib-karim/Rambler-Bangla/pull/201)):**
+  - Bundled 16 KiB-aligned `arm64-v8a` `.so.gz` native payloads extracted & SHA-256-verified on demand into Direct Boot CE storage (`sherpa-onnx v1.13.8`, `ONNX Runtime v1.28.2`, pure-C11 `librambler_shobdo_ort.so` JNI shim).
+  - Added isolated `RamblerOfflineInferenceService` (`android:process=":offline_voice"`) + `RamblerOfflineVoiceBackendClient` IPC hosting `RamblerShobdoEarEngine` (Log-Mel + CTC prefix beam decode) and `RamblerSherpaOnnxEngine` (Parakeet 110M / 0.6B EN / 0.6B Multi v3, SenseVoice Small, Whisper Tiny / Base INT8, Silero VAD).
+  - Added pure-Java `jbzip2` `.tar.bz2` decompression and 9 curated SHA-256-verified ASR, VAD, and repair model packs in `RamblerOfflineModelCatalog`.
+- **On-Device INT8 ONNX NMT Translation Engine ([#202](https://github.com/muhib-karim/Rambler-Bangla/pull/202)):**
+  - Added pure-Java `RamblerUnigramTokenizer` (SentencePiece Unigram Viterbi encoder/decoder with NFKC normalization and Bengali nukta canonicalization `ড়`/`ঢ়`/`য়`) and `RamblerOnnxNmtEngine` (greedy MarianMT encoder/decoder execution with step-by-step `<pad>` masking and trigram repeat blocking inside `:offline_voice`).
+  - Published 4 SHA-256-verified Apache-2.0 INT8 ONNX translation packs (`nmt-bn-en-int8`, `nmt-en-bn-int8`, `nmt-mul-en-int8`, `nmt-en-mul-int8`) on `offline-nmt-models-v1`, supporting direct & 2-hop English-pivot translation across 38 target languages in **Offline Voice Studio**.
+
 ## [40.23.0] - 2026-12-17
 
 ### Added — System Day/Night & Per-App Custom Themes + Separate Day-Mode Frosted Glass Transparency ([#193](https://github.com/muhib-karim/Rambler-Bangla/issues/193))
