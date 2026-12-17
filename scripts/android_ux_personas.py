@@ -623,11 +623,19 @@ class PersonaDriver:
         """Start bounded background MP4 screen recording via adb for cloud artifact evidence."""
         try:
             self.adb("shell rm -f /sdcard/persona-recording.mp4", timeout=10)
+            if self.screen_w > self.screen_h:
+                rec_w = max(640, (self.screen_w // 2) & ~15)
+                rec_h = max(360, (self.screen_h // 2) & ~15)
+            else:
+                rec_w = max(360, (self.screen_w // 2) & ~15)
+                rec_h = max(640, (self.screen_h // 2) & ~15)
             self.screenrecord_proc = subprocess.Popen(
                 [
                     "adb",
                     "shell",
                     "screenrecord",
+                    "--size",
+                    f"{rec_w}x{rec_h}",
                     "--bit-rate",
                     "1500000",
                     "--time-limit",
@@ -637,7 +645,7 @@ class PersonaDriver:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            self.record_action("screenrecord_start", {"path": "/sdcard/persona-recording.mp4"})
+            self.record_action("screenrecord_start", {"path": "/sdcard/persona-recording.mp4", "size": f"{rec_w}x{rec_h}"})
         except Exception as exc:
             self.log(f"start_screen_recording warning: {exc!r}")
             self.screenrecord_proc = None

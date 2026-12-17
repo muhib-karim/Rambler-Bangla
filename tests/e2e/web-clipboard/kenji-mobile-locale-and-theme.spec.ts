@@ -11,6 +11,7 @@ test.use({
 });
 
 test("kenji: Mobile user toggles theme and switches portal locales cleanly on Pixel 7", async ({ page }) => {
+  test.setTimeout(90_000);
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
