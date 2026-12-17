@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-17T20:30:00",
+  "created_at": "2026-12-17T22:26:44",
   "description": "Rambler Bangla v41.1.0 — Fixes R8-resilient Voice Typing Offline radio selection, gear wiring, and Back navigation; adds TalkBack Switch/touch-target/RTL accessibility polish across Settings & Playground; fixes mobile WebKit Web Clipboard theme-toggle menu dismissal and docs 200%-zoom horizontal overflow / 56-waveform copy parity; and ships an additive 100%-cloud Playwright + Morphe CLI + Android 15 KVM agentic UX E2E verification layer on top of the v41.0.0 Unified Offline Voice Mode & Universal Dictation Translation Mode (70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4).",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v41.1.0/patches-41.1.0.mpp",
   "signature_download_url": "",
