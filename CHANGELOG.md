@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [40.22.1] - 2026-12-17
+
+### Fixed — SwiftKey Suggestion-Strip Shift-Tap Rendering & Touch-Down Hold Recovery
+- **Restored Suggestion-Strip Shift-Tap Cycling on Gboard 18.5.4 (`RamblerAtMentionStripRuntime`):**
+  - Previously in `v40.22.0`, `refreshForStripCaseChange()` pushed candidates directly through `applySnapshotForCaseMode()` (`Lpkr.c` → `Leyo.b`/`Lplt.b`/`Lfag.b`) without calling `triggerNativeStripUpdateWithPendingFlag(service, true)` (`pbh.K(true)` → `Lpkr.l(true)` → `Leyo.a(true)`). Without arming Gboard's internal `pendingClear` flag (`Leyo.o`), the 3-slot `LatinFixedCountCandidatesHolderView` stayed full and silently dropped re-cased suggestions whenever Shift was tapped.
+  - Restored `triggerNativeStripUpdateWithPendingFlag(service, true)` as the primary path in `refreshForStripCaseChange()`, signaling completion via `stripCaseRenderApplied` inside `trySupplyNativeCandidatesFromDelegate()` (with `applySnapshotForCaseMode()` retained only as a fallback if Gboard does not re-enter the request).
+- **Fixed Stale Shift-Hold Lockout & Shift-Chord Backspace Leakage (`GboardSwiftKeyRuntime`):**
+  - Reset `shiftDownDepth`, `chordUsedDuringShift`, and `sawShiftActionInHold` on both `MotionEvent.ACTION_DOWN` and `MotionEvent.ACTION_CANCEL` so a missed `SHIFT_UP` cannot wedge subsequent Shift taps, Spacebar commits, or Backspace undos.
+  - Evaluated `KEYCODE_SHIFT_*` depth/action tracking and chord marking ahead of the `stripCaseEnabled` gate so holding Shift while pressing Backspace or typing never accidentally fires Backspace suggestion undo.
+- **Hardened Mid-Word Spacebar Shortcut Guard (`RamblerAtMentionStripRuntime`) & Added Regression Tests (`RamblerSwiftKeyStripRecaseTest`, `GboardSwiftKeyRuntimeTest`):**
+  - Added an after-cursor word-character check in `tryExpandShortcutOnSpacebar()` so Spacebar shortcut expansion skips when the cursor sits inside a longer word (`brb|other`), updated `FakeController`/`FakeBundle` to enforce Gboard's `Leyo.o` 3-slot clear gate, and added Robolectric regression tests.
+
 ## [40.22.0] - 2026-12-17
 
 ### Fixed & Improved — Strict 1:1 SwiftKey Shift/Caps Lock Parity & Complete Opt-In SwiftKey Mode

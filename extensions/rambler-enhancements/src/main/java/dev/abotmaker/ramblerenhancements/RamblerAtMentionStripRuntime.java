@@ -183,7 +183,7 @@ public final class RamblerAtMentionStripRuntime {
     private static WeakReference<Object> activeInputBundle = new WeakReference<>(null);
     private static boolean noLearnSession = true, noSuggestSession = true, phoneFieldSession, emailFieldSession;
     private static boolean nativeSuggestionsActive, refreshScheduled, refreshInProgress, refreshPendingRerun;
-    private static volatile boolean gboardHasNativeCandidates, pendingStripCaseRender;
+    private static volatile boolean gboardHasNativeCandidates, pendingStripCaseRender, stripCaseRenderApplied;
     private static String lastNativeRenderKey, pendingToken;
     private static GboardStripSnapshot activeStripSnapshot;
     private static volatile PendingSuggestionUndo pendingSuggestionUndo;
@@ -229,6 +229,7 @@ public final class RamblerAtMentionStripRuntime {
         nativeSuggestionsActive = false;
         gboardHasNativeCandidates = false;
         pendingStripCaseRender = false;
+        stripCaseRenderApplied = false;
         lastNativeRenderKey = null;
         activeStripSnapshot = null;
         if (clearLearned) { sessionLearnedKeys.clear(); latestSelectionStart = -1; }
@@ -524,7 +525,25 @@ public final class RamblerAtMentionStripRuntime {
 
             if (stripRender && !phoneField) {
                 if (snap != null) {
-                    return applySnapshotForCaseMode(handles, controller, snap, caseMode, snap.leftLen, snap.rightLen);
+                    InputConnection liveIc = service.getCurrentInputConnection();
+                    int leftLen = snap.leftLen;
+                    int rightLen = snap.rightLen;
+                    if (liveIc != null) {
+                        int[] liveLengths = RamblerSwiftKeyStripCase.touchingWordLengths(
+                                liveIc.getTextBeforeCursor(TEXT_LOOKBACK, 0),
+                                liveIc.getTextAfterCursor(TEXT_LOOKBACK, 0));
+                        if (liveLengths != null) {
+                            leftLen = liveLengths[0];
+                            rightLen = liveLengths[1];
+                        }
+                    }
+                    boolean applied = applySnapshotForCaseMode(
+                            handles, controller, snap, caseMode, leftLen, rightLen);
+                    if (applied) {
+                        stripCaseRenderApplied = true;
+                        return true;
+                    }
+                    return false;
                 }
                 if (caseMode == RamblerSwiftKeyStripCase.CASE_NONE) {
                     RamblerSwiftKeyStripRecase.setHasMutations(false);
@@ -1252,6 +1271,12 @@ public final class RamblerAtMentionStripRuntime {
             return false;
         }
         CharSequence after = ic.getTextAfterCursor(2, 0);
+        if (after != null && after.length() > 0) {
+            char next = after.charAt(0);
+            if (Character.isLetterOrDigit(next) || next == '\'' || next == '\u2019') {
+                return false;
+            }
+        }
         boolean noSpace = RamblerAtMentionStore.isValidFullEmail(sc.expansion) || sc.expansion.contains("\n");
         NativeMentionTag tag = NativeMentionTag.shortcut(sc.expansion, sc.trigger, noSpace, sc.pinned);
         String commit = computeCommitText(
@@ -1478,13 +1503,16 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
-    private static void triggerNativeStripUpdateWithPendingFlag(
+    private static boolean triggerNativeStripUpdateWithPendingFlag(
             InputMethodService service, boolean hasCandidates) {
         pendingStripCaseRender = true;
+        stripCaseRenderApplied = false;
         try {
             triggerNativeStripUpdate(service, hasCandidates);
+            return stripCaseRenderApplied;
         } finally {
             pendingStripCaseRender = false;
+            stripCaseRenderApplied = false;
         }
     }
 
@@ -1931,17 +1959,18 @@ public final class RamblerAtMentionStripRuntime {
                 snap = null;
             }
             if (!phoneField && snap != null) {
+                if (triggerNativeStripUpdateWithPendingFlag(service, true)) {
+                    return;
+                }
                 int leftLen = liveLengths != null ? liveLengths[0] : snap.leftLen;
                 int rightLen = liveLengths != null ? liveLengths[1] : snap.rightLen;
                 Object bundle = resolveActiveBundle(service);
                 NativeBridgeHandles handles = bundle == null
                         ? null : resolveHandles(bundle.getClass().getClassLoader());
                 Object controller = handles == null ? null : resolveStripController(handles, bundle);
-                if (handles != null && controller != null
-                        && applySnapshotForCaseMode(handles, controller, snap, mode, leftLen, rightLen)) {
-                    return;
+                if (handles != null && controller != null) {
+                    applySnapshotForCaseMode(handles, controller, snap, mode, leftLen, rightLen);
                 }
-                triggerNativeStripUpdateWithPendingFlag(service, true);
                 return;
             }
             if (!phoneField && mode != RamblerSwiftKeyStripCase.CASE_NONE) {
