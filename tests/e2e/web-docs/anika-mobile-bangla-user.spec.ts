@@ -2,12 +2,15 @@
 // Verifies mobile responsiveness, image loading, hero CTAs, and all 4 CSS dictation workbench tabs.
 import { test, expect, devices } from "@playwright/test";
 
+const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
+const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+
 test.use({
   ...devices["Pixel 7"],
   locale: "bn-BD",
   colorScheme: "dark",
   video: "on",
-  baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
+  baseURL,
 });
 
 test("anika: Mobile Bangla visitor explores the dictation workbench and release links on Pixel 7", async ({ page }) => {
@@ -25,7 +28,7 @@ test("anika: Mobile Bangla visitor explores the dictation workbench and release 
   });
 
   await test.step("Open the product landing page", async () => {
-    await page.goto("/", { waitUntil: "load" });
+    await page.goto("./", { waitUntil: "load" });
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Dictate in Bangla.");
   });
 

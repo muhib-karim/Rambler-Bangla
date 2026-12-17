@@ -2,18 +2,21 @@
 // Verifies skip link, sticky nav sections, FAQ accordions, zero-cookie promise, and cross-section copy consistency.
 import { test, expect, devices } from "@playwright/test";
 
+const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
+const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+
 test.use({
   ...devices["Desktop Chrome"],
   locale: "en-US",
   video: "on",
-  baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
+  baseURL,
 });
 
 test("farhan: Keyboard-only visitor checks accessibility, FAQ accordions, privacy claims, and version consistency", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 
   await test.step("Open the page and jump to main content via the keyboard skip link", async () => {
-    await page.goto("/", { waitUntil: "load" });
+    await page.goto("./", { waitUntil: "load" });
     const skip = page.locator("a.skip");
     await skip.focus();
     await expect(skip).toBeFocused();

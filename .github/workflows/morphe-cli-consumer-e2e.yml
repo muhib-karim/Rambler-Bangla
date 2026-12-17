@@ -37,24 +37,14 @@ jobs:
           java-version: "21"
           cache: 'gradle'
 
-      - name: Obtain patches .mpp (build on PR/push, download on schedule)
-        env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: Build patches .mpp from checked-out HEAD
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p parity-artifacts
-          if [[ "${{ github.event_name }}" == "schedule" ]]; then
-            gh release download -R "$REPO" --pattern "patches-*.mpp" --dir /tmp/mpp-dl
-            cp "$(ls -1 /tmp/mpp-dl/patches-*.mpp | head -n 1)" /tmp/target.mpp
-          else
-            chmod +x gradlew
-            ./gradlew --no-daemon :extensions:extension:syncExtension :extensions:calculator:syncExtension :extensions:rambler-enhancements:syncExtension :patches:buildAndroid
-            cp "$(ls -1 patches/build/libs/*.mpp | grep -v -E -e '-(sources|javadoc)\.mpp$' | head -n 1)" /tmp/target.mpp
-          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon :extensions:extension:syncExtension :extensions:calculator:syncExtension :extensions:rambler-enhancements:syncExtension :patches:buildAndroid
+          cp "$(ls -1 patches/build/libs/*.mpp | grep -v -E -e '-(sources|javadoc)\.mpp$' | head -n 1)" /tmp/target.mpp
           ls -lh /tmp/target.mpp
 
       - name: Fetch pinned morphe-cli v2.6.3 and verify SHA-256

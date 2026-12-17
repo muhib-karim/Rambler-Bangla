@@ -2,18 +2,21 @@
 // Verifies reflow without horizontal overflow, non-overlapping CTAs, interactive tabs, and scrollable table region.
 import { test, expect, devices } from "@playwright/test";
 
+const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
+const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+
 test.use({
   ...devices["iPhone 14"],
   locale: "en-GB",
   video: "on",
-  baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
+  baseURL,
 });
 
 test("nasreen: Low-vision user reads the site at 200% text zoom without clipping or overlap", async ({ page }) => {
   await page.emulateMedia({ contrast: "more" });
 
   await test.step("Open the page and zoom root typography to 200%", async () => {
-    await page.goto("/", { waitUntil: "load" });
+    await page.goto("./", { waitUntil: "load" });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });

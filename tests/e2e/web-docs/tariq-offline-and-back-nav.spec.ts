@@ -2,12 +2,15 @@
 // Verifies section history, external link rel safety, and zero-JS offline interactivity.
 import { test, expect, devices } from "@playwright/test";
 
+const rawBaseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173/";
+const baseURL = rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`;
+
 test.use({
   ...devices["Galaxy S24"],
   locale: "en-US",
   colorScheme: "dark",
   video: "on",
-  baseURL: process.env.BASE_URL ?? "http://127.0.0.1:4173",
+  baseURL,
 });
 
 test("tariq: Mobile visitor uses browser back/forward history and interacts offline", async ({ page, context }) => {
@@ -15,7 +18,7 @@ test("tariq: Mobile visitor uses browser back/forward history and interacts offl
   page.on("pageerror", (err) => errors.push(err.message));
 
   await test.step("Navigate section links and verify back/forward hash history", async () => {
-    await page.goto("/", { waitUntil: "load" });
+    await page.goto("./", { waitUntil: "load" });
     await page.locator('nav[aria-label="Sections"] a[href="#install"]').click();
     await expect(page).toHaveURL(/#install$/);
     await page.locator('nav[aria-label="Sections"] a[href="#orb"]').click();

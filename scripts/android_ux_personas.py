@@ -27,6 +27,14 @@ ART_SCOPE_RE = re.compile(
 )
 QWERTY_LETTERS = set("qwertyuiopasdfghjklzxcvbnm")
 BANGLA_CHAR_RE = re.compile(r"[\u0980-\u09FF]")
+ARABIC_CHAR_RE = re.compile(r"[\u0621-\u064A]")
+VOICE_TYPING_ROW_RE = r"^(Voice typing|الكتابة بالصوت|الكتابة الصوتية|ভয়েস টাইপিং|ভয়েস টাইপিং)$"
+HOME_READY_ROW_RE = r"^Languages$|^Patches$|^Voice typing$|الكتابة بالصوت|الكتابة الصوتية|ভয়েস টাইপিং|ভয়েস টাইপিং"
+
+
+def sanitize_md_text(text: str) -> str:
+    """Neutralize raw @mentions and line breaks in Markdown evidence."""
+    return re.sub(r"@([A-Za-z0-9_-]+)", r"ref:\1", str(text or "")).replace("\n", " ")
 
 
 class PersonaDriver:
@@ -477,6 +485,28 @@ class PersonaDriver:
             self.adb("shell svc data enable")
         self.adb("logcat -c")
 
+        locale_tag = str(self.persona.get("locale") or "").strip()
+        if locale_tag:
+            rc_set, _, err_set = self.sh(
+                f"adb shell cmd locale set-app-locales {self.pkg} --locales {locale_tag}",
+                timeout=15,
+            )
+            rc_get, out_get, _ = self.sh(
+                f"adb shell cmd locale get-app-locales {self.pkg}",
+                timeout=15,
+            )
+            applied = out_get.strip()
+            self.telemetry["applied_app_locales"] = applied
+            base_lang = locale_tag.split("-")[0].lower()
+            if rc_set != 0 or rc_get != 0 or base_lang not in applied.lower():
+                self.blocking_bugs.append(
+                    {
+                        "type": "locale_apply_failed",
+                        "screen": "init",
+                        "detail": f"Requested locale {locale_tag!r} was not applied (rc_set={rc_set}, get={applied!r}, err={err_set.strip()[:120]!r})",
+                    }
+                )
+
         if self.persona["journey"] != "onboarding_and_voice_selector":
             self.enable_and_select_ime()
 
@@ -544,6 +574,7 @@ class PersonaDriver:
     def restore_environment(self) -> None:
         """Best-effort emulator state restoration resilient to adbd disconnects."""
         for cmd in (
+            f"shell cmd locale set-app-locales {self.pkg} --locales ''",
             "shell svc wifi enable",
             "shell svc data enable",
             "shell settings put system font_scale 1.0",
@@ -596,7 +627,7 @@ class PersonaDriver:
             time.sleep(2.5)
             _, nodes = self.snap(f"{label}-enabled", run_ad_audit=True)
         for idx in range(4):
-            if self.find_node(nodes, r"^Languages$|^Patches$|^Voice typing$"):
+            if self.find_node(nodes, HOME_READY_ROW_RE):
                 break
             btn = self.find_node(nodes, r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app|Only this time)$")
             if not btn:
@@ -634,12 +665,15 @@ class PersonaDriver:
                 self.tap(target, "focus-contact-field", wait=1.6)
                 _, kb_nodes = self.snap(f"{label}-keyboard", run_ad_audit=True)
                 keys = {
-                    val.strip().lower()
+                    ch
                     for n in kb_nodes
                     if (n["pkg"] == self.pkg or n.get("ime_window")) and n["w"] > 0 and n["h"] > 0
                     for val in (n["text"], n["desc"])
-                    if val and len(val.strip()) == 1 and val.strip().lower() in QWERTY_LETTERS
+                    if val and len(val.strip()) == 1
+                    for ch in (val.strip().lower(),)
+                    if ch in QWERTY_LETTERS or bool(ARABIC_CHAR_RE.match(ch)) or bool(BANGLA_CHAR_RE.match(ch))
                 }
+                self.telemetry["ime_rendered_keys"] = len(keys)
                 self.telemetry["ime_qwerty_keys"] = len(keys)
                 if len(keys) >= 15:
                     return True
@@ -677,18 +711,18 @@ class PersonaDriver:
 
         has_rambler = bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$"))
         has_offline = bool(self.find_node(vt_nodes, r"^Offline$"))
-        has_standard = bool(self.find_node(vt_nodes, r"^(Standard|Traditional|Google Voice Typing)$|Standard|Traditional"))
+        has_standard = bool(self.find_node(vt_nodes, r"^(Standard|Traditional|Google Voice Typing)$"))
         self.telemetry["voice_selector_options"] = {
             "rambler_plus": has_rambler,
             "standard_or_traditional": has_standard,
             "offline": has_offline,
         }
-        if not (has_rambler and has_offline):
+        if not (has_rambler and has_standard and has_offline):
             self.blocking_bugs.append(
                 {
                     "type": "voice_selector_incomplete",
                     "screen": "voice-typing",
-                    "detail": f"Expected Rambler+ and Offline selector options, got {self.telemetry['voice_selector_options']}",
+                    "detail": f"Expected Rambler+, Standard, and Offline selector options, got {self.telemetry['voice_selector_options']}",
                 }
             )
             return False
@@ -792,10 +826,39 @@ class PersonaDriver:
             return False
         self.tap(pure_chip, "tap-pure-bangla-sample", wait=1.8)
         _, pg_after = self.snap("nusrat-playground-output", run_ad_audit=False)
-        has_bangla_output = any(BANGLA_CHAR_RE.search(n["text"] or "") for n in pg_after if n["pkg"] == self.pkg)
+        final_hdr = self.find_node(pg_after, r"^Final output$", fields=("text",), pkg=self.pkg)
+        if final_hdr is None:
+            final_hdr, pg_after = self.scroll_find(r"^Final output$", "nusrat-playground-final", max_scrolls=2, pkg=self.pkg)
+        non_output_re = re.compile(
+            r"^(?:—|\d+(?:\.\d+)?)\s*ms$|^error$|^Copy output$|^Fix & Learn$|"
+            r"^Mixed abc→বাংলা$|^Type above or tap a sample chip|^Pipeline stages"
+        )
+        final_output_text = ""
+        if final_hdr is not None:
+            min_y = final_hdr["b"][3] - 4
+            cands = [
+                n for n in pg_after
+                if n["pkg"] == self.pkg
+                and n["cls"].endswith("TextView")
+                and n["b"][1] >= min_y
+                and (n["text"] or "").strip()
+                and not (n["text"] or "").strip().startswith("Prompt policy:")
+                and not non_output_re.search((n["text"] or "").strip())
+            ]
+            cands.sort(key=lambda n: n["b"][1])
+            if cands:
+                final_output_text = (cands[0]["text"] or "").strip()
+        has_bangla_output = bool(final_output_text and BANGLA_CHAR_RE.search(final_output_text))
+        self.telemetry["playground_final_output"] = final_output_text
         self.telemetry["playground_bangla_output_rendered"] = has_bangla_output
         if not has_bangla_output:
-            self.blocking_bugs.append({"type": "playground_no_bangla_output", "screen": "playground", "detail": "Tapping Pure Bangla sample did not render Bengali output"})
+            self.blocking_bugs.append(
+                {
+                    "type": "playground_no_bangla_output",
+                    "screen": "playground",
+                    "detail": f"Tapping Pure Bangla sample did not render Bengali text inside Final output (got {final_output_text!r})",
+                }
+            )
             return False
 
         self.press_back()
@@ -844,13 +907,18 @@ class PersonaDriver:
 
     def journey_rtl_navigation_and_ime(self) -> bool:
         self.launch_gboard_home("layla-gboard-rtl")
-        vt_row, _ = self.scroll_find(r"^Voice typing$", "layla-find-voice-typing", max_scrolls=5)
+        vt_row, _ = self.scroll_find(VOICE_TYPING_ROW_RE, "layla-find-voice-typing", max_scrolls=5)
         if not vt_row:
             self.blocking_bugs.append({"type": "missing_nav_row", "screen": "gboard-rtl", "detail": "'Voice typing' unreachable in RTL"})
             return False
         self.tap(vt_row, "open-voice-typing-rtl", wait=1.4)
         _, vt_nodes = self.snap("layla-voice-typing-rtl", run_ad_audit=True)
-        if not self.find_node(vt_nodes, r"Offline") or not self.find_node(vt_nodes, r"^Rambler(?:\+)?$"):
+        has_offline = bool(self.find_node(vt_nodes, r"Offline"))
+        has_rambler_or_3_radios = (
+            bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$|رامبلر|র.?্যাম্বলার"))
+            or len([n for n in vt_nodes if n["cls"].endswith("RadioButton")]) >= 3
+        )
+        if not (has_offline and has_rambler_or_3_radios):
             self.blocking_bugs.append({"type": "voice_selector_rtl_missing", "screen": "voice-typing-rtl", "detail": "Offline/Rambler+ missing in RTL"})
             return False
         self.press_back()
@@ -871,7 +939,13 @@ class PersonaDriver:
         logcat_path = os.path.join(self.out_dir, "logcat.txt")
         logcat_err = None
         try:
-            self.sh(f"adb logcat -d -t 5000 -v threadtime > '{logcat_path}'", timeout=25)
+            rc, _, err = self.sh(f"adb logcat -d -t 5000 -v threadtime > '{logcat_path}'", timeout=25)
+            if rc != 0 or not os.path.isfile(logcat_path) or os.path.getsize(logcat_path) == 0:
+                logcat_err = f"adb logcat failed (rc={rc}): {err.strip()[:200]}"
+                self.log(f"scan_logcat failed: {logcat_err}")
+                self.blocking_bugs.append(
+                    {"type": "logcat_capture_failed", "screen": "logcat", "detail": logcat_err}
+                )
         except Exception as exc:
             logcat_err = repr(exc)
             self.log(f"scan_logcat failed: {logcat_err}")
@@ -953,11 +1027,11 @@ class PersonaDriver:
         if self.blocking_bugs:
             md_lines.append("- **Blocking Details:**")
             for b in self.blocking_bugs:
-                md_lines.append(f"  - `{b['type']}` on `{b['screen']}`: {b['detail']}")
+                md_lines.append(f"  - `{b['type']}` on `{b['screen']}`: {sanitize_md_text(b['detail'])}")
         if self.advisory_findings:
             md_lines.append("- **Top Advisory UX/A11y Findings:**")
             for f in self.advisory_findings[:8]:
-                md_lines.append(f"  - `{f['type']}` on `{f['screen']}`: {f['detail']}")
+                md_lines.append(f"  - `{f['type']}` on `{f['screen']}`: {sanitize_md_text(f['detail'])}")
         with open(os.path.join(self.out_dir, "report.md"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(md_lines) + "\n")
 

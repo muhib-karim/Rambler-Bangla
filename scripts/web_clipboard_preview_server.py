@@ -55,6 +55,8 @@ class PortalState:
             bucket = {
                 "latest_text": "",
                 "updated_at_ms": 0,
+                "last_desktop_text": "",
+                "desktop_updated_at_ms": 0,
                 "next_client_seq": 1,
                 "sse_clients": [],
             }
@@ -307,8 +309,8 @@ def make_handler(state: PortalState):
                 message_id = str(data.get("messageId") or (query.get("messageId") or [""])[0] or "")
                 with state.lock:
                     bucket = state._get_bucket_locked(sid)
-                    bucket["latest_text"] = text
-                    bucket["updated_at_ms"] = now_ms
+                    bucket["last_desktop_text"] = text
+                    bucket["desktop_updated_at_ms"] = now_ms
                 ack = {
                     "ok": True,
                     "status": "applied",
@@ -328,6 +330,8 @@ def make_handler(state: PortalState):
                     bucket = state._get_bucket_locked(sid)
                     bucket["latest_text"] = ""
                     bucket["updated_at_ms"] = 0
+                    bucket["last_desktop_text"] = ""
+                    bucket["desktop_updated_at_ms"] = 0
                 self._send_json(200, b'{"ok":true}')
                 return
 

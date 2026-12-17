@@ -19,8 +19,7 @@ on:
         default: "all"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -61,7 +60,7 @@ jobs:
               pr_num = os.environ.get("PR_NUMBER", "")
               if pr_num:
                   out = subprocess.check_output(
-                      ["gh", "api", f"repos/{os.environ['REPO']}/pulls/{pr_num}/files", "--jq", ".[].filename"],
+                      ["gh", "api", "--paginate", f"repos/{os.environ['REPO']}/pulls/{pr_num}/files", "--jq", ".[].filename"],
                       text=True,
                   )
                   changed = [l.strip() for l in out.splitlines() if l.strip()]
@@ -203,6 +202,9 @@ jobs:
     if: always() && needs.plan-matrix.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
