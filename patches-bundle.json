@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-17T15:42:00",
+  "created_at": "2026-12-17T16:52:18",
   "description": "Rambler Bangla v41.0.0 — Unified Offline Voice Mode (3-way Rambler+ / Standard / Offline selector, isolated :offline_voice sherpa-onnx v1.13.8 + ONNX Runtime v1.28.2 engine, Shobdo Ear/Sense + Silero VAD + Parakeet/SenseVoice/Whisper packs, Anomaly Hex UX, Humming VAD streaming, .hexwords & learned fixes) and Universal Dictation Translation Mode (4 Apache-2.0 INT8 ONNX NMT packs covering 38 languages + English pivot + off-by-default BYOK fallback) — 70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v41.0.0/patches-41.0.0.mpp",
   "signature_download_url": "",
