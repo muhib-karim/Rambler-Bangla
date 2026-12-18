@@ -198,10 +198,11 @@ public final class GboardExtensionTestHarness {
                     commitCount++;
                     if (failCommit) return false;
                     if (failNextCommit) { failNextCommit = false; return false; }
-                    apply(); return true;
+                    flushPending(); return true;
                 }
-                @Override public void apply() {
-                    onBeforeApply(); List<String> changed = new ArrayList<>();
+                @Override public void apply() { onBeforeApply(); flushPending(); }
+                private void flushPending() {
+                    List<String> changed = new ArrayList<>();
                     if (clearRequested) { values.clear(); changed.add(null); }
                     for (String k : removals) { if (values.remove(k) != null) changed.add(k); }
                     for (Map.Entry<String, Object> e : pending.entrySet()) {
