@@ -139,7 +139,7 @@ public final class RamblerDirectAsrEngine {
                 candidate = new AudioRecord(
                         MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRateHz,
                         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                        Math.max(minBuf * 2, sampleRateHz / 2));
+                        computeRecorderBufferBytes(minBuf, sampleRateHz));
             } catch (SecurityException sec) {
                 throw new IOException("RECORD_AUDIO permission denied.", sec);
             } catch (IllegalArgumentException argErr) {
@@ -179,6 +179,12 @@ public final class RamblerDirectAsrEngine {
         private static void releaseQuietly(AudioRecord r) {
             try { r.release(); } catch (Throwable ignored) {}
         }
+    }
+
+    static int computeRecorderBufferBytes(int minBufBytes, int sampleRateHz) {
+        int safeRate = Math.max(16_000, sampleRateHz);
+        int doubledMin = Math.max(0, minBufBytes) * 2;
+        return Math.max(doubledMin, safeRate * 4);
     }
 
     private static final AudioRecorderFactory DEFAULT_RECORDER_FACTORY = AndroidAudioRecorder::new;

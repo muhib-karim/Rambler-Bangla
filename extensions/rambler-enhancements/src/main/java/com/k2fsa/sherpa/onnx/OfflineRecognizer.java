@@ -13,41 +13,82 @@ public final class OfflineRecognizer {
 
     public OfflineRecognizer(AssetManager assetManager, OfflineRecognizerConfig config) {
         this.config = config == null ? new OfflineRecognizerConfig() : config;
-        this.ptr = assetManager != null
+        long created = assetManager != null
                 ? newFromAsset(assetManager, this.config)
                 : newFromFile(this.config);
+        this.ptr = requireCreatedPtr(created);
     }
 
     public OfflineRecognizer(OfflineRecognizerConfig config) {
         this(null, config);
     }
 
+    private OfflineRecognizer(OfflineRecognizerConfig config, long rawPtr) {
+        this.config = config == null ? new OfflineRecognizerConfig() : config;
+        this.ptr = rawPtr;
+    }
+
+    public static OfflineRecognizer createUninitializedForTesting() {
+        return new OfflineRecognizer(new OfflineRecognizerConfig(), 0L);
+    }
+
+    public static long requireCreatedPtr(long ptr) {
+        if (ptr == 0L) {
+            throw new IllegalStateException("Failed to initialize sherpa-onnx OfflineRecognizer");
+        }
+        return ptr;
+    }
+
+    private synchronized long requirePtr() {
+        if (ptr == 0L) {
+            throw new IllegalStateException("OfflineRecognizer is not initialized or has been released");
+        }
+        return ptr;
+    }
+
     public OfflineRecognizerConfig getConfig() { return config; }
 
-    public OfflineStream createStream() {
-        return new OfflineStream(createStream(ptr));
+    public synchronized OfflineStream createStream() {
+        long streamPtr = createStream(requirePtr());
+        if (streamPtr == 0L) {
+            throw new IllegalStateException("Failed to create sherpa-onnx OfflineStream");
+        }
+        return new OfflineStream(streamPtr);
     }
 
-    public OfflineStream createStream(String hotwords) {
-        return new OfflineStream(createStreamWithHotwords(ptr, hotwords == null ? "" : hotwords));
+    public synchronized OfflineStream createStream(String hotwords) {
+        long streamPtr = createStreamWithHotwords(requirePtr(), hotwords == null ? "" : hotwords);
+        if (streamPtr == 0L) {
+            throw new IllegalStateException("Failed to create sherpa-onnx OfflineStream with hotwords");
+        }
+        return new OfflineStream(streamPtr);
     }
 
-    public OfflineRecognizerResult getResult(OfflineStream stream) {
+    public synchronized OfflineRecognizerResult getResult(OfflineStream stream) {
+        requirePtr();
+        if (stream == null || stream.getPtr() == 0L) {
+            throw new IllegalStateException("OfflineStream is null or has been released");
+        }
         return getResult(stream.getPtr());
     }
 
-    public void decode(OfflineStream stream) {
-        decode(ptr, stream.getPtr());
+    public synchronized void decode(OfflineStream stream) {
+        long p = requirePtr();
+        if (stream == null || stream.getPtr() == 0L) {
+            throw new IllegalStateException("OfflineStream is null or has been released");
+        }
+        decode(p, stream.getPtr());
     }
 
-    public void setConfig(OfflineRecognizerConfig config) {
-        setConfig(ptr, config);
+    public synchronized void setConfig(OfflineRecognizerConfig config) {
+        setConfig(requirePtr(), config == null ? new OfflineRecognizerConfig() : config);
     }
 
     public synchronized void release() {
         if (ptr != 0L) {
-            delete(ptr);
+            long p = ptr;
             ptr = 0L;
+            delete(p);
         }
     }
 

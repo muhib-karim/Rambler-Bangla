@@ -27,9 +27,11 @@ import java.io.BufferedReader;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -108,7 +110,12 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             throw new IllegalArgumentException("Model pack directory is unavailable.");
         }
         int threads = resolvePerformanceThreads();
-        OfflineModelConfig mc = buildModelConfig(pack, packDir, threads, languageCode);
+        OfflineModelConfig mc;
+        try {
+            mc = buildModelConfig(pack, packDir, threads, languageCode);
+        } catch (FileNotFoundException missing) {
+            throw new IllegalStateException(missing.getMessage(), missing);
+        }
         OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
         rc.setFeatConfig(new FeatureConfig(SAMPLE_RATE, 80, 0.0f));
         rc.setModelConfig(mc);
@@ -137,7 +144,7 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             RamblerDirectAsrModelManager.ModelPackDescriptor pack,
             File dir,
             int threads,
-            String languageCode) {
+            String languageCode) throws FileNotFoundException {
         OfflineModelConfig mc = new OfflineModelConfig();
         mc.setNumThreads(threads);
         mc.setProvider("cpu");
@@ -147,22 +154,22 @@ public final class RamblerSherpaAsrEngine implements Closeable {
 
         switch (pack.engineType) {
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_CTC -> {
-                mc.getNemo().setModel(new File(dir, "model.int8.onnx").getAbsolutePath());
-                mc.setTokens(new File(dir, "tokens.txt").getAbsolutePath());
+                mc.getNemo().setModel(resolveFirstExisting(dir, "model.int8.onnx"));
+                mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_TRANSDUCER -> {
-                mc.getTransducer().setEncoder(new File(dir, "encoder.int8.onnx").getAbsolutePath());
-                mc.getTransducer().setDecoder(new File(dir, "decoder.int8.onnx").getAbsolutePath());
-                mc.getTransducer().setJoiner(new File(dir, "joiner.int8.onnx").getAbsolutePath());
+                mc.getTransducer().setEncoder(resolveFirstExisting(dir, "encoder.int8.onnx"));
+                mc.getTransducer().setDecoder(resolveFirstExisting(dir, "decoder.int8.onnx"));
+                mc.getTransducer().setJoiner(resolveFirstExisting(dir, "joiner.int8.onnx"));
                 mc.setModelType("nemo_transducer");
-                mc.setTokens(new File(dir, "tokens.txt").getAbsolutePath());
+                mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_SENSEVOICE -> {
                 OfflineSenseVoiceModelConfig sv = mc.getSenseVoice();
-                sv.setModel(new File(dir, "model.int8.onnx").getAbsolutePath());
-                sv.setLanguage(whisperLang.isEmpty() ? "auto" : whisperLang);
+                sv.setModel(resolveFirstExisting(dir, "model.int8.onnx"));
+                sv.setLanguage(clampSenseVoiceLanguage(whisperLang));
                 sv.setUseInverseTextNormalization(true);
-                mc.setTokens(new File(dir, "tokens.txt").getAbsolutePath());
+                mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_WHISPER,
                  RamblerDirectAsrModelManager.ENGINE_SHERPA_ONNX_WHISPER_BN -> {
@@ -176,6 +183,16 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             default -> throw new IllegalArgumentException("Unsupported sherpa engine type: " + pack.engineType);
         }
         return mc;
+    }
+
+    static String clampSenseVoiceLanguage(String rawLang) {
+        if (rawLang == null) return "auto";
+        String clean = rawLang.trim().toLowerCase(Locale.US);
+        if (clean.isEmpty() || "auto".equals(clean)) return "auto";
+        if ("en".equals(clean) || clean.startsWith("en-") || clean.startsWith("en_")) return "en";
+        if ("zh".equals(clean) || clean.startsWith("zh-") || clean.startsWith("zh_")) return "zh";
+        if ("yue".equals(clean) || "ja".equals(clean) || "ko".equals(clean)) return clean;
+        return "auto";
     }
 
     public synchronized String transcribePcm16(short[] pcm16, int count, boolean useVadSegmentation) {
@@ -246,14 +263,20 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         return t.isEmpty() ? "" : Normalizer.normalize(t, Normalizer.Form.NFC);
     }
 
-    private static String resolveFirstExisting(File dir, String... candidates) {
+    static String resolveFirstExisting(File dir, String... candidates) throws FileNotFoundException {
+        if (dir == null || candidates == null || candidates.length == 0) {
+            throw new FileNotFoundException("Model directory or candidate list is empty.");
+        }
         for (String name : candidates) {
+            if (name == null || name.trim().isEmpty()) continue;
             File f = new File(dir, name);
             if (f.isFile() && f.length() > 0L) {
                 return f.getAbsolutePath();
             }
         }
-        return new File(dir, candidates[0]).getAbsolutePath();
+        throw new FileNotFoundException(
+                "Missing required ASR model file in " + dir.getAbsolutePath()
+                        + "; expected one of " + Arrays.toString(candidates));
     }
 
     @Override

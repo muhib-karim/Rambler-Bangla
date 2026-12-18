@@ -291,12 +291,9 @@ public final class HexOfflineSettings {
 
     public static String displayEngineName(String engine) {
         return switch (normalizeEngine(engine)) {
-            case ENGINE_SHOBDO_BANGLA -> "Shobdo Bangla (On-device)";
-            case ENGINE_PARAKEET_TDT -> "Parakeet TDT v2 (English)";
-            case ENGINE_SENSEVOICE -> "SenseVoice (Multilingual)";
-            case ENGINE_WHISPER_TINY -> "Whisper Tiny (99 langs)";
-            case ENGINE_WHISPER_BASE -> "Whisper Base (99 langs)";
-            default -> "Auto (Shobdo + Humming + Hex)";
+            case ENGINE_SHOBDO_BANGLA -> "Shobdo Ear FC22 (Bangla + Banglish)";
+            case ENGINE_WHISPER_TINY -> "Whisper Tiny (English & 99 langs)";
+            default -> "Auto (Shobdo Bangla + Whisper)";
         };
     }
 
@@ -325,10 +322,7 @@ public final class HexOfflineSettings {
         if (raw == null) return ENGINE_AUTO;
         return switch (raw.trim().toLowerCase(Locale.US)) {
             case ENGINE_SHOBDO_BANGLA -> ENGINE_SHOBDO_BANGLA;
-            case ENGINE_PARAKEET_TDT -> ENGINE_PARAKEET_TDT;
-            case ENGINE_SENSEVOICE -> ENGINE_SENSEVOICE;
-            case ENGINE_WHISPER_TINY -> ENGINE_WHISPER_TINY;
-            case ENGINE_WHISPER_BASE -> ENGINE_WHISPER_BASE;
+            case ENGINE_WHISPER_TINY, ENGINE_WHISPER_BASE -> ENGINE_WHISPER_TINY;
             default -> ENGINE_AUTO;
         };
     }

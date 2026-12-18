@@ -200,10 +200,15 @@ public final class RamblerShobdoEarEngine implements Closeable {
             }
         }
 
-        int keep = Math.max(rawFrames / 8, 1);
+        int keep = computeExpectedOutputSteps(rawFrames);
         int used = Math.min(keep, lpRows.size());
         float[][] trimmed = lpRows.subList(0, used).toArray(new float[0][]);
         return ctcPrefixBeamDecode(trimmed, pieces, beamSizeDefault, blankId);
+    }
+
+    static int computeExpectedOutputSteps(int rawFrames) {
+        if (rawFrames <= 0) return 0;
+        return Math.max((rawFrames + 7) / 8, 1);
     }
 
     @Override

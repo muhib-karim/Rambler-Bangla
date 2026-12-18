@@ -64,7 +64,9 @@ public final class RamblerDynamicConfig {
             AP_DESCRIPTOR_BUILDER_FACTORY_METHOD = "c", AP_BUILDER_BASE_CLASS = "mtm",
             AP_BUILDER_CONCRETE_CLASS = "mtm", AP_BUILDER_TOKEN_METHOD = "l",
             AP_BUILDER_RUNNABLE_METHOD = "q", AP_BUILDER_BUILD_METHOD = "a",
-            AP_BUILDER_ICON_FIELD = "c", AP_BUILDER_LABEL_FIELD = "d";
+            AP_BUILDER_ICON_FIELD = "c", AP_BUILDER_LABEL_FIELD = "d",
+            AP_TO_BUILDER_METHOD = "d", AP_BUILDER_ICON_RES_METHOD = "i",
+            AP_BUILDER_PRESS_KEY_METHOD = "p";
 
     // Spacebar long-press -> Rambler trigger bindings
     public static String SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "g",
@@ -119,14 +121,17 @@ public final class RamblerDynamicConfig {
             OFFLINE_EVENT_KEYDATA_FIELD = "b",
             OFFLINE_KEYDATA_CODE_FIELD = "c";
 
-    // 3-Way VoiceSettingsFragment & SelectorWithWidgetPreference bindings
+    // 3-Way VoiceSettingsFragment, SelectorWithWidgetPreference & VoiceIconAccessPointProviderModule bindings
     public static String PREF_FRAG_FIND_PREFERENCE_METHOD = "d",
             PREF_SET_SUMMARY_METHOD = "n",
             PREF_SET_ENABLED_METHOD = "L",
             PREF_FRAGMENT_FIELD = "t",
             SELECTOR_LISTENER_FIELD = "c",
             SELECTOR_EXTRA_CLICK_METHOD = "an",
-            TWO_STATE_SET_CHECKED_METHOD = "k";
+            TWO_STATE_SET_CHECKED_METHOD = "k",
+            VOICE_ICON_REFRESH_METHOD = "a",
+            VOICE_ICON_CONTEXT_FIELD = "b",
+            VOICE_ICON_STATE_FIELD = "d";
 
     private RamblerDynamicConfig() {}
 }

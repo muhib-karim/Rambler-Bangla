@@ -18,6 +18,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Extracts USTAR/GNU {@code .tar.bz2} model archives safely with zip-slip validation, byte
@@ -25,8 +26,13 @@ import java.util.Set;
  * weights and sample test clips inside sherpa-onnx release archives).
  */
 public final class RamblerTarBz2Extractor {
+    public interface ExtractProgressListener {
+        void onExtractProgress(long extractedBytes, String currentEntryName);
+    }
+
     private static final int TAR_BLOCK = 512;
     private static final int MAX_ENTRIES = 2048;
+    private static final long PROGRESS_EMIT_INTERVAL_BYTES = 128L * 1024L;
 
     private RamblerTarBz2Extractor() {}
 
@@ -44,11 +50,24 @@ public final class RamblerTarBz2Extractor {
             Set<String> allowedRelPaths,
             boolean stripTopDir,
             long maxExtractedBytes) throws IOException {
+        extract(tarBz2File, destDir, allowedRelPaths, stripTopDir, maxExtractedBytes, null, null);
+    }
+
+    public static void extract(
+            File tarBz2File,
+            File destDir,
+            Set<String> allowedRelPaths,
+            boolean stripTopDir,
+            long maxExtractedBytes,
+            AtomicBoolean cancelFlag,
+            ExtractProgressListener progressListener) throws IOException {
         if (tarBz2File == null || destDir == null) {
             throw new IOException("Invalid tar.bz2 extraction target.");
         }
+        checkCancelled(cancelFlag);
         String destCanonical = destDir.getCanonicalPath();
         long totalExtracted = 0L;
+        long lastReportedBytes = 0L;
         int entryCount = 0;
         byte[] hdr = new byte[TAR_BLOCK];
         byte[] ioBuf = new byte[32 * 1024];
@@ -58,6 +77,7 @@ public final class RamblerTarBz2Extractor {
              BZip2InputStream bz = new BZip2InputStream(raw, false)) {
 
             while (true) {
+                checkCancelled(cancelFlag);
                 int r = readFully(bz, hdr, TAR_BLOCK);
                 if (r == 0 || isAllZero(hdr)) {
                     break;
@@ -77,14 +97,14 @@ public final class RamblerTarBz2Extractor {
 
                 if (typeFlag == 'L') {
                     // GNU long filename metadata block
-                    pendingLongName = readMetaString(bz, size, ioBuf);
-                    skipPadding(bz, size);
+                    pendingLongName = readMetaString(bz, size, ioBuf, cancelFlag);
+                    skipPadding(bz, size, cancelFlag);
                     continue;
                 }
                 if (typeFlag == 'x' || typeFlag == 'g') {
                     // PAX header — advance cleanly without misinterpreting metadata as payload
-                    skipFully(bz, size);
-                    skipPadding(bz, size);
+                    skipFully(bz, size, cancelFlag);
+                    skipPadding(bz, size, cancelFlag);
                     continue;
                 }
 
@@ -94,8 +114,8 @@ public final class RamblerTarBz2Extractor {
                 boolean isDir = typeFlag == '5' || rawName.endsWith("/");
                 boolean isRegularFile = typeFlag == 0 || typeFlag == '0' || typeFlag == '7';
                 if (!isRegularFile || isDir) {
-                    skipFully(bz, size);
-                    skipPadding(bz, size);
+                    skipFully(bz, size, cancelFlag);
+                    skipPadding(bz, size, cancelFlag);
                     continue;
                 }
 
@@ -111,8 +131,8 @@ public final class RamblerTarBz2Extractor {
                 boolean keep = allowedRelPaths == null || allowedRelPaths.isEmpty()
                         || matchesAllowed(cleanName, allowedRelPaths);
                 if (!keep || cleanName.isEmpty()) {
-                    skipFully(bz, size);
-                    skipPadding(bz, size);
+                    skipFully(bz, size, cancelFlag);
+                    skipPadding(bz, size, cancelFlag);
                     continue;
                 }
 
@@ -132,6 +152,7 @@ public final class RamblerTarBz2Extractor {
                 long remaining = size;
                 try (FileOutputStream fos = new FileOutputStream(outFile)) {
                     while (remaining > 0L) {
+                        checkCancelled(cancelFlag);
                         int want = (int) Math.min(ioBuf.length, remaining);
                         int got = bz.read(ioBuf, 0, want);
                         if (got < 0) {
@@ -140,11 +161,26 @@ public final class RamblerTarBz2Extractor {
                         fos.write(ioBuf, 0, got);
                         remaining -= got;
                         totalExtracted += got;
+                        if (progressListener != null
+                                && (totalExtracted - lastReportedBytes) >= PROGRESS_EMIT_INTERVAL_BYTES) {
+                            lastReportedBytes = totalExtracted;
+                            progressListener.onExtractProgress(totalExtracted, cleanName);
+                        }
                     }
                     fos.flush();
                 }
-                skipPadding(bz, size);
+                if (progressListener != null) {
+                    lastReportedBytes = totalExtracted;
+                    progressListener.onExtractProgress(totalExtracted, cleanName);
+                }
+                skipPadding(bz, size, cancelFlag);
             }
+        }
+    }
+
+    private static void checkCancelled(AtomicBoolean cancelFlag) throws IOException {
+        if (cancelFlag != null && cancelFlag.get()) {
+            throw new IOException("Cancelled");
         }
     }
 
@@ -155,14 +191,16 @@ public final class RamblerTarBz2Extractor {
         return allowed.contains(base);
     }
 
-    private static String readMetaString(InputStream in, long size, byte[] buf) throws IOException {
+    private static String readMetaString(
+            InputStream in, long size, byte[] buf, AtomicBoolean cancelFlag) throws IOException {
         if (size <= 0L || size > 16_384L) {
-            skipFully(in, size);
+            skipFully(in, size, cancelFlag);
             return null;
         }
         ByteArrayOutputStream baos = new ByteArrayOutputStream((int) size);
         long rem = size;
         while (rem > 0L) {
+            checkCancelled(cancelFlag);
             int n = in.read(buf, 0, (int) Math.min(buf.length, rem));
             if (n < 0) throw new IOException("Unexpected EOF in GNU long name entry.");
             baos.write(buf, 0, n);
@@ -174,17 +212,18 @@ public final class RamblerTarBz2Extractor {
         return new String(raw, 0, len, StandardCharsets.UTF_8);
     }
 
-    private static void skipPadding(InputStream in, long size) throws IOException {
+    private static void skipPadding(InputStream in, long size, AtomicBoolean cancelFlag) throws IOException {
         long mod = size % TAR_BLOCK;
         if (mod > 0L) {
-            skipFully(in, TAR_BLOCK - mod);
+            skipFully(in, TAR_BLOCK - mod, cancelFlag);
         }
     }
 
-    private static void skipFully(InputStream in, long bytes) throws IOException {
+    private static void skipFully(InputStream in, long bytes, AtomicBoolean cancelFlag) throws IOException {
         long rem = bytes;
         byte[] scratch = new byte[4096];
         while (rem > 0L) {
+            checkCancelled(cancelFlag);
             int got = in.read(scratch, 0, (int) Math.min(scratch.length, rem));
             if (got < 0) throw new IOException("Unexpected EOF while skipping tar bytes.");
             rem -= got;

@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Tests {@link RamblerTarBz2Extractor} streaming USTAR extraction / security boundaries and
@@ -116,10 +118,51 @@ public final class RamblerTarBz2AndCatalogTest {
     }
 
     @Test
+    public void tarBz2ExtractorAbortsOnCancelFlagAndEmitsProgress() throws Exception {
+        File archive = tmp.newFile("cancel-pack.tar.bz2");
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        byte[] payload = new byte[160 * 1024];
+        Arrays.fill(payload, (byte) 0x42);
+        entries.put("pack/model.int8.onnx", payload);
+        entries.put("pack/tokens.txt", "0 <blk>\n".getBytes(StandardCharsets.UTF_8));
+        writeTarBz2(archive, entries);
+
+        File okDest = tmp.newFolder("ok-progress");
+        AtomicInteger progressEvents = new AtomicInteger(0);
+        RamblerTarBz2Extractor.extract(
+                archive, okDest, null, true, 1024L * 1024L, new AtomicBoolean(false),
+                (extractedBytes, entryName) -> progressEvents.incrementAndGet());
+        assertTrue(progressEvents.get() >= 1);
+        assertTrue(new File(okDest, "model.int8.onnx").isFile());
+
+        File cancelDest = tmp.newFolder("cancel-target");
+        AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        try {
+            RamblerTarBz2Extractor.extract(
+                    archive, cancelDest, null, true, 1024L * 1024L, cancelFlag,
+                    (extractedBytes, entryName) -> cancelFlag.set(true));
+            fail("Expected extraction to abort when cancelFlag becomes true");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Cancelled"));
+        }
+    }
+
+    @Test
     public void catalogPacksHaveValidAllowlistedUrlsSha256RamFitAndRouting() throws Exception {
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> packs =
                 RamblerOfflineModelCatalog.getOfflineVoicePacks();
-        assertEquals(9, packs.size());
+        assertEquals(3, packs.size());
+
+        List<RamblerDirectAsrModelManager.ModelPackDescriptor> visiblePacks =
+                RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
+        assertEquals(2, visiblePacks.size());
+        assertEquals(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, visiblePacks.get(0).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY, visiblePacks.get(1).id);
+
+        assertTrue(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_SILERO_VAD));
+        assertFalse(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR));
+        assertFalse(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_WHISPER_TINY));
+        assertNull(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_SHOBDO_SENSE));
 
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : packs) {
             assertTrue("Invalid pack id: " + p.id, RamblerDirectAsrModelManager.isValidPackId(p.id));
@@ -145,14 +188,22 @@ public final class RamblerTarBz2AndCatalogTest {
 
         assertEquals(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "bn").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST,
+        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "en").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_SENSEVOICE,
+        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "ja").id);
         assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "ar").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_BASE,
+        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+                RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_WHISPER_TINY, "bn").id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_WHISPER_BASE, "bn").id);
+        assertEquals(HexOfflineSettings.ENGINE_AUTO,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_PARAKEET_TDT));
+        assertEquals(HexOfflineSettings.ENGINE_AUTO,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_SENSEVOICE));
+        assertEquals(HexOfflineSettings.ENGINE_WHISPER_TINY,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_WHISPER_BASE));
 
         assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
 

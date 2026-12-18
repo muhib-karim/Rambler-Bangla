@@ -10,6 +10,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.res.Resources;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -22,6 +25,7 @@ import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -48,12 +52,230 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     private static final WeakHashMap<Object, Boolean> WRAPPED_DELEGATES = new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> POLISHED_ROOTS = new WeakHashMap<>();
     private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
+    private static final WeakHashMap<Object, RewrittenDefEntry> REWRITTEN_VOICE_DEFS = new WeakHashMap<>();
+    private static volatile WeakReference<Object> voiceIconModuleRef = new WeakReference<>(null);
     private static volatile Class<?> cachedEventClass;
     private static volatile Field cachedKeyDataArrayField;
     private static volatile Class<?> cachedKeyDataClass;
     private static volatile Field cachedKeyCodeField;
 
+    private static final class RewrittenDefEntry {
+        final int iconResId;
+        final Object rewrittenDef;
+
+        RewrittenDefEntry(int iconResId, Object rewrittenDef) {
+            this.iconResId = iconResId;
+            this.rewrittenDef = rewrittenDef;
+        }
+    }
+
     private RamblerOfflineVoiceSelectorRuntime() {}
+
+    /**
+     * Hooked at entry of {@code VoiceIconAccessPointProviderModule.b(int)} to retain a weak handle
+     * for live icon refreshes when switching modes.
+     */
+    public static void captureVoiceIconModule(Object module) {
+        if (module != null) {
+            voiceIconModuleRef = new WeakReference<>(module);
+        }
+    }
+
+    /**
+     * Hooked immediately after the non-null {@code AccessPointDef} guard inside
+     * {@code VoiceIconAccessPointProviderModule.b(int)}.
+     *
+     * <p>When Offline mode is active and the mic is in an active enabled state ({@code stateMask & 0x01}),
+     * returns a cloned descriptor with the crisp Hex mic drawable and {@code -10042} trigger.
+     * Stock {@code SparseArray} entries remain untouched so switching back to Rambler+ or Standard
+     * reverts immediately and losslessly.</p>
+     */
+    public static Object maybeRewriteVoiceAccessPoint(Object module, Object stockDef) {
+        if (module != null) {
+            voiceIconModuleRef = new WeakReference<>(module);
+        }
+        if (module == null || stockDef == null) {
+            return stockDef;
+        }
+        try {
+            Context ctx = extractVoiceIconContext(module);
+            int stateMask = extractVoiceIconState(module);
+            if (ctx == null || (stateMask & 0x01) == 0 || (stateMask & 0x1E) != 0) {
+                return stockDef;
+            }
+            if (!RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                return stockDef;
+            }
+            int iconId = resolveOfflineVoiceIconResId(ctx);
+            if (iconId == 0) {
+                return stockDef;
+            }
+            synchronized (REWRITTEN_VOICE_DEFS) {
+                RewrittenDefEntry cached = REWRITTEN_VOICE_DEFS.get(stockDef);
+                if (cached != null && cached.iconResId == iconId && cached.rewrittenDef != null) {
+                    return cached.rewrittenDef;
+                }
+            }
+            Object rewritten = buildRewrittenVoiceAccessPoint(stockDef, iconId);
+            if (rewritten != null) {
+                synchronized (REWRITTEN_VOICE_DEFS) {
+                    REWRITTEN_VOICE_DEFS.put(stockDef, new RewrittenDefEntry(iconId, rewritten));
+                }
+                return rewritten;
+            }
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to rewrite voice icon access point", err);
+        }
+        return stockDef;
+    }
+
+    /**
+     * Posts a live refresh on the main looper to re-publish Gboard's keyboard microphone icon
+     * whenever the user switches between Rambler+, Standard, and Offline modes.
+     */
+    public static void refreshVoiceMicIcon() {
+        Object module = voiceIconModuleRef.get();
+        if (module == null) return;
+        Runnable task = () -> {
+            Object current = voiceIconModuleRef.get();
+            if (current == null) return;
+            try {
+                Method refresh = findMethod(current.getClass(), RamblerDynamicConfig.VOICE_ICON_REFRESH_METHOD);
+                if (refresh != null && !Modifier.isStatic(refresh.getModifiers())
+                        && refresh.getReturnType() == void.class) {
+                    refresh.invoke(current);
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "Failed to refresh voice mic icon", err);
+            }
+        };
+        try {
+            new Handler(Looper.getMainLooper()).post(task);
+        } catch (Throwable err) {
+            task.run();
+        }
+    }
+
+    static int getRewrittenVoiceDefCacheSizeForTesting() {
+        synchronized (REWRITTEN_VOICE_DEFS) {
+            return REWRITTEN_VOICE_DEFS.size();
+        }
+    }
+
+    static void resetVoiceIconStateForTesting() {
+        voiceIconModuleRef = new WeakReference<>(null);
+        synchronized (REWRITTEN_VOICE_DEFS) {
+            REWRITTEN_VOICE_DEFS.clear();
+        }
+    }
+
+    private static Context extractVoiceIconContext(Object module) {
+        if (module == null) return null;
+        try {
+            Field configured = findField(module.getClass(), RamblerDynamicConfig.VOICE_ICON_CONTEXT_FIELD);
+            if (configured != null && !Modifier.isStatic(configured.getModifiers())
+                    && Context.class.isAssignableFrom(configured.getType())) {
+                Object val = configured.get(module);
+                return val instanceof Context c ? c : null;
+            }
+            Field singleCtxField = null;
+            for (Class<?> c = module.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && Context.class.isAssignableFrom(f.getType())) {
+                        if (singleCtxField != null) {
+                            return null;
+                        }
+                        singleCtxField = f;
+                    }
+                }
+            }
+            if (singleCtxField != null) {
+                singleCtxField.setAccessible(true);
+                Object val = singleCtxField.get(module);
+                return val instanceof Context c ? c : null;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int extractVoiceIconState(Object module) {
+        if (module == null) return 0;
+        try {
+            Field configured = findField(module.getClass(), RamblerDynamicConfig.VOICE_ICON_STATE_FIELD);
+            if (configured != null && !Modifier.isStatic(configured.getModifiers())
+                    && configured.getType() == int.class) {
+                return configured.getInt(module);
+            }
+            Field singleIntField = null;
+            for (Class<?> c = module.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                        if (singleIntField != null) {
+                            return 0;
+                        }
+                        singleIntField = f;
+                    }
+                }
+            }
+            if (singleIntField != null) {
+                singleIntField.setAccessible(true);
+                return singleIntField.getInt(module);
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    private static int resolveOfflineVoiceIconResId(Context ctx) {
+        if (ctx == null) return 0;
+        try {
+            Resources res = ctx.getResources();
+            String pkg = ctx.getPackageName();
+            if (res == null || pkg == null) return 0;
+            int id = res.getIdentifier("ic_voice_offline_hex_key", "drawable", pkg);
+            if (id == 0) {
+                id = res.getIdentifier("ic_voice_offline_hex", "drawable", pkg);
+            }
+            return id;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static Object buildRewrittenVoiceAccessPoint(Object stockDef, int iconId) throws Throwable {
+        Method toBuilder = findMethod(stockDef.getClass(), RamblerDynamicConfig.AP_TO_BUILDER_METHOD);
+        if (toBuilder == null || Modifier.isStatic(toBuilder.getModifiers())
+                || toBuilder.getReturnType() == void.class || toBuilder.getReturnType().isPrimitive()) {
+            return null;
+        }
+        Object builder = toBuilder.invoke(stockDef);
+        if (builder == null) return null;
+
+        Method setIcon = findMethod(builder.getClass(), RamblerDynamicConfig.AP_BUILDER_ICON_RES_METHOD, int.class);
+        if (setIcon == null || Modifier.isStatic(setIcon.getModifiers())) {
+            return null;
+        }
+        setIcon.invoke(builder, iconId);
+
+        Method setPressKey = findMethod(
+                builder.getClass(), RamblerDynamicConfig.AP_BUILDER_PRESS_KEY_METHOD, int.class, Object.class);
+        if (setPressKey == null || Modifier.isStatic(setPressKey.getModifiers())) {
+            return null;
+        }
+        setPressKey.invoke(builder, VOICE_KEYCODE_START, null);
+
+        Method build = findMethod(builder.getClass(), RamblerDynamicConfig.AP_BUILDER_BUILD_METHOD);
+        if (build == null || Modifier.isStatic(build.getModifiers())
+                || build.getReturnType() == void.class || build.getReturnType().isPrimitive()) {
+            return null;
+        }
+        return build.invoke(builder);
+    }
+
+    private static Context resolveRuntimeContext() {
+        Context ctx = RamblerFlagRuntime.resolveContext();
+        if (ctx != null) return ctx;
+        return extractVoiceIconContext(voiceIconModuleRef.get());
+    }
 
     /**
      * Hooked at {@code return-void} of {@code VoiceSettingsFragment.aJ()}.
@@ -79,12 +301,12 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static boolean maybeInterceptVoiceEvent(Object event) {
         if (event == null) return false;
         try {
-            Context ctx = RamblerFlagRuntime.resolveContext();
+            Context ctx = resolveRuntimeContext();
             if (ctx == null || !RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
                 return false;
             }
             int keyCode = extractFirstKeyCode(event);
-            return maybeInterceptVoiceKeyCode(keyCode);
+            return maybeInterceptVoiceKeyCodeWithContext(ctx, keyCode);
         } catch (Throwable err) {
             Log.w(TAG, "Offline voice event intercept failed", err);
             return false;
@@ -118,21 +340,34 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     /**
      * Intercepts Gboard's voice launch keycodes (-10042 / -10217) when Offline mode is selected.
      *
-     * @return {@code true} if Offline voice handled the trigger and stock voice IME should abort.
+     * <p>Privacy fail-closed: once Offline mode is active for these keycodes, always returns
+     * {@code true} even if {@link RamblerOfflineVoiceController#toggleOrStartFromMic(Context)}
+     * rejects the field (e.g., password/incognito) or throws, preventing cloud fallback.</p>
+     *
+     * @return {@code true} if Offline voice handled/blocked the trigger and stock voice IME must abort.
      */
     public static boolean maybeInterceptVoiceKeyCode(int keyCode) {
         if (keyCode != VOICE_KEYCODE_START && keyCode != VOICE_KEYCODE_AGENTIC) {
             return false;
         }
+        return maybeInterceptVoiceKeyCodeWithContext(resolveRuntimeContext(), keyCode);
+    }
+
+    private static boolean maybeInterceptVoiceKeyCodeWithContext(Context ctx, int keyCode) {
+        if (keyCode != VOICE_KEYCODE_START && keyCode != VOICE_KEYCODE_AGENTIC) {
+            return false;
+        }
+        boolean offlineActive = false;
         try {
-            Context ctx = RamblerFlagRuntime.resolveContext();
             if (ctx == null || !RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
                 return false;
             }
-            return RamblerOfflineVoiceController.toggleOrStartFromMic(ctx);
+            offlineActive = true;
+            RamblerOfflineVoiceController.toggleOrStartFromMic(ctx);
+            return true;
         } catch (Throwable err) {
             Log.w(TAG, "Offline voice keycode intercept failed", err);
-            return false;
+            return offlineActive;
         }
     }
 
@@ -215,6 +450,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, newMode);
         applyExclusiveCheckedState(jetson, traditional, offline, newMode);
         updateOfflineSummary(ctx, offline);
+        refreshVoiceMicIcon();
         RamblerVoiceTranslateRuntime.notifySettingsChanged();
         scheduleVoiceSettingsA11yPolish(fragment, uiCtx);
     }

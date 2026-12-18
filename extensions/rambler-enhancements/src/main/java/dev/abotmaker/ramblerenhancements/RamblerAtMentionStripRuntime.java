@@ -375,6 +375,7 @@ public final class RamblerAtMentionStripRuntime {
             resetStripCaseOnSessionBoundary();
         } catch (Throwable ignored) {
         } finally {
+            RamblerOfflineVoiceController.cancelActive();
             RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
             RamblerVoiceOrbRuntime.onInputWindowHidden();

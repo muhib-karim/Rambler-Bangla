@@ -256,10 +256,14 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
-        if (AT_MENTION_SUGGESTIONS in selected) {
+        val inputViewLifecycleHooked = if (AT_MENTION_SUGGESTIONS in selected) {
             state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
+            true
         } else if (needsInputViewLifecycleHooks(selected)) {
             installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
+            true
+        } else {
+            false
         }
 
         if (selected.any { it in ROW_SWIPE_TOUCH_FEATURES }) {
@@ -292,6 +296,9 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 }
         }
 
+        if (!inputViewLifecycleHooked) {
+            installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
+        }
         val offline = state.offlineVoiceTargets
             ?: RamblerDynamicResolver.resolveOfflineVoiceTargets(this).also { state.offlineVoiceTargets = it }
         installOfflineVoiceAndTranslateHooks(this, offline)
@@ -1137,9 +1144,15 @@ internal fun installPerAppAutocorrectHooks(targets: PerAppAutocorrectTargets) {
     )
 }
 
-internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext, targets: OfflineVoiceTargets) {
+internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext, targets: OfflineVoiceTargets) =
+    installOfflineVoiceAndTranslateHooks(context::mutableClassDefBy, targets)
+
+internal fun installOfflineVoiceAndTranslateHooks(
+    mutableClassDefBy: (String) -> MutableClass,
+    targets: OfflineVoiceTargets,
+) {
     targets.voiceSettingsInitMethod?.let { initMethod ->
-        val owner = context.mutableClassDefBy(initMethod.definingClass)
+        val owner = mutableClassDefBy(initMethod.definingClass)
         val helper = "morpheRamblerStockVoiceSettingsInit"
         if (owner.methods.none { it.name == helper }) {
             owner.wrapMethodWithHelper(
@@ -1153,7 +1166,7 @@ internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext,
         }
     }
     targets.voiceInputEventMethod?.let { evMethod ->
-        val owner = context.mutableClassDefBy(evMethod.definingClass)
+        val owner = mutableClassDefBy(evMethod.definingClass)
         val helper = "morpheRamblerStockOfflineVoiceEvent"
         if (owner.methods.none { it.name == helper }) {
             val evType = evMethod.paramTypeList.single()
@@ -1174,7 +1187,7 @@ internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext,
         }
     }
     targets.agenticEventMethod?.let { agMethod ->
-        val owner = context.mutableClassDefBy(agMethod.definingClass)
+        val owner = mutableClassDefBy(agMethod.definingClass)
         val helper = "morpheRamblerStockOfflineAgenticEvent"
         if (owner.methods.none { it.name == helper }) {
             val evType = agMethod.paramTypeList.single()
@@ -1208,6 +1221,34 @@ internal fun installOfflineVoiceAndTranslateHooks(context: BytecodePatchContext,
                     return-void
                 """,
             )
+        }
+    }
+    targets.voiceIconUpdateMethod?.let { iconMethod ->
+        val impl = iconMethod.implementation
+        val ifEqzIndex = targets.voiceIconUpdateIfEqzIndex
+        val defReg = targets.voiceIconUpdateDefReg
+        if (impl != null && ifEqzIndex >= 0 && ifEqzIndex < impl.instructions.size &&
+            !iconMethod.hasMethodCall(OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE, "maybeRewriteVoiceAccessPoint")
+        ) {
+            val p0Reg = impl.registerCount - 1 - iconMethod.paramWordCount
+            if (p0Reg in 0..15 && defReg in 0..15 && defReg != p0Reg) {
+                val apDescriptorType = targets.voiceIconDescriptorType
+                // Patch higher index first so index 0 insertion does not shift ifEqzIndex.
+                iconMethod.addInstructions(
+                    ifEqzIndex + 1,
+                    """
+                    invoke-static {p0, v$defReg}, $OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE->maybeRewriteVoiceAccessPoint(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v$defReg
+                    check-cast v$defReg, $apDescriptorType
+                    """.trimIndent(),
+                )
+                if (!iconMethod.hasMethodCall(OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE, "captureVoiceIconModule")) {
+                    iconMethod.addInstructions(
+                        0,
+                        "invoke-static/range {p0 .. p0}, $OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE->captureVoiceIconModule(Ljava/lang/Object;)V",
+                    )
+                }
+            }
         }
     }
 }
@@ -1356,15 +1397,18 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "AP_ORDER_HELPER_CATALOG_FIELD" to (ap?.orderHelperCatalogField ?: "c"),
         "AP_IMMUTABLE_SET_CLASS" to (ap?.immutableSetClass ?: "wpa"),
         "AP_IMMUTABLE_SET_COPY_METHOD" to (ap?.immutableSetCopyMethod ?: "n"),
-        "AP_DESCRIPTOR_CLASS" to (ap?.descriptorClass ?: "mtr"),
+        "AP_DESCRIPTOR_CLASS" to (ap?.descriptorClass ?: offline?.apDescriptorClass ?: "mtr"),
         "AP_DESCRIPTOR_BUILDER_FACTORY_METHOD" to (ap?.descriptorBuilderFactoryMethod ?: "c"),
-        "AP_BUILDER_BASE_CLASS" to (ap?.builderBaseClass ?: "mtm"),
-        "AP_BUILDER_CONCRETE_CLASS" to (ap?.builderConcreteClass ?: "mtm"),
+        "AP_BUILDER_BASE_CLASS" to (ap?.builderBaseClass ?: offline?.apBuilderClass ?: "mtm"),
+        "AP_BUILDER_CONCRETE_CLASS" to (ap?.builderConcreteClass ?: offline?.apBuilderClass ?: "mtm"),
         "AP_BUILDER_TOKEN_METHOD" to (ap?.builderTokenMethod ?: "l"),
         "AP_BUILDER_RUNNABLE_METHOD" to (ap?.builderRunnableMethod ?: "q"),
-        "AP_BUILDER_BUILD_METHOD" to (ap?.builderBuildMethod ?: "a"),
+        "AP_BUILDER_BUILD_METHOD" to (ap?.builderBuildMethod ?: offline?.apBuilderBuildMethod ?: "a"),
         "AP_BUILDER_ICON_FIELD" to (ap?.builderIconField ?: "c"),
         "AP_BUILDER_LABEL_FIELD" to (ap?.builderLabelField ?: "d"),
+        "AP_TO_BUILDER_METHOD" to (offline?.apToBuilderMethodName ?: "d"),
+        "AP_BUILDER_ICON_RES_METHOD" to (offline?.apBuilderIconResMethodName ?: "i"),
+        "AP_BUILDER_PRESS_KEY_METHOD" to (offline?.apBuilderPressKeyMethodName ?: "p"),
         "SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD" to (sp?.eventGetKeyDataMethod ?: "g"),
         "SPACEBAR_LP_EVENT_ACTION_FIELD" to (sp?.eventActionField ?: "a"),
         "SPACEBAR_LP_KEYDATA_CODE_FIELD" to (sp?.keyDataCodeField ?: "c"),
@@ -1430,6 +1474,9 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "SELECTOR_LISTENER_FIELD" to (offline?.selectorListenerField ?: "c"),
         "SELECTOR_EXTRA_CLICK_METHOD" to (offline?.selectorExtraClickMethod ?: "an"),
         "TWO_STATE_SET_CHECKED_METHOD" to (offline?.twoStateSetCheckedMethod ?: "k"),
+        "VOICE_ICON_REFRESH_METHOD" to (offline?.voiceIconRefreshMethodName ?: "a"),
+        "VOICE_ICON_CONTEXT_FIELD" to (offline?.voiceIconContextFieldName ?: "b"),
+        "VOICE_ICON_STATE_FIELD" to (offline?.voiceIconStateFieldName ?: "d"),
     )
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())
@@ -1712,14 +1759,23 @@ private val OFFLINE_NATIVE_ASSET_NAMES = listOf(
 internal const val OFFLINE_INFERENCE_SERVICE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerOfflineInferenceService"
 internal const val OFFLINE_INFERENCE_PROCESS = ":offline_voice"
 
+private val RAMBLER_VOICE_DRAWABLE_NAMES = listOf(
+    "ic_voice_offline_hex.xml",
+    "ic_voice_offline_hex_key_vector.xml",
+    "ic_voice_offline_hex_key.xml",
+)
+
 context(context: ResourcePatchContext)
 private fun copyRamblerVoiceDrawableAssets() = with(context) {
-    val resourcePath = "rambler-bangla/voice/drawable/ic_voice_offline_hex.xml"
-    val bytes = object {}.javaClass.classLoader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
-        ?: failPatch("Missing Rambler voice drawable resource: $resourcePath")
-    this["res/drawable/ic_voice_offline_hex.xml", false].apply {
-        parentFile?.mkdirs()
-        writeBytes(bytes)
+    val loader = object {}.javaClass.classLoader
+    for (name in RAMBLER_VOICE_DRAWABLE_NAMES) {
+        val resourcePath = "rambler-bangla/voice/drawable/$name"
+        val bytes = loader.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+            ?: failPatch("Missing Rambler voice drawable resource: $resourcePath")
+        this["res/drawable/$name", false].apply {
+            parentFile?.mkdirs()
+            writeBytes(bytes)
+        }
     }
 }
 
