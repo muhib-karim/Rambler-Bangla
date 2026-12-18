@@ -36,6 +36,7 @@ public final class HexOfflineSettings {
 
     public static final String HEDGE_CONSERVATIVE = "conservative";
     public static final String HEDGE_AGGRESSIVE = "aggressive";
+    public static final String LANG_AUTO = "auto";
 
     public static final String ENGINE_AUTO = "auto";
     public static final String ENGINE_SHOBDO_BANGLA = "shobdo_bangla";

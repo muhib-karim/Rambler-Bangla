@@ -318,7 +318,7 @@ public final class HexInlineMenuView {
     }
 
     private static boolean isEnginePackInstalled(Context ctx, String engineId) {
-        RamblerDirectAsrModelManager.ModelPackDescriptor pack = switch (engineId) {
+        String packId = switch (engineId) {
             case HexOfflineSettings.ENGINE_SHOBDO_BANGLA -> RamblerOfflineModelCatalog.PACK_SHOBDO_EAR;
             case HexOfflineSettings.ENGINE_ZIPFORMER_BN -> RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN;
             case HexOfflineSettings.ENGINE_PARAKEET_TDT -> RamblerOfflineModelCatalog.PACK_PARAKEET_FAST;
@@ -327,6 +327,8 @@ public final class HexInlineMenuView {
             case HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL -> RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL;
             default -> null;
         };
+        RamblerDirectAsrModelManager.ModelPackDescriptor pack =
+                packId == null ? null : RamblerOfflineModelCatalog.findPack(packId);
         return pack != null && RamblerDirectAsrModelManager.isPackInstalled(ctx, pack);
     }
 

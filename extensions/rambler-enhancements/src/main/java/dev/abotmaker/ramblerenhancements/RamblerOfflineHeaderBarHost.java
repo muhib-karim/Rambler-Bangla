@@ -911,7 +911,11 @@ public final class RamblerOfflineHeaderBarHost {
         int maxEdge = holderW > 0 ? Math.max(dp(ctx, 40), holderW / 3) : dp(ctx, 64);
         int defaultEdge = dp(ctx, 48);
         int pad = dp(ctx, 4);
-        boolean isRtl = headerHolder.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        boolean isRtl = headerHolder.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                || (!headerHolder.isLayoutDirectionResolved()
+                        && ctx != null
+                        && ctx.getResources().getConfiguration().getLayoutDirection()
+                                == View.LAYOUT_DIRECTION_RTL);
 
         int leftInset = pad;
         int rightInset = pad;

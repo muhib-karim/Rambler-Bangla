@@ -886,7 +886,7 @@ public final class RamblerBackupManager {
             item.put("contradictions", rule.contradictions);
             item.put("promoted", rule.promoted);
             item.put("enabled", rule.enabled);
-            item.put("updatedAtMs", rule.updatedAtMs);
+            item.put("updatedAtMs", rule.updatedMs);
             fixesArr.put(item);
         }
         out.put("learnedFixes", fixesArr);
@@ -954,7 +954,8 @@ public final class RamblerBackupManager {
                             Math.max(0, item.optInt("contradictions", 0)),
                             item.optBoolean("promoted", false),
                             item.optBoolean("enabled", true),
-                            Math.max(0L, item.optLong("updatedAtMs", System.currentTimeMillis()))));
+                            Math.max(0L, item.optLong("updatedAtMs",
+                                    item.optLong("updatedMs", System.currentTimeMillis())))));
                 }
                 HexLearnedFixesStore.replaceAll(context, importedFixes);
             }

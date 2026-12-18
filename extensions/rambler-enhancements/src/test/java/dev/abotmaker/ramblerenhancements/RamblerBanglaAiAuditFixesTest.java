@@ -463,14 +463,15 @@ public final class RamblerBanglaAiAuditFixesTest {
 
         // Trailing partial word in >=128-char after must snap backward cleanly
         StringBuilder longAfter = new StringBuilder("নতুন খবর ");
-        while (longAfter.length() < 120) {
+        while (longAfter.length() + 5 <= 121) {
             longAfter.append("ভালো ");
         }
         while (longAfter.length() < 121) {
             longAfter.append(' ');
         }
         longAfter.append("বাংলাদে");
-        String afterCut = longAfter.substring(0, 128);
+        String afterCut = longAfter.toString();
+        assertEquals(128, afterCut.length());
         assertTrue(afterCut.endsWith("বাংলাদে"));
         RamblerBanglaAiSheet.TargetTextSnapshot snappedTrail =
                 RamblerBanglaAiSheet.extractSentenceAroundCursor("আজকের ", afterCut);
@@ -765,12 +766,13 @@ public final class RamblerBanglaAiAuditFixesTest {
         assertTrue(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(
                 ime, new FakeEvent(new FakeKeyData(
                         RamblerAtMentionStripRuntime.KEYCODE_SELECT_TEXT_CANDIDATE, midWordCand))));
-        assertEquals("আমি বাংলাদেশ যাবে", ic.before);
-        assertEquals("", ic.after);
+        assertEquals("আমি বাংলাদেশ", ic.before);
+        assertEquals(" যাবে", ic.after);
         assertEquals(2, ic.lastDeletedLeft);
-        assertEquals(4, ic.lastDeletedRight);
+        assertEquals(3, ic.lastDeletedRight);
         assertTrue(RamblerAtMentionStripRuntime.tryUndoLastSuggestionOnBackspace(ime));
         assertEquals("আমি বাংলা", ic.before);
+        assertEquals(" যাবে", ic.after);
 
         // C. NFD-decomposed Bengali sequence deletes exact raw UTF-16 code units (4, not 3)
         ic.before = "আমি কর\u09C7\u09BE";

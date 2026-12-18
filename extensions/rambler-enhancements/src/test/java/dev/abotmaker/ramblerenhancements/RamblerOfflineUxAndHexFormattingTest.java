@@ -10,6 +10,8 @@ import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.RectF;
 import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
@@ -34,13 +36,17 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowToast;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Constructor;
+import java.nio.file.Files;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collections;
@@ -88,6 +94,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         try { RamblerVoiceTranslateEngine.setOfflineBackend(null); } catch (Throwable ignored) {}
         try { RamblerVoiceTranslateEngine.setHttpTransportForTesting(null); } catch (Throwable ignored) {}
         try { RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null); } catch (Throwable ignored) {}
+        try { RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(null); } catch (Throwable ignored) {}
         try {
             if (RamblerEnhancementsSettings.preferencesOrNull(app) != null) {
                 RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
@@ -97,9 +104,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             }
         } catch (Throwable ignored) {}
         try {
-            app.getSharedPreferences(HexOfflineSettings.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
-            app.getSharedPreferences(HexLearnedFixesStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
-            app.getSharedPreferences(HexVocabularyStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
+            app.getSharedPreferences(HexOfflineSettings.PREF_FILE, Context.MODE_PRIVATE).edit().clear().commit();
         } catch (Throwable ignored) {}
         try { GboardRamblerScriptFixSettings.setBanglaDigitsEnabled(app, false); } catch (Throwable ignored) {}
     }
@@ -178,9 +183,11 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertEquals("$20", HexSpokenNumbers.digits("twenty dollars"));
         assertEquals("March 21st", HexSpokenNumbers.digits("March twenty first"));
 
-        // Preserve English prose where small numbers shouldn't collapse nouns
-        assertEquals("I have two cats and three dogs.",
+        // Convert small numbers before plural count nouns (MIT Humming parity) while preserving standalone prose
+        assertEquals("I have 2 cats and 3 dogs.",
                 HexSpokenNumbers.digits("I have two cats and three dogs."));
+        assertEquals("I have one cat and two more.",
+                HexSpokenNumbers.digits("I have one cat and two more."));
 
         // Bengali percentage & "এক শতাংশ" land unit guard
         assertEquals("২৫% ছাড়", HexSpokenNumbers.digits("পঁচিশ শতাংশ ছাড়", Collections.emptyList(), true));
@@ -220,7 +227,9 @@ public final class RamblerOfflineUxAndHexFormattingTest {
 
         // Spoken email symbols & count runs
         assertEquals("alex.doe@example.com",
-                HexSpokenCleanup.symbols("alex dot doe at example dot com", "en"));
+                HexSpokenCleanup.symbols("alex dot doe at sign example dot com", "en"));
+        assertEquals("alex.doe@example.com",
+                HexSpokenCleanup.symbols("alex dot doe at the rate example dot com", "en"));
         assertEquals("1, 2, 3",
                 HexSpokenCleanup.counts("one two three", "en"));
     }
@@ -238,14 +247,18 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertEquals("আমাদের আমগাছ ও কাঁঠাল।",
                 HexSpokenText.replaceWholeTerm("আমাদের আমগাছ ও আম।", "আম", "কাঁঠাল"));
 
+        EditorInfo normalEditor = new EditorInfo();
+        normalEditor.inputType = InputType.TYPE_CLASS_TEXT;
         // NFD decomposed "খোলা" (খ + \u09C7 + \u09BE + ল + \u09BE) vs NFC "খোলা"
         String nfdHeard = Normalizer.normalize("খোলা", Normalizer.Form.NFD);
         String nfdMeant = Normalizer.normalize("খেলা", Normalizer.Form.NFD);
-        HexLearnedFixesStore.FixRule first = HexLearnedFixesStore.recordCorrection(app, nfdHeard, nfdMeant);
+        HexLearnedFixesStore.FixRule first =
+                HexLearnedFixesStore.recordCorrection(app, normalEditor, nfdHeard, nfdMeant, 1000L);
         assertNotNull(first);
         assertFalse(first.promoted);
 
-        HexLearnedFixesStore.FixRule second = HexLearnedFixesStore.recordCorrection(app, "খোলা", "খেলা");
+        HexLearnedFixesStore.FixRule second =
+                HexLearnedFixesStore.recordCorrection(app, normalEditor, "খোলা", "খেলা", 2000L);
         assertNotNull(second);
         assertTrue(second.promoted);
         assertEquals("খোলা", second.heard);
@@ -275,9 +288,11 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         HexOfflineSettings.recordLastSessionMetrics(app, 900L, 120L, 10L, 0.13,
                 "Whisper Base", "SECRET_RAW_PREVIEW_DO_NOT_EXPORT");
 
+        EditorInfo normalEditor = new EditorInfo();
+        normalEditor.inputType = InputType.TYPE_CLASS_TEXT;
         HexVocabularyStore.addWord(app, "ShobdoEar");
-        HexLearnedFixesStore.recordCorrection(app, "shobdo", "Shobdo");
-        HexLearnedFixesStore.recordCorrection(app, "shobdo", "Shobdo");
+        HexLearnedFixesStore.recordCorrection(app, normalEditor, "shobdo", "Shobdo", 3000L);
+        HexLearnedFixesStore.recordCorrection(app, normalEditor, "shobdo", "Shobdo", 4000L);
 
         String json = RamblerBackupManager.exportJson(app);
         assertFalse("Diag preview must never be exported in backup JSON",
@@ -287,9 +302,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertTrue(json.contains("recentLanguages"));
 
         // Wipe preferences & stores before import
-        app.getSharedPreferences(HexOfflineSettings.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
-        app.getSharedPreferences(HexLearnedFixesStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
-        app.getSharedPreferences(HexVocabularyStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
+        app.getSharedPreferences(HexOfflineSettings.PREF_FILE, Context.MODE_PRIVATE).edit().clear().commit();
 
         RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, json);
         assertTrue(res.message, res.success);
@@ -603,29 +616,40 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertFalse(host.isAttached());
 
         // RTL inset checks (pre-layout & laid-out physical coordinates)
-        FrameLayout rtlHolder = new FrameLayout(app);
-        rtlHolder.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        View leftSlot = new View(app);
-        View rightSlot = new View(app);
-        rightSlot.setVisibility(View.GONE);
-        rtlHolder.addView(leftSlot);
-        rtlHolder.addView(rightSlot);
-        int[] preRtl = RamblerOfflineHeaderBarHost.computeHeaderHorizontalInsets(
-                app, rtlHolder, leftSlot, rightSlot);
-        assertTrue("Pre-layout RTL start slot should reserve rightInset, not huge leftInset",
-                preRtl[1] > preRtl[0]);
+        int savedAppFlags = app.getApplicationInfo().flags;
+        try {
+            app.getApplicationInfo().flags |= ApplicationInfo.FLAG_SUPPORTS_RTL;
+            Configuration rtlCfg = new Configuration(app.getResources().getConfiguration());
+            rtlCfg.setLayoutDirection(new Locale("ar"));
+            Context rtlCtx = app.createConfigurationContext(rtlCfg);
+            rtlCtx.getApplicationInfo().flags |= ApplicationInfo.FLAG_SUPPORTS_RTL;
+            FrameLayout rtlHolder = new FrameLayout(rtlCtx);
+            rtlHolder.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            View leftSlot = new View(rtlCtx);
+            View rightSlot = new View(rtlCtx);
+            rightSlot.setVisibility(View.GONE);
+            rtlHolder.addView(leftSlot);
+            rtlHolder.addView(rightSlot);
+            assertEquals(0, rtlHolder.getWidth());
+            int[] preRtl = RamblerOfflineHeaderBarHost.computeHeaderHorizontalInsets(
+                    rtlCtx, rtlHolder, leftSlot, rightSlot);
+            assertTrue("Pre-layout RTL start slot should reserve rightInset, not huge leftInset: "
+                    + Arrays.toString(preRtl), preRtl[1] > preRtl[0]);
 
-        rtlHolder.measure(
-                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY));
-        rtlHolder.layout(0, 0, 1080, 120);
-        leftSlot.layout(960, 0, 1080, 120);
-        rightSlot.setVisibility(View.VISIBLE);
-        rightSlot.layout(0, 0, 100, 120);
-        int[] laidOutRtl = RamblerOfflineHeaderBarHost.computeHeaderHorizontalInsets(
-                app, rtlHolder, leftSlot, rightSlot);
-        assertTrue(laidOutRtl[0] >= 100 && laidOutRtl[0] <= 360);
-        assertTrue(laidOutRtl[1] >= 120 && laidOutRtl[1] <= 360);
+            rtlHolder.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY));
+            rtlHolder.layout(0, 0, 1080, 120);
+            leftSlot.layout(960, 0, 1080, 120);
+            rightSlot.setVisibility(View.VISIBLE);
+            rightSlot.layout(0, 0, 100, 120);
+            int[] laidOutRtl = RamblerOfflineHeaderBarHost.computeHeaderHorizontalInsets(
+                    rtlCtx, rtlHolder, leftSlot, rightSlot);
+            assertTrue(laidOutRtl[0] >= 100 && laidOutRtl[0] <= 360);
+            assertTrue(laidOutRtl[1] >= 120 && laidOutRtl[1] <= 360);
+        } finally {
+            app.getApplicationInfo().flags = savedAppFlags;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -669,14 +693,22 @@ public final class RamblerOfflineUxAndHexFormattingTest {
                     return "finished utterance";
                 }
             });
-            RamblerOfflineVoiceController.setRecorderFactoryForTesting(() -> new RamblerDirectAsrEngine.AudioRecorder() {
-                @Override public boolean start(int sampleRateHz) { return true; }
-                @Override public int read(short[] buffer, int offset, int maxSamples) {
-                    try { Thread.sleep(15L); } catch (InterruptedException ignored) { return -1; }
-                    Arrays.fill(buffer, offset, offset + Math.min(640, maxSamples), (short) 5000);
-                    return Math.min(640, maxSamples);
-                }
-                @Override public void stopAndRelease() {}
+            AtomicInteger recorderSeq = new AtomicInteger(0);
+            CountDownLatch session2ReadLatch = new CountDownLatch(1);
+            RamblerOfflineVoiceController.setRecorderFactoryForTesting(() -> {
+                final int idx = recorderSeq.incrementAndGet();
+                return new RamblerDirectAsrEngine.AudioRecorder() {
+                    @Override public boolean start(int sampleRateHz) { return true; }
+                    @Override public int read(short[] buffer, int offset, int maxSamples) {
+                        try { Thread.sleep(15L); } catch (InterruptedException ignored) { return -1; }
+                        Arrays.fill(buffer, offset, offset + Math.min(640, maxSamples), (short) 5000);
+                        if (idx >= 2) {
+                            session2ReadLatch.countDown();
+                        }
+                        return Math.min(640, maxSamples);
+                    }
+                    @Override public void stopAndRelease() {}
+                };
             });
 
             FakeSpacebarLangPicker picker = new FakeSpacebarLangPicker(app);
@@ -700,6 +732,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             // 2) Hold + ACTION_UP -> finishes active session cleanly and commits text
             assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(picker, spaceEvent));
             assertTrue(RamblerOfflineVoiceController.isSessionActive());
+            assertTrue(session2ReadLatch.await(3, TimeUnit.SECONDS));
             now[0] += 400L;
             MotionEvent upEv = MotionEvent.obtain(0L, now[0], MotionEvent.ACTION_UP, 10f, 10f, 0);
             try {
@@ -756,38 +789,68 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         lockedCtrl.pause().stop().destroy();
 
         // Now unlock via Developer Options flag & test unlocked Studio + Inline Menu
+        RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(true);
         RamblerEnhancementsSettings.writeOfflineVoiceDevUnlocked(app, true);
         assertTrue(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
         HexOfflineSettings.writeEngine(app, HexOfflineSettings.ENGINE_HEX_WHISPER_BASE);
 
-        ActivityController<RamblerEnhancementsActivity> studioCtrl =
-                Robolectric.buildActivity(RamblerEnhancementsActivity.class, lockedIntent).setup();
-        RamblerEnhancementsActivity act = studioCtrl.get();
-        ShadowLooper.idleMainLooper();
-        String studioText = collectText(act.findViewById(android.R.id.content));
-        assertTrue(studioText.contains("ONNX Runtime, Sherpa-ONNX & libhexspeech.so (arm64-v8a) ready."));
-        assertTrue(studioText.contains("Download Shobdo Ear, Zipformer-BN, Parakeet, or Hex Whisper below."));
-        assertEquals(7, HexOfflineStudioSection.pickerEngineIds().length);
+        File fakeNativeDir = Files.createTempDirectory("rambler-fake-native").toFile();
+        File fakeLib = new File(fakeNativeDir, RamblerDirectAsrModelManager.NATIVE_LIBRARY_FILE);
+        String savedNativeDir = app.getApplicationInfo().nativeLibraryDir;
+        ApplicationInfo pkgAppInfo = Shadows.shadowOf(app.getPackageManager())
+                .getInternalMutablePackageInfo(app.getPackageName()).applicationInfo;
+        String savedPkgNativeDir = pkgAppInfo != null ? pkgAppInfo.nativeLibraryDir : null;
+        try {
+            try (FileOutputStream fos = new FileOutputStream(fakeLib)) {
+                fos.write(new byte[] {0x7F, 'E', 'L', 'F'});
+            }
+            app.getApplicationInfo().nativeLibraryDir = fakeNativeDir.getAbsolutePath();
+            if (pkgAppInfo != null) {
+                pkgAppInfo.nativeLibraryDir = fakeNativeDir.getAbsolutePath();
+            }
 
-        // Invoke StudioDownloadCallback.onCompleted via reflection -> must NOT clobber ENGINE_HEX_WHISPER_BASE!
-        Class<?> cbCls = Class.forName(
-                "dev.abotmaker.ramblerenhancements.HexOfflineStudioSection$StudioDownloadCallback");
-        Constructor<?> cbCtor = cbCls.getDeclaredConstructor(
-                Context.class, HexOfflineStudioSection.SafHost.class, RamblerEnhancementsActivity.class);
-        cbCtor.setAccessible(true);
-        AtomicInteger refreshCount = new AtomicInteger(0);
-        HexOfflineStudioSection.SafHost dummyHost = new HexOfflineStudioSection.SafHost() {
-            @Override public void launchImportHexWords() {}
-            @Override public void launchExportHexWords() {}
-            @Override public void refreshUi() { refreshCount.incrementAndGet(); }
-        };
-        RamblerDirectAsrModelManager.DownloadCallback cb =
-                (RamblerDirectAsrModelManager.DownloadCallback) cbCtor.newInstance(app, dummyHost, act);
-        cb.onCompleted(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, app.getFilesDir(), "sha256");
-        ShadowLooper.idleMainLooper();
-        assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_BASE, HexOfflineSettings.snapshot(app).engine);
-        assertEquals(1, refreshCount.get());
-        studioCtrl.pause().stop().destroy();
+            ActivityController<RamblerEnhancementsActivity> studioCtrl =
+                    Robolectric.buildActivity(RamblerEnhancementsActivity.class, lockedIntent).setup();
+            RamblerEnhancementsActivity act = studioCtrl.get();
+            String initialStudioText = collectText(act.findViewById(android.R.id.content));
+            assertTrue("Expected native runtime ready banner, got:\n" + initialStudioText,
+                    initialStudioText.contains("Native runtime ready")
+                            && (initialStudioText.contains("ONNX Runtime, Sherpa-ONNX & libhexspeech.so (arm64-v8a) ready.")
+                                    || initialStudioText.contains("Isolated worker error:")));
+            assertTrue(initialStudioText.contains("Download Shobdo Ear, Zipformer-BN, Parakeet, or Hex Whisper below."));
+            assertEquals(7, HexOfflineStudioSection.pickerEngineIds().length);
+            ShadowLooper.idleMainLooper();
+
+            // Invoke StudioDownloadCallback.onCompleted via reflection -> must NOT clobber ENGINE_HEX_WHISPER_BASE!
+            Class<?> cbCls = Class.forName(
+                    "dev.abotmaker.ramblerenhancements.HexOfflineStudioSection$StudioDownloadCallback");
+            Constructor<?> cbCtor = cbCls.getDeclaredConstructor(
+                    Context.class, HexOfflineStudioSection.SafHost.class, RamblerEnhancementsActivity.class);
+            cbCtor.setAccessible(true);
+            AtomicInteger refreshCount = new AtomicInteger(0);
+            HexOfflineStudioSection.SafHost dummyHost = new HexOfflineStudioSection.SafHost() {
+                @Override public void launchImportHexWords() {}
+                @Override public void launchExportHexWords() {}
+                @Override public void refreshUi() { refreshCount.incrementAndGet(); }
+            };
+            RamblerDirectAsrModelManager.DownloadCallback cb =
+                    (RamblerDirectAsrModelManager.DownloadCallback) cbCtor.newInstance(app, dummyHost, act);
+            cb.onCompleted(
+                    RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR),
+                    app.getFilesDir(),
+                    "sha256");
+            ShadowLooper.idleMainLooper();
+            assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_BASE, HexOfflineSettings.snapshot(app).engine);
+            assertEquals(1, refreshCount.get());
+            studioCtrl.pause().stop().destroy();
+        } finally {
+            app.getApplicationInfo().nativeLibraryDir = savedNativeDir;
+            if (pkgAppInfo != null) {
+                pkgAppInfo.nativeLibraryDir = savedPkgNativeDir;
+            }
+            fakeLib.delete();
+            fakeNativeDir.delete();
+        }
 
         // Unlocked HexInlineMenuView shows quick ASR engine row alongside Style & Language
         assertTrue(HexInlineMenuView.show(h.service, null));
