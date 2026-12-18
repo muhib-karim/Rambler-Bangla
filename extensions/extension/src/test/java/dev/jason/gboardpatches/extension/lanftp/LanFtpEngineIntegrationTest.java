@@ -42,7 +42,7 @@ public final class LanFtpEngineIntegrationTest {
     @Test
     public void passiveOnlyServerAuthenticatesAndAcceptsLongRestartOffsets() throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpServerConfig config = new LanFtpServerConfig(
                 controlPort,
                 passivePort,
@@ -127,7 +127,7 @@ public final class LanFtpEngineIntegrationTest {
     @Test
     public void anonymousProtocolLoginRequiresTheExplicitConfigFlag() throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpServerConfig config = new LanFtpServerConfig(
                 controlPort,
                 passivePort,
@@ -164,7 +164,7 @@ public final class LanFtpEngineIntegrationTest {
     @Test
     public void passiveDataConnectionRejectsDifferentPeerAddress() throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpEngine engine = new LanFtpEngine(
                 config(controlPort, passivePort),
                 "127.0.0.1",
@@ -207,7 +207,7 @@ public final class LanFtpEngineIntegrationTest {
     public void commandParserContainsMalformedSessionsAndAcceptsFragmentedCommands()
             throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpEngine engine = new LanFtpEngine(
                 config(controlPort, passivePort),
                 "127.0.0.1",
@@ -262,7 +262,7 @@ public final class LanFtpEngineIntegrationTest {
     public void loginFailuresDisconnectAfterThreeAttemptsAndRateLimitAtFivePerMinute()
             throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpEngine engine = new LanFtpEngine(
                 config(controlPort, passivePort),
                 "127.0.0.1",
@@ -294,7 +294,7 @@ public final class LanFtpEngineIntegrationTest {
     public void fullCommandSetSupportsDirectoryListingsMutationsAndMetadata()
             throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         Path root = Files.createTempDirectory("lanftp-rw-");
         LanFtpStagingDocumentStore store = new LanFtpStagingDocumentStore(
                 new LocalLanFtpDocumentStore(root.toFile(), false));
@@ -371,7 +371,7 @@ public final class LanFtpEngineIntegrationTest {
     @Test
     public void readOnlyAndPathTraversalAreEnforcedAtProtocolBoundary() throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         Path root = Files.createTempDirectory("lanftp-ro-");
         Files.write(root.resolve("existing.txt"), "data".getBytes(StandardCharsets.UTF_8));
         Files.write(root.resolve(".lanftp-private"), "secret".getBytes(StandardCharsets.UTF_8));
@@ -412,7 +412,7 @@ public final class LanFtpEngineIntegrationTest {
     @Test
     public void maxConcurrentSessionsIsEnforced() throws Exception {
         int controlPort = freePort();
-        int passivePort = freePort();
+        int passivePort = freePortExcluding(controlPort);
         LanFtpServerConfig twoSessionConfig = new LanFtpServerConfig(
                 controlPort, passivePort, passivePort, 2, 300, true,
                 "gboard", "abcdef", "content://tree");
@@ -493,6 +493,17 @@ public final class LanFtpEngineIntegrationTest {
     private static int freePort() throws IOException {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
+        }
+    }
+
+    private static int freePortExcluding(int excluded) throws IOException {
+        for (int i = 0; i < 32; i++) {
+            int port = freePort();
+            if (port != excluded) return port;
+        }
+        try (ServerSocket hold = new ServerSocket()) {
+            try { hold.bind(new InetSocketAddress(excluded)); } catch (IOException ignored) {}
+            return freePort();
         }
     }
 

@@ -46,6 +46,10 @@ public final class GboardReflect {
         CACHE.clear();
     }
 
+    public static Class<?> classOrNull(String name) {
+        return classOrNull(name, null);
+    }
+
     public static Class<?> classOrNull(String name, ClassLoader loader) {
         if (name == null || name.isEmpty()) return null;
         try {
@@ -131,19 +135,20 @@ public final class GboardReflect {
     }
 
     public static Object invoke(Object target, String methodName) {
-        if (target == null) return null;
-        Method method = findMethod(target.getClass(), methodName);
-        if (method == null) return null;
-        try {
-            return method.invoke(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return target == null ? null : invokeWith(target.getClass(), target, methodName, EMPTY_PARAMS);
+    }
+
+    public static Object invoke(Class<?> owner, Object target, String methodName) {
+        return invokeWith(owner, target, methodName, EMPTY_PARAMS);
     }
 
     public static Object invokeWith(Object target, String methodName, Class<?>[] paramTypes, Object... args) {
-        if (target == null) return null;
-        Method method = findMethod(target.getClass(), methodName, paramTypes);
+        return target == null ? null : invokeWith(target.getClass(), target, methodName, paramTypes, args);
+    }
+
+    public static Object invokeWith(Class<?> owner, Object target, String methodName, Class<?>[] paramTypes, Object... args) {
+        if (owner == null) return null;
+        Method method = findMethod(owner, methodName, paramTypes);
         if (method == null) return null;
         try {
             return method.invoke(target, args);
