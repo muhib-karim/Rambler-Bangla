@@ -422,7 +422,13 @@ public final class RamblerBanglaAiUiIntegrationTest {
 
     @Test
     public void banglaAiSectionAvailableIndependentOfOfflineFlagWithSearchAndHubBadge() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false);
         assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
+        assertTrue(RamblerEnhancementsActivity.isSectionAvailable(
+                RamblerEnhancementsActivity.SECTION_BANGLA_AI));
+
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
         assertTrue(RamblerEnhancementsActivity.isSectionAvailable(
                 RamblerEnhancementsActivity.SECTION_BANGLA_AI));
         assertEquals(RamblerEnhancementsActivity.SECTION_BANGLA_AI,
@@ -459,6 +465,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
             String updatedHubText = collectAllText(hub.findViewById(android.R.id.content));
             assertTrue(updatedHubText.contains("2 active"));
         } finally {
+            RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
             ctrl.pause().stop().destroy();
         }
     }

@@ -299,7 +299,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
             se("On-Device Bangla AI", "Offline rewrite, summarize, smart replies, context suggestions & private local writing-style learning.", SECTION_BANGLA_AI, "bangla ai rewrite summarize smart reply context style learning writing profile"),
-            se("Offline Voice Studio", "Coming soon — 100% on-device voice typing with the Rambler+ interface.", SECTION_OFFLINE_VOICE, "offline voice coming soon on-device hex humming shobdo translate"),
+            se("Offline Voice Studio", "100% on-device voice typing with the Rambler+ Toolbar & Orb interface.", SECTION_OFFLINE_VOICE, "offline voice on-device hex humming shobdo translate"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),

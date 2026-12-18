@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [42.0.0] - 2026-12-18
+
+### Added & Unlocked — Offline Voice Mode v2 (Unified Rambler+ Interface) & On-Device Bangla AI ([#191](https://github.com/muhib-karim/Rambler-Bangla/issues/191))
+- **Offline Voice Mode v2 Unlocked (`Rambler+` Unified Interface, [#213](https://github.com/muhib-karim/Rambler-Bangla/pull/213)):**
+  - Re-enabled `Offline` voice mode (`RamblerEnhancementsSettings.OFFLINE_VOICE_MODE_PUBLIC = true`) across **Settings → Voice typing**, **Offline Voice Studio**, and **Voice Translate**, removing the temporary `v41.1.1` public availability gate.
+  - **Unified `Rambler+` Floating Voice Toolbar, Circular Orb & Header-Bar UI:** Replaced the standalone `HexOfflineVoiceBarView` with `RamblerOfflineHeaderBarHost` (mounting directly inside Gboard's native header strip with all 56 `RamblerWaveformRuntime` styles and zero nav-bar overlap when Floating Mode is off) and full unification with `RamblerVoiceOrbRuntime` and `RamblerFloatingVoiceToolbarView` (including live Hex mic drawing on the Floating Toolbar & Orb).
+  - **Live Keyboard Mic-Icon Switching (`RamblerOfflineVoiceSelectorRuntime`):** Clones Gboard's `AccessPointDef` non-destructively to display `ic_voice_offline_hex_key` when `Offline` mode is active and reverts cleanly whenever switching back to **Rambler+** or **Standard**.
+  - **Trimmed 2-Model Catalog (`RamblerOfflineModelCatalog`) & Studio Cleanup (`HexOfflineStudioSection`):** Focused visible voice packs on **Shobdo Ear FC22** (`23.3 MB`, Bangladeshi Bangla + Banglish) and **Whisper Tiny INT8** (`116 MB`, English & 99 languages) alongside auto-managed **Silero VAD** (`213 KB`) and 4 collapsible optional **Offline NMT** translation packs; removed the redundant 3-way selector and raw JSON developer dialog in favor of an **Offline readiness** card; and added fail-closed pre-flight `RECORD_AUDIO` / model-readiness banners (`RamblerOfflineVoiceController`), adaptive VAD floor calibration, and hardened native/IPC loading (`RamblerOfflineNativeLoader`, `RamblerOfflineVoiceBackendClient`, `RamblerTarBz2Extractor`).
+- **On-Device Bangla AI ([#191](https://github.com/muhib-karim/Rambler-Bangla/issues/191), [#214](https://github.com/muhib-karim/Rambler-Bangla/pull/214)) — Strictly Opt-In (All 4 Toggles OFF by Default):**
+  - **Offline Bangla Rewrite & Summarize (`RamblerBanglaRewriteEngine` + `RamblerBanglaAiSheet`):** Deterministic 100%-offline rewriting across **5 modes** (`Proofread`, `Formal` / আপনি, `Casual` / তুমি, `Shorter`, `Summarize`) protecting `@handles`, `#tags`, URLs, emails, numeric codes, and user dictionary words inside a zero-focus-loss in-IME sheet launched from the **Bangla AI** (`অ·AI`) toolbar access point.
+  - **Bangla Smart Replies (`RamblerBanglaSmartReplyEngine`):** Classifies incoming Bangla, Banglish, or English context across **14 intents** and generates **3 tones** (`Short`, `Polite`, `Formal`) adapted to user register/punctuation, with an off-by-default safe clipboard reply-prompt opt-in and fail-closed secret/OTP/password/URL/card filtering.
+  - **Context-Aware Bangla Suggestions (`RamblerBanglaContextSuggester` + `GboardRamblerBanglaLM`):** Blends `RBLM v5` O(log N) trigram/bigram/prefix completions with personal style register and promoted phrases while yielding to `@`, `#`, `/`, and numeric Strip 2.0 triggers.
+  - **CE-Only Personal Writing-Style Learning (`RamblerWritingStyleStore` + `RamblerBanglaAiSection`):** Learns register (`আপনি`/`তুমি`/`তুই`), ending punctuation (`।`/`.`/bare), digit script (`০-৯`/`0-9`), sentence rhythm, and 3-hit favorite phrases strictly in Direct-Boot CE storage (fail-closed in passwords/incognito/numeric fields and excluded from `RamblerBackupManager` exports), with an interactive **Learned writing profile** inspector, **View & remove phrases** dialog, and **Reset writing profile** control.
+- **Cloud KVM E2E Suite & `v42.0.0` Verification:** Added `.github/workflows/offline-voice-ai-e2e.yml` alongside version-aware `scripts/android_ux_personas.py` (`is_offline_unlocked_release`) and `RamblerOfflineVoiceHardeningTest`, `RamblerBanglaAiEnginesTest`, and `RamblerBanglaAiUiIntegrationTest`.
+
 ## [41.1.1] - 2026-12-18
 
 ### Changed & Fixed

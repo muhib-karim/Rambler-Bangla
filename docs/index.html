@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rambler Bangla v41.1.1: On-Device Bangla Voice Typing, Floating Voice Orb, and 70 Morphe 2.6 Patches</title>
-<meta name="description" content="Rambler Bangla v41.1.1 temporarily gates Offline Voice mode as Coming soon (auto-rescuing existing users to working Rambler+ and cleaning up Offline Studio settings) while rebuilding offline ASR to share the unified Rambler+ Floating Voice Toolbar &amp; Orb interface, alongside Day/Night &amp; Per-App Custom Themes, Separate Day-mode Frosted Glass, strict 1:1 opt-in SwiftKey Mode, flagship Pixel/S25 language model predictions ON by default, 56 zero-alloc waveforms, 3-mode on-device Bangla voice typing, optional Bangla (Bangladesh) Akkhor layout, a floating Voice Orb, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4. GPL-3.0.">
+<title>Rambler Bangla v42.0.0: Offline Voice v2, On-Device Bangla AI, Floating Voice Orb, and 70 Morphe 2.6 Patches</title>
+<meta name="description" content="Rambler Bangla v42.0.0 unlocks Offline Voice Mode v2 rebuilt onto the unified Rambler+ Floating Voice Toolbar, Circular Orb &amp; native header-bar interface (live keyboard mic-icon switching, zero nav-bar overlap, trimmed 2-model catalog Shobdo Ear FC22 + Whisper Tiny INT8 + auto Silero VAD, and fail-closed mic/model checks) and adds strictly opt-in On-Device Bangla AI (#191: Offline Rewrite &amp; Summarize, 14-intent Smart Replies, RBLM v5 Context Suggestions, and CE-only Writing-Style Learning) alongside Day/Night &amp; Per-App Custom Themes, Separate Day-mode Frosted Glass, strict 1:1 opt-in SwiftKey Mode, flagship Pixel/S25 language model predictions ON by default, 56 zero-alloc waveforms, 3-mode on-device Bangla voice typing, optional Bangla (Bangladesh) Akkhor layout, a floating Voice Orb, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4. GPL-3.0.">
 <meta name="theme-color" content="#071222">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://muhib-karim.github.io/Rambler-Bangla/">
-<meta property="og:title" content="Rambler Bangla v41.1.1">
-<meta property="og:description" content="On-device 3-mode Bangla voice typing, Day/Night &amp; Per-App Custom Themes, strict 1:1 SwiftKey Mode, 56 zero-alloc waveforms, optional Akkhor layout, movable Floating Voice Orb, QuickJS scripts, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.">
+<meta property="og:title" content="Rambler Bangla v42.0.0">
+<meta property="og:description" content="Offline Voice Mode v2 on the unified Rambler+ Toolbar &amp; Orb, opt-in On-Device Bangla AI (#191), 3-mode Bangla voice typing, Day/Night &amp; Per-App Custom Themes, strict 1:1 SwiftKey Mode, 56 zero-alloc waveforms, optional Akkhor layout, movable Floating Voice Orb, QuickJS scripts, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.">
 <meta property="og:image" content="https://muhib-karim.github.io/Rambler-Bangla/assets/hero-banner.png">
-<meta property="og:image:alt" content="Rambler Bangla v41.1.1 hero preview showing the Floating Voice Toolbar, Circular Rambler+ Orb with split wings, live Bangla dictation without a bottom popup, and GTA 5 radial wheel">
+<meta property="og:image:alt" content="Rambler Bangla v42.0.0 hero preview showing the Floating Voice Toolbar, Circular Rambler+ Orb with split wings, live Bangla dictation without a bottom popup, and GTA 5 radial wheel">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/4-favicon.png">
 <style>
@@ -270,15 +270,15 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wrap">
 <div class="hero-inner">
 <h1>Dictate in Bangla. <span class="accent">Get Bangla.</span></h1>
-<p class="lede">On-device 3-mode Bangla dictation, optional Akkhor layout, a floating Voice Orb with 56 full-area waveforms, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</p>
+<p class="lede">On-device 3-mode Bangla dictation, Offline Voice v2, opt-in On-Device Bangla AI, a floating Voice Orb with 56 full-area waveforms, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</p>
 <div class="hero-action">
-<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v41.1.1 APK</a>
+<a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v42.0.0 APK</a>
 <a class="hero-link" href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">Add to Morphe</a>
 <a class="hero-link" href="https://buymeacoffee.com/muhib.karim">Buy Me a Coffee</a>
 </div>
 </div>
 
-<figure class="hero-visual"><img src="assets/hero-banner.png" alt="Rambler Bangla v41.1.1 hero preview showing the vertical Floating Voice Toolbar, Circular Rambler+ Orb with split wings, live Bangla dictation with no bottom popup, and GTA 5 hold radial wheel" width="1280" height="420"></figure>
+<figure class="hero-visual"><img src="assets/hero-banner.png" alt="Rambler Bangla v42.0.0 hero preview showing the vertical Floating Voice Toolbar, Circular Rambler+ Orb with split wings, live Bangla dictation with no bottom popup, and GTA 5 hold radial wheel" width="1280" height="420"></figure>
 
 <!-- Pure-CSS interactive dictation workbench (zero JavaScript) -->
 <div class="workbench" role="region" aria-label="Interactive offline dictation preview">
@@ -289,7 +289,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <input class="wb-radio" type="radio" name="nb-mode" id="m3">
 
 <div class="wb-bar">
-<span class="wb-title">Verified on-device outputs (v41.1.1, under 1 ms)</span>
+<span class="wb-title">Verified on-device outputs (v42.0.0, under 1 ms)</span>
 <div class="wb-tabs">
 <label class="wb-tab" for="m0">Pure Bangla</label>
 <label class="wb-tab" for="m1">Mixed Bangla</label>
@@ -372,9 +372,9 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 <div class="prose">
 <ul class="ticks">
-<li><b>Signed release APK (fastest):</b> Download <code>RamblerBangla-v41.1.1-gboard-18.5.4-arm64-v8a.apk</code> from <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">GitHub Releases</a>. Future updates verify <code>SHA256SUMS.txt</code> in 1 tap under <b>Settings → About → App updates</b>.</li>
+<li><b>Signed release APK (fastest):</b> Download <code>RamblerBangla-v42.0.0-gboard-18.5.4-arm64-v8a.apk</code> from <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">GitHub Releases</a>. Future updates verify <code>SHA256SUMS.txt</code> in 1 tap under <b>Settings → About → App updates</b>.</li>
 <li><b>Self-patch with Morphe Manager:</b> Install <a href="https://morphe.software">Morphe Manager</a>, add <code>https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json</code>, choose official Gboard <code>18.5.4.993608717-release-arm64-v8a</code>, and tap Patch.</li>
-<li><b>Zero required downloads:</b> Core 3-mode Bangla dictation works offline right after install with zero model downloads; standalone Offline Voice mode is temporarily grayed out as <b>Coming soon</b> while being rebuilt onto the Rambler+ Floating Voice Toolbar &amp; Orb interface.</li>
+<li><b>Zero required downloads for core modes &amp; Bangla AI:</b> Core 3-mode Bangla dictation and opt-in <b>On-Device Bangla AI</b> work offline right after install with zero model downloads; <b>Offline Voice Mode v2</b> downloads SHA-256-verified ASR/NMT packs on user action inside <b>Offline Voice Studio</b>.</li>
 </ul>
 </div>
 </div>
@@ -398,7 +398,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wrap">
 <h2 id="layouts-h">One keyboard per script, zero guesswork</h2>
 <p class="sub">Enable <b>Rambler+</b> under Voice typing and keep 3 keyboards under <b>Languages</b>. Core Bangla dictation needs zero downloads, with 56 zero-allocation waveforms.</p>
-<figure class="visual"><img src="assets/bangla-modes-waveforms.png" alt="Rambler Bangla v41.1.1 showing Pure Bangla, Mixed abc to Bangla, and English dictation modes alongside 56 zero-allocation waveforms and Full-Area Studio themes" width="1280" height="460"></figure>
+<figure class="visual"><img src="assets/bangla-modes-waveforms.png" alt="Rambler Bangla v42.0.0 showing Pure Bangla, Mixed abc to Bangla, and English dictation modes alongside 56 zero-allocation waveforms and Full-Area Studio themes" width="1280" height="460"></figure>
 <div class="table" role="region" aria-label="Keyboard dictation modes table" tabindex="0">
 <table>
 <tr><th scope="col">Active keyboard</th><th scope="col">Mode</th><th scope="col">Output when you speak</th></tr>
@@ -414,9 +414,10 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="wrap">
 <h2 id="features-h">Voice controls, scripting, and power tools built in</h2>
 <p class="sub">70 Morphe 2.6 patches unifying Rambler Bangla's offline ML engine with GboardWu v4.7.0, QuickJS-NG v0.18.0, PixelBoard v1.4.0, optional Bangla Akkhor layout, and clean Patches menus.</p>
-<figure class="visual"><img src="feature-showcase.svg" alt="Rambler Bangla v41.1.1 six-pillar feature overview poster" width="1280" height="560"></figure>
+<figure class="visual"><img src="feature-showcase.svg" alt="Rambler Bangla v42.0.0 six-pillar feature overview poster" width="1280" height="560"></figure>
 <ul class="features">
-<li><h3>Offline Voice Mode (Coming soon) &amp; NMT</h3><p>Visibly placed but grayed out as <b>Coming soon</b> across Voice typing and <b>Offline Voice Studio</b> while offline ASR, keyboard mic-icon switching, and the unified Rambler+ Floating Voice Toolbar &amp; Orb interface are rebuilt and verified end-to-end (previously-Offline users auto-fall back to Rambler+).</p><div class="level"><strong>Coming soon</strong>Auto-rescue to Rambler+</div></li>
+<li><h3>Offline Voice Mode v2 &amp; NMT</h3><p>Unlocked on the unified <b>Rambler+</b> Floating Voice Toolbar, Circular Orb &amp; native header-bar interface (zero nav-bar overlap, live keyboard mic-icon switching, trimmed 2-model catalog: <b>Shobdo Ear FC22</b> 23.3 MB + <b>Whisper Tiny INT8</b> 116 MB + auto <b>Silero VAD</b> 213 KB, fail-closed pre-flight mic/model checks, Anomaly Hex formatting, <code>.hexwords</code>, and 4 INT8 ONNX NMT translation packs across 38 languages).</p><div class="level"><strong>2 ASR + 4 NMT</strong>Unified Rambler+ UI</div></li>
+<li><h3>On-Device Bangla AI (#191)</h3><p>Strictly opt-in (all 4 main toggles OFF by default): <b>Offline Bangla Rewrite &amp; Summarize</b> (5 modes via the zero-focus-loss <b>Bangla AI</b> sheet), <b>Bangla Smart Replies</b> (14 intents × 3 tones with fail-closed secret/OTP clipboard guard), <code>RBLM v5</code> <b>Context-Aware Bangla Suggestions</b>, and <b>CE-only Personal Writing-Style Learning</b> with View/Reset phrase inspector.</p><div class="level"><strong>4 opt-in toggles</strong>100% local · CE-only</div></li>
 <li><h3>Offline Bangla language engine</h3><p>150,887-word BD spoken lexicon, <code>RBLM v5</code>, <code>RBLR v2</code>, Viterbi <code>RBCS v2</code> and <code>RBPN v2</code> CRFs, spoken Bangla ITN, Live Dictation Playground, and Fix &amp; Learn 2.0 in 14.43 MB flat arrays.</p><div class="level"><strong>&lt;1 ms mean</strong>6,726 V37-V40 cases</div></li>
 <li><h3>Zero-allocation full-area waveforms</h3><p>29 Listening and 27 Processing visualizers (56 total — incl. 15 Full-Area Studio 3×5 LED Matrix, Plasma, and 3D Sphere styles) across the dictation bar, Floating Toolbar pill, and Orb with Gaussian glow, 280 ms Commit Sweep, and 5 procedural 44.1 kHz sounds.</p><div class="level"><strong>0 allocs/frame</strong>Android 10 to 16</div></li>
 <li><h3>Toolbar, scripting, and emoji controls</h3><p>Second Toolbar Row, QuickJS-NG v0.18 Snippets &amp; Scripts (34 APIs including radio and checkbox pickers), Top-Row Horizontal Swipe with group selector, top-toolbar drag-remove, Emoji Kitchen Browse, Unlimited Undo/Translate, Stable Emoji Fast-Access Row, and <code>Show in all apps</code>.</p><div class="level"><strong>70 patches</strong>Morphe 2.6.0</div></li>
@@ -434,7 +435,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <li><h3>Fingerprint guard</h3><p>SHA-256 string hashes, method anchors, and register-alias checks verify the exact target build before patching starts.</p></li>
 <li><h3>Smali and Dexlib2 patch</h3><p>Applies all 70 Morphe 2.6 bytecode and resource patches cleanly while keeping stock strings as fail-safe inputs.</p></li>
 <li><h3>Policy and ML runtime</h3><p>Embeds <code>.rve</code> extensions for AI Studio 2.0, the 150k lexicon, <code>RBLM v5</code>, <code>RBLR v2</code>, Viterbi CRFs, 56 waveforms, Strip 2.0, and Calc 2.0.</p></li>
-<li><h3>Automated verification</h3><p>Runs Gradle Dexlib2 and Robolectric suites, 6,726-case benchmarks, Android Lint, 247 Python unit tests, and ART <code>VerifyError</code> checks.</p></li>
+<li><h3>Automated verification</h3><p>Runs Gradle Dexlib2 and Robolectric suites, 6,726-case benchmarks, Android Lint, 252 Python unit tests, and ART <code>VerifyError</code> checks.</p></li>
 </ol>
 <p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output. Full blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
 </div>
@@ -450,7 +451,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ul class="ticks">
 <li><b>6,726-case benchmarks (V37 to V40):</b> 46/46 hard production gates (0.00% pure-English FP, 100% NFC/idempotent, under 1 ms mean) plus 3,150 fuzz and 1,600 idempotency tests.</li>
 <li><b>Morphe and Android extensions:</b> <code>:patches:test</code>, capability wiring, Calculator 2.0, Gboard Patches, Rambler Enhancements Robolectric tests, and Android Lint.</li>
-<li><b>247 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, stats card, Orb &amp; Akkhor E2E guards, release parity, workflow SHA-pinning, and homepage contracts.</li>
+<li><b>252 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, stats card, Orb, Akkhor, Offline Voice &amp; Bangla AI E2E guards, release parity, workflow SHA-pinning, and homepage contracts.</li>
 <li><b>Static suite, 22 checks:</b> 51 JVM policy assertions, zero-Google synthetic fixture APK build, fail-closed negative tests, v2 signing, and <code>verify_apk.sh</code>.</li>
 </ul>
 </div>
@@ -465,7 +466,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 python3 -W default -m unittest discover -s tests/python -v
 bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_allowlist_selftest.sh
 
-<span class="c"># 2. Build extensions, run Gradle tests and lint, and package patches-41.1.1.mpp</span>
+<span class="c"># 2. Build extensions, run Gradle tests and lint, and package patches-42.0.0.mpp</span>
 ./gradlew --no-daemon \
   :extensions:extension:syncExtension \
   :extensions:calculator:testDebugUnitTest :extensions:calculator:syncExtension \
@@ -509,7 +510,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <h2 id="faq-h">Frequently asked questions</h2>
 <div class="faq-list">
 <details><summary>How do I open the Floating Voice Toolbar, Circular Orb, and GTA 5 wheel?</summary><p>Tap the <b>Voice Toolbar</b> button in Gboard's 4-square menu (or pin it to your top strip). Drag the pill anywhere, tap shrink for the 58dp Circular Orb with auto-hide <code>⌫</code> and <code>↵</code> wings, and hold the orb for 185 ms to slide open the GTA 5 radial wheel.</p></details>
-<details><summary>Does Rambler Bangla need any extra model download or API key?</summary><p>No for core 3-mode Bangla voice typing — everything runs 100% on-device immediately after install with zero extra downloads and zero API keys. Standalone <b>Offline Voice Mode</b> is temporarily grayed out as <b>Coming soon</b> in <code>v41.1.1</code> while it is being rebuilt onto the Rambler+ Floating Voice Toolbar &amp; Orb interface.</p></details>
+<details><summary>Does Rambler Bangla need any extra model download or API key?</summary><p>No for core 3-mode Bangla voice typing or opt-in <b>On-Device Bangla AI</b> — everything runs 100% on-device immediately after install with zero extra downloads and zero API keys. <b>Offline Voice Mode v2</b> is unlocked on the unified Rambler+ Floating Voice Toolbar, Circular Orb &amp; native header-bar interface and downloads verified ASR/NMT packs on user action inside <b>Offline Voice Studio</b>.</p></details>
 <details><summary>How do I update without losing my dictionary or rules?</summary><p>Open <b>Settings → About → App updates</b> (or <b>Patches → System &amp; Preferences → App Updates</b>) and tap <b>Check for updates now</b>. Downloads verify <code>SHA256SUMS.txt</code> and update in place while keeping settings, rules, and learned words.</p></details>
 <details><summary>How do the 3 keyboard dictation modes work?</summary><p>Use <b>বাংলা</b> for pure Bengali Unicode, <b>abc → বাংলা</b> for intra-sentence Mixed Bangla and English, and <b>English (US)</b> for untouched English or phonetic Latin. No <code>Bangla (Latin)</code> keyboard is needed.</p></details>
 <details><summary>Does Rambler Bangla send my voice, clipboard, or typing to any server?</summary><p>Not by default. Core Bangla dictation, Offline Voice ASR/VAD, and ONNX NMT translation run locally on-device with zero analytics, zero telemetry, and fail-closed exclusion in password, PIN, OTP, and incognito fields. Optional off-by-default AI text polish or BYOK cloud translation sends text to Gemini or OpenAI only if explicitly enabled and configured with your own API key.</p></details>
@@ -520,9 +521,10 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <section id="roadmap" aria-labelledby="roadmap-h">
 <div class="wrap">
 <h2 id="roadmap-h">Release history and live traction</h2>
-<p class="sub"><b>Completed production release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v41.1.1</a></b> (2026-12-18) for Gboard 18.5.4.</p>
+<p class="sub"><b>Completed production release: <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">v42.0.0</a></b> (2026-12-18) for Gboard 18.5.4.</p>
 <figure class="visual"><a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="stats-card.svg" alt="Rambler Bangla live GitHub traction card showing all-time downloads, published releases, GitHub stars, issue resolution rate, and release download momentum" width="1280" height="316"></a></figure>
 <ul class="ticks note-gap">
+<li><b>v42.0.0 (2026-12-18, Completed):</b> Unlocks <b>Offline Voice Mode v2</b> unified onto the <b>Rambler+</b> Floating Voice Toolbar, Circular Orb &amp; native header-bar interface (<code>RamblerOfflineHeaderBarHost</code> with zero nav-bar overlap, live keyboard mic-icon switching, trimmed 2-model catalog <b>Shobdo Ear FC22</b> + <b>Whisper Tiny INT8</b> + auto <b>Silero VAD</b>, removed 3-way selector &amp; raw JSON dialog, and fail-closed pre-flight mic/model checks); adds strictly opt-in <b>On-Device Bangla AI (#191)</b> (all 4 toggles OFF by default: 5-mode <b>Offline Bangla Rewrite &amp; Summarize</b>, 14-intent/3-tone <b>Bangla Smart Replies</b>, <code>RBLM v5</code> <b>Context-Aware Bangla Suggestions</b>, and <b>CE-only Personal Writing-Style Learning</b> with View/Reset inspector); and adds Cloud KVM E2E suite <code>offline-voice-ai-e2e.yml</code> + version-aware <code>android_ux_personas.py</code> (#213, #214).</li>
 <li><b>v41.1.1 (2026-12-18, Completed):</b> Temporarily grays out <b>Offline</b> voice mode and <b>Offline Voice Studio</b> as <b>Coming soon</b> while offline ASR, keyboard mic-icon switching, and unified Rambler+ Floating Voice Toolbar &amp; Circular Orb UI integration are completed and verified end-to-end; auto-rescues existing Offline users back to <b>Rambler+</b>; and removes the redundant 3-way mode selector and raw JSON diagnostic dialog.</li>
 <li><b>v41.1.0 (2026-12-17, Completed):</b> Fixed R8-resilient <b>Voice typing &rarr; Offline</b> selection, gear wiring, and system Back navigation; added TalkBack switch labels, 48&nbsp;dp touch targets, and RTL mirroring across Settings &amp; Playground; fixed mobile WebKit portal theme-toggle closing, docs 200%-zoom mobile overflow, and 56-waveform copy parity; and added cloud Playwright, Morphe CLI, and Android 15 KVM agentic UX E2E suites (#206).</li>
 <li><b>v41.0.0 (2026-12-17, Completed):</b> Launched <b>Unified Offline Voice Mode</b> (3-way <code>Rambler+ · Standard · Offline</code> selector, isolated <code>:offline_voice</code> <code>sherpa-onnx v1.13.8</code> + <code>ONNX Runtime v1.28.2</code> service with 9 SHA-256-verified ASR/VAD model packs including Shobdo Ear/Sense, Silero VAD, Parakeet, SenseVoice &amp; Whisper, Anomaly Hex cleanup/styles, <code>.hexwords</code> SAF import/export, 2-strike learned fixes, and Humming VAD chunk streaming) plus <b>Universal Dictation Translation Mode</b> powered by 4 Apache-2.0 INT8 ONNX MarianMT packs across 38 target languages + English pivot (#200, #201, #202).</li>
@@ -550,7 +552,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla">Source on GitHub</a><span>Repository, releases, issues, and pull requests</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/USER_GUIDE.md">User guide</a><span>Floating Voice Toolbar, Orb, 3-keyboard setup, Strip 2.0, Calculator 2.0, and settings map</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>Morphe 2.6 extensions, RBLM v5 / RBLR v2 / Viterbi CRFs in 14.43 MB, and fail-closed design</span></li>
-<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v41.1.1</span></li>
+<li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/CHANGELOG.md">Changelog</a><span>Full release history from v28 through v42.0.0</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/LICENSING-AUDIT.md">Licensing audit</a><span>Third-party licenses (GPL-3.0, Apache-2.0, Morphe §7c, MIT, MPL-2.0, CC-BY, BSD)</span></li>
 <li><a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/SIDE-BY-SIDE.md">Side-by-side install</a><span>Separate package identity alongside stock Gboard</span></li>
 </ul>
@@ -565,7 +567,7 @@ bash .github/scripts/ci_gate_selftest.sh &amp;&amp; bash .github/scripts/url_all
 
 <footer>
 <div class="wrap">
-<p>Rambler Bangla v41.1.1 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.7.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v2.0), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> v0.18.0 (MIT), <a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> v1.13.8 (Apache-2.0), <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime</a> v1.28.2 (MIT), <a href="https://github.com/muhib-karim/humming-keyboard">Humming Keyboard</a> &amp; <a href="https://github.com/muhib-karim/shobdo">Shobdo</a> (Apache-2.0), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a> (v1.4.0), Morphe 2.6.0 (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Helsinki-NLP OPUS-MT, Leipzig Corpora Collection, OpenSLR-53, <code>csebuetnlp/banglabert_generator</code> (Apache-2.0, build-time calibration only), Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> and <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
+<p>Rambler Bangla v42.0.0 is licensed <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/LICENSE">GPL-3.0</a> and credits <a href="https://github.com/jasonwu1994/Gboard-patches">Gboard Patches</a> (v4.7.0), <a href="https://github.com/abotmaker/gboard-rambler-enhancements">Gboard Rambler Enhancements</a> (v2.0), <a href="https://gitlab.com/johninnld/nl-morphe-patches">nl-morphe-patches</a>, <a href="https://github.com/anomalyco/hex">Hex by Anomaly</a> (MIT), <a href="https://github.com/quickjs-ng/quickjs">QuickJS-NG</a> v0.18.0 (MIT), <a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> v1.13.8 (Apache-2.0), <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime</a> v1.28.2 (MIT), <a href="https://github.com/muhib-karim/humming-keyboard">Humming Keyboard</a> &amp; <a href="https://github.com/muhib-karim/shobdo">Shobdo</a> (Apache-2.0), <a href="https://github.com/Akshayykadam/PixelBoard">PixelBoard</a> (v1.4.0), Morphe 2.6.0 (GPL-3.0 + Section 7c), AI4Bharat Aksharantar, OpenBangla, LibreOffice bn_BD, HermitDave FrequencyWords, OPUS OpenSubtitles, Helsinki-NLP OPUS-MT, Leipzig Corpora Collection, OpenSLR-53, <code>csebuetnlp/banglabert_generator</code> (Apache-2.0, build-time calibration only), Avro, and CMUdict. Full notices: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> and <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
 <p>Not affiliated with Google, Microsoft SwiftKey, or Morphe. Zero trackers, zero scripts, and zero cookies on this page.</p>
 </div>
 <p><a class="bmc-banner-btn" href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg><span>Buy Me a Coffee</span></a></p>
