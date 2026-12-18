@@ -151,13 +151,17 @@ public final class RamblerTarBz2AndCatalogTest {
     public void catalogPacksHaveValidAllowlistedUrlsSha256RamFitAndRouting() throws Exception {
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> packs =
                 RamblerOfflineModelCatalog.getOfflineVoicePacks();
-        assertEquals(3, packs.size());
+        assertEquals(8, packs.size());
 
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> visiblePacks =
                 RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
-        assertEquals(2, visiblePacks.size());
+        assertEquals(6, visiblePacks.size());
         assertEquals(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, visiblePacks.get(0).id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY, visiblePacks.get(1).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN, visiblePacks.get(1).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, visiblePacks.get(2).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY, visiblePacks.get(3).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE, visiblePacks.get(4).id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, visiblePacks.get(5).id);
 
         assertTrue(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_SILERO_VAD));
         assertFalse(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR));
@@ -188,16 +192,18 @@ public final class RamblerTarBz2AndCatalogTest {
 
         assertEquals(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "bn").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+        assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "en").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "ja").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_AUTO, "ar").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_WHISPER_TINY, "bn").id);
-        assertEquals(RamblerOfflineModelCatalog.PACK_WHISPER_TINY,
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_WHISPER_BASE, "bn").id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST,
+                RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_PARAKEET_TDT, "en").id);
         assertEquals(HexOfflineSettings.ENGINE_AUTO,
                 HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_PARAKEET_TDT));
         assertEquals(HexOfflineSettings.ENGINE_AUTO,

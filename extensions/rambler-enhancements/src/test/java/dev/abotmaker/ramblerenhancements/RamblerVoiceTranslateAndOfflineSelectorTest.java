@@ -11,6 +11,7 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Resources;
+import android.graphics.drawable.Icon;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
@@ -29,7 +30,9 @@ import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,6 +66,26 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     public static final class FakeLaaru {
         public List<FakeToken> b;
         FakeLaaru(List<FakeToken> items) { this.b = items; }
+    }
+
+    public static final class FakeRealLaaryToken {
+        public String c;
+        public boolean d;
+        public boolean e;
+
+        FakeRealLaaryToken(String text, boolean finalized, boolean voiceEdit) {
+            this.c = text;
+            this.d = finalized;
+            this.e = voiceEdit;
+        }
+    }
+
+    public static final class FakeRealLaaru {
+        public List<FakeRealLaaryToken> b;
+
+        FakeRealLaaru(List<FakeRealLaaryToken> items) {
+            this.b = items;
+        }
     }
 
     public interface FakeSelectorCallback {
@@ -136,15 +159,68 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         }
     }
 
+    public enum FakeActionType {
+        PRESS, DOWN, UP
+    }
+
+    public static final class FakeWnv {
+        public Object[] b;
+        public int c;
+        public boolean d;
+        public Object e;
+
+        FakeWnv(Object[] entries, int size, boolean entriesUsed, Object duplicate) {
+            this.b = entries;
+            this.c = size;
+            this.d = entriesUsed;
+            this.e = duplicate;
+        }
+
+        FakeWnv copy() {
+            return new FakeWnv(Arrays.copyOf(b, b.length), c, d, e);
+        }
+
+        void put(FakeActionType type, int keyCode) {
+            for (int i = 0; i < c; i++) {
+                if (type.equals(b[2 * i])) {
+                    b[2 * i + 1] = keyCode;
+                    return;
+                }
+            }
+            if (b.length < (c + 1) * 2) {
+                b = Arrays.copyOf(b, (c + 1) * 2);
+            }
+            b[2 * c] = type;
+            b[2 * c + 1] = keyCode;
+            c++;
+        }
+
+        Map<FakeActionType, Integer> toMap() {
+            EnumMap<FakeActionType, Integer> out = new EnumMap<>(FakeActionType.class);
+            for (int i = 0; i < c; i++) {
+                Object k = b[2 * i];
+                Object v = b[2 * i + 1];
+                if (k instanceof FakeActionType && v instanceof Integer) {
+                    out.put((FakeActionType) k, (Integer) v);
+                }
+            }
+            return out;
+        }
+    }
+
     public static final class FakeAccessPointBuilder {
         int iconRes;
+        Icon iconField;
         int pressKeyCode;
         Object pressKeyData;
+        public final FakeWnv a;
 
-        FakeAccessPointBuilder(int iconRes, int pressKeyCode, Object pressKeyData) {
+        FakeAccessPointBuilder(int iconRes, Icon iconField, int pressKeyCode, Object pressKeyData, FakeWnv actions) {
             this.iconRes = iconRes;
+            this.iconField = iconField;
             this.pressKeyCode = pressKeyCode;
             this.pressKeyData = pressKeyData;
+            this.a = actions.copy();
         }
 
         public void i(int icon) {
@@ -154,26 +230,94 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         public void p(int keyCode, Object data) {
             this.pressKeyCode = keyCode;
             this.pressKeyData = data;
+            this.a.put(FakeActionType.PRESS, keyCode);
         }
 
         public FakeAccessPointDef a() {
-            return new FakeAccessPointDef(iconRes, pressKeyCode, pressKeyData);
+            return new FakeAccessPointDef(iconRes, iconField, pressKeyCode, pressKeyData, a);
         }
     }
 
     public static final class FakeAccessPointDef {
         final int iconRes;
+        final Icon iconField;
         final int pressKeyCode;
         final Object pressKeyData;
+        final FakeWnv rawActions;
+        final Map<FakeActionType, Integer> actions;
 
-        FakeAccessPointDef(int iconRes, int pressKeyCode, Object pressKeyData) {
+        FakeAccessPointDef(int iconRes, Icon iconField, int pressKeyCode, Object pressKeyData) {
+            this(iconRes, iconField, pressKeyCode, pressKeyData, new FakeWnv(
+                    new Object[]{
+                            FakeActionType.PRESS, pressKeyCode,
+                            FakeActionType.DOWN, RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_DOWN,
+                            FakeActionType.UP, RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_UP,
+                    },
+                    3, true, new Object()));
+        }
+
+        FakeAccessPointDef(
+                int iconRes, Icon iconField, int pressKeyCode, Object pressKeyData, FakeWnv actions) {
             this.iconRes = iconRes;
+            this.iconField = iconField;
             this.pressKeyCode = pressKeyCode;
             this.pressKeyData = pressKeyData;
+            this.rawActions = actions.copy();
+            this.actions = this.rawActions.toMap();
+        }
+
+        boolean hasAction(FakeActionType type) {
+            return actions.containsKey(type);
         }
 
         public FakeAccessPointBuilder d() {
-            return new FakeAccessPointBuilder(iconRes, pressKeyCode, pressKeyData);
+            return new FakeAccessPointBuilder(iconRes, iconField, pressKeyCode, pressKeyData, rawActions);
+        }
+    }
+
+    public static final class FakeMapAccessPointBuilder {
+        int iconRes;
+        int pressKeyCode;
+        Object pressKeyData;
+        public final Map<String, Integer> a;
+
+        FakeMapAccessPointBuilder(int iconRes, int pressKeyCode, Object pressKeyData, Map<String, Integer> actions) {
+            this.iconRes = iconRes;
+            this.pressKeyCode = pressKeyCode;
+            this.pressKeyData = pressKeyData;
+            this.a = new LinkedHashMap<>(actions);
+        }
+
+        public void i(int icon) {
+            this.iconRes = icon;
+        }
+
+        public void p(int keyCode, Object data) {
+            this.pressKeyCode = keyCode;
+            this.pressKeyData = data;
+            this.a.put("PRESS", keyCode);
+        }
+
+        public FakeMapAccessPointDef a() {
+            return new FakeMapAccessPointDef(iconRes, pressKeyCode, pressKeyData, a);
+        }
+    }
+
+    public static final class FakeMapAccessPointDef {
+        final int iconRes;
+        final int pressKeyCode;
+        final Object pressKeyData;
+        final Map<String, Integer> actions;
+
+        FakeMapAccessPointDef(int iconRes, int pressKeyCode, Object pressKeyData, Map<String, Integer> actions) {
+            this.iconRes = iconRes;
+            this.pressKeyCode = pressKeyCode;
+            this.pressKeyData = pressKeyData;
+            this.actions = new LinkedHashMap<>(actions);
+        }
+
+        public FakeMapAccessPointBuilder d() {
+            return new FakeMapAccessPointBuilder(iconRes, pressKeyCode, pressKeyData, actions);
         }
     }
 
@@ -426,11 +570,28 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
                 new FakeToken("hello ", false),
                 new FakeToken("wo", true)));
         assertNull(RamblerVoiceTranslateRuntime.extractFinalVoiceTextFromLaaru(interim));
+        assertNull(RamblerOfflineVoiceSelectorRuntime.extractFinalVoiceTextFromLaaru(interim));
 
         FakeLaaru fin = new FakeLaaru(Arrays.asList(
                 new FakeToken("hello ", false),
                 new FakeToken("world", false)));
         assertEquals("hello world", RamblerVoiceTranslateRuntime.extractFinalVoiceTextFromLaaru(fin));
+        assertEquals("hello world", RamblerOfflineVoiceSelectorRuntime.extractFinalVoiceTextFromLaaru(fin));
+
+        // Real Gboard 18.5.4 Laary carries d:Z (finalized) and e:Z (voiceEdit, always false for dictation).
+        FakeRealLaaru gboardInterim = new FakeRealLaaru(Arrays.asList(
+                new FakeRealLaaryToken("hello ", true, false),
+                new FakeRealLaaryToken("wo", false, false)));
+        assertNull(RamblerOfflineVoiceSelectorRuntime.extractFinalVoiceTextFromLaaru(gboardInterim));
+
+        FakeRealLaaru gboardVoiceEditNotFinal = new FakeRealLaaru(Arrays.asList(
+                new FakeRealLaaryToken("hello", false, true)));
+        assertNull(RamblerOfflineVoiceSelectorRuntime.extractFinalVoiceTextFromLaaru(gboardVoiceEditNotFinal));
+
+        FakeRealLaaru gboardFinal = new FakeRealLaaru(Arrays.asList(
+                new FakeRealLaaryToken("hello ", true, false),
+                new FakeRealLaaryToken("world", true, false)));
+        assertEquals("hello world", RamblerOfflineVoiceSelectorRuntime.extractFinalVoiceTextFromLaaru(gboardFinal));
     }
 
     @Test
@@ -728,7 +889,8 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         Context resCtx = wrapWithDrawableIds(ctx, drawables);
 
         FakeVoiceIconModule module = new FakeVoiceIconModule(resCtx, 0x41);
-        FakeAccessPointDef stockDef = new FakeAccessPointDef(0x7f0805ec, -10217, "extra");
+        Icon stockIcon = Icon.createWithResource(resCtx, 0x7f0805ec);
+        FakeAccessPointDef stockDef = new FakeAccessPointDef(0x7f0805ec, stockIcon, -10217, "extra");
 
         // Rambler+ mode leaves stock AccessPointDef untouched.
         assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
@@ -750,7 +912,8 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
         assertNull(RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, null));
 
-        // Active state (0x41 / 0x21 / 0x01) rewrites to Hex key drawable + -10042, caching by stockDef.
+        // Active state (0x41 / 0x21 / 0x01) rewrites to Hex key drawable + -10042, clears Icon field
+        // and DOWN (-10224) / UP (-10225) actions, and caches by stockDef.
         module.b = resCtx;
         module.d = 0x41;
         Object rewrittenObj = RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef);
@@ -758,15 +921,38 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertTrue(rewrittenObj instanceof FakeAccessPointDef);
         FakeAccessPointDef rewritten = (FakeAccessPointDef) rewrittenObj;
         assertEquals(0x7f088801, rewritten.iconRes);
+        assertNull(rewritten.iconField);
         assertEquals(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START, rewritten.pressKeyCode);
         assertNull(rewritten.pressKeyData);
+        assertTrue(rewritten.hasAction(FakeActionType.PRESS));
+        assertFalse(rewritten.hasAction(FakeActionType.DOWN));
+        assertFalse(rewritten.hasAction(FakeActionType.UP));
+        assertFalse(rewritten.rawActions.d);
+        assertNull(rewritten.rawActions.e);
         // Stock object remains unmodified for lossless revert.
         assertEquals(0x7f0805ec, stockDef.iconRes);
+        assertSame(stockIcon, stockDef.iconField);
         assertEquals(-10217, stockDef.pressKeyCode);
+        assertTrue(stockDef.hasAction(FakeActionType.DOWN));
+        assertTrue(stockDef.hasAction(FakeActionType.UP));
+
+        // Map-backed builder action clearing works identically.
+        Map<String, Integer> mapActions = new LinkedHashMap<>();
+        mapActions.put("PRESS", -10217);
+        mapActions.put("DOWN", RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_DOWN);
+        mapActions.put("UP", RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_UP);
+        FakeMapAccessPointDef mapStockDef = new FakeMapAccessPointDef(0x7f0805ec, -10217, "extra", mapActions);
+        FakeMapAccessPointDef mapRewritten = (FakeMapAccessPointDef)
+                RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, mapStockDef);
+        assertEquals(Integer.valueOf(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START), mapRewritten.actions.get("PRESS"));
+        assertFalse(mapRewritten.actions.containsKey("DOWN"));
+        assertFalse(mapRewritten.actions.containsKey("UP"));
+        assertTrue(mapStockDef.actions.containsKey("DOWN"));
+        assertTrue(mapStockDef.actions.containsKey("UP"));
 
         // Cache hit returns exact same instance.
         assertSame(rewritten, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
-        assertEquals(1, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
+        assertEquals(2, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
 
         // Standard (0x01) active state mask also rewrites in Offline mode.
         module.d = 0x01;
@@ -840,18 +1026,26 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
                 ctx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10217));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10224));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10225));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10042)));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10224)));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10225)));
 
-        // Offline mode must fail-closed (return true) for -10042 and -10217 even when
-        // toggleOrStartFromMic returns false (e.g., no IMS / password / incognito / error),
+        // Offline mode must fail-closed (return true) for -10042, -10217, -10224 (DOWN), and -10225 (UP)
+        // even when toggleOrStartFromMic returns false (e.g., no IMS / password / incognito / error),
         // while letting non-voice key events pass through.
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
                 ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
         assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
         assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10217));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10224));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10225));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(65));
         assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10042)));
         assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10217)));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10224)));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10225)));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(65)));
     }
 }

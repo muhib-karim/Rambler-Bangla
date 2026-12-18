@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -112,9 +113,10 @@ public final class RamblerOfflineNmtTest {
         assertArrayEquals(new int[] {50, 10, 13, 0}, tok.encode("  \uff48\uff45\uff4c\uff4c\uff4f   world ", ">>spa<<"));
         assertArrayEquals(new int[] {50, 10, 13, 0}, tok.encode(">>spa<< hello world", null));
         assertArrayEquals(new int[] {10, 14, 1, 0}, tok.encode("hello \uD83D\uDE00", null));
+        assertArrayEquals(new int[] {10, 14, 1, 0}, tok.encode("hello \uD83D\uDE00\uD83D\uDE01", null));
         assertArrayEquals(new int[] {50, 0}, tok.encode("   ", ">>spa<<"));
 
-        assertEquals("Hola mundo \u09DF caf\u00e9", tok.decode(new int[] {99, 50, 10, 13, 15, 16, 0}, 7));
+        assertEquals("Hola mundo \u09DF caf\u00e9", tok.decode(new int[] {99, 50, 10, 1, 13, 15, 16, 0}, 8));
     }
 
     @Test
@@ -145,16 +147,48 @@ public final class RamblerOfflineNmtTest {
                 "First short sentence. Second sentence is also concise. Third sentence pushes past limit cleanly.",
                 55);
         assertTrue(segs.size() >= 2);
+
+        List<String> unpunctuatedSegs = RamblerOnnxNmtEngine.splitSegments(
+                "wordone wordtwo wordthree wordfour wordfive wordsix wordseven wordeight wordnine wordten",
+                30);
+        assertTrue("Long unpunctuated input must split cleanly at whitespace", unpunctuatedSegs.size() >= 3);
+
+        // >128-token chunking preserves optional language prefix + EOS on every chunk
+        int[] longIds = new int[260];
+        longIds[0] = 50; // >>spa<< prefix
+        for (int i = 1; i < 259; i++) longIds[i] = 10 + (i % 5);
+        longIds[259] = 0; // EOS
+        List<int[]> chunks = RamblerOnnxNmtEngine.chunkTokenIds(longIds, 128, 0, true);
+        assertEquals(3, chunks.size());
+        assertEquals(128, chunks.get(0).length);
+        assertEquals(50, chunks.get(0)[0]);
+        assertEquals(0, chunks.get(0)[127]);
+        assertEquals(128, chunks.get(1).length);
+        assertEquals(50, chunks.get(1)[0]);
+        assertEquals(0, chunks.get(1)[127]);
+        assertEquals(50, chunks.get(2)[0]);
+        assertEquals(0, chunks.get(2)[chunks.get(2).length - 1]);
     }
 
     @Test
     public void catalogNmtPacksAndPivotRoutingWorkDeterministically() {
-        assertEquals(3, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
-        assertEquals(2, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
+        assertEquals(8, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
+        assertEquals(6, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmtPacks =
                 RamblerOfflineModelCatalog.getOfflineTranslatePacks();
         assertEquals(4, nmtPacks.size());
-        assertEquals(7, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
+        assertEquals(12, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
+
+        // Latin script returns null (never misclassified as "en"), while non-Latin scripts detect cleanly
+        assertNull(RamblerVoiceTranslateEngine.detectScriptHeuristic("Bonjour comment allez-vous?"));
+        assertNull(RamblerVoiceTranslateEngine.detectScriptHeuristic("Hola amigo, estoy bien"));
+        assertNull(RamblerVoiceTranslateEngine.detectScriptHeuristic("Hello world"));
+        assertEquals("bn", RamblerVoiceTranslateEngine.detectScriptHeuristic("\u0986\u09AE\u09BF \u09AD\u09BE\u09B2\u09CB"));
+        assertEquals("ar", RamblerVoiceTranslateEngine.detectScriptHeuristic("\u0645\u0631\u062D\u0628\u0627 \u0628\u0643\u0645"));
+        assertEquals("hi", RamblerVoiceTranslateEngine.detectScriptHeuristic("\u0928\u092E\u0938\u094D\u0924\u0947"));
+        assertEquals("ja", RamblerVoiceTranslateEngine.detectScriptHeuristic("\u3053\u3093\u306B\u3061\u306F"));
+        assertEquals("ko", RamblerVoiceTranslateEngine.detectScriptHeuristic("\uC548\uB155\uD558\uC138\uC694"));
+        assertEquals("zh", RamblerVoiceTranslateEngine.detectScriptHeuristic("\u4F60\u597D\u4E16\u754C"));
 
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : nmtPacks) {
             assertEquals(RamblerOfflineModelCatalog.ENGINE_TYPE_ONNX_NMT, p.engineType);
@@ -211,6 +245,13 @@ public final class RamblerOfflineNmtTest {
                         onlyEnBn, "auto", "bn", null);
         assertEquals(1, autoEnBn.size());
         assertEquals(RamblerOfflineModelCatalog.PACK_NMT_EN_BN, autoEnBn.get(0).packId);
+
+        // French text with sourceLang="auto" -> "en" routes through mul->en (never treated as same-language "en")
+        List<RamblerOfflineModelCatalog.TranslationHop> autoFrToEn =
+                RamblerOfflineModelCatalog.resolveTranslationPlanFromInstalled(
+                        bnAndMulti, "auto", "en", "Bonjour tout le monde");
+        assertEquals(1, autoFrToEn.size());
+        assertEquals(RamblerOfflineModelCatalog.PACK_NMT_MUL_EN, autoFrToEn.get(0).packId);
     }
 
     @Test

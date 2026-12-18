@@ -147,16 +147,60 @@ public final class RamblerOnnxNmtEngine implements Closeable {
 
     private String translateSingleSegment(String segment, String prefixToken) {
         int[] rawIds = tokenizer.encode(segment, prefixToken);
-        int sLen = Math.min(rawIds.length, maxSourceLen);
+        boolean hasPrefix = prefixToken != null && !prefixToken.trim().isEmpty()
+                && tokenizer.hasSpecialToken(prefixToken.trim());
+        List<int[]> chunks = chunkTokenIds(rawIds, maxSourceLen, tokenizer.eosTokenId, hasPrefix);
+        if (chunks.isEmpty()) return "";
+        StringBuilder joined = new StringBuilder();
+        for (int c = 0; c < chunks.size(); c++) {
+            String part = translateTokenChunk(chunks.get(c));
+            if (part != null && !part.trim().isEmpty()) {
+                if (joined.length() > 0) joined.append(' ');
+                joined.append(part.trim());
+            }
+        }
+        return joined.toString();
+    }
+
+    static List<int[]> chunkTokenIds(
+            int[] rawIds, int maxTokens, int eosTokenId, boolean hasPrefixToken) {
+        if (rawIds == null || rawIds.length == 0) return Collections.emptyList();
+        int cap = Math.max(4, maxTokens);
+        if (rawIds.length <= cap) {
+            return Collections.singletonList(rawIds);
+        }
+        boolean includePrefix = hasPrefixToken && rawIds.length >= 2 && rawIds[0] != eosTokenId;
+        int prefixTok = includePrefix ? rawIds[0] : -1;
+        int bodyStart = includePrefix ? 1 : 0;
+        int bodyEnd = (rawIds[rawIds.length - 1] == eosTokenId) ? (rawIds.length - 1) : rawIds.length;
+        int bodyPerChunk = Math.max(1, cap - (includePrefix ? 1 : 0) - 1);
+
+        ArrayList<int[]> chunks = new ArrayList<>();
+        if (bodyStart >= bodyEnd) {
+            return Collections.singletonList(
+                    includePrefix ? new int[] {prefixTok, eosTokenId} : new int[] {eosTokenId});
+        }
+        for (int off = bodyStart; off < bodyEnd; off += bodyPerChunk) {
+            int len = Math.min(bodyPerChunk, bodyEnd - off);
+            int[] chunk = new int[(includePrefix ? 1 : 0) + len + 1];
+            int idx = 0;
+            if (includePrefix) chunk[idx++] = prefixTok;
+            System.arraycopy(rawIds, off, chunk, idx, len);
+            idx += len;
+            chunk[idx] = eosTokenId;
+            chunks.add(chunk);
+        }
+        return chunks;
+    }
+
+    private String translateTokenChunk(int[] chunkIds) {
+        int sLen = chunkIds.length;
         if (sLen <= 0) return "";
         long[] srcIds = new long[sLen];
         long[] srcMask = new long[sLen];
         for (int i = 0; i < sLen; i++) {
-            srcIds[i] = rawIds[i];
+            srcIds[i] = chunkIds[i];
             srcMask[i] = 1L;
-        }
-        if (rawIds.length > maxSourceLen) {
-            srcIds[sLen - 1] = tokenizer.eosTokenId;
         }
 
         long[][] encInShapes = new long[][] {
@@ -282,6 +326,14 @@ public final class RamblerOnnxNmtEngine implements Closeable {
         StringBuilder batch = new StringBuilder();
         for (int i = 0; i < sentences.size(); i++) {
             String s = sentences.get(i);
+            if (s.length() > softLimitChars) {
+                if (batch.length() > 0) {
+                    batched.add(batch.toString());
+                    batch.setLength(0);
+                }
+                splitOversizedSentence(s, softLimitChars, batched);
+                continue;
+            }
             if (batch.length() > 0 && batch.length() + 1 + s.length() > softLimitChars) {
                 batched.add(batch.toString());
                 batch.setLength(0);
@@ -291,6 +343,31 @@ public final class RamblerOnnxNmtEngine implements Closeable {
         }
         if (batch.length() > 0) batched.add(batch.toString());
         return batched;
+    }
+
+    private static void splitOversizedSentence(String sentence, int limit, List<String> out) {
+        int start = 0;
+        int n = sentence.length();
+        while (start < n) {
+            while (start < n && Character.isWhitespace(sentence.charAt(start))) start++;
+            if (start >= n) break;
+            int end = Math.min(n, start + limit);
+            if (end < n && !Character.isWhitespace(sentence.charAt(end))) {
+                int space = -1;
+                for (int k = end - 1; k > start; k--) {
+                    if (Character.isWhitespace(sentence.charAt(k))) {
+                        space = k;
+                        break;
+                    }
+                }
+                if (space > start) {
+                    end = space;
+                }
+            }
+            String piece = sentence.substring(start, end).trim();
+            if (!piece.isEmpty()) out.add(piece);
+            start = end;
+        }
     }
 
     @Override

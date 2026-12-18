@@ -114,6 +114,12 @@ public final class RamblerDirectAsrEngine {
             return new AsrConfig(MODE_GEMINI_AUDIO, apiKey, model, "", DEFAULT_WHISPER_LANGUAGE, "", "", timeoutMs);
         }
 
+        public static AsrConfig forGeminiAudio(
+                String endpointUrl, String apiKey, String model, int timeoutMs) {
+            return new AsrConfig(
+                    MODE_GEMINI_AUDIO, apiKey, model, endpointUrl, DEFAULT_WHISPER_LANGUAGE, "", "", timeoutMs);
+        }
+
         public static AsrConfig forWhisperApi(
                 String endpointUrl, String apiKey, String model, String language, int timeoutMs) {
             return new AsrConfig(MODE_WHISPER_API, apiKey, model, endpointUrl, language, "", "", timeoutMs);
@@ -273,9 +279,37 @@ public final class RamblerDirectAsrEngine {
 
     public static String transcribeViaGeminiAudio(
             byte[] wavBytes, String apiKey, String model, String endpointOverride,
+            String prompt, int timeoutMs) throws IOException {
+        return transcribeViaGeminiAudio(
+                wavBytes, apiKey, model, endpointOverride, prompt, timeoutMs, activeTransport());
+    }
+
+    static String resolveGeminiAudioUrl(String endpointOverride, String model) {
+        String safeModel = trimOrDefault(model, DEFAULT_GEMINI_AUDIO_MODEL);
+        String trimmed = endpointOverride == null ? "" : endpointOverride.trim();
+        if (trimmed.isEmpty()) {
+            return RamblerByokCleanupEngine.resolveGeminiGenerateUrl("", safeModel);
+        }
+        if (trimmed.contains(":generateContent") || trimmed.contains(":streamGenerateContent")) {
+            return trimmed;
+        }
+        String base = trimmed.endsWith("/") && trimmed.length() > 1
+                ? trimmed.substring(0, trimmed.length() - 1)
+                : trimmed;
+        String lower = base.toLowerCase(Locale.US);
+        if (lower.endsWith("/v1beta/models") || lower.endsWith("/v1/models")) {
+            return base + "/" + safeModel + ":generateContent";
+        }
+        if (lower.endsWith("/v1beta") || lower.endsWith("/v1")) {
+            return base + "/models/" + safeModel + ":generateContent";
+        }
+        return RamblerByokCleanupEngine.resolveGeminiGenerateUrl(base, safeModel);
+    }
+
+    public static String transcribeViaGeminiAudio(
+            byte[] wavBytes, String apiKey, String model, String endpointOverride,
             String prompt, int timeoutMs, AsrHttpTransport transport) throws IOException {
-        String url = RamblerByokCleanupEngine.resolveGeminiGenerateUrl(
-                endpointOverride, trimOrDefault(model, DEFAULT_GEMINI_AUDIO_MODEL));
+        String url = resolveGeminiAudioUrl(endpointOverride, model);
         String respBody = postValidatedAudioRequest(
                 wavBytes, url, apiKey, "Gemini", "x-goog-api-key", "",
                 "application/json; charset=UTF-8",

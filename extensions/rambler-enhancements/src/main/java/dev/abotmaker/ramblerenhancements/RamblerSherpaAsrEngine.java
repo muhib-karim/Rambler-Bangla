@@ -1,5 +1,5 @@
 /*
- * Sherpa-ONNX 1.13.8 offline ASR + Silero VAD engine wrapper (Parakeet / SenseVoice / Whisper).
+ * Sherpa-ONNX 1.13.8 offline/online ASR + Silero VAD engine wrapper (Parakeet / Zipformer / SenseVoice / Whisper).
  *
  * Copyright (C) 2026 muhib-karim & Rambler Bangla contributors
  * Licensed under the GNU General Public License v3.0. See LICENSE and ATTRIBUTION.md.
@@ -10,14 +10,18 @@ import android.content.Context;
 
 import com.k2fsa.sherpa.onnx.FeatureConfig;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
-import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
-import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
+import com.k2fsa.sherpa.onnx.OnlineModelConfig;
+import com.k2fsa.sherpa.onnx.OnlineRecognizer;
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OnlineRecognizerResult;
+import com.k2fsa.sherpa.onnx.OnlineStream;
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig;
 import com.k2fsa.sherpa.onnx.SpeechSegment;
 import com.k2fsa.sherpa.onnx.Vad;
@@ -35,8 +39,9 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Wraps {@link OfflineRecognizer} and optional {@link Vad} (Silero VAD) using the pinned
- * {@code sherpa-onnx 1.13.8} native runtime loaded by {@link RamblerOfflineNativeLoader}.
+ * Wraps {@link OfflineRecognizer}, {@link OnlineRecognizer} (streaming Zipformer transducers),
+ * and optional {@link Vad} (Silero VAD) using the pinned {@code sherpa-onnx 1.13.8} native runtime
+ * loaded by {@link RamblerOfflineNativeLoader}, enforcing RMS/VAD/hallucination gates.
  */
 public final class RamblerSherpaAsrEngine implements Closeable {
     public static final int SAMPLE_RATE = 16_000;
@@ -44,12 +49,19 @@ public final class RamblerSherpaAsrEngine implements Closeable {
     private static final int VAD_WINDOW_SIZE = 512;
 
     private final OfflineRecognizer recognizer;
+    private final OnlineRecognizer onlineRecognizer;
     private final String packId;
     private final String engineType;
     private Vad vad;
 
-    private RamblerSherpaAsrEngine(OfflineRecognizer recognizer, Vad vad, String packId, String engineType) {
+    private RamblerSherpaAsrEngine(
+            OfflineRecognizer recognizer,
+            OnlineRecognizer onlineRecognizer,
+            Vad vad,
+            String packId,
+            String engineType) {
         this.recognizer = recognizer;
+        this.onlineRecognizer = onlineRecognizer;
         this.vad = vad;
         this.packId = packId;
         this.engineType = engineType;
@@ -110,18 +122,36 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             throw new IllegalArgumentException("Model pack directory is unavailable.");
         }
         int threads = resolvePerformanceThreads();
-        OfflineModelConfig mc;
-        try {
-            mc = buildModelConfig(pack, packDir, threads, languageCode);
-        } catch (FileNotFoundException missing) {
-            throw new IllegalStateException(missing.getMessage(), missing);
-        }
-        OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
-        rc.setFeatConfig(new FeatureConfig(SAMPLE_RATE, 80, 0.0f));
-        rc.setModelConfig(mc);
-        rc.setDecodingMethod("greedy_search");
 
-        OfflineRecognizer recognizer = new OfflineRecognizer(rc);
+        OfflineRecognizer offlineRec = null;
+        OnlineRecognizer onlineRec = null;
+        if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_ONLINE_TRANSDUCER.equals(pack.engineType)) {
+            OnlineModelConfig omc;
+            try {
+                omc = buildOnlineModelConfig(packDir, threads);
+            } catch (FileNotFoundException missing) {
+                throw new IllegalStateException(missing.getMessage(), missing);
+            }
+            OnlineRecognizerConfig orc = new OnlineRecognizerConfig();
+            orc.setFeatConfig(new FeatureConfig(SAMPLE_RATE, 80, 0.0f));
+            orc.setModelConfig(omc);
+            orc.setDecodingMethod("greedy_search");
+            orc.setEnableEndpoint(false);
+            onlineRec = new OnlineRecognizer(orc);
+        } else {
+            OfflineModelConfig mc;
+            try {
+                mc = buildModelConfig(pack, packDir, threads, languageCode);
+            } catch (FileNotFoundException missing) {
+                throw new IllegalStateException(missing.getMessage(), missing);
+            }
+            OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
+            rc.setFeatConfig(new FeatureConfig(SAMPLE_RATE, 80, 0.0f));
+            rc.setModelConfig(mc);
+            rc.setDecodingMethod("greedy_search");
+            offlineRec = new OfflineRecognizer(rc);
+        }
+
         Vad vad = null;
         if (sileroVadOnnx != null && sileroVadOnnx.isFile() && sileroVadOnnx.length() > 0L) {
             try {
@@ -137,7 +167,19 @@ public final class RamblerSherpaAsrEngine implements Closeable {
                 vad = null;
             }
         }
-        return new RamblerSherpaAsrEngine(recognizer, vad, pack.id, pack.engineType);
+        return new RamblerSherpaAsrEngine(offlineRec, onlineRec, vad, pack.id, pack.engineType);
+    }
+
+    private static OnlineModelConfig buildOnlineModelConfig(File dir, int threads) throws FileNotFoundException {
+        OnlineModelConfig omc = new OnlineModelConfig();
+        omc.setNumThreads(threads);
+        omc.setProvider("cpu");
+        OnlineTransducerModelConfig otc = omc.getTransducer();
+        otc.setEncoder(resolveFirstExisting(dir, "encoder.onnx", "encoder.int8.onnx"));
+        otc.setDecoder(resolveFirstExisting(dir, "decoder.onnx", "decoder.int8.onnx"));
+        otc.setJoiner(resolveFirstExisting(dir, "joiner.onnx", "joiner.int8.onnx"));
+        omc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
+        return omc;
     }
 
     private static OfflineModelConfig buildModelConfig(
@@ -149,25 +191,25 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         mc.setNumThreads(threads);
         mc.setProvider("cpu");
 
-        String lang = languageCode == null ? "" : languageCode.trim().toLowerCase(Locale.US);
-        String whisperLang = ("auto".equals(lang) || lang.isEmpty()) ? "" : lang;
+        String validatedWhisperLang = RamblerHexWhisperEngine.normalizeWhisperLanguage(languageCode);
+        String whisperLang = "auto".equals(validatedWhisperLang) ? "" : validatedWhisperLang;
 
         switch (pack.engineType) {
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_CTC -> {
-                mc.getNemo().setModel(resolveFirstExisting(dir, "model.int8.onnx"));
+                mc.getNemo().setModel(resolveFirstExisting(dir, "model.int8.onnx", "model.onnx"));
                 mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_TRANSDUCER -> {
-                mc.getTransducer().setEncoder(resolveFirstExisting(dir, "encoder.int8.onnx"));
-                mc.getTransducer().setDecoder(resolveFirstExisting(dir, "decoder.int8.onnx"));
-                mc.getTransducer().setJoiner(resolveFirstExisting(dir, "joiner.int8.onnx"));
+                mc.getTransducer().setEncoder(resolveFirstExisting(dir, "encoder.int8.onnx", "encoder.onnx"));
+                mc.getTransducer().setDecoder(resolveFirstExisting(dir, "decoder.int8.onnx", "decoder.onnx"));
+                mc.getTransducer().setJoiner(resolveFirstExisting(dir, "joiner.int8.onnx", "joiner.onnx"));
                 mc.setModelType("nemo_transducer");
                 mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_SENSEVOICE -> {
                 OfflineSenseVoiceModelConfig sv = mc.getSenseVoice();
-                sv.setModel(resolveFirstExisting(dir, "model.int8.onnx"));
-                sv.setLanguage(clampSenseVoiceLanguage(whisperLang));
+                sv.setModel(resolveFirstExisting(dir, "model.int8.onnx", "model.onnx"));
+                sv.setLanguage(clampSenseVoiceLanguage(languageCode));
                 sv.setUseInverseTextNormalization(true);
                 mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
@@ -207,14 +249,38 @@ public final class RamblerSherpaAsrEngine implements Closeable {
 
     public synchronized String transcribeFloatPcm(float[] samples, boolean useVadSegmentation) {
         if (samples == null || samples.length < 1600) return "";
-        if (useVadSegmentation && vad != null && samples.length > SAMPLE_RATE) {
-            String segmented = decodeWithVad(samples);
-            if (!segmented.isEmpty()) return segmented;
+        float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(samples);
+        float rms = stats[0];
+        float peak = stats[1];
+        if (rms < RamblerHexWhisperEngine.MIN_SPEECH_RMS || peak < RamblerHexWhisperEngine.MIN_SPEECH_PEAK) {
+            return "";
         }
-        return decodeSingleSegment(samples);
+        if (useVadSegmentation && vad != null && samples.length >= VAD_WINDOW_SIZE) {
+            VadDecodeResult vadRes = decodeWithVad(samples);
+            if (!vadRes.sawSpeech) {
+                if (rms < 0.025f) {
+                    return "";
+                }
+                String rawFallback = decodeSingleSegment(samples);
+                return RamblerHexWhisperEngine.filterHallucinations(rawFallback, rms, false);
+            }
+            return RamblerHexWhisperEngine.filterHallucinations(vadRes.text, rms, true);
+        }
+        String raw = decodeSingleSegment(samples);
+        return RamblerHexWhisperEngine.filterHallucinations(raw, rms, rms >= 0.012f);
     }
 
-    private String decodeWithVad(float[] samples) {
+    private static final class VadDecodeResult {
+        final boolean sawSpeech;
+        final String text;
+
+        VadDecodeResult(boolean sawSpeech, String text) {
+            this.sawSpeech = sawSpeech;
+            this.text = text;
+        }
+    }
+
+    private VadDecodeResult decodeWithVad(float[] samples) {
         vad.reset();
         int offset = 0;
         float[] win = new float[VAD_WINDOW_SIZE];
@@ -230,11 +296,13 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         }
         vad.flush();
 
+        boolean sawSpeech = false;
         StringBuilder joined = new StringBuilder();
         while (!vad.empty()) {
             SpeechSegment seg = vad.front();
             vad.pop();
             if (seg != null && seg.getSamples().length >= 800) {
+                sawSpeech = true;
                 String piece = decodeSingleSegment(seg.getSamples());
                 if (!piece.isEmpty()) {
                     if (joined.length() > 0) joined.append(' ');
@@ -242,12 +310,36 @@ public final class RamblerSherpaAsrEngine implements Closeable {
                 }
             }
         }
-        return normalizeText(joined.toString());
+        return new VadDecodeResult(sawSpeech, normalizeText(joined.toString()));
     }
 
     private String decodeSingleSegment(float[] samples) {
+        if (onlineRecognizer != null) {
+            OnlineStream stream = onlineRecognizer.createStream();
+            try {
+                if (stream.getPtr() == 0L) {
+                    throw new IllegalStateException("Sherpa OnlineStream pointer is 0");
+                }
+                stream.acceptWaveform(samples, SAMPLE_RATE);
+                stream.acceptWaveform(new float[SAMPLE_RATE / 3], SAMPLE_RATE);
+                stream.inputFinished();
+                while (onlineRecognizer.isReady(stream)) {
+                    onlineRecognizer.decode(stream);
+                }
+                OnlineRecognizerResult res = onlineRecognizer.getResult(stream);
+                return res == null ? "" : normalizeText(res.getText());
+            } finally {
+                stream.release();
+            }
+        }
+        if (recognizer == null) {
+            throw new IllegalStateException("Sherpa recognizer is not initialized");
+        }
         OfflineStream stream = recognizer.createStream();
         try {
+            if (stream.getPtr() == 0L) {
+                throw new IllegalStateException("Sherpa OfflineStream pointer is 0");
+            }
             stream.acceptWaveform(samples, SAMPLE_RATE);
             recognizer.decode(stream);
             OfflineRecognizerResult res = recognizer.getResult(stream);
@@ -274,9 +366,34 @@ public final class RamblerSherpaAsrEngine implements Closeable {
                 return f.getAbsolutePath();
             }
         }
+        for (String name : candidates) {
+            if (name == null || name.trim().isEmpty()) continue;
+            File nested = findNestedFile(dir, new File(name).getName(), 4);
+            if (nested != null && nested.isFile() && nested.length() > 0L) {
+                return nested.getAbsolutePath();
+            }
+        }
         throw new FileNotFoundException(
                 "Missing required ASR model file in " + dir.getAbsolutePath()
                         + "; expected one of " + Arrays.toString(candidates));
+    }
+
+    private static File findNestedFile(File dir, String targetName, int depth) {
+        if (depth <= 0 || dir == null || !dir.isDirectory()) return null;
+        File[] children = dir.listFiles();
+        if (children == null) return null;
+        for (File child : children) {
+            if (child.isFile() && targetName.equals(child.getName()) && child.length() > 0L) {
+                return child;
+            }
+        }
+        for (File child : children) {
+            if (child.isDirectory() && !child.getName().startsWith(".")) {
+                File hit = findNestedFile(child, targetName, depth - 1);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -287,7 +404,15 @@ public final class RamblerSherpaAsrEngine implements Closeable {
                 vad = null;
             }
         } finally {
-            recognizer.release();
+            try {
+                if (recognizer != null) {
+                    recognizer.release();
+                }
+            } finally {
+                if (onlineRecognizer != null) {
+                    onlineRecognizer.release();
+                }
+            }
         }
     }
 }

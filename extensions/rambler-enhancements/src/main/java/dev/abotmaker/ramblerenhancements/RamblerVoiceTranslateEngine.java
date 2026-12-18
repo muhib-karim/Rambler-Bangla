@@ -242,7 +242,8 @@ public final class RamblerVoiceTranslateEngine {
     }
 
     static String detectScriptHeuristic(String text) {
-        int bn = 0, ar = 0, hi = 0, cjk = 0, ja = 0, ko = 0, ascii = 0;
+        if (text == null || text.isEmpty()) return null;
+        int bn = 0, ar = 0, hi = 0, cjk = 0, ja = 0, ko = 0, latin = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c >= '\u0980' && c <= '\u09FF') bn++;
@@ -251,9 +252,10 @@ public final class RamblerVoiceTranslateEngine {
             else if ((c >= '\u3040' && c <= '\u30FF')) ja++;
             else if (c >= '\uAC00' && c <= '\uD7AF') ko++;
             else if (c >= '\u4E00' && c <= '\u9FFF') cjk++;
-            else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) ascii++;
+            else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '\u00C0' && c <= '\u024F')) latin++;
         }
-        int total = bn + ar + hi + ja + ko + cjk + ascii;
+        int total = bn + ar + hi + ja + ko + cjk + latin;
         if (total == 0) return null;
         if (bn * 2 >= total) return "bn";
         if (ar * 2 >= total) return "ar";
@@ -261,7 +263,7 @@ public final class RamblerVoiceTranslateEngine {
         if (ja > 0 && (ja + cjk) * 2 >= total) return "ja";
         if (ko * 2 >= total) return "ko";
         if (cjk * 2 >= total) return "zh";
-        if (ascii * 2 >= total) return "en";
+        // Pure Latin script is shared across EN/FR/ES/DE/Banglish; return null so sourceLang="auto" routes cleanly.
         return null;
     }
 

@@ -1,9 +1,10 @@
 /*
  * Shobdo Ear FC22 causal streaming Bangla/Banglish ASR frontend + stateful ONNX decoder.
- * Ported 1:1 from muhib-karim/shobdo (Apache License 2.0).
+ * Ported 1:1 from muhib-karim/shobdo (EarEngine.kt & ModifiedKneserNeyLM.kt, Apache License 2.0).
  *
+ * Copyright (C) 2026 muhib-karim & Shobdo contributors (Apache License 2.0)
  * Copyright (C) 2026 muhib-karim & Rambler Bangla contributors
- * Licensed under the GNU General Public License v3.0. See LICENSE and ATTRIBUTION.md.
+ * Licensed under the Apache License 2.0 / GNU General Public License v3.0. See LICENSE and ATTRIBUTION.md.
  */
 package dev.abotmaker.ramblerenhancements;
 
@@ -26,7 +27,8 @@ import java.util.Map;
 
 /**
  * Runs 100% offline streaming Bangladeshi Bangla + Banglish speech recognition on
- * {@code shobdo-ear-fc22-int8.onnx} + {@code shobdo-ear-meta.json} via {@link RamblerOrtBridge}.
+ * {@code shobdo-ear-fc22-int8.onnx} + {@code shobdo-ear-meta.json} via {@link RamblerOrtBridge},
+ * with optional Modified Kneser-Ney 3-gram + char-4gram rescoring ({@link RamblerShobdoKnLm}).
  */
 public final class RamblerShobdoEarEngine implements Closeable {
     public static final int SAMPLE_RATE = 16_000;
@@ -40,6 +42,8 @@ public final class RamblerShobdoEarEngine implements Closeable {
     public static final int DEFAULT_CHUNK_MEL_FRAMES = 32;
     public static final int DEFAULT_BEAM_SIZE = 8;
     private static final double BLANK_SKIP_PROB = 0.995;
+    private static final float SILENCE_RMS_THRESHOLD = 0.002f;
+    private static final float SILENCE_PEAK_THRESHOLD = 0.008f;
 
     private static final double[] HANN_WINDOW = buildHannWindow();
     private static final MelBin[] MEL_BANK = buildHtkMelBank();
@@ -67,6 +71,178 @@ public final class RamblerShobdoEarEngine implements Closeable {
         }
     }
 
+    /** Stateful streaming ASR session carrying ONNX caches & residual audio across chunks. */
+    public final class StreamSession implements Closeable {
+        private final float[][] caches;
+        private final float[] padVec;
+        private final float[] chunkFlat;
+        private final String[] inNames;
+        private final int[] inTypes;
+        private final long[][] inShapes;
+        private final String[] outNames;
+        private final ArrayList<float[]> pendingMel = new ArrayList<>();
+        private final ArrayList<float[]> lpRows = new ArrayList<>();
+        private float[] pcmTail = new float[0];
+        private double prevPcmSample = 0.0;
+        private boolean hasPrevSample = false;
+        private int totalMelFrames = 0;
+        private boolean closed = false;
+
+        private StreamSession() {
+            this.caches = new float[CACHE_NAMES.length][];
+            this.padVec = buildPadVector();
+            this.chunkFlat = new float[chunkMelFrames * N_MELS];
+            this.inNames = new String[1 + CACHE_NAMES.length];
+            this.inTypes = new int[inNames.length];
+            this.inShapes = new long[inNames.length][];
+            this.outNames = new String[1 + CACHE_NAMES.length];
+            inNames[0] = "mel";
+            inTypes[0] = RamblerOrtBridge.TYPE_FLOAT;
+            inShapes[0] = new long[] {1, chunkMelFrames, N_MELS};
+            outNames[0] = "log_probs";
+            for (int c = 0; c < CACHE_NAMES.length; c++) {
+                caches[c] = new float[product(cacheShapes[c])];
+                inNames[1 + c] = CACHE_NAMES[c];
+                inTypes[1 + c] = RamblerOrtBridge.TYPE_FLOAT;
+                inShapes[1 + c] = cacheShapes[c];
+                outNames[1 + c] = "next_" + CACHE_NAMES[c];
+            }
+        }
+
+        public synchronized void reset() {
+            for (float[] cache : caches) {
+                Arrays.fill(cache, 0.0f);
+            }
+            pendingMel.clear();
+            lpRows.clear();
+            pcmTail = new float[0];
+            prevPcmSample = 0.0;
+            hasPrevSample = false;
+            totalMelFrames = 0;
+        }
+
+        public synchronized int getTotalMelFrames() {
+            return totalMelFrames;
+        }
+
+        public synchronized void acceptPcm16(short[] pcm16, int offset, int count) {
+            if (closed || pcm16 == null || count <= 0 || offset < 0 || offset >= pcm16.length) return;
+            int n = Math.min(count, pcm16.length - offset);
+            float[] floats = new float[n];
+            for (int i = 0; i < n; i++) {
+                floats[i] = pcm16[offset + i] / 32768.0f;
+            }
+            acceptFloatPcm(floats);
+        }
+
+        public synchronized void acceptFloatPcm(float[] samples) {
+            if (closed || sessionPtr == 0L || samples == null || samples.length == 0) return;
+            float[] buf;
+            if (pcmTail.length > 0) {
+                buf = new float[pcmTail.length + samples.length];
+                System.arraycopy(pcmTail, 0, buf, 0, pcmTail.length);
+                System.arraycopy(samples, 0, buf, pcmTail.length, samples.length);
+            } else {
+                buf = samples;
+            }
+            if (buf.length < WIN_LENGTH) {
+                pcmTail = Arrays.copyOf(buf, buf.length);
+                return;
+            }
+
+            int nFrames = (buf.length - WIN_LENGTH) / HOP_LENGTH + 1;
+            double[] pre = new double[buf.length];
+            double prev = hasPrevSample ? prevPcmSample : 0.0;
+            for (int i = 0; i < buf.length; i++) {
+                double s = buf[i];
+                pre[i] = s - PREEMPH * prev;
+                prev = s;
+            }
+
+            float[][] newFrames = extractLogMelFromPreemph(pre, nFrames, melMean, melInvStd);
+            for (int f = 0; f < newFrames.length; f++) {
+                pendingMel.add(newFrames[f]);
+                totalMelFrames++;
+            }
+
+            int consumedSamples = nFrames * HOP_LENGTH;
+            if (consumedSamples > 0 && consumedSamples <= buf.length) {
+                prevPcmSample = buf[consumedSamples - 1];
+                hasPrevSample = true;
+                int rem = buf.length - consumedSamples;
+                pcmTail = rem > 0 ? Arrays.copyOfRange(buf, consumedSamples, buf.length) : new float[0];
+            } else {
+                pcmTail = new float[0];
+            }
+
+            while (pendingMel.size() >= chunkMelFrames) {
+                runOneMelChunkLocked(chunkMelFrames);
+                pendingMel.subList(0, chunkMelFrames).clear();
+            }
+        }
+
+        public synchronized String getPartialTranscript() {
+            if (closed || lpRows.isEmpty()) return "";
+            float[][] mat = lpRows.toArray(new float[0][]);
+            return ctcGreedyDecode(mat, pieces, blankId);
+        }
+
+        public synchronized String finishAndDecode() {
+            if (closed || sessionPtr == 0L) return "";
+            if (!pendingMel.isEmpty()) {
+                int rem = pendingMel.size();
+                runOneMelChunkLocked(rem);
+                pendingMel.clear();
+            }
+            if (lpRows.isEmpty() || totalMelFrames <= 0) {
+                return "";
+            }
+            int keep = computeExpectedOutputSteps(totalMelFrames);
+            int used = Math.min(keep, lpRows.size());
+            float[][] trimmed = lpRows.subList(0, used).toArray(new float[0][]);
+            return ctcBeamWithKnLmDecode(trimmed, pieces, beamSizeDefault, blankId, knLm);
+        }
+
+        private void runOneMelChunkLocked(int validFrames) {
+            int count = Math.min(validFrames, chunkMelFrames);
+            for (int r = 0; r < chunkMelFrames; r++) {
+                float[] src = r < count ? pendingMel.get(r) : padVec;
+                System.arraycopy(src, 0, chunkFlat, r * N_MELS, N_MELS);
+            }
+            synchronized (RamblerShobdoEarEngine.this) {
+                if (sessionPtr == 0L) return;
+                Object[] inBufs = new Object[inNames.length];
+                inBufs[0] = chunkFlat;
+                for (int c = 0; c < CACHE_NAMES.length; c++) {
+                    inBufs[1 + c] = caches[c];
+                }
+                RamblerOrtBridge.RunResult res = RamblerOrtBridge.run(
+                        sessionPtr, inNames, inTypes, inBufs, inShapes, outNames);
+                float[] chunkLogProbs = res.floatOutput(0);
+                long[] lpShape = res.shapes[0];
+                int vocabSize = Math.max(1, pieces.size());
+                int tSteps = (lpShape != null && lpShape.length >= 2) ? (int) lpShape[1] : (chunkMelFrames / 8);
+                int vDim = (lpShape != null && lpShape.length >= 3) ? (int) lpShape[2] : vocabSize;
+                for (int t = 0; t < tSteps; t++) {
+                    float[] row = new float[vDim];
+                    System.arraycopy(chunkLogProbs, t * vDim, row, 0, vDim);
+                    lpRows.add(row);
+                }
+                for (int c = 0; c < CACHE_NAMES.length; c++) {
+                    caches[c] = res.floatOutput(1 + c);
+                }
+            }
+        }
+
+        @Override
+        public synchronized void close() {
+            closed = true;
+            pendingMel.clear();
+            lpRows.clear();
+            pcmTail = new float[0];
+        }
+    }
+
     private final List<String> pieces;
     private final int blankId;
     private final int beamSizeDefault;
@@ -74,6 +250,7 @@ public final class RamblerShobdoEarEngine implements Closeable {
     private final float[] melMean;
     private final float[] melInvStd;
     private final long[][] cacheShapes;
+    private final RamblerShobdoKnLm knLm;
     private long sessionPtr;
 
     private RamblerShobdoEarEngine(
@@ -84,7 +261,8 @@ public final class RamblerShobdoEarEngine implements Closeable {
             int chunkMelFrames,
             float[] melMean,
             float[] melInvStd,
-            long[][] cacheShapes) {
+            long[][] cacheShapes,
+            RamblerShobdoKnLm knLm) {
         this.sessionPtr = sessionPtr;
         this.pieces = pieces;
         this.blankId = blankId;
@@ -93,6 +271,15 @@ public final class RamblerShobdoEarEngine implements Closeable {
         this.melMean = melMean;
         this.melInvStd = melInvStd;
         this.cacheShapes = cacheShapes;
+        this.knLm = knLm;
+    }
+
+    public boolean hasKnLm() {
+        return knLm != null;
+    }
+
+    public RamblerShobdoKnLm getKnLm() {
+        return knLm;
     }
 
     public static RamblerShobdoEarEngine open(Context ctx, File packDir, int threads) throws Exception {
@@ -113,8 +300,46 @@ public final class RamblerShobdoEarEngine implements Closeable {
         float[] invStd = parseFloatArray(meta.optJSONArray("mel_inv_std"), N_MELS);
         long[][] shapes = parseCacheShapes(meta.optJSONObject("cache_shapes"));
 
+        RamblerShobdoKnLm knLm = loadOptionalKnLm(packDir);
         long sess = RamblerOrtBridge.createSession(ctx, onnxFile.getAbsolutePath(), Math.max(1, Math.min(4, threads)));
-        return new RamblerShobdoEarEngine(sess, pieces, blankId, beamDefault, chunkFrames, mean, invStd, shapes);
+        return new RamblerShobdoEarEngine(sess, pieces, blankId, beamDefault, chunkFrames, mean, invStd, shapes, knLm);
+    }
+
+    private static RamblerShobdoKnLm loadOptionalKnLm(File packDir) {
+        File gzFile = new File(packDir, RamblerShobdoKnLm.ARTIFACT_FILENAME);
+        if (gzFile.isFile() && gzFile.length() > 0L) {
+            try {
+                return RamblerShobdoKnLm.fromFile(gzFile);
+            } catch (Throwable ignored) {}
+        }
+        File plainFile = new File(packDir, "shobdo-ear-kn3-lm.json");
+        if (plainFile.isFile() && plainFile.length() > 0L) {
+            try {
+                return RamblerShobdoKnLm.fromFile(plainFile);
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    public StreamSession createStreamSession() {
+        return new StreamSession();
+    }
+
+    public StreamSession newStreamSession() {
+        return new StreamSession();
+    }
+
+    private float[] buildPadVector() {
+        float[] padVec = new float[N_MELS];
+        float logFloor = (float) Math.log(LOG_FLOOR);
+        if (melMean != null && melInvStd != null) {
+            for (int m = 0; m < N_MELS; m++) {
+                padVec[m] = (logFloor - melMean[m]) * melInvStd[m];
+            }
+        } else {
+            Arrays.fill(padVec, logFloor);
+        }
+        return padVec;
     }
 
     public synchronized String transcribePcm16(short[] pcm16, int count) {
@@ -129,81 +354,14 @@ public final class RamblerShobdoEarEngine implements Closeable {
 
     public synchronized String transcribeFloatPcm(float[] samples) {
         if (sessionPtr == 0L || samples == null || samples.length < WIN_LENGTH) return "";
-        float[][] rawMel = extractLogMel(samples, null, null);
-        int rawFrames = rawMel.length;
-        if (rawFrames == 0) return "";
-
-        float[] padVec = new float[N_MELS];
-        float logFloor = (float) Math.log(LOG_FLOOR);
-        if (melMean != null && melInvStd != null) {
-            for (int f = 0; f < rawFrames; f++) {
-                for (int m = 0; m < N_MELS; m++) {
-                    rawMel[f][m] = (rawMel[f][m] - melMean[m]) * melInvStd[m];
-                }
-            }
-            for (int m = 0; m < N_MELS; m++) {
-                padVec[m] = (logFloor - melMean[m]) * melInvStd[m];
-            }
-        } else {
-            Arrays.fill(padVec, logFloor);
+        float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(samples);
+        if (stats[0] < SILENCE_RMS_THRESHOLD || stats[1] < SILENCE_PEAK_THRESHOLD) {
+            return "";
         }
-
-        // Initialize zeroed carry-over cache tensors
-        float[][] caches = new float[CACHE_NAMES.length][];
-        for (int c = 0; c < CACHE_NAMES.length; c++) {
-            caches[c] = new float[product(cacheShapes[c])];
+        try (StreamSession session = createStreamSession()) {
+            session.acceptFloatPcm(samples);
+            return session.finishAndDecode();
         }
-
-        String[] inNames = new String[1 + CACHE_NAMES.length];
-        int[] inTypes = new int[inNames.length];
-        long[][] inShapes = new long[inNames.length][];
-        String[] outNames = new String[1 + CACHE_NAMES.length];
-        inNames[0] = "mel";
-        inTypes[0] = RamblerOrtBridge.TYPE_FLOAT;
-        inShapes[0] = new long[] {1, chunkMelFrames, N_MELS};
-        outNames[0] = "log_probs";
-        for (int c = 0; c < CACHE_NAMES.length; c++) {
-            inNames[1 + c] = CACHE_NAMES[c];
-            inTypes[1 + c] = RamblerOrtBridge.TYPE_FLOAT;
-            inShapes[1 + c] = cacheShapes[c];
-            outNames[1 + c] = "next_" + CACHE_NAMES[c];
-        }
-
-        int vocabSize = Math.max(1, pieces.size());
-        ArrayList<float[]> lpRows = new ArrayList<>();
-        float[] chunkFlat = new float[chunkMelFrames * N_MELS];
-
-        for (int st = 0; st < rawFrames; st += chunkMelFrames) {
-            int chunkLen = Math.min(chunkMelFrames, rawFrames - st);
-            for (int r = 0; r < chunkMelFrames; r++) {
-                float[] src = r < chunkLen ? rawMel[st + r] : padVec;
-                System.arraycopy(src, 0, chunkFlat, r * N_MELS, N_MELS);
-            }
-            Object[] inBufs = new Object[inNames.length];
-            inBufs[0] = chunkFlat;
-            for (int c = 0; c < CACHE_NAMES.length; c++) {
-                inBufs[1 + c] = caches[c];
-            }
-            RamblerOrtBridge.RunResult res = RamblerOrtBridge.run(
-                    sessionPtr, inNames, inTypes, inBufs, inShapes, outNames);
-            float[] chunkLogProbs = res.floatOutput(0);
-            long[] lpShape = res.shapes[0];
-            int tSteps = (lpShape != null && lpShape.length >= 2) ? (int) lpShape[1] : (chunkMelFrames / 8);
-            int vDim = (lpShape != null && lpShape.length >= 3) ? (int) lpShape[2] : vocabSize;
-            for (int t = 0; t < tSteps; t++) {
-                float[] row = new float[vDim];
-                System.arraycopy(chunkLogProbs, t * vDim, row, 0, vDim);
-                lpRows.add(row);
-            }
-            for (int c = 0; c < CACHE_NAMES.length; c++) {
-                caches[c] = res.floatOutput(1 + c);
-            }
-        }
-
-        int keep = computeExpectedOutputSteps(rawFrames);
-        int used = Math.min(keep, lpRows.size());
-        float[][] trimmed = lpRows.subList(0, used).toArray(new float[0][]);
-        return ctcPrefixBeamDecode(trimmed, pieces, beamSizeDefault, blankId);
     }
 
     static int computeExpectedOutputSteps(int rawFrames) {
@@ -219,7 +377,7 @@ public final class RamblerShobdoEarEngine implements Closeable {
         }
     }
 
-    // --- Pure Java DSP & CTC Prefix Beam Search (1:1 shobdo_ear/frontend.py parity) ---
+    // --- Pure Java DSP & CTC Greedy / Prefix Beam / KN3-LM Rescoring ---
 
     public static float[][] extractLogMel(float[] pcm, float[] mean, float[] invStd) {
         if (pcm == null || pcm.length < WIN_LENGTH) return new float[0][];
@@ -232,6 +390,12 @@ public final class RamblerShobdoEarEngine implements Closeable {
             prev = s;
         }
         int nFrames = Math.max(0, (n - WIN_LENGTH) / HOP_LENGTH + 1);
+        return extractLogMelFromPreemph(pre, nFrames, mean, invStd);
+    }
+
+    private static float[][] extractLogMelFromPreemph(
+            double[] pre, int nFrames, float[] mean, float[] invStd) {
+        if (nFrames <= 0) return new float[0][];
         float[][] frames = new float[nFrames][N_MELS];
         double[] re = new double[N_FFT];
         double[] im = new double[N_FFT];
@@ -261,10 +425,64 @@ public final class RamblerShobdoEarEngine implements Closeable {
         return frames;
     }
 
+    /** Fast greedy CTC decoding (collapse repeats + drop blank). */
+    public static String ctcGreedyDecode(float[][] logProbs, List<String> pieces, int blankId) {
+        if (logProbs == null || logProbs.length == 0 || pieces == null || pieces.isEmpty()) {
+            return "";
+        }
+        ArrayList<Integer> emitted = new ArrayList<>();
+        int lastToken = blankId;
+        for (float[] row : logProbs) {
+            if (row == null || row.length == 0) continue;
+            int best = 0;
+            float bestScore = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < row.length; i++) {
+                if (row[i] > bestScore) {
+                    bestScore = row[i];
+                    best = i;
+                }
+            }
+            if (best != blankId && best != lastToken) {
+                emitted.add(best);
+            }
+            lastToken = best;
+        }
+        if (emitted.isEmpty()) return "";
+        int[] ids = new int[emitted.size()];
+        for (int i = 0; i < emitted.size(); i++) ids[i] = emitted.get(i);
+        return piecesToText(ids, pieces);
+    }
+
+    /**
+     * Decodes with CTC prefix beam search + KN3-LM rescoring when {@code knLm != null}, falling back
+     * cleanly to fast greedy CTC when {@code knLm == null}.
+     */
+    public static String ctcBeamWithKnLmDecode(
+            float[][] logProbs, List<String> pieces, int beamSize, int blankId, RamblerShobdoKnLm knLm) {
+        if (logProbs == null || logProbs.length == 0 || pieces == null || pieces.isEmpty()) {
+            return "";
+        }
+        if (knLm == null) {
+            return ctcGreedyDecode(logProbs, pieces, blankId);
+        }
+        List<RamblerShobdoKnLm.HypothesisInput> nbest = ctcPrefixBeamNBest(logProbs, pieces, beamSize, blankId);
+        if (nbest.isEmpty()) {
+            return ctcGreedyDecode(logProbs, pieces, blankId);
+        }
+        List<RamblerShobdoKnLm.RescoredHypothesis> rescored = knLm.rescoreCtcNbest(nbest);
+        return rescored.isEmpty() ? ctcGreedyDecode(logProbs, pieces, blankId) : rescored.get(0).text;
+    }
+
     public static String ctcPrefixBeamDecode(
             float[][] logProbs, List<String> pieces, int beamSize, int blankId) {
+        List<RamblerShobdoKnLm.HypothesisInput> nbest = ctcPrefixBeamNBest(logProbs, pieces, beamSize, blankId);
+        return nbest.isEmpty() ? "" : nbest.get(0).text;
+    }
+
+    public static List<RamblerShobdoKnLm.HypothesisInput> ctcPrefixBeamNBest(
+            float[][] logProbs, List<String> pieces, int beamSize, int blankId) {
         if (logProbs == null || logProbs.length == 0 || beamSize <= 0 || pieces == null || pieces.isEmpty()) {
-            return "";
+            return Collections.emptyList();
         }
         final int candK = Math.max(beamSize, 8);
         Map<TokenPrefix, double[]> beams = new HashMap<>();
@@ -339,16 +557,20 @@ public final class RamblerShobdoEarEngine implements Closeable {
             }
         }
 
-        TokenPrefix best = TokenPrefix.EMPTY;
-        double bestScore = Double.NEGATIVE_INFINITY;
-        for (Map.Entry<TokenPrefix, double[]> e : beams.entrySet()) {
-            double s = logAdd(e.getValue()[0], e.getValue()[1]);
-            if (s > bestScore) {
-                bestScore = s;
-                best = e.getKey();
-            }
+        List<Map.Entry<TokenPrefix, double[]>> finalBeams = new ArrayList<>(beams.entrySet());
+        finalBeams.sort((a, b) -> {
+            double sa = logAdd(a.getValue()[0], a.getValue()[1]);
+            double sb = logAdd(b.getValue()[0], b.getValue()[1]);
+            int cmp = Double.compare(sb, sa);
+            return cmp != 0 ? cmp : a.getKey().compareTo(b.getKey());
+        });
+
+        List<RamblerShobdoKnLm.HypothesisInput> out = new ArrayList<>(finalBeams.size());
+        for (Map.Entry<TokenPrefix, double[]> e : finalBeams) {
+            double ac = logAdd(e.getValue()[0], e.getValue()[1]);
+            out.add(new RamblerShobdoKnLm.HypothesisInput(piecesToText(e.getKey().tokens, pieces), ac));
         }
-        return piecesToText(best.tokens, pieces);
+        return out;
     }
 
     public static String piecesToText(int[] tokenIds, List<String> pieces) {

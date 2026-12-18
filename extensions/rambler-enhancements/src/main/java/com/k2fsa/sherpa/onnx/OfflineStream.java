@@ -1,3 +1,10 @@
+/*
+ * Pure-Java sherpa-onnx v1.13.8 JNI wrapper adapted from k2-fsa/sherpa-onnx.
+ *
+ * Copyright (c) 2022-2026 Xiaomi Corporation (k2-fsa/sherpa-onnx)
+ * Copyright (c) 2026 Rambler Bangla contributors
+ * Licensed under the Apache License, Version 2.0.
+ */
 package com.k2fsa.sherpa.onnx;
 
 import dev.abotmaker.ramblerenhancements.RamblerOfflineNativeLoader;
@@ -13,25 +20,33 @@ public final class OfflineStream {
         this.ptr = ptr;
     }
 
-    public long getPtr() { return ptr; }
-    public void setPtr(long ptr) { this.ptr = ptr; }
+    public synchronized long getPtr() { return ptr; }
+    public synchronized void setPtr(long ptr) { this.ptr = ptr; }
 
-    public void acceptWaveform(float[] samples, int sampleRate) {
-        acceptWaveform(ptr, samples, sampleRate);
+    private synchronized long requirePtr() {
+        if (ptr == 0L) {
+            throw new IllegalStateException("OfflineStream is not initialized or has been released");
+        }
+        return ptr;
     }
 
-    public void setOption(String key, String value) {
-        setOption(ptr, key, value);
+    public synchronized void acceptWaveform(float[] samples, int sampleRate) {
+        acceptWaveform(requirePtr(), samples == null ? new float[0] : samples, sampleRate);
     }
 
-    public String getOption(String key) {
-        return getOption(ptr, key);
+    public synchronized void setOption(String key, String value) {
+        setOption(requirePtr(), key == null ? "" : key, value == null ? "" : value);
+    }
+
+    public synchronized String getOption(String key) {
+        return getOption(requirePtr(), key == null ? "" : key);
     }
 
     public synchronized void release() {
         if (ptr != 0L) {
-            delete(ptr);
+            long p = ptr;
             ptr = 0L;
+            delete(p);
         }
     }
 

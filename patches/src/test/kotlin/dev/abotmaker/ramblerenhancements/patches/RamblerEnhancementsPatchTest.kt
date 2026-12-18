@@ -252,9 +252,12 @@ class RamblerEnhancementsPatchTest {
             ?: error("Missing ic_voice_offline_hex_key_vector.xml")
         assertFalse(
             "Keyboard vector drawable must not apply translucent ?android:attr/colorControlNormal tint",
-            hexKeyVectorXml.contains("android:tint"),
+            hexKeyVectorXml.contains("colorControlNormal"),
         )
+        assertTrue(hexKeyVectorXml.contains("android:tint=\"?android:attr/textColorPrimary\""))
+        assertTrue(hexKeyVectorXml.contains("android:tintMode=\"src_in\""))
         assertTrue(hexKeyVectorXml.contains("android:fillColor=\"@android:color/white\""))
+        assertTrue("libhexspeech.so.gz" in OFFLINE_NATIVE_ASSET_NAMES)
 
         val hexKeyXml = loader.getResourceAsStream("rambler-bangla/voice/drawable/ic_voice_offline_hex_key.xml")
             ?.bufferedReader()?.use { it.readText() }
@@ -5565,6 +5568,34 @@ class RamblerEnhancementsPatchTest {
             ),
         )
 
+        // Placed BEFORE real event handler: has -10042/-10043 on Lalt/KeyEv; without [L KeyData field
+        // access, so arrField != null hardening must skip it cleanly.
+        val decoyNoArrVoiceHandler = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/DecoyNoArrHandler;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lalt/DecoyNoArrHandler;",
+                    "handle",
+                    listOf("Lalt/KeyEv;"),
+                    "Z",
+                    pub,
+                    3,
+                    """
+                    const/16 v0, -0x273a
+                    const/16 v1, -0x273b
+                    const/4 v0, 0x0
+                    return v0
+                    """,
+                ),
+            ),
+        )
+
         val keyDataClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
             "Lalt/KeyData;",
             pub,
@@ -5638,6 +5669,185 @@ class RamblerEnhancementsPatchTest {
                 ),
             ),
         )
+        val ngaSwitcherClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/NgaSwitcher;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lalt/NgaSwitcher;",
+                    "g",
+                    listOf("Lalt/KeyEv;"),
+                    "Z",
+                    pub,
+                    3,
+                    """
+                    const-string v0, "com/google/android/apps/inputmethod/libs/nga/impl/NgaVoiceInputHandlerSwitcher"
+                    const/16 v0, -0x273a
+                    const/4 v0, 0x0
+                    return v0
+                    """,
+                ),
+            ),
+        )
+        val voiceImeExtClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/VoiceExt4;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lalt/VoiceExt4;",
+                    "m",
+                    listOf("Lalt/KeyEv;"),
+                    "Z",
+                    pub,
+                    3,
+                    """
+                    const-string v0, "consuming LAUNCH_VOICE_IME [RD]"
+                    const/16 v0, -0x273a
+                    const/4 v0, 0x0
+                    return v0
+                    """,
+                ),
+            ),
+        )
+
+        val actTypeEnumClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/ActType;",
+            pub,
+            "Ljava/lang/Enum;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            emptyList(),
+        )
+        val actDefClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/ActDef;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(makeField("Lalt/ActDef;", "t", "Lalt/ActType;")),
+            emptyList(),
+        )
+        val resListClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/ResList;",
+            pub,
+            "Ljava/lang/Object;",
+            listOf("Ljava/util/List;"),
+            null,
+            emptySet(),
+            emptyList(),
+            emptyList(),
+        )
+        val resWrapClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/ResWrap;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(makeField("Lalt/ResWrap;", "lst", "Lalt/ResList;")),
+            emptyList(),
+        )
+        val tokItemClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/TokItem;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(
+                makeField("Lalt/TokItem;", "txt", "Ljava/lang/String;"),
+                makeField("Lalt/TokItem;", "fin", "Z"),
+                makeField("Lalt/TokItem;", "part", "Z"),
+            ),
+            emptyList(),
+        )
+        val predPartClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/PredPart;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lalt/PredPart;",
+                    "apply",
+                    listOf("Lalt/TokItem;"),
+                    "Z",
+                    pub,
+                    3,
+                    """
+                    iget-boolean v0, p1, Lalt/TokItem;->part:Z
+                    return v0
+                    """,
+                ),
+            ),
+        )
+        val predFinClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/PredFin;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lalt/PredFin;",
+                    "apply",
+                    listOf("Lalt/TokItem;"),
+                    "Z",
+                    pub,
+                    3,
+                    """
+                    iget-boolean v0, p1, Lalt/TokItem;->fin:Z
+                    return v0
+                    """,
+                ),
+            ),
+        )
+        val latinImeClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;",
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                makeMethod(
+                    "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;",
+                    "vc",
+                    listOf("Lalt/ResWrap;", "Ljava/lang/Object;", "Ljava/lang/String;"),
+                    "V",
+                    pub,
+                    6,
+                    """
+                    const/4 v0, 0x0
+                    iget-object v1, v0, Lalt/TokItem;->txt:Ljava/lang/String;
+                    new-instance v0, Lalt/PredPart;
+                    new-instance v1, Ljava/lang/StringBuilder;
+                    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+                    new-instance v0, Lalt/PredFin;
+                    return-void
+                    """,
+                ),
+            ),
+        )
 
         val apBuilderClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
             "Lalt/ApBuilder;",
@@ -5646,10 +5856,23 @@ class RamblerEnhancementsPatchTest {
             emptyList(),
             null,
             emptySet(),
-            emptyList(),
+            listOf(makeField("Lalt/ApBuilder;", "acts", "Ljava/lang/Object;")),
             listOf(
                 makeMethod("Lalt/ApBuilder;", "ic", listOf("I"), "V", pub, 2, "return-void"),
                 makeMethod("Lalt/ApBuilder;", "pk", listOf("I", "Ljava/lang/Object;"), "V", pub, 3, "return-void"),
+                makeMethod(
+                    "Lalt/ApBuilder;",
+                    "ad",
+                    listOf("Lalt/ActDef;"),
+                    "V",
+                    pub,
+                    4,
+                    """
+                    iget-object v0, p0, Lalt/ApBuilder;->acts:Ljava/lang/Object;
+                    iget-object v1, p1, Lalt/ActDef;->t:Lalt/ActType;
+                    return-void
+                    """,
+                ),
                 makeMethod(
                     "Lalt/ApBuilder;",
                     "bld",
@@ -5805,10 +6028,21 @@ class RamblerEnhancementsPatchTest {
 
         val classes = listOf(
             decoyMsgHandler,
+            decoyNoArrVoiceHandler,
             keyDataClass,
             keyEventClass,
             voiceHandlerClass,
             agenticHandlerClass,
+            ngaSwitcherClass,
+            voiceImeExtClass,
+            actTypeEnumClass,
+            actDefClass,
+            resListClass,
+            resWrapClass,
+            tokItemClass,
+            predPartClass,
+            predFinClass,
+            latinImeClass,
             apBuilderClass,
             apDefClass,
             apNotifClass,
@@ -5832,6 +6066,15 @@ class RamblerEnhancementsPatchTest {
         assertEquals("code", targets.keyDataCodeField)
         assertEquals("Lalt/AgenticHandler;", targets.agenticEventMethod?.definingClass)
         assertEquals("onEv", targets.agenticEventMethod?.name)
+        assertEquals("Lalt/NgaSwitcher;", targets.ngaVoiceEventMethod?.definingClass)
+        assertEquals("g", targets.ngaVoiceEventMethod?.name)
+        assertEquals("Lalt/VoiceExt4;", targets.voiceImeExtensionEventMethod?.definingClass)
+        assertEquals("m", targets.voiceImeExtensionEventMethod?.name)
+
+        assertEquals("lst", targets.resultListField)
+        assertEquals("txt", targets.tokenTextField)
+        assertEquals("part", targets.tokenPartialField)
+        assertEquals("fin", targets.tokenFinalField)
 
         assertEquals("Lalt/VoiceIconMod;", targets.voiceIconUpdateMethod?.definingClass)
         assertEquals("upd", targets.voiceIconUpdateMethod?.name)
@@ -5847,10 +6090,27 @@ class RamblerEnhancementsPatchTest {
         assertEquals("alt.ApDef", targets.apDescriptorClass)
         assertEquals("alt.ApBuilder", targets.apBuilderClass)
         assertEquals("bld", targets.apBuilderBuildMethod)
+        assertEquals("acts", targets.apBuilderActionsField)
+        assertEquals("alt.ActType", targets.apActionEnumClass)
 
         // Hook twice to verify idempotency and exact bytecode layout.
         installOfflineVoiceAndTranslateHooks(::getMutable, targets)
         installOfflineVoiceAndTranslateHooks(::getMutable, targets)
+
+        fun countInterceptCalls(clsType: String, methodName: String) = getMutable(clsType).methods
+            .single { it.name == methodName }
+            .implementation!!.instructions.count {
+                ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
+                    ?.let { ref ->
+                        ref.definingClass == OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE &&
+                            ref.name == "maybeInterceptVoiceEvent"
+                    } == true
+            }
+        assertEquals(1, countInterceptCalls("Lalt/VoiceHandler;", "handle"))
+        assertEquals(1, countInterceptCalls("Lalt/AgenticHandler;", "onEv"))
+        assertEquals(1, countInterceptCalls("Lalt/NgaSwitcher;", "g"))
+        assertEquals(1, countInterceptCalls("Lalt/VoiceExt4;", "m"))
 
         val hookedUpd = targets.voiceIconUpdateMethod!!
         val updInsns = hookedUpd.implementation!!.instructions.toList()
@@ -5939,6 +6199,12 @@ class RamblerEnhancementsPatchTest {
         assertEquals("alt.ApDef", resolvedStrings["AP_DESCRIPTOR_CLASS"])
         assertEquals("alt.ApBuilder", resolvedStrings["AP_BUILDER_BASE_CLASS"])
         assertEquals("bld", resolvedStrings["AP_BUILDER_BUILD_METHOD"])
+        assertEquals("acts", resolvedStrings["AP_BUILDER_ACTIONS_FIELD"])
+        assertEquals("alt.ActType", resolvedStrings["AP_ACTION_ENUM_CLASS"])
+        assertEquals("lst", resolvedStrings["LATIN_IME_RESULT_LIST_FIELD"])
+        assertEquals("txt", resolvedStrings["LATIN_IME_TOKEN_TEXT_FIELD"])
+        assertEquals("fin", resolvedStrings["LATIN_IME_TOKEN_FINAL_FIELD"])
+        assertEquals("part", resolvedStrings["LATIN_IME_TOKEN_PARTIAL_FIELD"])
 
         val defaultStrings = extractConfigStrings(
             RamblerPatchRunState().apply {
@@ -5954,54 +6220,90 @@ class RamblerEnhancementsPatchTest {
         assertEquals("mtr", defaultStrings["AP_DESCRIPTOR_CLASS"])
         assertEquals("mtm", defaultStrings["AP_BUILDER_BASE_CLASS"])
         assertEquals("a", defaultStrings["AP_BUILDER_BUILD_METHOD"])
+        assertEquals("a", defaultStrings["AP_BUILDER_ACTIONS_FIELD"])
+        assertEquals("qae", defaultStrings["AP_ACTION_ENUM_CLASS"])
+        assertEquals("d", defaultStrings["LATIN_IME_TOKEN_FINAL_FIELD"])
+        assertEquals("e", defaultStrings["LATIN_IME_TOKEN_PARTIAL_FIELD"])
 
-        // Verify installInputViewLifecycleHooksOnClass runs cleanly and avoids double-hooking.
-        val imeClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
-            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-                "Lalt/TestIme;",
-                pub,
-                "Landroid/inputmethodservice/InputMethodService;",
-                emptyList(),
-                null,
-                emptySet(),
-                listOf(makeField("Lalt/TestIme;", "iv", TYPE_INPUT_VIEW)),
-                listOf(
-                    makeMethod(
-                        "Lalt/TestIme;",
-                        "onStartInputView",
-                        listOf(TYPE_EDITOR_INFO, "Z"),
-                        "V",
-                        pub,
-                        4,
-                        "return-void",
-                    ),
-                    makeMethod(
-                        "Lalt/TestIme;",
-                        "onFinishInputView",
-                        listOf("Z"),
-                        "V",
-                        pub,
-                        3,
-                        "return-void",
-                    ),
+        // Verify installVoiceOrbInputViewLifecycleHooks runs installInputViewLifecycleHooksOnClass unconditionally
+        // for ALL resolved IME classes, even when optional secondary hooks are absent.
+        val imeClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/TestIme;",
+            pub,
+            "Landroid/inputmethodservice/InputMethodService;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(makeField("Lalt/TestIme;", "iv", TYPE_INPUT_VIEW)),
+            listOf(
+                makeMethod(
+                    "Lalt/TestIme;",
+                    "onStartInputView",
+                    listOf(TYPE_EDITOR_INFO, "Z"),
+                    "V",
+                    pub,
+                    4,
+                    "return-void",
+                ),
+                makeMethod(
+                    "Lalt/TestIme;",
+                    "onFinishInputView",
+                    listOf("Z"),
+                    "V",
+                    pub,
+                    3,
+                    "return-void",
                 ),
             ),
         )
-        installInputViewLifecycleHooksOnClass(imeClass)
-        installInputViewLifecycleHooksOnClass(imeClass)
-        val onStartCalls = imeClass.methods.single { it.name == "onStartInputView" }
+        val imeNoOptionalClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            "Lalt/TestImeNoOptional;",
+            pub,
+            "Landroid/inputmethodservice/InputMethodService;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(makeField("Lalt/TestImeNoOptional;", "iv", TYPE_INPUT_VIEW)),
+            listOf(
+                makeMethod(
+                    "Lalt/TestImeNoOptional;",
+                    "onStartInputView",
+                    listOf(TYPE_EDITOR_INFO, "Z"),
+                    "V",
+                    pub,
+                    4,
+                    "return-void",
+                ),
+            ),
+        )
+        val imeClasses = listOf(imeClass, imeNoOptionalClass)
+        val imeMutables = hashMapOf<String, app.morphe.patcher.util.proxy.mutableTypes.MutableClass>()
+        fun getImeMutable(type: String) = imeMutables.getOrPut(type) {
+            app.morphe.patcher.util.proxy.mutableTypes.MutableClass(imeClasses.first { it.type == type })
+        }
+        installVoiceOrbInputViewLifecycleHooks(
+            forEachClass = { block -> imeClasses.forEach(block) },
+            mutableClassDefBy = ::getImeMutable,
+        )
+        installVoiceOrbInputViewLifecycleHooks(
+            forEachClass = { block -> imeClasses.forEach(block) },
+            mutableClassDefBy = ::getImeMutable,
+        )
+        fun countStartedCalls(clsType: String) = getImeMutable(clsType).methods
+            .single { it.name == "onStartInputView" }
             .implementation!!.instructions.count {
                 ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
                     ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
                     ?.name == "onInputViewStarted"
             }
-        val onFinishCalls = imeClass.methods.single { it.name == "onFinishInputView" }
+        val onFinishCalls = getImeMutable("Lalt/TestIme;").methods.single { it.name == "onFinishInputView" }
             .implementation!!.instructions.count {
                 ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
                     ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)
                     ?.name == "onInputViewFinished"
             }
-        assertEquals(1, onStartCalls)
+        assertEquals(1, countStartedCalls("Lalt/TestIme;"))
+        assertEquals(1, countStartedCalls("Lalt/TestImeNoOptional;"))
         assertEquals(1, onFinishCalls)
     }
 
