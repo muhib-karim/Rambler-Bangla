@@ -1,6 +1,6 @@
-# Licensing audit (`v42.0.0`)
+# Licensing audit (`v41.1.1`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v42.0.0`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v41.1.1`.
 
 ## Open-source & third-party compliance
 
@@ -37,6 +37,6 @@ Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/
 ## Repository vs release distribution boundary
 
 - **Git repository:** 100% open-source source code, linguistic build scripts, synthetic test fixtures, and documentation. Contains zero APKs, DEX dumps, pretrained model weights, or signing keys.
-- **Core Bangla ML vs bundled native offline voice runtime:** Core 3-mode Bangla ML (`RBLM v5`, `RBLR v2`, `RBCS v2`, `RBPN v2`) and opt-in On-Device Bangla AI (#191: Rewrite & Summarize, Smart Replies, Context Suggestions, CE-only Writing-Style Learning) run in pure Java over compact flat primitive arrays (`14.43 MB` retained heap) with zero pretrained weights. Unified Offline Voice Mode v2 & Universal Dictation Translation additionally bundle Apache-2.0/MIT 16 KiB-aligned `arm64-v8a` native runtime binaries (`sherpa-onnx v1.13.8`, `ONNX Runtime v1.28.2`, pure-C11 `librambler_shobdo_ort.so`) inside `rambler-enhancements.rve` to run user-downloaded SHA-256-verified ASR (trimmed 2-model catalog: `Shobdo Ear FC22` + `Whisper Tiny INT8`), auto-managed `Silero VAD`, and INT8 ONNX NMT model packs inside the isolated `:offline_voice` process — zero pretrained neural weights ship in git or the APK.
+- **Core Bangla ML vs bundled native offline voice runtime:** Core 3-mode Bangla ML (`RBLM v5`, `RBLR v2`, `RBCS v2`, `RBPN v2`) still runs in pure Java over compact flat primitive arrays (`14.43 MB` retained heap) with zero pretrained weights. Unified Offline Voice Mode & Universal Dictation Translation additionally bundle Apache-2.0/MIT 16 KiB-aligned `arm64-v8a` native runtime binaries (`sherpa-onnx v1.13.8`, `ONNX Runtime v1.28.2`, pure-C11 `librambler_shobdo_ort.so`) inside `rambler-enhancements.rve` to run user-downloaded SHA-256-verified ASR, VAD, and INT8 ONNX NMT model packs inside the isolated `:offline_voice` process — zero pretrained neural weights ship in git or the APK.
 - **GitHub Releases:** Publish both `patches-<version>.mpp` (for users self-patching an official Gboard 18.5.4 APK via Morphe Manager or CLI) and signed convenience APKs (`RamblerBangla-v<version>-gboard-18.5.4-arm64-v8a.apk`) with `SHA256SUMS.txt` for the SHA-256-verified in-app updater, with full corresponding GPL-3.0 source hosted in this repository.
 - **Non-affiliation:** Rambler Bangla is an independent open-source project and is not affiliated with Google LLC, Microsoft SwiftKey, or Morphe.

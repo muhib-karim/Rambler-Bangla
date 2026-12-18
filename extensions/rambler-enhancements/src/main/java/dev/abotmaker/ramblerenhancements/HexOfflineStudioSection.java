@@ -59,13 +59,14 @@ final class HexOfflineStudioSection {
             SafHost safHost) {
         detachProgressController(container);
 
-        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
-            RamblerUiFactory.addDisabledRow(
+        if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(act)) {
+            RamblerUiFactory.addDisabledRowWithSecretTap(
                     act,
                     container,
                     "Offline Voice Studio",
                     "Coming soon \u2014 100% on-device voice typing is being rebuilt to use the exact same interface as Rambler+ (Floating Voice Toolbar, Circular Orb & animations) and will unlock once every feature passes full end-to-end verification.",
-                    "Coming soon");
+                    "Coming soon",
+                    () -> RamblerOfflineDevUnlockHelper.handleSecretTap(act, safHost::refreshUi));
             return;
         }
 
@@ -311,6 +312,24 @@ final class HexOfflineStudioSection {
                 : "No Offline dictation session recorded yet.";
         RamblerUiFactory.addSettingsRow(act, studioRoot, "Last Offline session telemetry",
                 diagBody, diag.hasData() ? String.format(Locale.US, "%.2fx RTF", diag.rtf) : "Idle", false, null);
+
+        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()
+                && RamblerEnhancementsSettings.isOfflineVoiceDevUnlocked(act)) {
+            LinearLayout lockRow = RamblerUiFactory.addSettingsRow(
+                    act,
+                    studioRoot,
+                    "Lock Offline Voice preview",
+                    "Re-locks Offline Voice as Coming soon and restores Rambler+ voice typing.",
+                    "Developer Preview",
+                    true,
+                    () -> {
+                        RamblerEnhancementsSettings.writeOfflineVoiceDevUnlocked(act, false);
+                        RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon();
+                        Toast.makeText(act, "Offline Voice preview locked", Toast.LENGTH_SHORT).show();
+                        safHost.refreshUi();
+                    });
+            applyTouchAndA11y(act, lockRow, "Lock Offline Voice preview");
+        }
     }
 
     private static void buildReadinessCard(

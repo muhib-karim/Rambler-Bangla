@@ -11,17 +11,22 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.widget.AbsListView;
 import android.widget.CompoundButton;
 import android.widget.RadioButton;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -32,6 +37,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Coordinates the 3-way selector inside Gboard's {@code Settings -> Voice typing} screen
@@ -51,8 +57,11 @@ public final class RamblerOfflineVoiceSelectorRuntime {
 
     private static final WeakHashMap<Object, Boolean> WRAPPED_DELEGATES = new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> POLISHED_ROOTS = new WeakHashMap<>();
+    private static final WeakHashMap<View, SecretTapHostState> SECRET_TAP_STATES = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> ATTACHED_SECRET_TAP_HOSTS = new WeakHashMap<>();
     private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
     private static final WeakHashMap<Object, RewrittenDefEntry> REWRITTEN_VOICE_DEFS = new WeakHashMap<>();
+    private static final AtomicBoolean REFRESH_MIC_POSTED = new AtomicBoolean(false);
     private static volatile WeakReference<Object> voiceIconModuleRef = new WeakReference<>(null);
     private static volatile Class<?> cachedEventClass;
     private static volatile Field cachedKeyDataArrayField;
@@ -66,6 +75,22 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         RewrittenDefEntry(int iconResId, Object rewrittenDef) {
             this.iconResId = iconResId;
             this.rewrittenDef = rewrittenDef;
+        }
+    }
+
+    private static final class SecretTapHostState {
+        volatile Context ctx;
+        volatile WeakReference<Object> fragmentRef;
+        volatile View.OnTouchListener listener;
+        float downX;
+        float downY;
+        boolean tracking;
+        long downTimeMs = Long.MIN_VALUE;
+        long lastDispatchedDownTimeMs = Long.MIN_VALUE;
+
+        SecretTapHostState(Context ctx, WeakReference<Object> fragmentRef) {
+            this.ctx = ctx;
+            this.fragmentRef = fragmentRef;
         }
     }
 
@@ -136,7 +161,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static void refreshVoiceMicIcon() {
         Object module = voiceIconModuleRef.get();
         if (module == null) return;
+        if (!REFRESH_MIC_POSTED.compareAndSet(false, true)) return;
         Runnable task = () -> {
+            REFRESH_MIC_POSTED.set(false);
             Object current = voiceIconModuleRef.get();
             if (current == null) return;
             try {
@@ -163,6 +190,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     static void resetVoiceIconStateForTesting() {
+        REFRESH_MIC_POSTED.set(false);
         voiceIconModuleRef = new WeakReference<>(null);
         synchronized (REWRITTEN_VOICE_DEFS) {
             REWRITTEN_VOICE_DEFS.clear();
@@ -398,7 +426,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             clearPreferenceFragment(jetson);
             clearPreferenceFragment(traditional);
 
-            if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+            if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
                 String rawMode = RamblerEnhancementsSettings.readRawVoiceTypingModeOrNull(ctx);
                 if (rawMode != null) {
                     String trimmedRaw = rawMode.trim().toLowerCase(java.util.Locale.US);
@@ -416,6 +444,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                 }
                 disableOfflinePreferenceComingSoon(offline);
             } else {
+                setPreferenceEnabled(offline, true);
                 if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
                     applyExclusiveCheckedState(jetson, traditional, offline,
                             RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
@@ -440,7 +469,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                         RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
                 wrapGearClickListener(fragment, uiCtx, ctx, traditional, jetson, traditional, offline,
                         RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
-                if (RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+                if (RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
                     installOfflineSelectorAndGear(fragment, uiCtx, ctx, jetson, traditional, offline);
                 }
             }
@@ -479,7 +508,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     private static void updateOfflineSummary(Context ctx, Object offlinePref) {
-        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+        if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
             setPreferenceSummary(offlinePref, "Coming soon \u2014 on-device voice typing");
             return;
         }
@@ -934,7 +963,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             View rootView = resolveFragmentRootView(fragment, ctx);
             if (rootView == null) return;
             Context effectiveCtx = ctx != null ? ctx : rootView.getContext();
-            rootView.post(() -> polishVoiceSettingsViewTree(rootView, effectiveCtx));
+            WeakReference<Object> fragRef = new WeakReference<>(fragment);
+            attachSecretTapListenersIfLocked(rootView, effectiveCtx, fragRef);
+            rootView.post(() -> polishVoiceSettingsViewTree(rootView, effectiveCtx, fragRef));
 
             boolean attachListener;
             synchronized (POLISHED_ROOTS) {
@@ -946,18 +977,229 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             if (attachListener) {
                 ViewTreeObserver vto = rootView.getViewTreeObserver();
                 if (vto != null && vto.isAlive()) {
-                    vto.addOnGlobalLayoutListener(() -> polishVoiceSettingsViewTree(rootView, effectiveCtx));
+                    vto.addOnGlobalLayoutListener(
+                            () -> polishVoiceSettingsViewTree(rootView, effectiveCtx, fragRef));
                 }
             }
         } catch (Throwable ignored) {}
     }
 
     static void polishVoiceSettingsViewTree(View root, Context ctx) {
+        polishVoiceSettingsViewTree(root, ctx, null);
+    }
+
+    private static void polishVoiceSettingsViewTree(
+            View root, Context ctx, WeakReference<Object> fragRef) {
         if (root == null) return;
         try {
             Context effectiveCtx = ctx != null ? ctx : root.getContext();
             polishSubtree(root, effectiveCtx);
+            attachSecretTapListenersIfLocked(root, effectiveCtx, fragRef);
         } catch (Throwable ignored) {}
+    }
+
+    private static void attachSecretTapListenersIfLocked(
+            View rootView, Context ctx, WeakReference<Object> fragRef) {
+        if (rootView == null || ctx == null
+                || RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
+            return;
+        }
+        SecretTapHostState state;
+        synchronized (SECRET_TAP_STATES) {
+            state = SECRET_TAP_STATES.get(rootView);
+            if (state == null) {
+                state = new SecretTapHostState(ctx, fragRef);
+                SECRET_TAP_STATES.put(rootView, state);
+            } else {
+                state.ctx = ctx;
+                if (fragRef != null && fragRef.get() != null) {
+                    state.fragmentRef = fragRef;
+                }
+            }
+            if (state.listener == null) {
+                state.listener = createSecretTapTouchListener(rootView, state);
+            }
+        }
+
+        if (rootView instanceof ViewGroup) {
+            attachSecretTapHostListenerOnce(rootView, state.listener);
+        }
+        View disabledRow = findDisabledOfflineRow(rootView);
+        if (disabledRow != null && disabledRow.getParent() instanceof View parentView
+                && parentView != rootView) {
+            attachSecretTapHostListenerOnce(parentView, state.listener);
+        }
+    }
+
+    private static void attachSecretTapHostListenerOnce(View host, View.OnTouchListener listener) {
+        if (host == null || listener == null) return;
+        synchronized (ATTACHED_SECRET_TAP_HOSTS) {
+            if (ATTACHED_SECRET_TAP_HOSTS.containsKey(host)) {
+                return;
+            }
+            ATTACHED_SECRET_TAP_HOSTS.put(host, Boolean.TRUE);
+        }
+        host.setOnTouchListener(listener);
+    }
+
+    private static View.OnTouchListener createSecretTapTouchListener(
+            View rootView, SecretTapHostState state) {
+        return (v, ev) -> {
+            Context effectiveCtx = state.ctx != null ? state.ctx : v.getContext();
+            if (ev == null
+                    || RamblerEnhancementsSettings.isOfflineVoiceAvailable(effectiveCtx)
+                    || !RamblerEnhancementsSettings.isAndroidDeveloperOptionsEnabled(effectiveCtx)) {
+                state.tracking = false;
+                return false;
+            }
+            View disabledRow = findDisabledOfflineRow(rootView);
+            if (disabledRow == null) {
+                state.tracking = false;
+                return false;
+            }
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (state.lastDispatchedDownTimeMs == ev.getDownTime()) {
+                    return false;
+                }
+                Rect bounds = new Rect();
+                disabledRow.getDrawingRect(bounds);
+                if (v instanceof ViewGroup vg) {
+                    try {
+                        vg.offsetDescendantRectToMyCoords(disabledRow, bounds);
+                    } catch (IllegalArgumentException notDescendant) {
+                        state.tracking = false;
+                        return false;
+                    }
+                }
+                int x = Math.round(ev.getX());
+                int y = Math.round(ev.getY());
+                if (!bounds.contains(x, y)) {
+                    state.tracking = false;
+                    return false;
+                }
+                state.downX = ev.getX();
+                state.downY = ev.getY();
+                state.downTimeMs = ev.getDownTime();
+                state.lastDispatchedDownTimeMs = ev.getDownTime();
+                state.tracking = true;
+                return !isScrollableHost(v);
+            }
+            if (!state.tracking || ev.getDownTime() != state.downTimeMs) {
+                return false;
+            }
+            int touchSlop = ViewConfiguration.get(effectiveCtx).getScaledTouchSlop();
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (Math.abs(ev.getX() - state.downX) > touchSlop
+                        || Math.abs(ev.getY() - state.downY) > touchSlop) {
+                    state.tracking = false;
+                }
+                return !isScrollableHost(v) && state.tracking;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                boolean isTap = Math.abs(ev.getX() - state.downX) <= touchSlop
+                        && Math.abs(ev.getY() - state.downY) <= touchSlop;
+                state.tracking = false;
+                if (isTap) {
+                    WeakReference<Object> currentFragRef = state.fragmentRef;
+                    RamblerOfflineDevUnlockHelper.handleSecretTap(effectiveCtx, () -> {
+                        Object frag = currentFragRef != null ? currentFragRef.get() : null;
+                        if (frag != null) {
+                            syncThreeWaySelectors(frag, true);
+                        }
+                    });
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                state.tracking = false;
+            }
+            return false;
+        };
+    }
+
+    private static boolean isScrollableHost(View view) {
+        if (view == null) return false;
+        if (view instanceof ScrollView || view instanceof AbsListView) {
+            return true;
+        }
+        String name = view.getClass().getName();
+        return name.contains("RecyclerView")
+                || name.contains("NestedScrollView")
+                || view.canScrollVertically(1)
+                || view.canScrollVertically(-1);
+    }
+
+    static View findDisabledOfflineRow(View view) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View hit = findDisabledOfflineRow(vg.getChildAt(i));
+                if (hit != null) return hit;
+            }
+            return isDisabledOfflinePreferenceRow(vg) ? vg : null;
+        }
+        return null;
+    }
+
+    private static boolean isDisabledOfflinePreferenceRow(ViewGroup row) {
+        View titleById = row.findViewById(android.R.id.title);
+        boolean hasOfflineTitle = false;
+        if (titleById instanceof TextView tv && tv.getVisibility() == View.VISIBLE
+                && !TextUtils.isEmpty(tv.getText())
+                && "offline".equalsIgnoreCase(tv.getText().toString().trim())) {
+            hasOfflineTitle = true;
+        } else {
+            hasOfflineTitle = hasExactVisibleText(row, "Offline");
+        }
+        if (!hasOfflineTitle) return false;
+        if (hasExactVisibleText(row, "Rambler+") || hasExactVisibleText(row, "Standard")) {
+            return false;
+        }
+        return !row.isEnabled() || hasDisabledDescendant(row) || containsTextFragment(row, "Coming soon");
+    }
+
+    private static boolean hasExactVisibleText(View view, String expected) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return false;
+        if (view instanceof TextView tv && !TextUtils.isEmpty(tv.getText())
+                && expected.equalsIgnoreCase(tv.getText().toString().trim())) {
+            return true;
+        }
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                if (hasExactVisibleText(vg.getChildAt(i), expected)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasDisabledDescendant(View view) {
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View child = vg.getChildAt(i);
+                if (child == null || child.getVisibility() != View.VISIBLE) continue;
+                if (!child.isEnabled() || hasDisabledDescendant(child)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsTextFragment(View view, String needle) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return false;
+        if (view instanceof TextView tv && !TextUtils.isEmpty(tv.getText())
+                && tv.getText().toString().contains(needle)) {
+            return true;
+        }
+        if (view instanceof ViewGroup vg) {
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                if (containsTextFragment(vg.getChildAt(i), needle)) return true;
+            }
+        }
+        return false;
     }
 
     private static void polishSubtree(View view, Context ctx) {

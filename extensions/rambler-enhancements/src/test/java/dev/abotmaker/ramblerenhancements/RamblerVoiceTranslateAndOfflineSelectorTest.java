@@ -324,10 +324,20 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     }
 
     @Test
-    public void offlineModeIsPubliclyAvailableByDefaultAndInterceptsVoiceKeyWithoutOverride() {
+    public void offlineModeIsLockedByDefaultAndInterceptsVoiceKeyWhenUnlocked() {
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
-        assertTrue(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
+        RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(false);
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
 
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
+
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
                 ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
         assertEquals(

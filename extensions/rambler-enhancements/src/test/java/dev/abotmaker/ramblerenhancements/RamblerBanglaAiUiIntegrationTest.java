@@ -428,7 +428,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
                 RamblerEnhancementsActivity.SECTION_BANGLA_AI));
 
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
-        assertTrue(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
         assertTrue(RamblerEnhancementsActivity.isSectionAvailable(
                 RamblerEnhancementsActivity.SECTION_BANGLA_AI));
         assertEquals(RamblerEnhancementsActivity.SECTION_BANGLA_AI,
