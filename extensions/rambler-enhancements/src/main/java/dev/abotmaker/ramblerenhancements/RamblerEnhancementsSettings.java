@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.UserManager;
+import android.provider.Settings;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -103,12 +104,15 @@ public final class RamblerEnhancementsSettings {
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
     /**
-     * Public availability gate for Offline Voice mode. Publicly enabled ({@code true}) in v42.0.0
-     * after unified Rambler+ Floating Voice Toolbar / Circular Orb UI integration and E2E
-     * hardening; {@link #setOfflineVoiceEnabledForTesting(Boolean)} remains as a test hook.
+     * Public availability gate for Offline Voice mode. Kept {@code false} until every
+     * offline component passes device verification; developers with Android Developer Options
+     * enabled may still unlock preview mode locally via the 15-tap unlock gesture.
      */
-    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = true;
+    public static final String PREF_KEY_OFFLINE_VOICE_DEV_UNLOCKED =
+            "pref_rambler_offline_voice_dev_unlocked";
+    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = false;
     private static volatile Boolean offlineVoiceEnabledOverrideForTesting;
+    private static volatile Boolean developerOptionsEnabledOverrideForTesting;
 
     public static boolean isOfflineVoicePubliclyAvailable() {
         Boolean override = offlineVoiceEnabledOverrideForTesting;
@@ -117,6 +121,55 @@ public final class RamblerEnhancementsSettings {
 
     static void setOfflineVoiceEnabledForTesting(Boolean enabled) {
         offlineVoiceEnabledOverrideForTesting = enabled;
+    }
+
+    static void setDeveloperOptionsEnabledForTesting(Boolean enabled) {
+        developerOptionsEnabledOverrideForTesting = enabled;
+    }
+
+    public static boolean isAndroidDeveloperOptionsEnabled(Context ctx) {
+        Boolean override = developerOptionsEnabledOverrideForTesting;
+        if (override != null) {
+            return override;
+        }
+        if (ctx == null) {
+            return false;
+        }
+        try {
+            return Settings.Global.getInt(
+                    ctx.getContentResolver(),
+                    Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
+                    0) != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isOfflineVoiceDevUnlocked(Context ctx) {
+        return ctx != null
+                && isAndroidDeveloperOptionsEnabled(ctx)
+                && getBool(ctx, PREF_KEY_OFFLINE_VOICE_DEV_UNLOCKED, false);
+    }
+
+    public static boolean writeOfflineVoiceDevUnlocked(Context ctx, boolean unlocked) {
+        if (ctx == null) {
+            return false;
+        }
+        boolean ok = putBool(ctx, PREF_KEY_OFFLINE_VOICE_DEV_UNLOCKED, unlocked);
+        if (!unlocked && !isOfflineVoicePubliclyAvailable()) {
+            String raw = readRawVoiceTypingModeOrNull(ctx);
+            if (raw != null) {
+                String trimmed = raw.trim().toLowerCase(Locale.US);
+                if (VOICE_MODE_OFFLINE.equals(trimmed) || "hex".equals(trimmed)) {
+                    writeVoiceTypingMode(ctx, VOICE_MODE_RAMBLER_PLUS);
+                }
+            }
+        }
+        return ok;
+    }
+
+    public static boolean isOfflineVoiceAvailable(Context ctx) {
+        return isOfflineVoicePubliclyAvailable() || isOfflineVoiceDevUnlocked(ctx);
     }
     public static final String PREF_KEY_UPDATE_CACHED_JSON = "pref_rambler_update_cached_json";
     public static final String PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS = "pref_rambler_update_rate_limit_reset_ms";
@@ -1099,11 +1152,15 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static String normalizeVoiceTypingMode(String raw) {
+        return normalizeVoiceTypingMode(null, raw);
+    }
+
+    public static String normalizeVoiceTypingMode(Context ctx, String raw) {
         if (raw == null) return VOICE_MODE_RAMBLER_PLUS;
         return switch (raw.trim().toLowerCase(Locale.US)) {
             case VOICE_MODE_STANDARD, "traditional", "basic" -> VOICE_MODE_STANDARD;
             case VOICE_MODE_OFFLINE, "hex" ->
-                    isOfflineVoicePubliclyAvailable() ? VOICE_MODE_OFFLINE : VOICE_MODE_RAMBLER_PLUS;
+                    isOfflineVoiceAvailable(ctx) ? VOICE_MODE_OFFLINE : VOICE_MODE_RAMBLER_PLUS;
             default -> VOICE_MODE_RAMBLER_PLUS;
         };
     }
@@ -1118,13 +1175,28 @@ public final class RamblerEnhancementsSettings {
         if (ctx == null) return VOICE_MODE_RAMBLER_PLUS;
         SharedPreferences prefs = preferencesOrNull(ctx);
         if (prefs != null && prefs.contains(PREF_KEY_VOICE_TYPING_MODE)) {
-            return normalizeVoiceTypingMode(prefs.getString(PREF_KEY_VOICE_TYPING_MODE, VOICE_MODE_RAMBLER_PLUS));
+            String raw = prefs.getString(PREF_KEY_VOICE_TYPING_MODE, VOICE_MODE_RAMBLER_PLUS);
+            String norm = normalizeVoiceTypingMode(ctx, raw);
+            if (raw != null) {
+                String trimmed = raw.trim().toLowerCase(Locale.US);
+                if ((VOICE_MODE_OFFLINE.equals(trimmed) || "hex".equals(trimmed))
+                        && !isOfflineVoiceAvailable(ctx)) {
+                    writeVoiceTypingMode(ctx, VOICE_MODE_RAMBLER_PLUS);
+                }
+            }
+            return norm;
         }
         try {
             SharedPreferences gb = ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
-            if (gb != null && gb.contains("gbpatches_advanced_voice_enabled")) {
-                if (!gb.getBoolean("gbpatches_advanced_voice_enabled", true)) {
-                    return VOICE_MODE_STANDARD;
+            if (gb != null) {
+                if (gb.contains("pref_advanced_voice_typing_enabled")) {
+                    if (!gb.getBoolean("pref_advanced_voice_typing_enabled", true)) {
+                        return VOICE_MODE_STANDARD;
+                    }
+                } else if (gb.contains("gbpatches_advanced_voice_enabled")) {
+                    if (!gb.getBoolean("gbpatches_advanced_voice_enabled", true)) {
+                        return VOICE_MODE_STANDARD;
+                    }
                 }
             }
         } catch (Throwable ignored) {}
@@ -1138,28 +1210,43 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static boolean writeVoiceTypingMode(Context ctx, String mode) {
-        String norm = normalizeVoiceTypingMode(mode);
+        String norm = normalizeVoiceTypingMode(ctx, mode);
         boolean ok = putStr(ctx, PREF_KEY_VOICE_TYPING_MODE, norm);
+        boolean isStandard = VOICE_MODE_STANDARD.equals(norm);
         try {
             SharedPreferences gb = ctx == null ? null
                     : ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
             if (gb != null) {
                 SharedPreferences.Editor ed = gb.edit();
-                if (VOICE_MODE_STANDARD.equals(norm)) {
-                    ed.putBoolean("gbpatches_advanced_voice_enabled", false);
-                    ed.putString("gbpatches_advanced_voice_backend", "advanced");
-                } else {
-                    ed.putBoolean("gbpatches_advanced_voice_enabled", true);
-                    ed.putString("gbpatches_advanced_voice_backend", "rambler");
-                }
+                String backend = isStandard ? "advanced" : "rambler";
+                ed.putBoolean("pref_advanced_voice_typing_enabled", !isStandard);
+                ed.putString("pref_advanced_voice_backend", backend);
+                ed.putBoolean("gbpatches_advanced_voice_enabled", !isStandard);
+                ed.putString("gbpatches_advanced_voice_backend", backend);
                 ed.commit();
             }
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> advRuntime = Class.forName(
+                    "dev.jason.gboardpatches.extension.advancedvoice.GboardAdvancedVoiceRuntimeSettings");
+            advRuntime.getMethod("invalidateCachedSnapshot").invoke(null);
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> offRuntime = Class.forName(
+                    "dev.jason.gboardpatches.extension.rambler.GboardRamblerOfficialSelectionRuntime");
+            offRuntime.getMethod("updateOfficialSelection", boolean.class).invoke(null, !isStandard);
+        } catch (Throwable ignored) {}
+        if (ctx != null) {
+            writeGboardBoolean(ctx, "enable_jetson", !isStandard);
+        }
+        try {
+            RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon();
         } catch (Throwable ignored) {}
         return ok;
     }
 
     public static boolean isOfflineVoiceMode(Context ctx) {
-        return isOfflineVoicePubliclyAvailable() && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx));
+        return isOfflineVoiceAvailable(ctx) && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx));
     }
 
     public static boolean isStandardVoiceMode(Context ctx) {

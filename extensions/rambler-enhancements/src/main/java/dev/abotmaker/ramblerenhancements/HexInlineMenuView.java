@@ -57,7 +57,7 @@ public final class HexInlineMenuView {
     }
 
     public static boolean show(InputMethodService service, Runnable onConfigUpdated) {
-        if (service == null || !RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
+        if (service == null || !RamblerEnhancementsSettings.isOfflineVoiceAvailable(service)) {
             dismiss();
             return false;
         }

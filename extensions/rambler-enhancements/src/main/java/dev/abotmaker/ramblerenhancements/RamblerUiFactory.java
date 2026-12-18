@@ -16,6 +16,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -358,8 +359,25 @@ final class RamblerUiFactory {
     /** Renders a visibly grayed-out, non-clickable settings row (e.g. "Coming soon" features). */
     static LinearLayout addDisabledRow(
             Context ctx, LinearLayout container, String title, String summary, String badgeValue) {
+        return addDisabledRowWithSecretTap(ctx, container, title, summary, badgeValue, null);
+    }
+
+    /**
+     * Renders a disabled settings row that preserves standard non-clickable accessibility/visual state
+     * while letting Developer Options users trigger a hidden tap sequence cleanly.
+     */
+    static LinearLayout addDisabledRowWithSecretTap(
+            Context ctx, LinearLayout container, String title, String summary, String badgeValue,
+            Runnable onSecretTap) {
         RamblerWaveformDialogs.Palette pal = palette(ctx);
-        LinearLayout card = card(ctx, 16, 13, false);
+        LinearLayout card = onSecretTap != null
+                ? new SecretTapDisabledCard(ctx, onSecretTap)
+                : col(ctx, 16, 13, 16, 13);
+        if (onSecretTap != null) {
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPaddingRelative(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 13));
+        }
+        card.setBackground(RamblerWaveformDialogs.tileBackground(ctx, false));
         card.setEnabled(false);
         card.setClickable(false);
         card.setFocusable(false);
@@ -384,6 +402,61 @@ final class RamblerUiFactory {
         }
         container.addView(card, matchWrap(ctx, 0, 9));
         return card;
+    }
+
+    private static final class SecretTapDisabledCard extends LinearLayout {
+        private final Runnable onSecretTap;
+        private final int touchSlop;
+        private float downX;
+        private float downY;
+        private boolean tracking;
+
+        SecretTapDisabledCard(Context ctx, Runnable onSecretTap) {
+            super(ctx);
+            this.onSecretTap = onSecretTap;
+            this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (isEnabled() || onSecretTap == null || ev == null
+                    || !RamblerEnhancementsSettings.isAndroidDeveloperOptionsEnabled(getContext())) {
+                tracking = false;
+                return super.dispatchTouchEvent(ev);
+            }
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> {
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    tracking = true;
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    if (tracking && (Math.abs(ev.getX() - downX) > touchSlop
+                            || Math.abs(ev.getY() - downY) > touchSlop)) {
+                        tracking = false;
+                    }
+                    return tracking;
+                }
+                case MotionEvent.ACTION_UP -> {
+                    boolean tapCompleted = tracking
+                            && Math.abs(ev.getX() - downX) <= touchSlop
+                            && Math.abs(ev.getY() - downY) <= touchSlop;
+                    tracking = false;
+                    if (tapCompleted) {
+                        onSecretTap.run();
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL -> {
+                    tracking = false;
+                    return false;
+                }
+                default -> {
+                    return tracking || super.dispatchTouchEvent(ev);
+                }
+            }
+        }
     }
 
     static LinearLayout addToggleRow(

@@ -293,14 +293,15 @@ public final class RamblerVoiceTranslateSheet {
         HorizontalScrollView engScroll = new HorizontalScrollView(ctx);
         engScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout engRow = RamblerUiFactory.rowCenter(ctx);
+        boolean offlineAvailable = RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx);
         String effective = RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineVoiceMode);
         addEngineChip(ctx, engRow, offlineVoiceMode ? "Auto (Offline ONNX)" : "Auto",
                 RamblerVoiceTranslateSettings.ENGINE_AUTO, s.engine, false, pal, () -> {
                     RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO);
                     renderCardContents(service, card, pal);
                 });
-        addEngineChip(ctx, engRow, "On-Device NMT",
-                RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, s.engine, false, pal, () -> {
+        addEngineChip(ctx, engRow, offlineAvailable ? "On-Device NMT" : "On-Device NMT (Coming soon)",
+                RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, s.engine, !offlineAvailable, pal, () -> {
                     RamblerVoiceTranslateSettings.writeEngine(
                             ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX);
                     renderCardContents(service, card, pal);
@@ -329,10 +330,9 @@ public final class RamblerVoiceTranslateSheet {
         infoTv.setSingleLine(true);
         footer.addView(infoTv, RamblerUiFactory.weight1());
 
-        boolean offlinePublic = RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable();
         TextView studioBtn = makeChip(
-                ctx, offlinePublic ? "Offline Studio" : "Offline (Coming soon)", false, pal);
-        if (offlinePublic) {
+                ctx, offlineAvailable ? "Offline Studio" : "Offline (Coming soon)", false, pal);
+        if (offlineAvailable) {
             studioBtn.setOnClickListener(v -> {
                 dismiss();
                 Intent intent = new Intent(ctx, RamblerEnhancementsActivity.class)

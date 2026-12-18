@@ -1037,8 +1037,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
             for (SettingsSearchEntry entry : matches) {
                 if (SECTION_OFFLINE_VOICE.equals(entry.section)
-                        && !RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
-                    RamblerUiFactory.addDisabledRow(this, searchResultsBox, entry.title, entry.summary, "Coming soon")
+                        && !RamblerEnhancementsSettings.isOfflineVoiceAvailable(this)) {
+                    RamblerUiFactory.addDisabledRowWithSecretTap(
+                                    this, searchResultsBox, entry.title, entry.summary, "Coming soon",
+                                    () -> RamblerOfflineDevUnlockHelper.handleSecretTap(this, this::refreshUi))
                             .setTag(entry.section);
                 } else {
                     RamblerUiFactory.addSettingsRow(this, searchResultsBox, entry.title, entry.summary, titleForSection(entry.section),
@@ -1078,13 +1080,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "Offline rewrite & summarize, smart replies, context suggestions & writing profile",
                     aiBadge, SECTION_BANGLA_AI);
         }
-        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
-            RamblerUiFactory.addDisabledRow(
+        if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(this)) {
+            RamblerUiFactory.addDisabledRowWithSecretTap(
                     this,
                     contentContainer,
                     "Offline Voice Studio",
                     "Coming soon \u2014 100% on-device voice typing with the Rambler+ interface.",
-                    "Coming soon");
+                    "Coming soon",
+                    () -> RamblerOfflineDevUnlockHelper.handleSecretTap(this, this::refreshUi));
         } else {
             String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this);
             HexOfflineSettings.Snapshot hexSnap = HexOfflineSettings.snapshot(this);
@@ -1301,7 +1304,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
 
         addSectionHeader("Cloud mic on Spacebar hold (optional)");
-        boolean directOn = RamblerEnhancementsSettings.readDirectAsrEnabled(this), nativeOk = RamblerDirectAsrModelManager.hasNativeRuntimeSupport(this);
+        boolean directOn = RamblerEnhancementsSettings.readDirectAsrEnabled(this);
+        boolean nativeOk = RamblerDirectAsrModelManager.hasNativeRuntimeSupport(this);
+        boolean sherpaAllowed = nativeOk && RamblerEnhancementsSettings.isOfflineVoiceAvailable(this);
         addToggle("Use Gemini / Whisper mic on Spacebar hold", "Replaces Gboard / Rambler+ when you long-press Spacebar and sends your voice straight to Gemini or Whisper. Requires an API key.",
                 directOn, checked -> {
                     RamblerEnhancementsSettings.writeDirectAsrEnabled(this, checked);
@@ -1309,7 +1314,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 });
         if (directOn) {
             String asrMode = RamblerEnhancementsSettings.readDirectAsrMode(this);
-            if (!nativeOk && RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(asrMode)) {
+            if (!sherpaAllowed && RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(asrMode)) {
                 asrMode = RamblerDirectAsrEngine.MODE_GEMINI_AUDIO;
                 RamblerEnhancementsSettings.writeDirectAsrMode(this, asrMode);
             }
@@ -1320,10 +1325,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             String activeMode = asrMode;
             String modeLabel = RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeMode) ? "Whisper API"
                     : (RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA.equals(activeMode) ? "On-Device Pack" : "Gemini Audio");
-            addRow("Audio service", nativeOk ? "Tap to switch: Gemini Audio, Whisper API, or On-Device Pack." : "Tap to switch between Google Gemini Audio and Whisper API.",
+            addRow("Audio service", sherpaAllowed ? "Tap to switch: Gemini Audio, Whisper API, or On-Device Pack." : "Tap to switch between Google Gemini Audio and Whisper API.",
                     modeLabel, true, () -> {
                         String next = RamblerDirectAsrEngine.MODE_GEMINI_AUDIO.equals(activeMode) ? RamblerDirectAsrEngine.MODE_WHISPER_API
-                                : (nativeOk && RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeMode) ? RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA : RamblerDirectAsrEngine.MODE_GEMINI_AUDIO);
+                                : (sherpaAllowed && RamblerDirectAsrEngine.MODE_WHISPER_API.equals(activeMode) ? RamblerDirectAsrEngine.MODE_ON_DEVICE_SHERPA : RamblerDirectAsrEngine.MODE_GEMINI_AUDIO);
                         RamblerEnhancementsSettings.writeDirectAsrMode(this, next);
                         RamblerEnhancementsSettings.writeDirectAsrModel(this, "");
                         showToast("Audio service: " + next);
@@ -1345,8 +1350,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
 
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> availablePacks = new ArrayList<>();
-        for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerDirectAsrModelManager.getCatalog()) {
-            if (RamblerDirectAsrModelManager.isPackInstalled(this, pack) || (nativeOk && pack.hasValidSha256())) availablePacks.add(pack);
+        if (RamblerEnhancementsSettings.isOfflineVoiceAvailable(this)) {
+            for (RamblerDirectAsrModelManager.ModelPackDescriptor pack : RamblerDirectAsrModelManager.getCatalog()) {
+                if (RamblerDirectAsrModelManager.isPackInstalled(this, pack) || (sherpaAllowed && pack.hasValidSha256())) availablePacks.add(pack);
+            }
         }
         if (!availablePacks.isEmpty()) {
             addSectionHeader("On-device model packs");
