@@ -43,7 +43,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager",
             EXTRA_REQUEST_MIC_PERMISSION = "dev.abotmaker.ramblerenhancements.REQUEST_MIC_PERMISSION";
-    public static final String SECTION_BANGLA = "bangla", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
+    public static final String SECTION_BANGLA = "bangla", SECTION_BANGLA_AI = "bangla_ai", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
             SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
             SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions",
             SECTION_BEHAVIOR = "behavior", SECTION_PRODUCTIVITY = "productivity", SECTION_DICTIONARY = "dictionary",
@@ -190,6 +190,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     };
     private static final Map<String, String> SECTION_TITLES = Map.ofEntries(
             Map.entry(SECTION_BANGLA, "Rambler Bangla (engine & modes)"),
+            Map.entry(SECTION_BANGLA_AI, "On-Device Bangla AI"),
             Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio"),
             Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
             Map.entry(SECTION_PLAYGROUND, "Live Dictation Playground"),
@@ -297,6 +298,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
+            se("On-Device Bangla AI", "Offline rewrite, summarize, smart replies, context suggestions & private local writing-style learning.", SECTION_BANGLA_AI, "bangla ai rewrite summarize smart reply context style learning writing profile"),
             se("Offline Voice Studio", "Coming soon — 100% on-device voice typing with the Rambler+ interface.", SECTION_OFFLINE_VOICE, "offline voice coming soon on-device hex humming shobdo translate"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
@@ -327,7 +329,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (normalized == null) return true;
         return switch (normalized) {
             case SECTION_BANGLA -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
-            case SECTION_OFFLINE_VOICE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
+            case SECTION_BANGLA_AI, SECTION_OFFLINE_VOICE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
             case SECTION_WAVEFORM -> RamblerDynamicConfig.FEATURE_WAVEFORM;
             case SECTION_VOICE_ORB -> RamblerDynamicConfig.FEATURE_VOICE_ORB || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
             case SECTION_CUSTOM_INSTRUCTIONS -> RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
@@ -962,6 +964,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else {
             switch (activeSection) {
                 case SECTION_BANGLA -> buildBanglaSection();
+                case SECTION_BANGLA_AI -> RamblerBanglaAiSection.build(this, contentContainer, this::refreshUi);
                 case SECTION_OFFLINE_VOICE -> HexOfflineStudioSection.build(this, contentContainer, new HexOfflineStudioSection.SafHost() {
                     @Override public void launchImportHexWords() {
                         launchSafDoc(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
@@ -1062,6 +1065,18 @@ public final class RamblerEnhancementsActivity extends Activity {
             String base = RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC ? "3-keyboard modes, ITN & auto-punctuation" : "Lite Bangla script policy";
             addNavRow("Rambler Bangla (engine & modes)", converted > 0 ? (base + " · " + converted + " converted") : base,
                     GboardRamblerScriptFixSettings.isEnabled(this) ? "ON" : "OFF", SECTION_BANGLA);
+        }
+        if (isSectionAvailable(SECTION_BANGLA_AI)) {
+            RamblerBanglaAiSettings.Snapshot aiSnap = RamblerBanglaAiSettings.snapshot(this);
+            int activeAiCount = (aiSnap.rewriteEnabled ? 1 : 0)
+                    + (aiSnap.smartRepliesEnabled ? 1 : 0)
+                    + (aiSnap.contextSuggestionsEnabled ? 1 : 0)
+                    + (aiSnap.styleLearningEnabled ? 1 : 0);
+            String aiBadge = !aiSnap.anyEnabled() ? "Off"
+                    : (activeAiCount > 0 ? (activeAiCount + " active") : "On");
+            addNavRow("On-Device Bangla AI",
+                    "Offline rewrite & summarize, smart replies, context suggestions & writing profile",
+                    aiBadge, SECTION_BANGLA_AI);
         }
         if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()) {
             RamblerUiFactory.addDisabledRow(

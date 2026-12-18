@@ -34,7 +34,8 @@ import java.util.function.ToIntFunction;
  * fixes, SwiftKey shortcuts, @mentions &amp; /commands, keyboard preferences, and MUSE_STATS voice
  * dictionary words) as a single portable JSON file.
  *
- * <p>Intentionally excludes local dictation history entries from exports to protect privacy.</p>
+ * <p>Intentionally excludes local dictation history entries and learned
+ * {@link RamblerWritingStyleStore} writing-style profile data from exports to protect privacy.</p>
  */
 public final class RamblerBackupManager {
     private static final String TAG = "RamblerEnhancements";
@@ -375,6 +376,7 @@ public final class RamblerBackupManager {
             root.put("hiddenFlags", hiddenFlagsObj);
             root.put("hexOffline", exportHexOffline(context));
             root.put("voiceTranslate", exportVoiceTranslate(context));
+            root.put("banglaAi", exportBanglaAi(context));
 
             return root.toString(2) + "\n";
         } catch (Throwable err) {
@@ -594,10 +596,11 @@ public final class RamblerBackupManager {
             JSONObject hiddenFlagsObj = root.optJSONObject("hiddenFlags");
             JSONObject hexOfflineObj = root.optJSONObject("hexOffline");
             JSONObject voiceTranslateObj = root.optJSONObject("voiceTranslate");
+            JSONObject banglaAiObj = root.optJSONObject("banglaAi");
 
             if (allNull(wf, behavior, voiceActions, customInstr, snippetsArr, replaceArr,
                     wordsArr, banglaObj, learnedObj, mentionsObj, swiftKeyObj, kbObj,
-                    hiddenFlagsObj, hexOfflineObj, voiceTranslateObj)) {
+                    hiddenFlagsObj, hexOfflineObj, voiceTranslateObj, banglaAiObj)) {
                 return new ImportResult(false, "Backup file contains no recognized Rambler settings.");
             }
 
@@ -718,6 +721,10 @@ public final class RamblerBackupManager {
             }
             if (voiceTranslateObj != null) {
                 importVoiceTranslate(context, voiceTranslateObj);
+                restoredSections++;
+            }
+            if (banglaAiObj != null) {
+                importBanglaAi(context, banglaAiObj);
                 restoredSections++;
             }
 
@@ -914,6 +921,31 @@ public final class RamblerBackupManager {
         if (obj.has("showUndoOriginalChip")) RamblerVoiceTranslateSettings.writeBoolean(context, RamblerVoiceTranslateSettings.PREF_KEY_UNDO_CHIP, obj.optBoolean("showUndoOriginalChip", true));
         if (obj.has("showButtonUnderStrip")) RamblerVoiceTranslateSettings.writeBoolean(context, RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, obj.optBoolean("showButtonUnderStrip", true));
         if (obj.has("alwaysShowUnderStrip")) RamblerVoiceTranslateSettings.writeBoolean(context, RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, obj.optBoolean("alwaysShowUnderStrip", false));
+    }
+
+    private static JSONObject exportBanglaAi(Context context) throws JSONException {
+        RamblerBanglaAiSettings.Snapshot s = RamblerBanglaAiSettings.snapshot(context);
+        JSONObject out = new JSONObject();
+        out.put("rewriteEnabled", s.rewriteEnabled);
+        out.put("smartRepliesEnabled", s.smartRepliesEnabled);
+        out.put("contextSuggestionsEnabled", s.contextSuggestionsEnabled);
+        out.put("styleLearningEnabled", s.styleLearningEnabled);
+        out.put("showToolbarButton", s.showToolbarButton);
+        out.put("clipboardReplyContextEnabled", s.clipboardReplyContextEnabled);
+        out.put("prioritizeContextChips", s.prioritizeContextChips);
+        out.put("preferredRewriteMode", s.preferredRewriteMode);
+        return out;
+    }
+
+    private static void importBanglaAi(Context context, JSONObject obj) {
+        if (obj.has("rewriteEnabled")) RamblerBanglaAiSettings.writeRewriteEnabled(context, obj.optBoolean("rewriteEnabled", false));
+        if (obj.has("smartRepliesEnabled")) RamblerBanglaAiSettings.writeSmartRepliesEnabled(context, obj.optBoolean("smartRepliesEnabled", false));
+        if (obj.has("contextSuggestionsEnabled")) RamblerBanglaAiSettings.writeContextSuggestionsEnabled(context, obj.optBoolean("contextSuggestionsEnabled", false));
+        if (obj.has("styleLearningEnabled")) RamblerBanglaAiSettings.writeStyleLearningEnabled(context, obj.optBoolean("styleLearningEnabled", false));
+        if (obj.has("showToolbarButton")) RamblerBanglaAiSettings.writeShowToolbarButton(context, obj.optBoolean("showToolbarButton", true));
+        if (obj.has("clipboardReplyContextEnabled")) RamblerBanglaAiSettings.writeClipboardReplyContextEnabled(context, obj.optBoolean("clipboardReplyContextEnabled", false));
+        if (obj.has("prioritizeContextChips")) RamblerBanglaAiSettings.writePrioritizeContextChips(context, obj.optBoolean("prioritizeContextChips", false));
+        writeIfString(obj, "preferredRewriteMode", v -> RamblerBanglaAiSettings.writePreferredRewriteMode(context, v));
     }
 
     private static void rollbackSnapshot(

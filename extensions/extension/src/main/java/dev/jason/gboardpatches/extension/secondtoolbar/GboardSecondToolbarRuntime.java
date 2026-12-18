@@ -2040,7 +2040,8 @@ public final class GboardSecondToolbarRuntime {
             container.addView(iconView, iconParams);
         } else {
             TextView fallback = new TextView(context);
-            String fallbackText = shortFallbackLabel(button.label);
+            String fallbackText = "rambler_bangla_ai".equals(button.token)
+                    ? "AI" : shortFallbackLabel(button.label);
             fallback.setText(fallbackText);
             fallback.setSingleLine(true);
             fallback.setEllipsize(TextUtils.TruncateAt.END);
@@ -2057,6 +2058,22 @@ public final class GboardSecondToolbarRuntime {
 
         if ("rambler_voice_translate".equals(button.token)) {
             String badge = readTranslateBadgeReflective(context);
+            if (badge != null) {
+                TextView pill = new TextView(context);
+                pill.setText(badge);
+                pill.setSingleLine(true);
+                pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+                pill.setTypeface(Typeface.DEFAULT_BOLD);
+                pill.setTextColor(palette.iconTint);
+                FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                pillLp.bottomMargin = dp(context, 1);
+                container.addView(pill, pillLp);
+            }
+        } else if ("rambler_bangla_ai".equals(button.token)) {
+            String badge = readBanglaAiBadgeReflective(context);
             if (badge != null) {
                 TextView pill = new TextView(context);
                 pill.setText(badge);
@@ -2119,6 +2136,20 @@ public final class GboardSecondToolbarRuntime {
             if (!enabled) return null;
             Object badge = cls.getMethod("formatCompactBadge", Context.class).invoke(null, context);
             return badge instanceof String s ? s : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String readBanglaAiBadgeReflective(Context context) {
+        if (context == null) return null;
+        try {
+            Class<?> cls = Class.forName(
+                    "dev.abotmaker.ramblerenhancements.RamblerBanglaAiSettings");
+            Object snap = cls.getMethod("snapshot", Context.class).invoke(null, context);
+            if (snap == null) return null;
+            Object any = snap.getClass().getMethod("anyEnabled").invoke(snap);
+            return Boolean.TRUE.equals(any) ? "\u0985\u00B7AI" : null;
         } catch (Throwable ignored) {
             return null;
         }
