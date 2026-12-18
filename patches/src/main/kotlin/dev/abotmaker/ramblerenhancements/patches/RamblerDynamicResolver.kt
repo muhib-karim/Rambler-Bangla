@@ -2437,17 +2437,18 @@ internal object RamblerDynamicResolver {
                     }
                     val hasStart = insns.any { it.literalIntValue() == -10042 }
                     if (hasStart) {
-                        if (ngaMethodDef == null &&
-                            (cls.containsClassString("NgaVoiceInputHandlerSwitcher") ||
-                                m.containsString("NgaVoiceInputHandlerSwitcher"))
-                        ) {
+                        val isNga = cls.containsAnyClassString { it.contains("NgaVoiceInputHandlerSwitcher") } ||
+                            m.hasInstruction { it.stringRefOrNull?.contains("NgaVoiceInputHandlerSwitcher") == true }
+                        if (ngaMethodDef == null && isNga) {
                             ngaOwnerDef = cls
                             ngaMethodDef = m
                         }
-                        if (voiceImeExtMethodDef == null &&
-                            (cls.containsClassString("VoiceImeExtension") ||
-                                m.containsString("VoiceImeExtension") ||
-                                m.containsString("LAUNCH_VOICE_IME"))
+                        if (voiceImeExtMethodDef == null && !isNga &&
+                            (cls.containsAnyClassString { it.contains("VoiceImeExtension") } ||
+                                m.hasInstruction { insn ->
+                                    val s = insn.stringRefOrNull
+                                    s != null && (s.contains("VoiceImeExtension") || s.contains("LAUNCH_VOICE_IME"))
+                                })
                         ) {
                             voiceImeExtOwnerDef = cls
                             voiceImeExtMethodDef = m
