@@ -238,8 +238,8 @@ class RamblerEnhancementsPatchTest {
         assertEquals(listOf("dictation_type_jetson", "dictation_type_traditional", "dictation_type_offline"), keys)
         val offlineEl = selectors.item(2) as org.w3c.dom.Element
         assertEquals("@drawable/ic_voice_offline_hex", offlineEl.androidAttr("icon"))
-        assertEquals("false", offlineEl.androidAttr("enabled"))
-        assertEquals("false", offlineEl.androidAttr("selectable"))
+        assertTrue(offlineEl.androidAttr("enabled").isNullOrBlank())
+        assertTrue(offlineEl.androidAttr("selectable").isNullOrBlank())
 
         val loader = object {}.javaClass.classLoader
         val hexSettingsXml = loader.getResourceAsStream("rambler-bangla/voice/drawable/ic_voice_offline_hex.xml")

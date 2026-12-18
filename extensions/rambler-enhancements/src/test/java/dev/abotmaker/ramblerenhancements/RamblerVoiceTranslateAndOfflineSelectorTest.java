@@ -254,6 +254,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @Test
     public void offlineModeIsDisabledComingSoonByDefaultAndRescuesLegacyOfflineUsers() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false);
         assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
 
         // Simulate a user upgrading from v41.0.0/v41.1.0 with Offline mode persisted.
@@ -319,6 +320,21 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         jetson.c.a();
         assertTrue(jetson.checked);
         assertFalse(offline.checked);
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
+    }
+
+    @Test
+    public void offlineModeIsPubliclyAvailableByDefaultAndInterceptsVoiceKeyWithoutOverride() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable());
+
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        assertEquals(
+                RamblerEnhancementsSettings.VOICE_MODE_OFFLINE,
+                RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
     }
 
     @Test

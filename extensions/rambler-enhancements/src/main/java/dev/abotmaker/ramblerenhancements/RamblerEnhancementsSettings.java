@@ -103,11 +103,11 @@ public final class RamblerEnhancementsSettings {
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
     /**
-     * Public availability gate for Offline Voice mode. Kept {@code false} ("Coming soon") until
-     * offline ASR, keyboard mic-icon switching, and the unified Rambler+ Floating Voice Toolbar /
-     * Circular Orb UI are 100% verified end-to-end.
+     * Public availability gate for Offline Voice mode. Publicly enabled ({@code true}) in v42.0.0
+     * after unified Rambler+ Floating Voice Toolbar / Circular Orb UI integration and E2E
+     * hardening; {@link #setOfflineVoiceEnabledForTesting(Boolean)} remains as a test hook.
      */
-    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = false;
+    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = true;
     private static volatile Boolean offlineVoiceEnabledOverrideForTesting;
 
     public static boolean isOfflineVoicePubliclyAvailable() {

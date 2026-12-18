@@ -246,7 +246,7 @@ jobs:
             adb wait-for-device
             adb install --no-streaming -r -t "$APK_PATH" | tee "android-ux-artifacts/${{ matrix.id }}/install.txt"
             grep -F -q "Success" "android-ux-artifacts/${{ matrix.id }}/install.txt"
-            python3 scripts/android_ux_personas.py --persona "${{ matrix.id }}" --out-dir "android-ux-artifacts/${{ matrix.id }}"
+            python3 scripts/android_ux_personas.py --persona "${{ matrix.id }}" --out-dir "android-ux-artifacts/${{ matrix.id }}" --release-tag "${{ needs.plan-matrix.outputs.release_tag }}"
 
       - name: Upload persona UX evidence
         if: always()
