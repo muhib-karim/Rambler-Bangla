@@ -51,9 +51,10 @@ public final class RamblerAtMentionStripRuntime {
     private static final Object MISSING_FIELD = new Object();
 
     static final class NativeMentionTag {
-        final String token, commitText, shortcutTrigger, rawExpansionTemplate;
-        final boolean emailDomainContext, isShortcut, noTrailingSpace, stripCase, pinned, isDynamicMacro, isTranslationUndo;
-        final int stripCaseLeftLen, stripCaseRightLen, stripCaseMode;
+        final String token, commitText, shortcutTrigger, rawExpansionTemplate, aiTone;
+        final boolean emailDomainContext, isShortcut, noTrailingSpace, stripCase, pinned,
+                isDynamicMacro, isTranslationUndo, isSmartReply, isContextSuggestion, isAiRewriteUndo;
+        final int stripCaseLeftLen, stripCaseRightLen, stripCaseMode, contextDeleteCount;
 
         NativeMentionTag(String token, boolean emailDomainContext) {
             this(token, emailDomainContext, false, null, emailDomainContext);
@@ -78,6 +79,18 @@ public final class RamblerAtMentionStripRuntime {
                 boolean isShortcut, String shortcutTrigger, boolean noTrailingSpace,
                 boolean stripCase, int stripCaseLeftLen, int stripCaseRightLen, int stripCaseMode,
                 boolean pinned, boolean isDynamicMacro, boolean isTranslationUndo, String rawExpansionTemplate) {
+            this(token, commitText, emailDomainContext, isShortcut, shortcutTrigger, noTrailingSpace,
+                    stripCase, stripCaseLeftLen, stripCaseRightLen, stripCaseMode, pinned,
+                    isDynamicMacro, isTranslationUndo, rawExpansionTemplate,
+                    0, false, false, false, null);
+        }
+
+        NativeMentionTag(String token, String commitText, boolean emailDomainContext,
+                boolean isShortcut, String shortcutTrigger, boolean noTrailingSpace,
+                boolean stripCase, int stripCaseLeftLen, int stripCaseRightLen, int stripCaseMode,
+                boolean pinned, boolean isDynamicMacro, boolean isTranslationUndo, String rawExpansionTemplate,
+                int contextDeleteCount, boolean isSmartReply, boolean isContextSuggestion,
+                boolean isAiRewriteUndo, String aiTone) {
             this.token = token;
             this.commitText = commitText != null ? commitText : token;
             this.emailDomainContext = emailDomainContext;
@@ -92,12 +105,39 @@ public final class RamblerAtMentionStripRuntime {
             this.isDynamicMacro = isDynamicMacro;
             this.isTranslationUndo = isTranslationUndo;
             this.rawExpansionTemplate = rawExpansionTemplate;
+            this.contextDeleteCount = Math.max(0, contextDeleteCount);
+            this.isSmartReply = isSmartReply;
+            this.isContextSuggestion = isContextSuggestion;
+            this.isAiRewriteUndo = isAiRewriteUndo;
+            this.aiTone = aiTone;
         }
 
         static NativeMentionTag translationUndo() {
             return new NativeMentionTag("rambler_translation_undo", "Undo translation",
                     false, false, null, true, false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE,
                     false, false, true, null);
+        }
+
+        static NativeMentionTag aiRewriteUndo() {
+            return new NativeMentionTag("rambler_ai_rewrite_undo", "Undo rewrite",
+                    false, false, null, true, false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE,
+                    false, false, false, null, 0, false, false, true, null);
+        }
+
+        static NativeMentionTag smartReply(String label, String commitText, String tone) {
+            return new NativeMentionTag(label, commitText,
+                    false, false, null, true, false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE,
+                    false, false, false, null, 0, true, false, false, tone);
+        }
+
+        static NativeMentionTag contextSuggestion(String word, int deleteCount) {
+            return contextSuggestion(word, word, deleteCount);
+        }
+
+        static NativeMentionTag contextSuggestion(String label, String commitText, int deleteCount) {
+            return new NativeMentionTag(label, commitText,
+                    false, false, null, false, false, 0, 0, RamblerSwiftKeyStripCase.CASE_NONE,
+                    false, false, false, null, deleteCount, false, true, false, null);
         }
 
         static NativeMentionTag stripCase(String text, int leftLen, int rightLen) {
@@ -185,6 +225,18 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
+    static final class PendingAiRewriteUndo {
+        final String originalText;
+        final String rewrittenText;
+        final long createdAtMs;
+
+        PendingAiRewriteUndo(String originalText, String rewrittenText, long createdAtMs) {
+            this.originalText = originalText == null ? "" : originalText;
+            this.rewrittenText = rewrittenText == null ? "" : rewrittenText;
+            this.createdAtMs = createdAtMs;
+        }
+    }
+
     private static final Object LOCK = new Object();
     private static WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static WeakReference<Object> activeInputBundle = new WeakReference<>(null);
@@ -195,11 +247,13 @@ public final class RamblerAtMentionStripRuntime {
     private static GboardStripSnapshot activeStripSnapshot;
     private static volatile PendingSuggestionUndo pendingSuggestionUndo;
     private static volatile RamblerVoiceTranslateRuntime.PendingTranslationUndo activeTranslationUndo;
+    private static volatile PendingAiRewriteUndo activeAiRewriteUndo;
     private static volatile String armedStripCaseContextKey;
     private static volatile long swiftKeyStripCacheReadMs;
     private static volatile boolean cachedSwiftKeyStripOrQuickPredict;
     private static final ConcurrentHashMap<Class<?>, Object> DELEGATE_BUNDLE_FIELDS = new ConcurrentHashMap<>();
     private static final Set<String> sessionLearnedKeys = new LinkedHashSet<>();
+    private static final Set<String> sessionObservedStyleSentences = new LinkedHashSet<>();
     private static int pendingBeforeLen = -1;
     private static volatile int latestSelectionStart = -1;
     private static volatile Handler cachedMainHandler;
@@ -240,7 +294,11 @@ public final class RamblerAtMentionStripRuntime {
         stripCaseRenderApplied = false;
         lastNativeRenderKey = null;
         activeStripSnapshot = null;
-        if (clearLearned) { sessionLearnedKeys.clear(); latestSelectionStart = -1; }
+        if (clearLearned) {
+            sessionLearnedKeys.clear();
+            sessionObservedStyleSentences.clear();
+            latestSelectionStart = -1;
+        }
         clearPendingLocked();
         cancelScheduledRefresh();
         refreshScheduled = false;
@@ -249,6 +307,8 @@ public final class RamblerAtMentionStripRuntime {
 
     private static void resetStripCaseOnSessionBoundary() {
         pendingSuggestionUndo = null;
+        activeTranslationUndo = null;
+        activeAiRewriteUndo = null;
         armedStripCaseContextKey = null;
         clearStripCaseState();
         RamblerSwiftKeyStripRecase.setHasMutations(false);
@@ -271,6 +331,7 @@ public final class RamblerAtMentionStripRuntime {
                 RamblerVoiceTranslateStripOverlay.onInputViewStarted(imsStarted);
             }
             activeTranslationUndo = null;
+            activeAiRewriteUndo = null;
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.scheduleIdleBanglaPreload(fieldCtx);
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || !(receiver instanceof InputMethodService service)) return;
@@ -292,7 +353,9 @@ public final class RamblerAtMentionStripRuntime {
             RamblerOfflineVoiceController.onInputViewFinished();
             RamblerVoiceTranslateStripOverlay.onInputViewFinished();
             RamblerVoiceTranslateSheet.dismiss();
+            RamblerBanglaAiSheet.dismiss();
             activeTranslationUndo = null;
+            activeAiRewriteUndo = null;
             RamblerVoiceOrbRuntime.onInputViewFinished();
             RamblerRowSwipeRuntime.onInputSessionChanged();
             RamblerTextPipeline.cancelPendingBanglaPreload();
@@ -375,6 +438,9 @@ public final class RamblerAtMentionStripRuntime {
             resetStripCaseOnSessionBoundary();
         } catch (Throwable ignored) {
         } finally {
+            RamblerBanglaAiSheet.dismiss();
+            activeTranslationUndo = null;
+            activeAiRewriteUndo = null;
             RamblerOfflineVoiceController.cancelActive();
             RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden();
@@ -535,7 +601,13 @@ public final class RamblerAtMentionStripRuntime {
             boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
             boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
             RamblerVoiceTranslateRuntime.PendingTranslationUndo transUndo = activeTranslationUndo;
-            if (!stripRender && !atMentionsEnabled && !shortcutsActive && transUndo == null) return false;
+            PendingAiRewriteUndo aiUndo = activeAiRewriteUndo;
+            boolean smartRepliesOn = !phoneField && RamblerBanglaAiSettings.readSmartRepliesEnabled(service);
+            boolean contextOn = !phoneField && RamblerBanglaAiSettings.readContextSuggestionsEnabled(service);
+            if (!stripRender && !atMentionsEnabled && !shortcutsActive && transUndo == null
+                    && aiUndo == null && !smartRepliesOn && !contextOn) {
+                return false;
+            }
 
             NativeBridgeHandles handles = resolveHandles(inputBundle.getClass().getClassLoader());
             if (handles == null) return false;
@@ -553,6 +625,20 @@ public final class RamblerAtMentionStripRuntime {
                     synchronized (LOCK) {
                         nativeSuggestionsActive = true;
                         lastNativeRenderKey = "trans-undo|" + transUndo.createdAtMs;
+                    }
+                    return true;
+                }
+            }
+
+            if (!stripRender && aiUndo != null) {
+                Object undoCand = buildCandidateViaBuilder(
+                        handles, "\u21BA Undo rewrite", false, 0, NativeMentionTag.aiRewriteUndo());
+                if (undoCand != null) {
+                    handles.controllerAppendMethod.invoke(
+                            controller, Collections.singletonList(undoCand), null, Boolean.FALSE);
+                    synchronized (LOCK) {
+                        nativeSuggestionsActive = true;
+                        lastNativeRenderKey = "ai-undo|" + aiUndo.createdAtMs;
                     }
                     return true;
                 }
@@ -682,6 +768,14 @@ public final class RamblerAtMentionStripRuntime {
                 triggerNativeStripUpdate(service, false);
                 return;
             }
+            if (tag.isAiRewriteUndo) {
+                PendingAiRewriteUndo aiUndo = activeAiRewriteUndo;
+                activeAiRewriteUndo = null;
+                revertPendingAiRewriteUndo(service, aiUndo);
+                synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
+                triggerNativeStripUpdate(service, false);
+                return;
+            }
             InputConnection ic = service.getCurrentInputConnection();
             if (tag.stripCase) {
                 committedStripCase = true;
@@ -713,6 +807,65 @@ public final class RamblerAtMentionStripRuntime {
             boolean emailField, noLearn;
             synchronized (LOCK) { emailField = emailFieldSession; noLearn = noLearnSession; }
             if (isLiveEditorSensitiveOrIncognito(service)) return;
+
+            if (tag.isSmartReply) {
+                String reply = tag.commitText != null ? tag.commitText : "";
+                boolean replyCommitted = false;
+                if (ic != null && !reply.isEmpty()) {
+                    ic.beginBatchEdit();
+                    try {
+                        ic.finishComposingText();
+                        replyCommitted = ic.commitText(reply, 1);
+                    } finally {
+                        ic.endBatchEdit();
+                    }
+                }
+                if (replyCommitted) {
+                    recordSwiftKeySuggestionAccepted(service);
+                    if (!noLearn && tag.aiTone != null && !tag.aiTone.isEmpty()) {
+                        RamblerWritingStyleStore.recordAcceptedTone(service, tag.aiTone);
+                    }
+                }
+                return;
+            }
+            if (tag.isContextSuggestion) {
+                if (ic != null) {
+                    CharSequence beforeCtx = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
+                    CharSequence afterCtx = ic.getTextAfterCursor(2, 0);
+                    int ctxDelete = Math.max(0, tag.contextDeleteCount);
+                    if (ctxDelete == 0 || (beforeCtx != null && beforeCtx.length() >= ctxDelete)) {
+                        String origPrefix = (ctxDelete > 0 && beforeCtx != null)
+                                ? beforeCtx.subSequence(beforeCtx.length() - ctxDelete, beforeCtx.length()).toString()
+                                : "";
+                        String commit = computeCommitText(
+                                tag, afterCtx, isAutoSpaceEnabled(service), RamblerStripMacroResolver.activeClock());
+                        boolean ctxCommitted = false;
+                        if (!commit.isEmpty()) {
+                            ic.beginBatchEdit();
+                            try {
+                                ic.finishComposingText();
+                                if (ctxDelete == 0) {
+                                    ctxCommitted = ic.commitText(commit, 1);
+                                } else if (ic.deleteSurroundingText(ctxDelete, 0)) {
+                                    ctxCommitted = ic.commitText(commit, 1);
+                                }
+                            } finally {
+                                ic.endBatchEdit();
+                            }
+                        }
+                        if (ctxCommitted) {
+                            pendingSuggestionUndo = new PendingSuggestionUndo(
+                                    origPrefix, commit, SystemClock.uptimeMillis());
+                            recordSwiftKeySuggestionAccepted(service);
+                            EditorInfo liveInfo = service.getCurrentInputEditorInfo();
+                            if (!noLearn && !isNumericOnlyField(liveInfo)) {
+                                RamblerWritingStyleStore.observeTextAsync(service, liveInfo, commit);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
 
             boolean committed = false;
             CharSequence beforeCursor = null;
@@ -827,7 +980,9 @@ public final class RamblerAtMentionStripRuntime {
 
     static void recordAcceptedChipUsage(Context context, NativeMentionTag tag, CharSequence beforeCursor,
             int deleteCount, int cursorOffset, boolean noLearn) {
-        if (context == null || tag == null || tag.isShortcut || tag.isDynamicMacro || noLearn) return;
+        if (context == null || tag == null || tag.isShortcut || tag.isDynamicMacro
+                || tag.isSmartReply || tag.isContextSuggestion || tag.isAiRewriteUndo
+                || tag.isTranslationUndo || noLearn) return;
         if (context instanceof InputMethodService ims && isLiveEditorSensitiveOrIncognito(ims)) return;
         if (tag.token != null && tag.token.startsWith("#") && !RamblerAtMentionStore.isHashtagsEnabled(context)) return;
 
@@ -1193,8 +1348,44 @@ public final class RamblerAtMentionStripRuntime {
         }
     }
 
+    public static void onAiRewriteCommitted(
+            InputMethodService service, String originalText, String rewrittenText) {
+        if (service == null || originalText == null || rewrittenText == null
+                || rewrittenText.isEmpty() || originalText.equals(rewrittenText)) {
+            return;
+        }
+        activeAiRewriteUndo = new PendingAiRewriteUndo(
+                originalText, rewrittenText, SystemClock.uptimeMillis());
+        postToMain(() -> triggerNativeStripUpdate(service, false));
+    }
+
+    static PendingAiRewriteUndo peekAiRewriteUndoForTesting() {
+        return activeAiRewriteUndo;
+    }
+
+    private static boolean revertPendingAiRewriteUndo(
+            InputMethodService service, PendingAiRewriteUndo undo) {
+        if (service == null || undo == null || undo.rewrittenText.isEmpty()) return false;
+        if (isLiveEditorSensitiveOrIncognito(service)) return false;
+        InputConnection ic = service.getCurrentInputConnection();
+        if (ic == null) return false;
+        CharSequence sel = ic.getSelectedText(0);
+        if (sel != null && sel.length() > 0) return false;
+        CharSequence before = ic.getTextBeforeCursor(undo.rewrittenText.length(), 0);
+        if (before == null || !undo.rewrittenText.equals(before.toString())) return false;
+        ic.beginBatchEdit();
+        try {
+            ic.finishComposingText();
+            return ic.deleteSurroundingText(undo.rewrittenText.length(), 0)
+                    && ic.commitText(undo.originalText, 1);
+        } finally {
+            ic.endBatchEdit();
+        }
+    }
+
     static void onNonShiftKeyPressed(Object serviceObj, int keyCode) {
         activeTranslationUndo = null;
+        activeAiRewriteUndo = null;
         if (keyCode != KeyEvent.KEYCODE_DEL) {
             pendingSuggestionUndo = null;
         }
@@ -1580,7 +1771,8 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static void handleNativeDelete(InputMethodService service, NativeMentionTag tag) {
-        if (tag.isShortcut || tag.stripCase || tag.isDynamicMacro) return;
+        if (tag.isShortcut || tag.stripCase || tag.isDynamicMacro || tag.isSmartReply
+                || tag.isContextSuggestion || tag.isAiRewriteUndo || tag.isTranslationUndo) return;
         if (RamblerAtMentionStore.forgetToken(service, tag.token)) {
             try { Toast.makeText(service, "Removed " + tag.token, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
         }
@@ -1669,13 +1861,20 @@ public final class RamblerAtMentionStripRuntime {
 
     private static boolean canHaveStripCandidates(Context context, CharSequence beforeCursor,
             boolean emailField, boolean phoneField, boolean atMentionsEnabled, boolean shortcutsActive) {
+        boolean smartRepliesOn = !phoneField && context != null
+                && RamblerBanglaAiSettings.readSmartRepliesEnabled(context);
+        if (smartRepliesOn && isEmptyOrQuotedPrompt(beforeCursor)) return true;
         if (beforeCursor == null || beforeCursor.length() == 0) return false;
         if (atMentionsEnabled && hasPotentialStripTrigger(beforeCursor, emailField, phoneField)) return true;
         if (shortcutsActive) {
             List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts = RamblerSwiftKeyShortcutsStore.readShortcuts(context);
-            return !shortcuts.isEmpty() && RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, beforeCursor, 1) != null;
+            if (!shortcuts.isEmpty() && RamblerSwiftKeyShortcutsStore.matchBeforeCursor(shortcuts, beforeCursor, 1) != null) {
+                return true;
+            }
         }
-        return false;
+        return !phoneField && context != null
+                && RamblerBanglaAiSettings.readContextSuggestionsEnabled(context)
+                && RamblerBanglaContextSuggester.hasTriggerContext(beforeCursor);
     }
 
     private static void refreshNativeStrip(InputMethodService service) {
@@ -1690,7 +1889,12 @@ public final class RamblerAtMentionStripRuntime {
             boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
             boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
             boolean shiftCaseActive = !phoneField && RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE;
-            if (!atMentionsEnabled && !shortcutsActive && !shiftCaseActive) return;
+            boolean smartRepliesOn = !phoneField && RamblerBanglaAiSettings.readSmartRepliesEnabled(service);
+            boolean contextOn = !phoneField && RamblerBanglaAiSettings.readContextSuggestionsEnabled(service);
+            boolean styleLearnOn = !noLearn && !phoneField && RamblerBanglaAiSettings.readStyleLearningEnabled(service);
+            boolean hasUndoChip = activeTranslationUndo != null || activeAiRewriteUndo != null;
+            if (!atMentionsEnabled && !shortcutsActive && !shiftCaseActive
+                    && !smartRepliesOn && !contextOn && !styleLearnOn && !hasUndoChip) return;
 
             if (isLiveEditorSensitiveOrIncognito(service)) {
                 synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
@@ -1709,10 +1913,9 @@ public final class RamblerAtMentionStripRuntime {
                     CharSequence afterCheck = ic.getTextAfterCursor(1, 0);
                     fieldTrulyEmpty = afterCheck == null || afterCheck.length() == 0;
                 }
-                boolean shouldFlush, showingNow;
+                boolean shouldFlush;
                 synchronized (LOCK) {
                     shouldFlush = !noLearn && fieldTrulyEmpty && pendingToken != null && pendingBeforeLen > 1;
-                    showingNow = clearActiveStripLocked(false);
                     activeStripSnapshot = null;
                     gboardHasNativeCandidates = false;
                     sessionLearnedKeys.clear();
@@ -1726,7 +1929,36 @@ public final class RamblerAtMentionStripRuntime {
                             service, RamblerSwiftKeyStripCase.CASE_NONE, false, false);
                 }
                 if (shouldFlush) flushPendingToken(service);
+
+                if (hasUndoChip) {
+                    if (!isUndoChipAlreadyRendered()) triggerNativeStripUpdate(service, true);
+                    return;
+                }
+                if (smartRepliesOn) {
+                    ResolvedCandidates emptyReplies = resolveBanglaAiStripCandidates(
+                            service, "", MAX_CANDIDATES, phoneField, false);
+                    if (emptyReplies != null && !emptyReplies.specs.isEmpty()) {
+                        boolean alreadyRendered;
+                        synchronized (LOCK) {
+                            alreadyRendered = nativeSuggestionsActive
+                                    && emptyReplies.renderKey.equals(lastNativeRenderKey);
+                        }
+                        if (!alreadyRendered) triggerNativeStripUpdate(service, true);
+                        return;
+                    }
+                }
+                boolean showingNow;
+                synchronized (LOCK) { showingNow = clearActiveStripLocked(false); }
                 if (showingNow) triggerNativeStripUpdate(service, false);
+                return;
+            }
+
+            if (styleLearnOn) {
+                maybeObserveCompletedSentenceForStyle(service, beforeStr, cursorOffset);
+            }
+
+            if (hasUndoChip) {
+                if (!isUndoChipAlreadyRendered()) triggerNativeStripUpdate(service, true);
                 return;
             }
 
@@ -1861,6 +2093,7 @@ public final class RamblerAtMentionStripRuntime {
 
     private static boolean hasActiveSuggestionsNow(InputMethodService service) {
         if (service == null || isLiveEditorSensitiveOrIncognito(service)) return false;
+        if (activeTranslationUndo != null || activeAiRewriteUndo != null) return true;
         InputConnection ic = service.getCurrentInputConnection();
         if (ic == null) return false;
         boolean emailField, phoneField;
@@ -1872,7 +2105,6 @@ public final class RamblerAtMentionStripRuntime {
         CharSequence before = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
         boolean atMentionsEnabled = RamblerAtMentionStore.isEnabled(service);
         boolean shortcutsActive = !phoneField && RamblerSwiftKeyShortcutsStore.isActive(service);
-        boolean shiftCaseActive = !phoneField && RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE;
         if (!canHaveStripCandidates(service, before, emailField, phoneField, atMentionsEnabled, shortcutsActive)) {
             return false;
         }
@@ -1882,9 +2114,14 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     static boolean isStripFeatureActive(Context context) {
-        return RamblerAtMentionStore.isEnabled(context)
+        return activeTranslationUndo != null
+                || activeAiRewriteUndo != null
+                || RamblerAtMentionStore.isEnabled(context)
                 || RamblerSwiftKeyShortcutsStore.isActive(context)
-                || RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE;
+                || RamblerSwiftKeyStripCase.currentShiftCaseMode() != RamblerSwiftKeyStripCase.CASE_NONE
+                || (context != null && (RamblerBanglaAiSettings.readSmartRepliesEnabled(context)
+                        || RamblerBanglaAiSettings.readContextSuggestionsEnabled(context)
+                        || RamblerBanglaAiSettings.readStyleLearningEnabled(context)));
     }
 
     static boolean isLiveEditorSensitiveOrIncognito(InputMethodService service) {
@@ -1937,6 +2174,8 @@ public final class RamblerAtMentionStripRuntime {
             refreshInProgress = false;
         }
         pendingSuggestionUndo = null;
+        activeTranslationUndo = null;
+        activeAiRewriteUndo = null;
         armedStripCaseContextKey = null;
         swiftKeyStripCacheReadMs = 0L;
         cachedSwiftKeyStripOrQuickPredict = false;
@@ -2063,7 +2302,9 @@ public final class RamblerAtMentionStripRuntime {
 
     static ResolvedCandidates resolveCandidatesForInput(Context context, CharSequence beforeCursor,
             CharSequence afterCursor, int limit, boolean emailField, boolean sensitive) {
-        if (sensitive || context == null || beforeCursor == null || beforeCursor.length() == 0 || limit <= 0) return null;
+        if (sensitive || context == null || limit <= 0) return null;
+        boolean smartRepliesOn = RamblerBanglaAiSettings.readSmartRepliesEnabled(context);
+        if (beforeCursor == null || (beforeCursor.length() == 0 && !smartRepliesOn)) return null;
         return resolveCandidates(context, beforeCursor, afterCursor, limit, emailField, false,
                 RamblerAtMentionStore.isEnabled(context), RamblerSwiftKeyShortcutsStore.isActive(context), true);
     }
@@ -2071,16 +2312,158 @@ public final class RamblerAtMentionStripRuntime {
     private static ResolvedCandidates resolveCandidates(Context context, CharSequence beforeCursor,
             CharSequence afterCursor, int limit, boolean emailField, boolean phoneField,
             boolean atMentionsEnabled, boolean shortcutsActive, boolean includeStripCaseFallback) {
-        if (context == null || beforeCursor == null || beforeCursor.length() == 0 || limit <= 0) return null;
-        List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts = (!phoneField && shortcutsActive)
-                ? RamblerSwiftKeyShortcutsStore.readShortcuts(context) : Collections.emptyList();
-        List<RamblerAtMentionStore.Entry> learnedEntries = atMentionsEnabled
-                ? RamblerAtMentionStore.readEntries(context) : Collections.emptyList();
-        return resolveCandidatesPure(learnedEntries, shortcuts, beforeCursor, afterCursor, limit,
-                emailField, phoneField, atMentionsEnabled,
-                atMentionsEnabled && RamblerAtMentionStore.isHashtagsEnabled(context),
-                atMentionsEnabled && RamblerAtMentionStore.isMacrosEnabled(context),
-                false, RamblerStripMacroResolver.activeClock(), includeStripCaseFallback);
+        if (context == null || limit <= 0) return null;
+        if (beforeCursor != null && beforeCursor.length() > 0) {
+            List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts = (!phoneField && shortcutsActive)
+                    ? RamblerSwiftKeyShortcutsStore.readShortcuts(context) : Collections.emptyList();
+            List<RamblerAtMentionStore.Entry> learnedEntries = atMentionsEnabled
+                    ? RamblerAtMentionStore.readEntries(context) : Collections.emptyList();
+            ResolvedCandidates primary = resolveCandidatesPure(learnedEntries, shortcuts, beforeCursor, afterCursor, limit,
+                    emailField, phoneField, atMentionsEnabled,
+                    atMentionsEnabled && RamblerAtMentionStore.isHashtagsEnabled(context),
+                    atMentionsEnabled && RamblerAtMentionStore.isMacrosEnabled(context),
+                    false, RamblerStripMacroResolver.activeClock(), includeStripCaseFallback);
+            if (primary != null && !primary.specs.isEmpty()) return primary;
+        }
+        return resolveBanglaAiStripCandidates(context, beforeCursor, limit, phoneField, false);
+    }
+
+    static ResolvedCandidates resolveBanglaAiStripCandidates(
+            Context context, CharSequence beforeCursor, int limit, boolean phoneField) {
+        return resolveBanglaAiStripCandidates(context, beforeCursor, limit, phoneField, false);
+    }
+
+    static ResolvedCandidates resolveBanglaAiStripCandidates(
+            Context context, CharSequence beforeCursor, int limit, boolean phoneField, boolean sensitive) {
+        if (sensitive || context == null || phoneField || limit <= 0
+                || RamblerTextPipeline.isManualIncognitoActive()) {
+            return null;
+        }
+        if (context instanceof InputMethodService ims && isLiveEditorSensitiveOrIncognito(ims)) {
+            return null;
+        }
+        RamblerBanglaAiSettings.Snapshot ai = RamblerBanglaAiSettings.snapshot(context);
+        if (ai.smartRepliesEnabled && isEmptyOrQuotedPrompt(beforeCursor)) {
+            String quoted = RamblerBanglaSmartReplyEngine.extractSafeQuotedContext(beforeCursor);
+            if ((quoted == null || quoted.trim().isEmpty()) && ai.clipboardReplyContextEnabled) {
+                quoted = RamblerBanglaAiSheet.readSafeClipboardSnippet(context);
+            }
+            List<RamblerBanglaSmartReplyEngine.ReplySuggestion> replies =
+                    RamblerBanglaSmartReplyEngine.generateReplies(context, quoted == null ? "" : quoted);
+            if (replies != null && !replies.isEmpty()) {
+                int cap = Math.min(3, limit);
+                List<CandidateSpec> specs = new ArrayList<>(cap);
+                StringBuilder key = new StringBuilder("bnai-reply");
+                for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : replies) {
+                    if (specs.size() >= cap) break;
+                    if (r == null || r.replyText == null || r.replyText.isEmpty()) continue;
+                    String label = (r.label != null && !r.label.isEmpty()) ? r.label : r.replyText;
+                    specs.add(new CandidateSpec(
+                            r.replyText,
+                            NativeMentionTag.smartReply(label, r.replyText, r.tone),
+                            false));
+                    key.append('|').append(r.replyText);
+                }
+                if (!specs.isEmpty()) {
+                    return new ResolvedCandidates(key.toString(), 0, specs);
+                }
+            }
+        }
+        if (ai.contextSuggestionsEnabled && beforeCursor != null && beforeCursor.length() > 0
+                && RamblerBanglaContextSuggester.hasTriggerContext(beforeCursor)) {
+            int cap = Math.min(3, limit);
+            List<RamblerBanglaContextSuggester.ContextSuggestion> ctxSuggestions =
+                    RamblerBanglaContextSuggester.suggest(context, beforeCursor, cap);
+            if (ctxSuggestions != null && !ctxSuggestions.isEmpty()) {
+                List<CandidateSpec> specs = new ArrayList<>(cap);
+                StringBuilder key = new StringBuilder("bnai-ctx");
+                for (RamblerBanglaContextSuggester.ContextSuggestion cand : ctxSuggestions) {
+                    if (specs.size() >= cap) break;
+                    if (cand == null) continue;
+                    String chipLabel = (cand.label != null && !cand.label.isEmpty()) ? cand.label : cand.commitText;
+                    String commit = (cand.commitText != null && !cand.commitText.isEmpty()) ? cand.commitText : chipLabel;
+                    if (chipLabel == null || chipLabel.isEmpty() || commit == null || commit.isEmpty()) continue;
+                    specs.add(new CandidateSpec(
+                            chipLabel,
+                            NativeMentionTag.contextSuggestion(chipLabel, commit, cand.deleteCount),
+                            false));
+                    key.append('|').append(commit).append(':').append(cand.deleteCount);
+                }
+                if (!specs.isEmpty()) {
+                    return new ResolvedCandidates(key.toString(), 0, specs);
+                }
+            }
+        }
+        return null;
+    }
+
+    static boolean isEmptyOrQuotedPrompt(CharSequence beforeCursor) {
+        if (beforeCursor == null || beforeCursor.length() == 0) return true;
+        String s = beforeCursor.toString();
+        if (s.trim().isEmpty()) return true;
+        if (!s.endsWith("\n") && !s.endsWith("\r")) return false;
+        String quoted = RamblerBanglaSmartReplyEngine.extractSafeQuotedContext(s);
+        return quoted != null && !quoted.trim().isEmpty();
+    }
+
+    private static boolean isUndoChipAlreadyRendered() {
+        synchronized (LOCK) {
+            if (!nativeSuggestionsActive || lastNativeRenderKey == null) return false;
+            if (activeTranslationUndo != null
+                    && lastNativeRenderKey.equals("trans-undo|" + activeTranslationUndo.createdAtMs)) {
+                return true;
+            }
+            return activeAiRewriteUndo != null
+                    && lastNativeRenderKey.equals("ai-undo|" + activeAiRewriteUndo.createdAtMs);
+        }
+    }
+
+    private static void maybeObserveCompletedSentenceForStyle(
+            InputMethodService service, String beforeStr, int cursorOffset) {
+        if (service == null || beforeStr == null || beforeStr.length() < 2) return;
+        char last = beforeStr.charAt(beforeStr.length() - 1);
+        if (last != '\u0964' && last != '\u0965' && last != '.' && last != '?'
+                && last != '!' && last != '\n' && last != '\r') {
+            return;
+        }
+        EditorInfo liveInfo = service.getCurrentInputEditorInfo();
+        if (isNumericOnlyField(liveInfo) || RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) {
+            return;
+        }
+        int end = beforeStr.length();
+        int start = end - 1;
+        while (start > 0) {
+            char ch = beforeStr.charAt(start - 1);
+            if (ch == '\n' || ch == '\r' || ch == '\u0964' || ch == '\u0965' || ch == '?' || ch == '!') {
+                break;
+            }
+            if (ch == '.' && Character.isWhitespace(beforeStr.charAt(start))) {
+                break;
+            }
+            start--;
+        }
+        String sentence = beforeStr.substring(start, end).trim();
+        if (sentence.length() < 2) return;
+        boolean hasLetter = false;
+        for (int i = 0; i < sentence.length(); i++) {
+            if (Character.isLetter(sentence.charAt(i))) {
+                hasLetter = true;
+                break;
+            }
+        }
+        if (!hasLetter) return;
+        String dedupKey = computeLearnedDedupKey("style:" + sentence, start, beforeStr.length(), cursorOffset);
+        boolean isNew;
+        synchronized (LOCK) {
+            isNew = sessionObservedStyleSentences.add(dedupKey);
+            if (isNew && sessionObservedStyleSentences.size() > 256) {
+                Iterator<String> it = sessionObservedStyleSentences.iterator();
+                if (it.hasNext()) { it.next(); it.remove(); }
+            }
+        }
+        if (isNew) {
+            RamblerWritingStyleStore.observeTextAsync(service, liveInfo, sentence);
+        }
     }
 
     static ResolvedCandidates resolveCandidatesPure(
