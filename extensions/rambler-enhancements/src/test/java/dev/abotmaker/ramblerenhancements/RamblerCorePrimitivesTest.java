@@ -153,7 +153,7 @@ public final class RamblerCorePrimitivesTest {
         assertFalse(new File(nested.getParentFile(), "data.txt.tmp").exists());
         assertTrue(RamblerIo.writeAtomicUtf8(nested, "বাংলা NFC")); assertEquals("বাংলা NFC", RamblerIo.readUtf8(nested, 1024));
         assertFalse(RamblerIo.writeAtomicUtf8(null, "x"));
-        RamblerTestFixtures.assertThrows(IOException.class, () -> { try { RamblerIo.readUtf8(nested, 2); } catch (IOException e) { throw new UncheckedIOException(e); } });
+        try { RamblerIo.readUtf8(nested, 2); fail("Expected IOException"); } catch (IOException expected) {}
 
         byte[] rawPayload = "Rambler-Io-Gzip-Payload-বাংলা-12345".getBytes(StandardCharsets.UTF_8), gzBytes = RamblerTestFixtures.gzip(rawPayload);
         File gzOut = new File(dir, "out.bin"); String gotSha = RamblerIo.gunzipToFileWithSha256(new ByteArrayInputStream(gzBytes), gzOut, true);

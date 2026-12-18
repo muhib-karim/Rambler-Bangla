@@ -276,6 +276,7 @@ public final class RamblerTestFixtures {
             mutateCalls++; deleteCalls++; deleteCount += Math.max(0, b); lastDeletedLeft = b; lastDeletedRight = a; ops.add("delete(" + b + "," + a + ")");
             if (strictDelete && ((b > 0 && b > beforeBuf.length()) || (a > 0 && a > afterBuf.length()))) return false;
             if (b > 0 && beforeBuf.length() > 0) beforeBuf.delete(beforeBuf.length() - Math.min(b, beforeBuf.length()), beforeBuf.length());
+            if (b > 0 && committed.length() > 0) committed.delete(committed.length() - Math.min(b, committed.length()), committed.length());
             if (a > 0 && afterBuf.length() > 0) afterBuf.delete(0, Math.min(a, afterBuf.length()));
             return true;
         }
@@ -422,7 +423,7 @@ public final class RamblerTestFixtures {
     }
     public static final class FakePcn {
         public EditorInfo editorInfo; public String before = "", selected = "", after = ""; public int lastPerformedAction, readCalls;
-        public FakePcn() {} public FakePcn(EditorInfo ei) { editorInfo = ei; }
+        public FakePcn() { editorInfo = textEditor("com.example.notes"); } public FakePcn(EditorInfo ei) { editorInfo = ei; }
         public EditorInfo k() { return editorInfo; } public void y(int a) { lastPerformedAction = a; }
         public FakePdx l(int b, int a, int f) { readCalls++; return new FakePdx(before, selected, after); }
     }
