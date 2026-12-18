@@ -177,7 +177,6 @@ public final class RamblerOfflineVoiceHardeningTest {
             client.translate(app, "\u0986\u09AE\u09BF", "bn", "en");
             fail("Expected IllegalStateException when native library is missing");
         } catch (IllegalStateException expected) {
-            assertFalse(expected instanceof NullPointerException);
             assertTrue(expected.getMessage().contains("Native runtime load failed"));
         }
 
