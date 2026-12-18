@@ -101,6 +101,9 @@ public final class RamblerOfflineVoiceHardeningTest {
         app = RuntimeEnvironment.getApplication();
         ShadowToast.reset();
         ShadowStatFs.reset();
+        RamblerFlagRuntime.clearForTesting();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerOfflineVoiceSelectorRuntime.resetVoiceIconStateForTesting();
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerEnhancementsSettings.preferencesOrNull(app).edit().clear().commit();
         HexOfflineSettings.preferencesOrNull(app).edit().clear().commit();
@@ -118,6 +121,9 @@ public final class RamblerOfflineVoiceHardeningTest {
     public void tearDown() {
         ShadowToast.reset();
         ShadowStatFs.reset();
+        RamblerFlagRuntime.clearForTesting();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerOfflineVoiceSelectorRuntime.resetVoiceIconStateForTesting();
         RamblerOfflineVoiceController.resetForTesting();
         RamblerVoiceOrbRuntime.resetForTesting();
         RamblerOfflineVoiceBackendClient.getInstance().resetBindingForTesting(app);

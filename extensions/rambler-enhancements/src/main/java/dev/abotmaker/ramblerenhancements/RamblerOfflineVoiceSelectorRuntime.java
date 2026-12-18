@@ -274,7 +274,14 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     private static Context resolveRuntimeContext() {
         Context ctx = RamblerFlagRuntime.resolveContext();
         if (ctx != null) return ctx;
-        return extractVoiceIconContext(voiceIconModuleRef.get());
+        ctx = extractVoiceIconContext(voiceIconModuleRef.get());
+        if (ctx != null) return ctx;
+        ctx = RamblerOfflineVoiceController.getActiveContext();
+        if (ctx != null) return ctx;
+        Context liveIms = RamblerVoiceOrbRuntime.getActiveInputMethodService();
+        if (liveIms == null) return null;
+        Context app = liveIms.getApplicationContext();
+        return app != null ? app : liveIms;
     }
 
     /**

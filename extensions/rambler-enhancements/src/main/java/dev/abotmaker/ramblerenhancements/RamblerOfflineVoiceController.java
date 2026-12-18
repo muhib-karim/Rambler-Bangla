@@ -255,6 +255,15 @@ public final class RamblerOfflineVoiceController {
         return s != null && !s.cancelled.get();
     }
 
+    static Context getActiveContext() {
+        InputMethodService live = serviceRef.get();
+        if (live == null) {
+            return null;
+        }
+        Context app = live.getApplicationContext();
+        return app != null ? app : live;
+    }
+
     public static void onInputViewStarted(InputMethodService service) {
         if (service != null) {
             serviceRef = new WeakReference<>(service);
