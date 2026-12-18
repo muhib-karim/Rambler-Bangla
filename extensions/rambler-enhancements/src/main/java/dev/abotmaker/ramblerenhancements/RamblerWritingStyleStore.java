@@ -8,6 +8,7 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.inputmethodservice.InputMethodService;
 import android.view.inputmethod.EditorInfo;
 
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPayloadCodec;
@@ -34,6 +35,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * Learns personal Bangla writing register ({@code আপনি} / {@code তুমি} / {@code তুই}),
@@ -58,6 +60,23 @@ public final class RamblerWritingStyleStore {
     private static final AtomicInteger WORKER_SEQ = new AtomicInteger(1);
     private static final ThreadPoolExecutor DEFAULT_EXECUTOR = createBoundedExecutor();
     private static volatile Executor executorOverrideForTesting;
+
+    private static volatile String cachedRawJson;
+    private static volatile StyleSnapshot cachedSnapshot;
+    private static StoreState cachedStoreState;
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile(
+            "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
+    private static final Pattern URL_PATTERN = Pattern.compile(
+            "(?i)(?:https?://|ftp://|www\\.|[a-z0-9\\-]+://)");
+    private static final Pattern SECRET_TOKEN_PATTERN = Pattern.compile(
+            "(?i)(?:bearer\\s+[a-z0-9._\\-]{8,}|ghp_[a-z0-9]{10,}|aiza[0-9a-z_\\-]{10,}|"
+                    + "sk-[a-z0-9_\\-]{10,}|xox[baprs]-[a-z0-9\\-]{8,}|eyj[a-z0-9_\\-]{10,}|"
+                    + "(?:token|api_?key|secret|auth)\\s*=\\s*[^\\s]{4,}|[a-z0-9+/=_-]{28,})");
+    private static final Pattern FOUR_PLUS_DIGITS_PATTERN = Pattern.compile(
+            "[0-9\\u09E6-\\u09EF]{4,}");
+    private static final Pattern CARD_LIKE_RUN_PATTERN = Pattern.compile(
+            "(?<![0-9\\u09E6-\\u09EF])(?:[0-9\\u09E6-\\u09EF][ -]?){13,19}(?![0-9\\u09E6-\\u09EF])");
 
     private static final Set<String> FORMAL_PRONOUNS = unmodifiableSet(
             "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের",
@@ -267,6 +286,29 @@ public final class RamblerWritingStyleStore {
         String lastAcceptedTone = "";
         final LinkedHashMap<String, PhraseEntry> promoted = new LinkedHashMap<>();
         final LinkedHashMap<String, PhraseEntry> staging = new LinkedHashMap<>();
+
+        StoreState() {}
+
+        StoreState(StoreState src) {
+            this.sampleCount = src.sampleCount;
+            this.formalCount = src.formalCount;
+            this.tumiCount = src.tumiCount;
+            this.tuiCount = src.tuiCount;
+            this.dariCount = src.dariCount;
+            this.periodCount = src.periodCount;
+            this.bareCount = src.bareCount;
+            this.bnDigitCount = src.bnDigitCount;
+            this.asciiDigitCount = src.asciiDigitCount;
+            this.pureBnCount = src.pureBnCount;
+            this.mixedCount = src.mixedCount;
+            this.avgWordsPerSentence = src.avgWordsPerSentence;
+            this.toneShortCount = src.toneShortCount;
+            this.tonePoliteCount = src.tonePoliteCount;
+            this.toneFormalCount = src.toneFormalCount;
+            this.lastAcceptedTone = src.lastAcceptedTone;
+            this.promoted.putAll(src.promoted);
+            this.staging.putAll(src.staging);
+        }
     }
 
     private RamblerWritingStyleStore() {}
@@ -275,11 +317,55 @@ public final class RamblerWritingStyleStore {
         executorOverrideForTesting = executor;
     }
 
-    public static StyleSnapshot snapshot(Context ctx) {
+    static void invalidateCacheForTesting() {
         synchronized (STORE_LOCK) {
-            SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(ctx);
-            if (prefs == null) return StyleSnapshot.empty();
-            return toSnapshot(loadStateLocked(prefs));
+            invalidateCacheLocked();
+        }
+    }
+
+    private static void invalidateCacheLocked() {
+        cachedRawJson = null;
+        cachedSnapshot = null;
+        cachedStoreState = null;
+    }
+
+    public static StyleSnapshot snapshot(Context ctx) {
+        if (ctx == null) return StyleSnapshot.empty();
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(ctx);
+        if (prefs == null) return StyleSnapshot.empty();
+        String raw;
+        try {
+            raw = prefs.getString(PREF_KEY_STYLE_JSON, "");
+        } catch (Throwable ignored) {
+            return StyleSnapshot.empty();
+        }
+        if (raw == null || raw.isEmpty()) {
+            return StyleSnapshot.empty();
+        }
+        String cRaw = cachedRawJson;
+        StyleSnapshot cSnap = cachedSnapshot;
+        if (cSnap != null && raw.equals(cRaw)) {
+            return cSnap;
+        }
+        synchronized (STORE_LOCK) {
+            try {
+                raw = prefs.getString(PREF_KEY_STYLE_JSON, "");
+            } catch (Throwable ignored) {
+                return StyleSnapshot.empty();
+            }
+            if (raw == null || raw.isEmpty()) {
+                invalidateCacheLocked();
+                return StyleSnapshot.empty();
+            }
+            if (cachedSnapshot != null && raw.equals(cachedRawJson)) {
+                return cachedSnapshot;
+            }
+            StoreState state = loadStateFromRawLocked(raw);
+            StyleSnapshot snap = toSnapshot(state);
+            cachedRawJson = raw;
+            cachedStoreState = state;
+            cachedSnapshot = snap;
+            return snap;
         }
     }
 
@@ -346,12 +432,35 @@ public final class RamblerWritingStyleStore {
             for (String phrase : analysis.distinctPhrases) {
                 recordPhraseObservationLocked(state, phrase, nowMs);
             }
-            saveStateLocked(prefs, state);
+            saveStateLocked(prefs, state, false);
         }
     }
 
     public static void recordAcceptedTone(Context ctx, String tone) {
         if (ctx == null) return;
+        if (!RamblerBanglaAiSettings.readStyleLearningEnabled(ctx)) return;
+        if (RamblerTextPipeline.isManualIncognitoActive()) return;
+        if (ctx instanceof InputMethodService ims) {
+            EditorInfo liveInfo = ims.getCurrentInputEditorInfo();
+            if (liveInfo != null && (RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)
+                    || RamblerAtMentionStripRuntime.shouldDisableLearning(liveInfo))) {
+                return;
+            }
+        }
+        recordAcceptedToneInternal(ctx, tone);
+    }
+
+    public static void recordAcceptedTone(Context ctx, EditorInfo editorInfo, String tone) {
+        if (ctx == null) return;
+        if (!RamblerBanglaAiSettings.readStyleLearningEnabled(ctx)) return;
+        if (RamblerTextPipeline.isSensitiveOrIncognitoField(editorInfo)
+                || RamblerAtMentionStripRuntime.shouldDisableLearning(editorInfo)) {
+            return;
+        }
+        recordAcceptedToneInternal(ctx, tone);
+    }
+
+    private static void recordAcceptedToneInternal(Context ctx, String tone) {
         String norm = normalizeTone(tone);
         synchronized (STORE_LOCK) {
             SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(ctx);
@@ -369,7 +478,7 @@ public final class RamblerWritingStyleStore {
                     break;
             }
             state.lastAcceptedTone = norm;
-            saveStateLocked(prefs, state);
+            saveStateLocked(prefs, state, false);
         }
     }
 
@@ -384,13 +493,14 @@ public final class RamblerWritingStyleStore {
             boolean removed = state.promoted.remove(target) != null;
             if (state.staging.remove(target) != null) removed = true;
             if (!removed) return false;
-            return saveStateLocked(prefs, state);
+            return saveStateLocked(prefs, state, true);
         }
     }
 
     public static void resetAll(Context ctx) {
         if (ctx == null) return;
         synchronized (STORE_LOCK) {
+            invalidateCacheLocked();
             SharedPreferences prefs = RamblerEnhancementsSettings.preferencesCredentialOnlyOrNull(ctx);
             if (prefs == null) return;
             try {
@@ -487,6 +597,9 @@ public final class RamblerWritingStyleStore {
     }
 
     private static boolean analyzeSentence(String sentence, AnalysisResult res) {
+        // Never stage or promote phrases from any sentence containing 4+ digit OTPs/codes,
+        // card runs, email patterns, URLs, secret tokens, or SECRET_KEYWORDS.
+        boolean skipPhrases = sentenceContainsSecretOrPii(sentence);
         // Split by whitespace first so URLs/emails/@/# tokens are inspected intact.
         String[] rawTokens = sentence.split("\\s+");
         List<String> clauseWindow = new ArrayList<>();
@@ -499,14 +612,14 @@ public final class RamblerWritingStyleStore {
         for (String raw : rawTokens) {
             if (raw == null || raw.isEmpty()) continue;
             if (isDisallowedRawToken(raw)) {
-                flushPhrases(clauseWindow, res.distinctPhrases);
+                if (!skipPhrases) flushPhrases(clauseWindow, res.distinctPhrases);
                 clauseWindow.clear();
                 continue;
             }
             boolean endsClauseComma = hasTrailingClauseBreak(raw);
             String cleaned = stripOuterPunct(raw);
             if (cleaned.isEmpty() || isDisallowedCleanToken(cleaned)) {
-                flushPhrases(clauseWindow, res.distinctPhrases);
+                if (!skipPhrases) flushPhrases(clauseWindow, res.distinctPhrases);
                 clauseWindow.clear();
                 continue;
             }
@@ -545,20 +658,22 @@ public final class RamblerWritingStyleStore {
                 }
             }
 
-            if (isPhraseEligibleToken(cleaned)) {
+            if (!skipPhrases && isPhraseEligibleToken(cleaned)) {
                 clauseWindow.add(cleaned);
             } else {
-                flushPhrases(clauseWindow, res.distinctPhrases);
+                if (!skipPhrases) flushPhrases(clauseWindow, res.distinctPhrases);
                 clauseWindow.clear();
             }
 
             if (endsClauseComma) {
-                flushPhrases(clauseWindow, res.distinctPhrases);
+                if (!skipPhrases) flushPhrases(clauseWindow, res.distinctPhrases);
                 clauseWindow.clear();
             }
         }
 
-        flushPhrases(clauseWindow, res.distinctPhrases);
+        if (!skipPhrases) {
+            flushPhrases(clauseWindow, res.distinctPhrases);
+        }
         if (validWordCount > 0) {
             res.sentenceWordCounts.add(validWordCount);
         }
@@ -566,6 +681,35 @@ public final class RamblerWritingStyleStore {
             res.tumiHits += pendingFuturePastVerbs.size();
         }
         return sentenceHasClean;
+    }
+
+    private static boolean sentenceContainsSecretOrPii(String sentence) {
+        if (sentence == null || sentence.isEmpty()) return false;
+        if (FOUR_PLUS_DIGITS_PATTERN.matcher(sentence).find()) return true;
+        if (CARD_LIKE_RUN_PATTERN.matcher(sentence).find()) return true;
+        if (EMAIL_PATTERN.matcher(sentence).find()) return true;
+        if (URL_PATTERN.matcher(sentence).find()) return true;
+        if (SECRET_TOKEN_PATTERN.matcher(sentence).find()) return true;
+        String[] parts = sentence.split("\\s+");
+        for (String p : parts) {
+            if (p == null || p.isEmpty()) continue;
+            String cleaned = stripOuterPunct(p);
+            if (!cleaned.isEmpty() && containsSecretKeywordToken(cleaned)) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsSecretKeywordToken(String tok) {
+        if (tok == null || tok.isEmpty()) return false;
+        String lower = tok.toLowerCase(Locale.ROOT);
+        if (SECRET_KEYWORDS.contains(lower)) return true;
+        String[] subParts = lower.split("[:=_\\-/\\\\]+");
+        if (subParts.length > 1) {
+            for (String sub : subParts) {
+                if (!sub.isEmpty() && SECRET_KEYWORDS.contains(sub)) return true;
+            }
+        }
+        return false;
     }
 
     private static void flushPhrases(List<String> window, Set<String> out) {
@@ -586,7 +730,8 @@ public final class RamblerWritingStyleStore {
                 }
                 if (!hasBangla || allSame) continue;
                 String phrase = sb.toString();
-                if (phrase.length() >= 4 && phrase.length() <= MAX_PHRASE_LENGTH) {
+                if (phrase.length() >= 4 && phrase.length() <= MAX_PHRASE_LENGTH
+                        && isSafePersistedPhrase(phrase)) {
                     out.add(phrase);
                 }
             }
@@ -637,13 +782,22 @@ public final class RamblerWritingStyleStore {
                 || lower.contains("www.") || lower.contains("://")) {
             return true;
         }
+        if (EMAIL_PATTERN.matcher(raw).find()
+                || URL_PATTERN.matcher(raw).find()
+                || SECRET_TOKEN_PATTERN.matcher(raw).find()) {
+            return true;
+        }
         return countDigits(raw) >= 3;
     }
 
     private static boolean isDisallowedCleanToken(String tok) {
-        String lower = tok.toLowerCase(Locale.ROOT);
-        if (SECRET_KEYWORDS.contains(lower)) return true;
+        if (containsSecretKeywordToken(tok)) return true;
         if (countDigits(tok) >= 3) return true;
+        if (EMAIL_PATTERN.matcher(tok).find()
+                || URL_PATTERN.matcher(tok).find()
+                || SECRET_TOKEN_PATTERN.matcher(tok).find()) {
+            return true;
+        }
         // Reject domain-like tokens (e.g. example.com)
         int dot = tok.indexOf('.');
         if (dot > 0 && dot < tok.length() - 1) return true;
@@ -651,12 +805,30 @@ public final class RamblerWritingStyleStore {
     }
 
     private static boolean isPhraseEligibleToken(String tok) {
-        if (tok.length() > 24 || countDigits(tok) > 0) return false;
+        if (tok.length() > 24 || countDigits(tok) > 0 || containsSecretKeywordToken(tok)) return false;
         for (int i = 0; i < tok.length(); i++) {
             char c = tok.charAt(i);
             if (!GboardRamblerPayloadCodec.isBengaliWordChar(c)
                     && !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
                     && c != '-' && c != '\'') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSafePersistedPhrase(String phrase) {
+        if (phrase == null || phrase.isEmpty() || countDigits(phrase) > 0) return false;
+        if (EMAIL_PATTERN.matcher(phrase).find()
+                || URL_PATTERN.matcher(phrase).find()
+                || SECRET_TOKEN_PATTERN.matcher(phrase).find()) {
+            return false;
+        }
+        String[] tokens = phrase.split("\\s+");
+        if (tokens.length < 2) return false;
+        for (String tok : tokens) {
+            if (tok.isEmpty() || isDisallowedRawToken(tok) || isDisallowedCleanToken(tok)
+                    || !isPhraseEligibleToken(tok)) {
                 return false;
             }
         }
@@ -700,13 +872,24 @@ public final class RamblerWritingStyleStore {
     }
 
     private static StoreState loadStateLocked(SharedPreferences prefs) {
-        StoreState state = new StoreState();
         String raw;
         try {
             raw = prefs.getString(PREF_KEY_STYLE_JSON, "");
         } catch (Throwable ignored) {
-            return state;
+            return new StoreState();
         }
+        if (raw == null || raw.isEmpty()) {
+            invalidateCacheLocked();
+            return new StoreState();
+        }
+        if (cachedStoreState != null && raw.equals(cachedRawJson)) {
+            return new StoreState(cachedStoreState);
+        }
+        return loadStateFromRawLocked(raw);
+    }
+
+    private static StoreState loadStateFromRawLocked(String raw) {
+        StoreState state = new StoreState();
         if (raw == null || raw.isEmpty()) return state;
         try {
             JSONObject o = new JSONObject(raw);
@@ -739,14 +922,15 @@ public final class RamblerWritingStyleStore {
             JSONObject item = arr.optJSONObject(i);
             if (item == null) continue;
             String phrase = Normalizer.normalize(item.optString("p", ""), Normalizer.Form.NFC).trim();
-            if (phrase.isEmpty() || phrase.length() > MAX_PHRASE_LENGTH) continue;
+            if (phrase.isEmpty() || phrase.length() > MAX_PHRASE_LENGTH || !isSafePersistedPhrase(phrase)) continue;
             int count = Math.max(1, item.optInt("c", 1));
             long lastSeen = Math.max(0L, item.optLong("t", 0L));
             dest.put(phrase, new PhraseEntry(phrase, count, lastSeen));
         }
     }
 
-    private static boolean saveStateLocked(SharedPreferences prefs, StoreState state) {
+    private static boolean saveStateLocked(
+            SharedPreferences prefs, StoreState state, boolean synchronousCommit) {
         evictToCap(state.staging, MAX_STAGING_PHRASES);
         evictToCap(state.promoted, MAX_PROMOTED_PHRASES);
         String encoded = encodeStateJson(state);
@@ -761,8 +945,25 @@ public final class RamblerWritingStyleStore {
             encoded = encodeStateJson(state);
         }
         try {
-            return prefs.edit().putString(PREF_KEY_STYLE_JSON, encoded).commit();
+            SharedPreferences.Editor editor = prefs.edit().putString(PREF_KEY_STYLE_JSON, encoded);
+            if (synchronousCommit) {
+                boolean committed = editor.commit();
+                if (committed) {
+                    cachedRawJson = encoded;
+                    cachedStoreState = state;
+                    cachedSnapshot = toSnapshot(state);
+                } else {
+                    invalidateCacheLocked();
+                }
+                return committed;
+            }
+            editor.apply();
+            cachedRawJson = encoded;
+            cachedStoreState = state;
+            cachedSnapshot = toSnapshot(state);
+            return true;
         } catch (Throwable ignored) {
+            invalidateCacheLocked();
             return false;
         }
     }

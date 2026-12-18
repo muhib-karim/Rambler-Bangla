@@ -39,10 +39,14 @@ public final class HexOfflineSettings {
 
     public static final String ENGINE_AUTO = "auto";
     public static final String ENGINE_SHOBDO_BANGLA = "shobdo_bangla";
+    public static final String ENGINE_ZIPFORMER_BN = "zipformer_bn";
     public static final String ENGINE_PARAKEET_TDT = "parakeet_tdt_v2";
     public static final String ENGINE_SENSEVOICE = "sensevoice_multi";
     public static final String ENGINE_WHISPER_TINY = "whisper_tiny";
     public static final String ENGINE_WHISPER_BASE = "whisper_base";
+    public static final String ENGINE_HEX_WHISPER_TINY = "hex_whisper_tiny";
+    public static final String ENGINE_HEX_WHISPER_BASE = "hex_whisper_base";
+    public static final String ENGINE_HEX_WHISPER_SMALL = "hex_whisper_small";
 
     public static final String PREF_KEY_STYLE = "hex_style";
     public static final String PREF_KEY_LANGUAGE = "hex_language";
@@ -292,8 +296,12 @@ public final class HexOfflineSettings {
     public static String displayEngineName(String engine) {
         return switch (normalizeEngine(engine)) {
             case ENGINE_SHOBDO_BANGLA -> "Shobdo Ear FC22 (Bangla + Banglish)";
-            case ENGINE_WHISPER_TINY -> "Whisper Tiny (English & 99 langs)";
-            default -> "Auto (Shobdo Bangla + Whisper)";
+            case ENGINE_ZIPFORMER_BN -> "Zipformer Bangla (Streaming)";
+            case ENGINE_PARAKEET_TDT -> "Parakeet TDT-CTC 110M (Fast English)";
+            case ENGINE_HEX_WHISPER_TINY -> "Hex Whisper Tiny Q5_1 (99 Langs)";
+            case ENGINE_HEX_WHISPER_BASE -> "Hex Whisper Base Q5_1 (99 Langs)";
+            case ENGINE_HEX_WHISPER_SMALL -> "Hex Whisper Small Q5_1 (99 Langs)";
+            default -> "Auto (Language-matched)";
         };
     }
 
@@ -320,11 +328,35 @@ public final class HexOfflineSettings {
 
     public static String normalizeEngine(String raw) {
         if (raw == null) return ENGINE_AUTO;
-        return switch (raw.trim().toLowerCase(Locale.US)) {
-            case ENGINE_SHOBDO_BANGLA -> ENGINE_SHOBDO_BANGLA;
-            case ENGINE_WHISPER_TINY, ENGINE_WHISPER_BASE -> ENGINE_WHISPER_TINY;
-            default -> ENGINE_AUTO;
-        };
+        String clean = raw.trim().toLowerCase(Locale.ROOT);
+        if (ENGINE_SHOBDO_BANGLA.equals(clean)) {
+            return ENGINE_SHOBDO_BANGLA;
+        }
+        if (ENGINE_ZIPFORMER_BN.equals(clean)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(clean)) {
+            return ENGINE_ZIPFORMER_BN;
+        }
+        if (ENGINE_PARAKEET_TDT.equals(clean)
+                || "parakeet_fast".equals(clean)
+                || RamblerOfflineModelCatalog.PACK_PARAKEET_FAST.equals(clean)) {
+            return ENGINE_PARAKEET_TDT;
+        }
+        if (ENGINE_HEX_WHISPER_TINY.equals(clean)
+                || ENGINE_WHISPER_TINY.equals(clean)
+                || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY.equals(clean)
+                || RamblerOfflineModelCatalog.PACK_WHISPER_TINY.equals(clean)) {
+            return ENGINE_HEX_WHISPER_TINY;
+        }
+        if (ENGINE_HEX_WHISPER_BASE.equals(clean)
+                || ENGINE_WHISPER_BASE.equals(clean)
+                || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE.equals(clean)) {
+            return ENGINE_HEX_WHISPER_BASE;
+        }
+        if (ENGINE_HEX_WHISPER_SMALL.equals(clean)
+                || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL.equals(clean)) {
+            return ENGINE_HEX_WHISPER_SMALL;
+        }
+        return ENGINE_AUTO;
     }
 
     public static String normalizeLanguage(String raw) {

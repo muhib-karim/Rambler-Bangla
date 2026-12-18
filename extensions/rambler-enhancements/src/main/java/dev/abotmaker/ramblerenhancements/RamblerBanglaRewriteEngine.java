@@ -43,7 +43,16 @@ public final class RamblerBanglaRewriteEngine {
 
     private static final char SENTINEL_START = '\uE000';
     private static final char SENTINEL_END = '\uE001';
+    private static final char LOCAL_SENTINEL_START = '\uE002';
+    private static final char LOCAL_SENTINEL_END = '\uE003';
+    private static final char REDUP_SENTINEL_START = '\uE004';
+    private static final char REDUP_SENTINEL_END = '\uE005';
+    private static final char PROT_SENTINEL_START = '\uE006';
+    private static final char PROT_SENTINEL_END = '\uE007';
 
+    private static final Pattern MASK_PLACEHOLDER_PATTERN = Pattern.compile("__ENT_\\d+__");
+    private static final Pattern BN_REDUPLICATION_CANDIDATE = Pattern.compile(
+            "(?u)(?<![\\u0980-\\u09FF])([\\u0980-\\u09FF]{1,24})(?:([ \\t]+)\\1)+(?!\\s*\\1(?![\\u0980-\\u09FF]))(?![\\u0980-\\u09FF])");
     private static final Pattern URL_PATTERN = Pattern.compile(
             "(?i)(?:https?://|ftp://|www\\.)[^\\s<>\"'\\)\\]]+");
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
@@ -51,12 +60,12 @@ public final class RamblerBanglaRewriteEngine {
     private static final Pattern MENTION_OR_TAG_PATTERN = Pattern.compile(
             "(?<![\\p{L}\\d_\\u0980-\\u09FF])[@#][A-Za-z0-9_\\u0980-\\u09FF][A-Za-z0-9_.\\-\\u0980-\\u09FF]*");
     private static final Pattern NUMERIC_CODE_PATTERN = Pattern.compile(
-            "(?<![\\p{L}\\d\\u0980-\\u09FF" + SENTINEL_START + SENTINEL_END + "])"
+            "(?<![\\p{L}\\d\\u0980-\\u09FF" + SENTINEL_START + SENTINEL_END + LOCAL_SENTINEL_START + LOCAL_SENTINEL_END + "])"
                     + "(?:[0-9]{2,}[.:/-][0-9]+(?:[.:/-][0-9]+)*"
                     + "|[\\u09E6-\\u09EF]{1,2}:[\\u09E6-\\u09EF]{2}"
                     + "|[0-9]{3,}"
                     + "|[\\u09E6-\\u09EF]{4,})"
-                    + "(?![\\p{L}\\d\\u0980-\\u09FF" + SENTINEL_START + SENTINEL_END + "])");
+                    + "(?![\\p{L}\\d\\u0980-\\u09FF" + SENTINEL_START + SENTINEL_END + LOCAL_SENTINEL_START + LOCAL_SENTINEL_END + "])");
 
     private static final Pattern SPACE_BEFORE_PUNCT = Pattern.compile("\\s+([,.;:!?।॥])");
     private static final Pattern MULTI_SPACES = Pattern.compile("[ \\t]{2,}");
@@ -98,7 +107,27 @@ public final class RamblerBanglaRewriteEngine {
             "স্যার", "ম্যাডাম", "জনাব");
 
     private static final Set<String> FORMAL_SECOND_PRONOUNS = unmodifiableSet(
-            "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের");
+            "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের",
+            "আপনিও", "আপনিই", "আপনারও", "আপনাকেও", "স্যার", "ম্যাডাম", "জনাব");
+
+    private static final Set<String> SECOND_PERSON_PRONOUNS = unmodifiableSet(
+            "তুমি", "তোমার", "তোমাকে", "তোমায়", "তোমরা", "তোমাদের",
+            "তুমিও", "তুমিই", "তোমারও", "তোমাকেও",
+            "তুই", "তোর", "তোকে", "তোরা", "তোদের",
+            "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের",
+            "আপনিও", "আপনিই", "আপনারও", "আপনাকেও", "স্যার", "ম্যাডাম", "জনাব");
+
+    private static final Set<String> TUI_PRONOUNS = unmodifiableSet(
+            "তুই", "তোর", "তোকে", "তোরা", "তোদের");
+
+    private static final Set<String> FIRST_PERSON_SUBJECT_PRONOUNS = unmodifiableSet(
+            "আমি", "আমরা", "আমিও", "আমিই", "আমরাও", "আমরাই");
+
+    private static final Set<String> FIRST_PERSON_POSSESSIVES = unmodifiableSet(
+            "আমার", "আমাদের");
+
+    private static final Set<String> THIRD_ORDINARY_PRONOUNS = unmodifiableSet(
+            "সে", "তারা", "এরা", "ওরা");
 
     private static final Set<String> THIRD_HONORIFIC_PRONOUNS = unmodifiableSet(
             "উনি", "উনার", "উনাকে", "উনারা", "উনাদের",
@@ -106,14 +135,92 @@ public final class RamblerBanglaRewriteEngine {
 
     private static final Set<String> INANIMATE_SUBJECTS = unmodifiableSet(
             "বৃষ্টি", "সমস্যা", "কাজটা", "কাজ", "সময়", "দেরি", "ভালো", "খারাপ", "ঠিক",
-            "এটা", "ওটা", "সেটা", "কিছু", "সব", "লাভ", "ক্ষতি", "অসুবিধা", "দরকার", "প্রয়োজন");
+            "এটা", "ওটা", "সেটা", "কিছু", "সব", "লাভ", "ক্ষতি", "অসুবিধা", "দরকার", "প্রয়োজন",
+            "পরীক্ষা", "কলম", "বই", "টাকা", "খবর", "দিন");
 
     private static final Set<String> AMBIGUOUS_BE_LE_VERBS = unmodifiableSet(
             "হবে", "লাগবে", "চলবে", "পড়বে", "মিলবে", "থাকবে",
-            "হলে", "করলে", "গেলে", "বললে", "দিলে", "নিলে", "দেখলে", "আসলে", "থাকলে", "পারলে", "চাইলে");
+            "হলে", "করলে", "গেলে", "বললে", "দিলে", "নিলে", "দেখলে", "আসলে", "এলে", "থাকলে", "পারলে", "চাইলে");
 
     private static final Set<String> CONDITIONAL_ONLY_LE = unmodifiableSet(
             "হলে", "সম্ভব", "চাইলে");
+
+    private static final Set<String> FIRST_PERSON_VERBS = unmodifiableSet(
+            "করি", "করছি", "করেছি", "করব", "করবো", "করলাম", "করতাম", "করছিলাম", "করেছিলাম",
+            "বলি", "বলছি", "বলেছি", "বলব", "বলবো", "বললাম", "বলতাম", "বলছিলাম", "বলেছিলাম",
+            "যাই", "যাচ্ছি", "গিয়েছি", "যাব", "যাবো", "গেলাম", "যাচ্ছিলাম", "গিয়েছিলাম",
+            "আসি", "আসছি", "এসেছি", "আসব", "আসবো", "এলাম", "আসলাম", "আসছিলাম", "এসেছিলাম",
+            "দেখি", "দেখছি", "দেখেছি", "দেখব", "দেখবো", "দেখলাম", "দেখতাম", "দেখছিলাম",
+            "জানি", "জানছি", "জেনেছি", "জানাব", "জানাবো", "জানাই", "জানাচ্ছি", "জানিয়েছি",
+            "পারি", "পারছি", "পেরেছি", "পারব", "পারবো", "পারলাম", "পারতাম",
+            "থাকি", "থাকছি", "থেকেছি", "থাকব", "থাকবো", "থাকলাম", "থাকতাম",
+            "শুনি", "শুনছি", "শুনেছি", "শুনব", "শুনবো", "শুনলাম", "শুনতাম",
+            "নিই", "নিচ্ছি", "নিয়েছি", "নেব", "নেবো", "নিব", "নিবো", "নিলাম",
+            "দিই", "দিচ্ছি", "দিয়েছি", "দেব", "দেবো", "দিব", "দিবো", "দিলাম",
+            "লিখি", "লিখছি", "লিখেছি", "লিখব", "লিখবো", "লিখলাম",
+            "পাঠাই", "পাঠাচ্ছি", "পাঠিয়েছি", "পাঠাব", "পাঠাবো", "পাঠালাম",
+            "রাখি", "রাখছি", "রেখেছি", "রাখব", "রাখবো", "রাখলাম",
+            "আছি", "ছিলাম", "হই", "হচ্ছি", "হয়েছি", "হব", "হবো", "হলাম", "হতাম",
+            "খাই", "খাচ্ছি", "খেয়েছি", "খাব", "খাবো", "খেলাম",
+            "পড়ি", "পড়ছি", "পড়েছি", "পড়ব", "পড়বো", "পড়লাম",
+            "বসি", "বসছি", "বসেছি", "বসব", "বসবো", "বসলাম",
+            "চলি", "বুঝি", "ভাবি", "চাই", "পাই", "গাই", "শিখি", "খুলি", "ধরি", "উঠি", "নামি",
+            "হাসি", "ভালোবাসি", "কাটাই", "কাটাচ্ছি", "কাটিয়েছি", "করিও");
+
+    private static final Set<String> PROTECTED_NOUN_HOMOGRAPHS = unmodifiableSet(
+            "মান", "দান", "পান", "কাজ", "গান", "কান", "ধান", "স্থান", "প্রাণ", "টান",
+            "বান", "শান", "জান", "নাম", "দাম", "সারাদিন", "দিনরাত");
+
+    private static final Set<String> DAY_NOUN_MODIFIERS = unmodifiableSet(
+            "ভালো", "খারাপ", "সুন্দর", "শুভ", "মঙ্গল", "দারুণ", "কঠিন", "কষ্টের", "আনন্দের",
+            "দুঃখের", "নতুন", "পুরনো", "পুরোনো", "আগের", "পরের", "শেষ", "প্রথম", "দ্বিতীয়", "তৃতীয়",
+            "গত", "আগামী", "আসন্ন", "চলতি", "এই", "ওই", "সেই", "প্রতি", "প্রত্যেক", "সারা",
+            "কয়েক", "অনেক", "কিছু", "সব", "কত", "কোন", "কোনো", "অন্য", "অন্যান্য", "এমন", "তেমন",
+            "বড়", "ছোট", "দীর্ঘ", "সেরা", "প্রিয়", "চমৎকার", "মজার", "ব্যস্ত", "বিশেষ", "গুরুত্বপূর্ণ",
+            "একটি", "একটা", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়", "দশ",
+            "এগারো", "বারো", "পনেরো", "বিশ", "ত্রিশ", "শত", "হাজার", "দেড়", "আড়াই", "দুইটা", "সাতটা",
+            "রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার");
+
+    private static final Set<String> DAY_NOUN_FOLLOWERS = unmodifiableSet(
+            "পর", "পরে", "আগে", "ধরে", "যাবৎ", "ব্যাপী", "ভরে", "কেটে", "কাটে", "কাটছে",
+            "কাটবে", "কাটুক", "যায়", "যাচ্ছে", "গেল", "গেলে", "আসে", "আসছে", "ছিল",
+            "হয়", "হলো", "হল", "হবে", "থাকবে", "ভালো", "খারাপ", "রাত", "মতো", "থেকে",
+            "পর্যন্ত", "শেষে", "শুরুতে");
+
+    private static final Set<String> DIN_VERB_PREV_CUES = unmodifiableSet(
+            "করে", "দিয়ে", "নিয়ে", "এনে", "পাঠিয়ে", "বলে", "জানিয়ে", "লিখে", "রেখে",
+            "খুলে", "বুঝিয়ে", "দেখিয়ে", "বানিয়ে", "ছেড়ে", "নামিয়ে", "উঠিয়ে", "তুলে",
+            "ধরে", "সাজিয়ে", "গুছিয়ে", "জমা", "আমাকে", "আমাদের", "তাকে", "উনাকে", "ওকে",
+            "কল", "মিসডকল", "সময়", "সুযোগ", "উত্তর", "জবাব", "খবর", "তথ্য", "ছবি",
+            "লিংক", "ঠিকানা", "নম্বর", "নাম্বার", "পানি", "জল", "চা", "ভাত", "খাবার",
+            "ওষুধ", "টাকা", "বই", "কলম", "কাগজ", "হাত", "মন", "ধ্যান", "মনোযোগ");
+
+    private static final Set<String> FOOD_OR_EAT_PREV = unmodifiableSet(
+            "ভাত", "চা", "নাস্তা", "খাবার", "ফল", "পানি", "জল", "ওষুধ", "মিষ্টি",
+            "মাছ", "মাংস", "ডিম", "রুটি", "বিস্কুট", "একটু", "সবাই", "ভালোভাবে");
+
+    private static final Set<String> NON_VERB_BI_WORDS = unmodifiableSet(
+            "চাবি", "দাবি", "ভাবি", "পাঞ্জাবি", "মুরব্বি", "আরবি", "আর্বি", "জলছবি",
+            "রবি", "ছবি", "কবি", "নবি", "লবি", "বেবি", "হবি", "সুবি");
+
+    private static final Set<String> NON_VERB_BE_WORDS = unmodifiableSet(
+            "তবে", "সবে", "কবে", "হিসাবে", "জবাবে", "অভাবে", "প্রভাবে", "ক্লাবে", "সাহেবে",
+            "নীরবে", "গৌরবে", "বাস্তবে", "অবয়বে", "অনুভবে", "উৎসবে", "সৌরভে", "আসবাবে",
+            "স্বভাবে", "প্রস্তাবে");
+
+    private static final Set<String> NON_VERB_LI_WORDS = unmodifiableSet(
+            "বাঙালি", "নেপালি", "সোনালি", "রুপালি", "খালি", "বালি", "মালি", "ডালি",
+            "তালি", "গালি", "কালি", "থালি", "পাগলি", "শেফালি", "বর্ণালি", "অঞ্জলি",
+            "কাকলি", "গুলি", "ধূলি", "তুলি", "মৌলি", "টলি", "হরতালি", "বিজলি");
+
+    private static final Set<String> NON_VERB_LE_WORDS = unmodifiableSet(
+            "ছেলে", "সকালে", "বিকেলে", "দুপুরে", "রাতে", "হোটেলে", "স্কুলে", "কলেজে",
+            "ফাইলে", "টেবিলে", "মোবাইলে", "ইমেইলে", "আসলে", "বিফলে", "অকালে", "সকলে",
+            "কৌশলে", "দলে", "ফলে", "বদলে", "নকলে", "আঁচলে", "অঞ্চলে", "জঙ্গলে", "মঙ্গলে",
+            "ভুলে", "মিলে");
+
+    private static final Set<String> BN_HESITATION_SINGLETONS = unmodifiableSet(
+            "উম", "আহ", "অ্যাঁ", "হুঁ");
 
     private static final Set<String> O_FOLLOWING_VERBS = unmodifiableSet(
             "আসে", "আসছে", "এসেছে", "আসবে", "যায়", "যাচ্ছে", "গেছে", "যাবে",
@@ -131,7 +238,8 @@ public final class RamblerBanglaRewriteEngine {
             "ফাল্গুন", "জুন", "শগুন", "দ্বিগুণ", "তিনগুণ", "নতুন", "ধুন", "গুণ", "চুন");
 
     private static final Set<String> NON_VERB_BEN_WORDS = unmodifiableSet(
-            "ওভেন", "সেভেন", "ইলেভেন", "হ্যাভেন", "ড্রাইভেন", "হোসেন", "মোহসেন");
+            "ওভেন", "সেভেন", "ইলেভেন", "হ্যাভেন", "ড্রাইভেন", "হোসেন", "মোহসেন",
+            "রুবেন", "রোবেন", "কার্বেন", "বেন");
 
     private static final Set<String> ASLE_KEEP_PREV = unmodifiableSet(
             "তুমি", "আপনি", "সে", "ও", "উনি", "তিনি", "তুই", "কেউ", "সবাই",
@@ -257,29 +365,49 @@ public final class RamblerBanglaRewriteEngine {
         return new RewriteResult(text, finalText, normMode, !finalText.equals(text), elapsed);
     }
 
-    private static String proofreadMasked(
+    static String proofreadMasked(
             String maskedText, Set<String> protectedWords, boolean allowAutoPunct) {
-        String work = maskedText;
+        if (maskedText == null) return "";
+        Set<String> safeProtected = protectedWords == null ? Collections.emptySet() : protectedWords;
+        String work = Normalizer.normalize(maskedText, Normalizer.Form.NFC);
+
+        // Protect any __ENT_n__ mask placeholders from HexSpokenCleanup, Normalizer, Punctuation, and spacing.
+        ArrayList<String> entPlaceholders = new ArrayList<>();
+        work = maskPatternWithDelims(
+                work, MASK_PLACEHOLDER_PATTERN, entPlaceholders, LOCAL_SENTINEL_START, LOCAL_SENTINEL_END);
+
+        // Preserve exact 2-word Bengali reduplications (e.g. "ভালো ভালো", "বড় বড়", "গরম গরম")
+        // across HexSpokenCleanup (whose English stutter regex can match matra-free Bengali words).
+        ArrayList<String> redupHolders = new ArrayList<>();
+        work = maskBengaliReduplications(work, redupHolders, safeProtected);
+
         HexSpokenCleanup.CleanupResult cleanup = HexSpokenCleanup.clean(
-                work, "bn", true, true, false, protectedWords);
+                work, "bn", true, true, false, safeProtected);
         if (!cleanup.clearedAll && !cleanup.text.isEmpty()) {
             work = cleanup.text;
         }
+        work = unmaskWithDelims(work, redupHolders, REDUP_SENTINEL_START, REDUP_SENTINEL_END);
+
         if (GboardRamblerPayloadCodec.containsBengali(work)) {
+            ArrayList<String> protectedHolders = new ArrayList<>();
+            work = maskProtectedWordTokens(work, safeProtected, protectedHolders);
             work = GboardRamblerBanglaNormalizer.normalize(work, false);
+            work = unmaskWithDelims(work, protectedHolders, PROT_SENTINEL_START, PROT_SENTINEL_END);
             if (allowAutoPunct) {
                 work = GboardRamblerPunctuation.punctuate(work, GboardRamblerPunctuation.MODE_SMART);
             }
             work = normalizeSentencePeriodsToDari(work);
         }
         work = cleanupWhitespaceAndPunct(work);
+        work = unmaskWithDelims(work, entPlaceholders, LOCAL_SENTINEL_START, LOCAL_SENTINEL_END);
         return Normalizer.normalize(work, Normalizer.Form.NFC);
     }
 
     private static String rewriteFormal(String maskedText, Set<String> protectedWords) {
-        String work = proofreadMasked(maskedText, protectedWords, true);
-        work = expandEnglishContractions(work);
-        work = transformBanglaRegister(work, true, protectedWords);
+        Set<String> safeProtected = protectedWords == null ? Collections.emptySet() : protectedWords;
+        String work = proofreadMasked(maskedText, safeProtected, true);
+        work = expandEnglishContractions(work, safeProtected);
+        work = transformBanglaRegister(work, true, safeProtected);
         if (GboardRamblerPayloadCodec.containsBengali(work)) {
             work = normalizeSentencePeriodsToDari(work);
         }
@@ -288,10 +416,16 @@ public final class RamblerBanglaRewriteEngine {
     }
 
     private static String rewriteCasual(String maskedText, Set<String> protectedWords) {
+        Set<String> safeProtected = protectedWords == null ? Collections.emptySet() : protectedWords;
         boolean hadTerminal = hasTerminalPunctuation(maskedText);
-        String work = proofreadMasked(maskedText, protectedWords, hadTerminal);
-        work = work.replace("অনুগ্রহপূর্বক", "একটু").replace("অনুগ্রহ করে", "একটু");
-        work = transformBanglaRegister(work, false, protectedWords);
+        String work = proofreadMasked(maskedText, safeProtected, hadTerminal);
+        if (!safeProtected.contains("অনুগ্রহপূর্বক")) {
+            work = work.replace("অনুগ্রহপূর্বক", "একটু");
+        }
+        if (!safeProtected.contains("অনুগ্রহ করে")) {
+            work = work.replace("অনুগ্রহ করে", "একটু");
+        }
+        work = transformBanglaRegister(work, false, safeProtected);
         if (GboardRamblerPayloadCodec.containsBengali(work)) {
             work = normalizeSentencePeriodsToDari(work);
         }
@@ -430,25 +564,43 @@ public final class RamblerBanglaRewriteEngine {
         }
 
         boolean has2ndOrHonorificSubject = false;
+        boolean hasSecondPersonSubject = false;
+        boolean hasTuiSubject = false;
         boolean hasFormal2ndSubject = false;
         boolean has3rdHonorificSubject = false;
+        boolean hasFirstPersonSubjectPronoun = false;
+        boolean hasFirstPersonPossessive = false;
+        boolean hasThirdOrdinarySubject = false;
         boolean hasInanimateSubject = false;
+        boolean hasPoliteRequestCue = clause.contains("দয়া করে") || clause.contains("অনুগ্রহ করে");
         ArrayList<Integer> wordPartIndices = new ArrayList<>();
         for (int i = 0; i < parts.size(); i++) {
             if (!isWord.get(i)) continue;
             wordPartIndices.add(i);
             String core = stripOuterPunct(parts.get(i));
             if (SECOND_OR_HONORIFIC_PRONOUNS.contains(core)) has2ndOrHonorificSubject = true;
+            if (SECOND_PERSON_PRONOUNS.contains(core)) hasSecondPersonSubject = true;
+            if (TUI_PRONOUNS.contains(core)) hasTuiSubject = true;
             if (FORMAL_SECOND_PRONOUNS.contains(core)) hasFormal2ndSubject = true;
             if (THIRD_HONORIFIC_PRONOUNS.contains(core)) has3rdHonorificSubject = true;
+            if (FIRST_PERSON_SUBJECT_PRONOUNS.contains(core)) hasFirstPersonSubjectPronoun = true;
+            if (FIRST_PERSON_POSSESSIVES.contains(core)) hasFirstPersonPossessive = true;
+            if (THIRD_ORDINARY_PRONOUNS.contains(core)) hasThirdOrdinarySubject = true;
             if (INANIMATE_SUBJECTS.contains(core)) hasInanimateSubject = true;
+            if ("প্লিজ".equals(core) || "please".equalsIgnoreCase(core) || "একটু".equals(core)) {
+                hasPoliteRequestCue = true;
+            }
         }
+        boolean hasFirstPersonExclusiveSubject =
+                hasFirstPersonSubjectPronoun && !hasSecondPersonSubject && !has3rdHonorificSubject;
+        boolean hasFirstPersonPossessiveWithout2nd =
+                hasFirstPersonPossessive && !hasSecondPersonSubject && !has3rdHonorificSubject;
 
         int wordCount = wordPartIndices.size();
         for (int wi = 0; wi < wordCount; wi++) {
             int pi = wordPartIndices.get(wi);
             String raw = parts.get(pi);
-            if (raw.indexOf(SENTINEL_START) >= 0) continue;
+            if (raw.indexOf(SENTINEL_START) >= 0 || raw.indexOf(LOCAL_SENTINEL_START) >= 0) continue;
 
             int leadEnd = 0;
             while (leadEnd < raw.length() && isTrimPunct(raw.charAt(leadEnd))) leadEnd++;
@@ -457,7 +609,7 @@ public final class RamblerBanglaRewriteEngine {
             if (leadEnd >= trailStart) continue;
 
             String core = raw.substring(leadEnd, trailStart);
-            if (protectedWords.contains(core)) continue;
+            if (protectedWords != null && protectedWords.contains(core)) continue;
 
             String prevCore = wi > 0 ? stripOuterPunct(parts.get(wordPartIndices.get(wi - 1))) : "";
             String nextCore = wi + 1 < wordCount ? stripOuterPunct(parts.get(wordPartIndices.get(wi + 1))) : "";
@@ -467,13 +619,21 @@ public final class RamblerBanglaRewriteEngine {
             if (toFormal) {
                 replaced = mapToFormalToken(
                         core, wi == 0, prevCore, nextCore,
-                        has2ndOrHonorificSubject, has3rdHonorificSubject, hasInanimateSubject, isClauseFinal);
+                        has2ndOrHonorificSubject, hasSecondPersonSubject, hasTuiSubject,
+                        has3rdHonorificSubject, hasFirstPersonExclusiveSubject,
+                        hasFirstPersonPossessiveWithout2nd, hasThirdOrdinarySubject,
+                        hasInanimateSubject, isClauseFinal);
                 if ("উনি".equals(replaced)) {
                     has3rdHonorificSubject = true;
+                    hasFirstPersonExclusiveSubject = false;
+                    hasFirstPersonPossessiveWithout2nd = false;
                 }
             } else {
                 boolean preferThird = has3rdHonorificSubject && !hasFormal2ndSubject;
-                replaced = mapToCasualToken(core, preferThird);
+                replaced = mapToCasualToken(
+                        core, prevCore, nextCore, preferThird,
+                        hasFormal2ndSubject, hasFirstPersonExclusiveSubject,
+                        hasFirstPersonSubjectPronoun, hasPoliteRequestCue);
             }
 
             if (replaced != null && !replaced.equals(core)) {
@@ -488,7 +648,9 @@ public final class RamblerBanglaRewriteEngine {
 
     private static String mapToFormalToken(
             String core, boolean atClauseStart, String prevCore, String nextCore,
-            boolean has2ndOrHonorificSubject, boolean has3rdHonorificSubject,
+            boolean has2ndOrHonorificSubject, boolean hasSecondPersonSubject, boolean hasTuiSubject,
+            boolean has3rdHonorificSubject, boolean hasFirstPersonExclusiveSubject,
+            boolean hasFirstPersonPossessiveWithout2nd, boolean hasThirdOrdinarySubject,
             boolean hasInanimateSubject, boolean isClauseFinal) {
         String pron = CASUAL_TO_FORMAL_PRONOUNS.get(core);
         if (pron != null) return pron;
@@ -501,20 +663,25 @@ public final class RamblerBanglaRewriteEngine {
             return null;
         }
 
+        if (isProtectedNounOrFirstPersonVerb(core) || hasFirstPersonExclusiveSubject) {
+            return null;
+        }
+
         String exactVerb = CASUAL_TO_FORMAL_VERBS.get(core);
         if (exactVerb != null) {
             if (AMBIGUOUS_BE_LE_VERBS.contains(core)) {
                 if (core.endsWith("লে") && !CONDITIONAL_ONLY_LE.contains(core)) {
-                    return (has2ndOrHonorificSubject && isClauseFinal) ? exactVerb : null;
+                    return (hasSecondPersonSubject && isClauseFinal && !hasFirstPersonPossessiveWithout2nd)
+                            ? exactVerb : null;
                 }
                 if (CONDITIONAL_ONLY_LE.contains(core)) {
-                    return (has2ndOrHonorificSubject && isClauseFinal && "হলে".equals(core)) ? exactVerb : null;
+                    return (hasSecondPersonSubject && isClauseFinal && "হলে".equals(core)
+                            && !hasFirstPersonPossessiveWithout2nd) ? exactVerb : null;
                 }
-                // -বে forms like হবে/থাকবে/লাগবে/চলবে/পড়বে
-                if (hasInanimateSubject && !has2ndOrHonorificSubject && !has3rdHonorificSubject) {
+                if (hasInanimateSubject || hasThirdOrdinarySubject || hasFirstPersonPossessiveWithout2nd) {
                     return null;
                 }
-                if ("হবে".equals(core) && !has2ndOrHonorificSubject && !has3rdHonorificSubject) {
+                if (!has2ndOrHonorificSubject && !has3rdHonorificSubject) {
                     return null;
                 }
             }
@@ -545,7 +712,7 @@ public final class RamblerBanglaRewriteEngine {
             if ("হয়েছে".equals(core)) return "হয়েছেন";
         }
 
-        // Safe general suffix rules for unseen Bangla verbs
+        // Safe general suffix rules for unseen Bangla verbs (strictly guarded against nouns/adverbs).
         if (core.length() >= 4 && (core.endsWith("ছো") || core.endsWith("ছিস"))) {
             String stem = core.endsWith("ছো")
                     ? core.substring(0, core.length() - 2)
@@ -555,27 +722,81 @@ public final class RamblerBanglaRewriteEngine {
         if (core.length() >= 5 && (core.endsWith("ছিলে") || core.endsWith("ছিলি"))) {
             return core.substring(0, core.length() - 4) + "ছিলেন";
         }
-        if (core.length() >= 4 && core.endsWith("বি")) {
+        if (core.length() >= 4 && core.endsWith("বি")
+                && !NON_VERB_BI_WORDS.contains(core)
+                && !hasInanimateSubject
+                && !isNounModifierPrev(prevCore)
+                && (hasTuiSubject || hasSecondPersonSubject || isClauseFinal)) {
             return core.substring(0, core.length() - 2) + "বেন";
         }
         if (core.length() >= 4 && core.endsWith("বে")
+                && !core.endsWith("ভাবে")
+                && !NON_VERB_BE_WORDS.contains(core)
                 && !hasInanimateSubject
-                && (has2ndOrHonorificSubject || has3rdHonorificSubject || isClauseFinal)) {
+                && !hasThirdOrdinarySubject
+                && !hasFirstPersonPossessiveWithout2nd
+                && (hasSecondPersonSubject || has3rdHonorificSubject
+                    || (isClauseFinal && !isNounModifierPrev(prevCore)))) {
             return core.substring(0, core.length() - 2) + "বেন";
         }
-        if (core.length() >= 4 && core.endsWith("লি")) {
+        if (core.length() >= 4 && core.endsWith("লি")
+                && hasTuiSubject
+                && !NON_VERB_LI_WORDS.contains(core)) {
             return core.substring(0, core.length() - 2) + "লেন";
         }
         if (core.length() >= 4 && core.endsWith("লে")
-                && has2ndOrHonorificSubject && isClauseFinal) {
+                && hasSecondPersonSubject
+                && isClauseFinal
+                && !hasFirstPersonPossessiveWithout2nd
+                && !NON_VERB_LE_WORDS.contains(core)
+                && !isNounModifierPrev(prevCore)) {
             return core.substring(0, core.length() - 2) + "লেন";
         }
         return null;
     }
 
-    private static String mapToCasualToken(String core, boolean preferThird) {
+    private static String mapToCasualToken(
+            String core, String prevCore, String nextCore, boolean preferThird,
+            boolean hasFormal2ndSubject, boolean hasFirstPersonExclusiveSubject,
+            boolean hasFirstPersonSubjectPronoun, boolean hasPoliteRequestCue) {
         String pron = FORMAL_TO_CASUAL_PRONOUNS.get(core);
         if (pron != null) return pron;
+
+        if (isProtectedNounOrFirstPersonVerb(core) || hasFirstPersonExclusiveSubject) {
+            return null;
+        }
+
+        if ("দিন".equals(core)) {
+            if (isDayNounContext(prevCore, nextCore, hasFormal2ndSubject,
+                    hasFirstPersonSubjectPronoun, hasPoliteRequestCue)) {
+                return null;
+            }
+            return "দাও";
+        }
+        if ("খান".equals(core)) {
+            if (isNumericToken(prevCore) || DAY_NOUN_MODIFIERS.contains(prevCore)
+                    || "সাহেব".equals(nextCore) || "ভাই".equals(nextCore)
+                    || "পরিবার".equals(nextCore) || "বংশ".equals(nextCore)) {
+                return null;
+            }
+            if (!hasFormal2ndSubject && !hasPoliteRequestCue && !FOOD_OR_EAT_PREV.contains(prevCore)) {
+                return null;
+            }
+            return "খাও";
+        }
+        if ("চালান".equals(core)) {
+            if (isNumericToken(prevCore) || DAY_NOUN_MODIFIERS.contains(prevCore)
+                    || "কপি".equals(nextCore) || "নম্বর".equals(nextCore)
+                    || "জমা".equals(nextCore) || "রসিদ".equals(nextCore)
+                    || "ব্যাংক".equals(prevCore) || "টাকার".equals(prevCore)
+                    || (!hasFormal2ndSubject && !hasPoliteRequestCue)) {
+                return null;
+            }
+        }
+        if ("পাঠান".equals(core)
+                && ("সাহেব".equals(nextCore) || "ভাই".equals(nextCore) || "পরিবার".equals(nextCore))) {
+            return null;
+        }
 
         if (preferThird) {
             String v3 = FORMAL_TO_CASUAL_3RD_VERBS.get(core);
@@ -602,12 +823,65 @@ public final class RamblerBanglaRewriteEngine {
         return null;
     }
 
-    private static String expandEnglishContractions(String text) {
+    private static boolean isProtectedNounOrFirstPersonVerb(String core) {
+        if (core == null || core.isEmpty()) return false;
+        if (PROTECTED_NOUN_HOMOGRAPHS.contains(core) || FIRST_PERSON_VERBS.contains(core)) {
+            return true;
+        }
+        return core.length() >= 4
+                && (core.endsWith("ছি") || core.endsWith("ছিলাম")
+                    || core.endsWith("লাম") || core.endsWith("তাম"));
+    }
+
+    private static boolean isDayNounContext(
+            String prevCore, String nextCore, boolean hasFormal2ndSubject,
+            boolean hasFirstPersonSubjectPronoun, boolean hasPoliteRequestCue) {
+        if (hasFirstPersonSubjectPronoun && !hasFormal2ndSubject && !hasPoliteRequestCue) {
+            return true;
+        }
+        if (isNumericToken(prevCore) || DAY_NOUN_MODIFIERS.contains(prevCore)) {
+            return true;
+        }
+        if (DAY_NOUN_FOLLOWERS.contains(nextCore)) {
+            return true;
+        }
+        if (prevCore != null && !prevCore.isEmpty()
+                && (prevCore.endsWith("ের") || prevCore.endsWith("র"))
+                && !"আপনার".equals(prevCore)) {
+            return true;
+        }
+        return !hasFormal2ndSubject && !hasPoliteRequestCue && !DIN_VERB_PREV_CUES.contains(prevCore);
+    }
+
+    private static boolean isNounModifierPrev(String prevCore) {
+        if (prevCore == null || prevCore.isEmpty()) return false;
+        return DAY_NOUN_MODIFIERS.contains(prevCore)
+                || FIRST_PERSON_POSSESSIVES.contains(prevCore)
+                || isNumericToken(prevCore);
+    }
+
+    private static boolean isNumericToken(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= '0' && c <= '9') || GboardRamblerPayloadCodec.isBengaliDigit(c))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String expandEnglishContractions(String text, Set<String> protectedWords) {
         Matcher m = EN_CONTRACTION_PATTERN.matcher(text);
         StringBuffer sb = new StringBuffer(text.length() + 16);
         while (m.find()) {
             String token = m.group(1);
             if (token == null) continue;
+            if (protectedWords != null && (protectedWords.contains(token)
+                    || protectedWords.contains(token.toLowerCase(Locale.US)))) {
+                m.appendReplacement(sb, Matcher.quoteReplacement(token));
+                continue;
+            }
             String exp = EN_CONTRACTIONS.get(token.toLowerCase(Locale.US));
             if (exp == null) continue;
             if (Character.isUpperCase(token.charAt(0))) {
@@ -785,6 +1059,7 @@ public final class RamblerBanglaRewriteEngine {
     private static MaskedPayload maskProtectedEntities(String text) {
         ArrayList<String> entities = new ArrayList<>();
         String work = text;
+        work = maskPattern(work, MASK_PLACEHOLDER_PATTERN, entities);
         work = maskPattern(work, URL_PATTERN, entities);
         work = maskPattern(work, EMAIL_PATTERN, entities);
         work = maskPattern(work, MENTION_OR_TAG_PATTERN, entities);
@@ -793,17 +1068,22 @@ public final class RamblerBanglaRewriteEngine {
     }
 
     private static String maskPattern(String input, Pattern pattern, List<String> entities) {
+        return maskPatternWithDelims(input, pattern, entities, SENTINEL_START, SENTINEL_END);
+    }
+
+    private static String maskPatternWithDelims(
+            String input, Pattern pattern, List<String> entities, char startDelim, char endDelim) {
         Matcher m = pattern.matcher(input);
         StringBuffer sb = new StringBuffer(input.length());
         while (m.find()) {
             String match = m.group(0);
-            if (match == null || match.indexOf(SENTINEL_START) >= 0) {
+            if (match == null || match.indexOf(SENTINEL_START) >= 0 || match.indexOf(startDelim) >= 0) {
                 m.appendReplacement(sb, Matcher.quoteReplacement(match == null ? "" : match));
                 continue;
             }
             int idx = entities.size();
             entities.add(match);
-            String token = SENTINEL_START + Integer.toString(idx) + SENTINEL_END;
+            String token = startDelim + Integer.toString(idx) + endDelim;
             m.appendReplacement(sb, Matcher.quoteReplacement(token));
         }
         m.appendTail(sb);
@@ -811,13 +1091,20 @@ public final class RamblerBanglaRewriteEngine {
     }
 
     private static String unmaskProtectedEntities(String text, List<String> entities) {
-        if (entities.isEmpty() || text.indexOf(SENTINEL_START) < 0) return text;
+        return unmaskWithDelims(text, entities, SENTINEL_START, SENTINEL_END);
+    }
+
+    private static String unmaskWithDelims(
+            String text, List<String> entities, char startDelim, char endDelim) {
+        if (entities == null || entities.isEmpty() || text == null || text.indexOf(startDelim) < 0) {
+            return text;
+        }
         StringBuilder sb = new StringBuilder(text.length() + entities.size() * 12);
         int n = text.length();
         for (int i = 0; i < n; i++) {
             char c = text.charAt(i);
-            if (c == SENTINEL_START) {
-                int end = text.indexOf(SENTINEL_END, i + 1);
+            if (c == startDelim) {
+                int end = text.indexOf(endDelim, i + 1);
                 if (end > i + 1) {
                     String numStr = text.substring(i + 1, end);
                     try {
@@ -831,6 +1118,73 @@ public final class RamblerBanglaRewriteEngine {
                 }
             }
             sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static String maskBengaliReduplications(
+            String input, List<String> holders, Set<String> protectedWords) {
+        if (input == null || input.isEmpty()) return input;
+        Matcher m = BN_REDUPLICATION_CANDIDATE.matcher(input);
+        StringBuffer sb = new StringBuffer(input.length());
+        while (m.find()) {
+            String full = m.group(0);
+            String word = m.group(1);
+            String sep = m.group(2);
+            if (full == null || word == null || sep == null) {
+                m.appendReplacement(sb, Matcher.quoteReplacement(full == null ? "" : full));
+                continue;
+            }
+            String expectedPair = word + sep + word;
+            boolean isExactPair = expectedPair.equals(full);
+            boolean protectedRepeat = protectedWords.contains(word);
+            if ((isExactPair && !BN_HESITATION_SINGLETONS.contains(word)) || protectedRepeat) {
+                int idx = holders.size();
+                holders.add(full);
+                m.appendReplacement(sb, Matcher.quoteReplacement(
+                        REDUP_SENTINEL_START + Integer.toString(idx) + REDUP_SENTINEL_END));
+            } else {
+                m.appendReplacement(sb, Matcher.quoteReplacement(full));
+            }
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String maskProtectedWordTokens(
+            String input, Set<String> protectedWords, List<String> holders) {
+        if (input == null || input.isEmpty() || protectedWords == null || protectedWords.isEmpty()) {
+            return input;
+        }
+        StringBuilder sb = new StringBuilder(input.length());
+        int n = input.length();
+        for (int i = 0; i < n; ) {
+            char c = input.charAt(i);
+            if (c == SENTINEL_START || c == LOCAL_SENTINEL_START) {
+                char endDelim = (c == SENTINEL_START) ? SENTINEL_END : LOCAL_SENTINEL_END;
+                int close = input.indexOf(endDelim, i + 1);
+                if (close > i) {
+                    sb.append(input, i, close + 1);
+                    i = close + 1;
+                    continue;
+                }
+            }
+            if (GboardRamblerPayloadCodec.isBengaliWordChar(c)) {
+                int j = i + 1;
+                while (j < n && GboardRamblerPayloadCodec.isBengaliWordChar(input.charAt(j))) j++;
+                String word = input.substring(i, j);
+                if (protectedWords.contains(word)) {
+                    int idx = holders.size();
+                    holders.add(word);
+                    sb.append(PROT_SENTINEL_START).append(idx).append(PROT_SENTINEL_END);
+                } else {
+                    sb.append(word);
+                }
+                i = j;
+            } else {
+                sb.append(c);
+                i++;
+            }
         }
         return sb.toString();
     }

@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class RamblerVoiceTranslateRuntime {
     private static final long STANDARD_SETTLE_DELAY_MS = 45L;
+    static final String UNDO_CONFIRMED_NOTICE = "Undid translation \u00B7 restored original";
 
     public static final class PendingTranslationUndo {
         public final String originalText;
@@ -77,6 +79,7 @@ public final class RamblerVoiceTranslateRuntime {
         if (r != null) {
             MAIN.post(r);
         }
+        MAIN.post(RamblerVoiceTranslateSheet::refreshIfShowing);
         try {
             Class<?> rt = Class.forName(
                     "dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime");
@@ -105,7 +108,15 @@ public final class RamblerVoiceTranslateRuntime {
                 ic, undo.translatedText, undo.originalText);
         if (ok) {
             pendingUndo = null;
+            lastStatusNotice = UNDO_CONFIRMED_NOTICE;
             RamblerAtMentionStripRuntime.clearTranslationUndoChip(service);
+            if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
+                RamblerVoiceOrbRuntime.showCommandFeedbackPill(UNDO_CONFIRMED_NOTICE, null);
+            } else {
+                try {
+                    Toast.makeText(service, UNDO_CONFIRMED_NOTICE, Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {}
+            }
         }
         return ok;
     }
@@ -290,11 +301,20 @@ public final class RamblerVoiceTranslateRuntime {
             StringBuilder sb = new StringBuilder();
             for (Object token : items) {
                 if (token == null) continue;
-                Field partialField = resolveBooleanField(
-                        token.getClass(), RamblerDynamicConfig.LATIN_IME_TOKEN_PARTIAL_FIELD);
-                if (partialField != null && partialField.getBoolean(token)) {
-                    // Interim composing hypothesis -> wait for final commit
-                    return null;
+                Field finalField = resolveBooleanField(
+                        token.getClass(), RamblerDynamicConfig.LATIN_IME_TOKEN_FINAL_FIELD);
+                if (finalField != null) {
+                    if (!finalField.getBoolean(token)) {
+                        // Gboard 18.5.4 Laary.d == false marks non-final interim hypotheses.
+                        return null;
+                    }
+                } else {
+                    Field partialField = resolveBooleanField(
+                            token.getClass(), RamblerDynamicConfig.LATIN_IME_TOKEN_PARTIAL_FIELD);
+                    if (partialField != null && partialField.getBoolean(token)) {
+                        // Fallback for test stubs declaring only partial flag field "e".
+                        return null;
+                    }
                 }
                 Field textField = resolveField(
                         token.getClass(), RamblerDynamicConfig.LATIN_IME_TOKEN_TEXT_FIELD, String.class);
@@ -314,6 +334,15 @@ public final class RamblerVoiceTranslateRuntime {
             Field f = cls.getField(preferred);
             if (expectedType.isAssignableFrom(f.getType())) return f;
         } catch (Throwable ignored) {}
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(preferred);
+                if (expectedType.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            } catch (Throwable ignored) {}
+        }
         for (Field f : cls.getFields()) {
             if (expectedType.isAssignableFrom(f.getType())) return f;
         }
@@ -325,6 +354,15 @@ public final class RamblerVoiceTranslateRuntime {
             Field f = cls.getField(preferred);
             if (f.getType() == boolean.class) return f;
         } catch (Throwable ignored) {}
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(preferred);
+                if (f.getType() == boolean.class) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            } catch (Throwable ignored) {}
+        }
         return null;
     }
 

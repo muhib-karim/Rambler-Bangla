@@ -15,11 +15,14 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.Toast;
 
+import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPayloadCodec;
+
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -489,9 +492,14 @@ public final class RamblerAtMentionStripRuntime {
             synchronized (LOCK) {
                 cachedService = activeService.get();
             }
+            boolean prioritizeBanglaAi = cachedService != null
+                    && RamblerBanglaAiSettings.readPrioritizeContextChips(cachedService)
+                    && (RamblerBanglaAiSettings.readContextSuggestionsEnabled(cachedService)
+                        || RamblerBanglaAiSettings.readSmartRepliesEnabled(cachedService));
             if (!RamblerSwiftKeyStripCase.isFeatureEnabled()
                     && caseMode == RamblerSwiftKeyStripCase.CASE_NONE
-                    && !isSwiftKeyStripOrQuickPredictSettingActive(cachedService)) {
+                    && !isSwiftKeyStripOrQuickPredictSettingActive(cachedService)
+                    && !prioritizeBanglaAi) {
                 return false;
             }
             if (candidates == null || candidates.isEmpty()) {
@@ -519,9 +527,33 @@ public final class RamblerAtMentionStripRuntime {
                 return false;
             }
             NativeBridgeHandles handles = resolveHandles(inputBundle.getClass().getClassLoader());
-            if (handles == null || handles.builderCopyMethod == null) return false;
+            if (handles == null) return false;
             Object controller = resolveStripController(handles, inputBundle);
             if (controller == null) return false;
+
+            if (caseMode == RamblerSwiftKeyStripCase.CASE_NONE
+                    && activeTranslationUndo == null
+                    && activeAiRewriteUndo == null
+                    && RamblerBanglaAiSettings.readPrioritizeContextChips(service)) {
+                InputConnection liveIc = service.getCurrentInputConnection();
+                CharSequence liveBefore = liveIc != null ? liveIc.getTextBeforeCursor(TEXT_LOOKBACK, 0) : null;
+                ResolvedCandidates bnAi = resolveBanglaAiStripCandidates(
+                        service, liveBefore, 3, phoneField, false);
+                if (bnAi != null && !bnAi.specs.isEmpty()) {
+                    List<Object> merged = buildPrioritizedBanglaAiAppendList(handles, bnAi, candidates);
+                    if (!merged.isEmpty()) {
+                        handles.controllerAppendMethod.invoke(
+                                controller, merged, null, Boolean.valueOf(hasMore));
+                        synchronized (LOCK) {
+                            nativeSuggestionsActive = true;
+                            lastNativeRenderKey = bnAi.renderKey;
+                        }
+                        return true;
+                    }
+                }
+            }
+
+            if (handles.builderCopyMethod == null) return false;
 
             int leftLen = 0, rightLen = 0;
             String contextKey = "";
@@ -823,7 +855,8 @@ public final class RamblerAtMentionStripRuntime {
                 if (replyCommitted) {
                     recordSwiftKeySuggestionAccepted(service);
                     if (!noLearn && tag.aiTone != null && !tag.aiTone.isEmpty()) {
-                        RamblerWritingStyleStore.recordAcceptedTone(service, tag.aiTone);
+                        RamblerWritingStyleStore.recordAcceptedTone(
+                                service, service.getCurrentInputEditorInfo(), tag.aiTone);
                     }
                 }
                 return;
@@ -831,36 +864,77 @@ public final class RamblerAtMentionStripRuntime {
             if (tag.isContextSuggestion) {
                 if (ic != null) {
                     CharSequence beforeCtx = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
-                    CharSequence afterCtx = ic.getTextAfterCursor(2, 0);
-                    int ctxDelete = Math.max(0, tag.contextDeleteCount);
-                    if (ctxDelete == 0 || (beforeCtx != null && beforeCtx.length() >= ctxDelete)) {
-                        String origPrefix = (ctxDelete > 0 && beforeCtx != null)
-                                ? beforeCtx.subSequence(beforeCtx.length() - ctxDelete, beforeCtx.length()).toString()
-                                : "";
-                        String commit = computeCommitText(
-                                tag, afterCtx, isAutoSpaceEnabled(service), RamblerStripMacroResolver.activeClock());
-                        boolean ctxCommitted = false;
-                        if (!commit.isEmpty()) {
-                            ic.beginBatchEdit();
-                            try {
-                                ic.finishComposingText();
-                                if (ctxDelete == 0) {
-                                    ctxCommitted = ic.commitText(commit, 1);
-                                } else if (ic.deleteSurroundingText(ctxDelete, 0)) {
-                                    ctxCommitted = ic.commitText(commit, 1);
-                                }
-                            } finally {
-                                ic.endBatchEdit();
+                    CharSequence afterCtx = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
+                    int expectedDel = Math.max(0, tag.contextDeleteCount);
+                    int beforeLen = beforeCtx == null ? 0 : beforeCtx.length();
+                    int rawTokStart = beforeLen;
+                    while (rawTokStart > 0 && isContextWordChar(beforeCtx.charAt(rawTokStart - 1))) {
+                        rawTokStart--;
+                    }
+                    String liveRawTail = (beforeCtx != null && rawTokStart < beforeLen)
+                            ? beforeCtx.subSequence(rawTokStart, beforeLen).toString()
+                            : "";
+                    // Compute deleteCount on RAW UTF-16 code units before NFC normalization.
+                    int ctxDelete = liveRawTail.length();
+
+                    String commitBase = tag.commitText != null ? tag.commitText : "";
+                    String commitNfc = Normalizer.normalize(commitBase, Normalizer.Form.NFC);
+                    if (expectedDel == 0) {
+                        // Next-word chip: fail closed if user typed mid-word since strip rendered.
+                        if (ctxDelete > 0) return;
+                    } else {
+                        // Prefix completion: re-verify live prefix before deleting/committing.
+                        if (ctxDelete == 0 || ctxDelete < expectedDel) return;
+                        String livePrefixNfc = Normalizer.normalize(liveRawTail, Normalizer.Form.NFC);
+                        if (!commitNfc.startsWith(livePrefixNfc)) return;
+                    }
+
+                    int ctxDeleteAfter = 0;
+                    int afterLen = afterCtx == null ? 0 : afterCtx.length();
+                    if (afterLen > 0) {
+                        if (ctxDelete > 0) {
+                            while (ctxDeleteAfter < afterLen
+                                    && isContextWordChar(afterCtx.charAt(ctxDeleteAfter))) {
+                                ctxDeleteAfter++;
+                            }
+                        } else {
+                            while (ctxDeleteAfter < afterLen
+                                    && isBengaliClusterOrCombiningMark(afterCtx.charAt(ctxDeleteAfter))) {
+                                ctxDeleteAfter++;
                             }
                         }
-                        if (ctxCommitted) {
-                            pendingSuggestionUndo = new PendingSuggestionUndo(
-                                    origPrefix, commit, SystemClock.uptimeMillis());
-                            recordSwiftKeySuggestionAccepted(service);
-                            EditorInfo liveInfo = service.getCurrentInputEditorInfo();
-                            if (!noLearn && !isNumericOnlyField(liveInfo)) {
-                                RamblerWritingStyleStore.observeTextAsync(service, liveInfo, commit);
+                    }
+
+                    CharSequence remainingAfter = (afterCtx != null && ctxDeleteAfter < afterLen)
+                            ? afterCtx.subSequence(ctxDeleteAfter, afterLen)
+                            : "";
+                    String afterTail = (afterCtx != null && ctxDeleteAfter > 0)
+                            ? afterCtx.subSequence(0, ctxDeleteAfter).toString()
+                            : "";
+                    String origPrefix = liveRawTail + afterTail;
+                    String commit = computeCommitText(
+                            tag, remainingAfter, isAutoSpaceEnabled(service), RamblerStripMacroResolver.activeClock());
+                    boolean ctxCommitted = false;
+                    if (!commit.isEmpty()) {
+                        ic.beginBatchEdit();
+                        try {
+                            ic.finishComposingText();
+                            if (ctxDelete == 0 && ctxDeleteAfter == 0) {
+                                ctxCommitted = ic.commitText(commit, 1);
+                            } else if (ic.deleteSurroundingText(ctxDelete, ctxDeleteAfter)) {
+                                ctxCommitted = ic.commitText(commit, 1);
                             }
+                        } finally {
+                            ic.endBatchEdit();
+                        }
+                    }
+                    if (ctxCommitted) {
+                        pendingSuggestionUndo = new PendingSuggestionUndo(
+                                origPrefix, commit, SystemClock.uptimeMillis());
+                        recordSwiftKeySuggestionAccepted(service);
+                        EditorInfo liveInfo = service.getCurrentInputEditorInfo();
+                        if (!noLearn && !isNumericOnlyField(liveInfo)) {
+                            RamblerWritingStyleStore.observeTextAsync(service, liveInfo, commit);
                         }
                     }
                 }
@@ -870,34 +944,61 @@ public final class RamblerAtMentionStripRuntime {
             boolean committed = false;
             CharSequence beforeCursor = null;
             int deleteCount = -1;
+            int deleteAfter = 0;
             String originalTrigger = "";
             String committedShortcut = null;
             if (ic != null) {
                 beforeCursor = ic.getTextBeforeCursor(TEXT_LOOKBACK, 0);
-                CharSequence afterCursor = ic.getTextAfterCursor(2, 0);
+                CharSequence afterCursor = ic.getTextAfterCursor(TEXT_LOOKBACK, 0);
                 if (tag.isShortcut) {
                     RamblerSwiftKeyShortcutsStore.ActiveMatch m =
                             RamblerSwiftKeyShortcutsStore.matchBeforeCursor(service, beforeCursor, 1);
-                    if (m != null) {
+                    if (m != null && (tag.shortcutTrigger == null
+                            || (m.triggerPrefix != null && tag.shortcutTrigger.toLowerCase(Locale.US)
+                                    .startsWith(m.triggerPrefix.toLowerCase(Locale.US))))) {
                         deleteCount = m.deleteCount;
                         originalTrigger = m.triggerPrefix != null ? m.triggerPrefix : "";
+                        if (deleteCount > 0 && afterCursor != null) {
+                            while (deleteAfter < afterCursor.length()
+                                    && isShortcutOrMentionTailChar(afterCursor.charAt(deleteAfter), true)) {
+                                deleteAfter++;
+                            }
+                        }
                     }
                 } else {
                     RamblerAtMentionStore.ActivePrefix current =
                             RamblerAtMentionStore.extractActivePrefix(beforeCursor, emailField);
-                    if (current != null) deleteCount = current.deleteCount;
+                    if (current != null && (tag.token == null
+                            || tag.token.toLowerCase(Locale.US).startsWith(current.prefix.toLowerCase(Locale.US)))) {
+                        deleteCount = current.deleteCount;
+                        if (deleteCount > 0 && afterCursor != null) {
+                            while (deleteAfter < afterCursor.length()
+                                    && isShortcutOrMentionTailChar(afterCursor.charAt(deleteAfter), false)) {
+                                deleteAfter++;
+                            }
+                        }
+                    }
                 }
                 if (deleteCount > 0) {
+                    CharSequence remainingAfter = (afterCursor != null && deleteAfter < afterCursor.length())
+                            ? afterCursor.subSequence(deleteAfter, afterCursor.length())
+                            : "";
                     String commit = computeCommitText(
-                            tag, afterCursor, isAutoSpaceEnabled(service), RamblerStripMacroResolver.activeClock());
+                            tag, remainingAfter, isAutoSpaceEnabled(service), RamblerStripMacroResolver.activeClock());
                     ic.beginBatchEdit();
                     try {
-                        if (ic.deleteSurroundingText(deleteCount, 0)) committed = ic.commitText(commit, 1);
+                        if (ic.deleteSurroundingText(deleteCount, deleteAfter)) {
+                            committed = ic.commitText(commit, 1);
+                        }
                     } finally {
                         ic.endBatchEdit();
                     }
                     if (committed && tag.isShortcut) {
+                        String afterTriggerTail = (afterCursor != null && deleteAfter > 0)
+                                ? afterCursor.subSequence(0, deleteAfter).toString()
+                                : "";
                         committedShortcut = commit;
+                        originalTrigger = originalTrigger + afterTriggerTail;
                     }
                 }
             }
@@ -2313,19 +2414,108 @@ public final class RamblerAtMentionStripRuntime {
             CharSequence afterCursor, int limit, boolean emailField, boolean phoneField,
             boolean atMentionsEnabled, boolean shortcutsActive, boolean includeStripCaseFallback) {
         if (context == null || limit <= 0) return null;
+        boolean prioritizeBnAi = !phoneField && RamblerBanglaAiSettings.readPrioritizeContextChips(context);
+        ResolvedCandidates primary = null;
         if (beforeCursor != null && beforeCursor.length() > 0) {
             List<RamblerSwiftKeyShortcutsStore.Shortcut> shortcuts = (!phoneField && shortcutsActive)
                     ? RamblerSwiftKeyShortcutsStore.readShortcuts(context) : Collections.emptyList();
             List<RamblerAtMentionStore.Entry> learnedEntries = atMentionsEnabled
                     ? RamblerAtMentionStore.readEntries(context) : Collections.emptyList();
-            ResolvedCandidates primary = resolveCandidatesPure(learnedEntries, shortcuts, beforeCursor, afterCursor, limit,
+            primary = resolveCandidatesPure(learnedEntries, shortcuts, beforeCursor, afterCursor, limit,
                     emailField, phoneField, atMentionsEnabled,
                     atMentionsEnabled && RamblerAtMentionStore.isHashtagsEnabled(context),
                     atMentionsEnabled && RamblerAtMentionStore.isMacrosEnabled(context),
                     false, RamblerStripMacroResolver.activeClock(), includeStripCaseFallback);
-            if (primary != null && !primary.specs.isEmpty()) return primary;
         }
+        if (prioritizeBnAi) {
+            if (primary != null && primary.renderKey != null && primary.renderKey.startsWith("case|")) {
+                return primary;
+            }
+            ResolvedCandidates bnAi = resolveBanglaAiStripCandidates(context, beforeCursor, limit, phoneField, false);
+            if (bnAi != null && !bnAi.specs.isEmpty()) {
+                if (primary == null || primary.specs.isEmpty()) {
+                    return bnAi;
+                }
+                return mergeResolvedCandidatesFirst(bnAi, primary, limit);
+            }
+        }
+        if (primary != null && !primary.specs.isEmpty()) return primary;
         return resolveBanglaAiStripCandidates(context, beforeCursor, limit, phoneField, false);
+    }
+
+    private static ResolvedCandidates mergeResolvedCandidatesFirst(
+            ResolvedCandidates first, ResolvedCandidates second, int limit) {
+        List<CandidateSpec> merged = new ArrayList<>(limit);
+        Set<String> seen = new LinkedHashSet<>();
+        for (CandidateSpec spec : first.specs) {
+            if (merged.size() >= limit) break;
+            if (spec != null && spec.text != null && seen.add(spec.text)) {
+                merged.add(spec);
+            }
+        }
+        for (CandidateSpec spec : second.specs) {
+            if (merged.size() >= limit) break;
+            if (spec != null && spec.text != null && seen.add(spec.text)) {
+                merged.add(spec);
+            }
+        }
+        if (merged.isEmpty()) return null;
+        return new ResolvedCandidates(
+                "bnai-prio|" + first.renderKey + "|" + second.renderKey,
+                first.deleteCount,
+                merged);
+    }
+
+    private static List<Object> buildPrioritizedBanglaAiAppendList(
+            NativeBridgeHandles handles, ResolvedCandidates bnAi, List<?> stockCandidates) {
+        List<Object> merged = new ArrayList<>(bnAi.specs.size() + (stockCandidates == null ? 0 : stockCandidates.size()));
+        Set<String> seen = new LinkedHashSet<>();
+        for (int i = 0; i < bnAi.specs.size(); i++) {
+            CandidateSpec spec = bnAi.specs.get(i);
+            Object cand = buildCandidateViaBuilder(handles, spec.text, spec.deletable, i, spec.tag);
+            if (cand != null) {
+                merged.add(cand);
+                if (spec.text != null) seen.add(spec.text);
+            }
+        }
+        if (stockCandidates != null) {
+            BridgeCloneAdapter adapter = new BridgeCloneAdapter(handles);
+            for (Object orig : stockCandidates) {
+                if (orig == null) continue;
+                CharSequence txt = adapter.getText(orig);
+                if (txt != null && seen.contains(txt.toString())) continue;
+                merged.add(orig);
+            }
+        }
+        return merged;
+    }
+
+    private static boolean isContextWordChar(char c) {
+        return Character.isLetterOrDigit(c)
+                || GboardRamblerPayloadCodec.isBengaliWordChar(c)
+                || isBengaliClusterOrCombiningMark(c)
+                || Character.isSurrogate(c);
+    }
+
+    private static boolean isShortcutOrMentionTailChar(char c, boolean isShortcut) {
+        if (Character.isLetterOrDigit(c) || isBengaliClusterOrCombiningMark(c) || Character.isSurrogate(c)) {
+            return true;
+        }
+        return !isShortcut && c == '_';
+    }
+
+    private static boolean isBengaliClusterOrCombiningMark(char c) {
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK
+                || (c >= '\u0981' && c <= '\u0983')
+                || c == '\u09BC'
+                || (c >= '\u09BE' && c <= '\u09CD')
+                || c == '\u09D7'
+                || (c >= '\u09E2' && c <= '\u09E3')
+                || c == '\u200C'
+                || c == '\u200D';
     }
 
     static ResolvedCandidates resolveBanglaAiStripCandidates(
@@ -2346,7 +2536,7 @@ public final class RamblerAtMentionStripRuntime {
         if (ai.smartRepliesEnabled && isEmptyOrQuotedPrompt(beforeCursor)) {
             String quoted = RamblerBanglaSmartReplyEngine.extractSafeQuotedContext(beforeCursor);
             if ((quoted == null || quoted.trim().isEmpty()) && ai.clipboardReplyContextEnabled) {
-                quoted = RamblerBanglaAiSheet.readSafeClipboardSnippet(context);
+                quoted = RamblerBanglaContextSuggester.readSafeClipboardSnippetCached(context);
             }
             List<RamblerBanglaSmartReplyEngine.ReplySuggestion> replies =
                     RamblerBanglaSmartReplyEngine.generateReplies(context, quoted == null ? "" : quoted);

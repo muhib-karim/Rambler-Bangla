@@ -10,7 +10,6 @@ package dev.abotmaker.ramblerenhancements;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,17 +49,7 @@ public final class HexSpokenText {
     private static final Pattern FRENCH_SPACE = Pattern.compile("\\s*([;:?!])");
     private static final Pattern SPACE_BEFORE_PUNCT = Pattern.compile("\\s+([,.;:!?।])");
     private static final Pattern TRAILING_PERIOD_ONLY = Pattern.compile("(?<!\\.)\\.$");
-    private static final String EN_NUM_WORD =
-            "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
-                    + "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|"
-                    + "thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)";
-    private static final Pattern SPOKEN_NUM_SEQ_PATTERN = Pattern.compile(
-            "(?iu)\\b" + EN_NUM_WORD + "(?:(?:\\s+|\\s*-\\s*)" + EN_NUM_WORD + ")*\\b");
-    private static final Pattern BN_PERCENT_PATTERN = Pattern.compile(
-            "(?u)\\b(\\d+)\\s*(?:percent|শতাংশ)\\b", Pattern.CASE_INSENSITIVE);
 
-    private static final Map<String, Integer> EN_ONES = buildEnOnes();
-    private static final Map<String, Integer> EN_TENS = buildEnTens();
     private static final List<Map.Entry<Pattern, String>> SPOKEN_PUNCT_RULES = buildPunctRules();
     private static final List<Map.Entry<Pattern, String>> FORMAL_CONTRACTIONS = buildFormalContractions();
     private static final Map<String, String> BN_FORMAL_HONORIFICS = buildBnFormalHonorifics();
@@ -108,8 +97,12 @@ public final class HexSpokenText {
             work = applySpokenPunctuation(work);
         }
         if (settings.spokenNumbers) {
-            work = applySpokenNumbers(work, useBengaliNumerals);
+            List<String> protectedTerms = vocab != null ? vocab.words : Collections.emptyList();
+            work = HexSpokenNumbers.digits(work, protectedTerms, useBengaliNumerals);
         }
+
+        work = HexSpokenCleanup.counts(
+                HexSpokenCleanup.symbols(work, settings.language), settings.language);
 
         work = applyReplacementsAndFixes(work, vocab, learnedFixes);
         work = restoreVocabularyCasing(work, vocab);
@@ -126,7 +119,7 @@ public final class HexSpokenText {
 
         work = applyLetterCase(work, settings.letterCase);
         work = SPACE_BEFORE_PUNCT.matcher(work).replaceAll("$1");
-        if (settings.frenchSpacing && settings.language.toLowerCase(Locale.US).startsWith("fr")) {
+        if (settings.frenchSpacing && settings.language.toLowerCase(Locale.ROOT).startsWith("fr")) {
             work = applyFrenchSpacing(work);
         }
         work = NEWLINE_SPACES.matcher(work).replaceAll("\n");
@@ -147,56 +140,7 @@ public final class HexSpokenText {
     }
 
     static String applySpokenNumbers(String text, boolean bengaliDigits) {
-        Matcher m = SPOKEN_NUM_SEQ_PATTERN.matcher(text);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            String phrase = m.group(0).trim();
-            Integer value = parseEnglishNumberPhrase(phrase);
-            if (value != null) {
-                String digits = Integer.toString(value);
-                if (bengaliDigits) digits = toBengaliDigits(digits);
-                m.appendReplacement(sb, Matcher.quoteReplacement(digits));
-            } else {
-                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0)));
-            }
-        }
-        m.appendTail(sb);
-        String out = sb.toString();
-        if (bengaliDigits) {
-            Matcher pm = BN_PERCENT_PATTERN.matcher(out);
-            StringBuffer pb = new StringBuffer();
-            while (pm.find()) {
-                pm.appendReplacement(pb, Matcher.quoteReplacement(toBengaliDigits(pm.group(1)) + "%"));
-            }
-            pm.appendTail(pb);
-            out = pb.toString();
-        }
-        return out;
-    }
-
-    private static Integer parseEnglishNumberPhrase(String phrase) {
-        String[] parts = phrase.toLowerCase(Locale.US).replace('-', ' ').trim().split("\\s+");
-        if (parts.length == 0) return null;
-        if (parts.length == 1 && ("one".equals(parts[0]) || "zero".equals(parts[0]))) {
-            // Avoid rewriting standalone pronouns/indefinite "one" in English prose ("one day")
-            return null;
-        }
-        int total = 0;
-        int current = 0;
-        for (String tok : parts) {
-            if ("hundred".equals(tok)) {
-                if (current == 0) current = 1;
-                current *= 100;
-            } else if (EN_ONES.containsKey(tok)) {
-                current += EN_ONES.get(tok);
-            } else if (EN_TENS.containsKey(tok)) {
-                current += EN_TENS.get(tok);
-            } else {
-                return null;
-            }
-        }
-        total += current;
-        return (total >= 0 && total <= 999) ? total : null;
+        return HexSpokenNumbers.digits(text, Collections.emptyList(), bengaliDigits);
     }
 
     static String applySmartLists(String text, boolean forceBulletClauses) {
@@ -344,16 +288,22 @@ public final class HexSpokenText {
 
     static String replaceWholeTerm(String text, String from, String to) {
         if (from.isEmpty()) return text;
-        boolean asciiEdge = isWordChar(from.charAt(0)) && isWordChar(from.charAt(from.length() - 1));
-        String pat = asciiEdge
-                ? ("(?<![\\p{L}\\p{N}])" + Pattern.quote(from) + "(?![\\p{L}\\p{N}])")
-                : Pattern.quote(from);
+        String normFrom = Normalizer.normalize(from, Normalizer.Form.NFC);
+        String normTo = Normalizer.normalize(to, Normalizer.Form.NFC);
+        boolean startWord = isWordChar(normFrom.charAt(0));
+        boolean endWord = isWordChar(normFrom.charAt(normFrom.length() - 1));
+        String pat = (startWord ? "(?<![\\p{L}\\p{N}\\p{M}])" : "")
+                + Pattern.quote(normFrom)
+                + (endWord ? "(?![\\p{L}\\p{N}\\p{M}])" : "");
         return Pattern.compile(pat, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
-                .matcher(text).replaceAll(Matcher.quoteReplacement(to));
+                .matcher(text).replaceAll(Matcher.quoteReplacement(normTo));
     }
 
     private static boolean isWordChar(char c) {
-        return Character.isLetterOrDigit(c);
+        int type = Character.getType(c);
+        return Character.isLetterOrDigit(c)
+                || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK;
     }
 
     private static String capitalizeFirst(String s) {
@@ -361,7 +311,8 @@ public final class HexSpokenText {
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
-    private static boolean containsBengali(String s) {
+    public static boolean containsBengali(String s) {
+        if (s == null || s.isEmpty()) return false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c >= '\u0980' && c <= '\u09FF' && (c < '\u09E6' || c > '\u09EF')) return true;
@@ -370,28 +321,7 @@ public final class HexSpokenText {
     }
 
     public static String toBengaliDigits(String s) {
-        StringBuilder sb = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c >= '0' && c <= '9') sb.append((char) ('\u09E6' + (c - '0')));
-            else sb.append(c);
-        }
-        return sb.toString();
-    }
-
-    private static Map<String, Integer> buildEnOnes() {
-        Map<String, Integer> m = new HashMap<>();
-        String[] w = {"zero","one","two","three","four","five","six","seven","eight","nine",
-                "ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"};
-        for (int i = 0; i < w.length; i++) m.put(w[i], i);
-        return Collections.unmodifiableMap(m);
-    }
-
-    private static Map<String, Integer> buildEnTens() {
-        Map<String, Integer> m = new HashMap<>();
-        m.put("twenty", 20); m.put("thirty", 30); m.put("forty", 40); m.put("fifty", 50);
-        m.put("sixty", 60); m.put("seventy", 70); m.put("eighty", 80); m.put("ninety", 90);
-        return Collections.unmodifiableMap(m);
+        return HexSpokenNumbers.toBengaliDigits(s);
     }
 
     private static List<Map.Entry<Pattern, String>> buildPunctRules() {

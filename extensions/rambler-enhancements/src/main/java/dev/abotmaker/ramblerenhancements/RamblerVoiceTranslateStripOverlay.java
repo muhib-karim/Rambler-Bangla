@@ -42,6 +42,7 @@ public final class RamblerVoiceTranslateStripOverlay {
     }
 
     public static void onInputViewFinished() {
+        RamblerVoiceTranslateRuntime.setStripBadgeRefreshListener(null);
         removeExisting();
         serviceRef = new WeakReference<>(null);
     }
@@ -54,7 +55,10 @@ public final class RamblerVoiceTranslateStripOverlay {
             View decor = w == null ? null : w.getDecorView();
             if (!(decor instanceof ViewGroup decorGroup)) return;
 
-            if (!shouldShowOverlayPill(service) || isSecondToolbarShowingTranslate(decorGroup)) {
+            if (!shouldShowOverlayPill(service)
+                    || RamblerOfflineVoiceController.isSessionActive()
+                    || RamblerVoiceOrbRuntime.isFloatingModeActive()
+                    || isSecondToolbarShowingTranslate(decorGroup)) {
                 removeExisting();
                 return;
             }

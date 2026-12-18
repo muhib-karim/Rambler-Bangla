@@ -18,11 +18,15 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Renders the {@code SECTION_OFFLINE_VOICE} settings studio inside {@link RamblerEnhancementsActivity}. */
 final class HexOfflineStudioSection {
@@ -40,6 +44,11 @@ final class HexOfflineStudioSection {
     private static final WeakHashMap<LinearLayout, StudioProgressController> ATTACHED_PROGRESS_CONTROLLERS =
             new WeakHashMap<>();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final ExecutorService PING_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "hex-studio-ping");
+        t.setDaemon(true);
+        return t;
+    });
 
     private HexOfflineStudioSection() {}
 
@@ -381,7 +390,7 @@ final class HexOfflineStudioSection {
         String nativeErr = RamblerOfflineNativeLoader.getLastError();
         String nativeSummary;
         if (nativeOk) {
-            nativeSummary = "ONNX Runtime & Sherpa-ONNX (arm64-v8a) ready.";
+            nativeSummary = "ONNX Runtime, Sherpa-ONNX & libhexspeech.so (arm64-v8a) ready.";
         } else if (!abiOk) {
             nativeSummary = "Unsupported CPU ABI (arm64-v8a required for offline ASR).";
         } else if (nativeErr != null && !nativeErr.trim().isEmpty()) {
@@ -392,13 +401,17 @@ final class HexOfflineStudioSection {
         LinearLayout nativeRow = RamblerUiFactory.rowCenter(act);
         LinearLayout nativeText = RamblerUiFactory.col(act);
         nativeText.addView(RamblerUiFactory.text(act, "Native runtime ready", 14.5f, pal.primary, true));
-        nativeText.addView(RamblerUiFactory.text(act, nativeSummary, 12.5f, pal.secondary, false),
-                RamblerUiFactory.matchWrap(act, 2, 0));
+        TextView nativeSummaryView = RamblerUiFactory.text(act, nativeSummary, 12.5f, pal.secondary, false);
+        nativeText.addView(nativeSummaryView, RamblerUiFactory.matchWrap(act, 2, 0));
         nativeRow.addView(nativeText, RamblerUiFactory.weight1(act, 0, 10));
         TextView nativeBadge = RamblerUiFactory.text(
                 act, nativeOk ? "Yes" : "Unavailable", 13f, nativeOk ? pal.accent : pal.secondary, true);
         nativeRow.addView(nativeBadge);
         card.addView(nativeRow, RamblerUiFactory.matchWrap(act, 0, 10));
+
+        if (nativeOk) {
+            scheduleIsolatedWorkerPingCheck(act, card, nativeSummaryView, nativeBadge, pal);
+        }
 
         // 3) Active ASR packs count
         int installedAsrCount = 0;
@@ -412,7 +425,7 @@ final class HexOfflineStudioSection {
         String asrSummary = installedAsrCount > 0
                 ? installedAsrCount + " of " + visibleAsrPacks.size() + " ASR pack(s) ready"
                 + (vadInstalled ? " \u00B7 Silero VAD ready." : " \u00B7 Silero VAD auto-managed.")
-                : "No ASR pack installed yet. Download Shobdo Ear FC22 or Whisper Tiny below.";
+                : "No ASR pack installed yet. Download Shobdo Ear, Zipformer-BN, Parakeet, or Hex Whisper below.";
         LinearLayout asrRow = RamblerUiFactory.rowCenter(act);
         LinearLayout asrText = RamblerUiFactory.col(act);
         asrText.addView(RamblerUiFactory.text(act, "Active ASR packs", 14.5f, pal.primary, true));
@@ -547,12 +560,80 @@ final class HexOfflineStudioSection {
         }
     }
 
-    private static void showEnginePicker(RamblerEnhancementsActivity act, SafHost host) {
-        String[] ids = {
+    static String[] pickerEngineIds() {
+        return new String[] {
                 HexOfflineSettings.ENGINE_AUTO,
                 HexOfflineSettings.ENGINE_SHOBDO_BANGLA,
-                HexOfflineSettings.ENGINE_WHISPER_TINY
+                HexOfflineSettings.ENGINE_ZIPFORMER_BN,
+                HexOfflineSettings.ENGINE_PARAKEET_TDT,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_TINY,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_BASE,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL
         };
+    }
+
+    private static void scheduleIsolatedWorkerPingCheck(
+            RamblerEnhancementsActivity act,
+            LinearLayout card,
+            TextView summaryView,
+            TextView badgeView,
+            RamblerWaveformDialogs.Palette pal) {
+        Context appCtx = act.getApplicationContext();
+        WeakReference<RamblerEnhancementsActivity> actWeak = new WeakReference<>(act);
+        WeakReference<LinearLayout> cardWeak = new WeakReference<>(card);
+        WeakReference<TextView> summaryWeak = new WeakReference<>(summaryView);
+        WeakReference<TextView> badgeWeak = new WeakReference<>(badgeView);
+        PING_EXECUTOR.execute(() -> {
+            String errorText = null;
+            try {
+                String raw = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(appCtx);
+                if (raw != null && raw.trim().startsWith("{")) {
+                    JSONObject obj = new JSONObject(raw);
+                    boolean ok = obj.optBoolean("ok", false);
+                    boolean nativeLoaded = obj.optBoolean("nativeLoaded", false);
+                    boolean hexLoaded = obj.optBoolean("hexSpeechLoaded", nativeLoaded);
+                    String err = obj.optString("error", "").trim();
+                    if (!ok || !nativeLoaded || !hexLoaded) {
+                        errorText = err.isEmpty()
+                                ? "Isolated worker reported an unloaded native library."
+                                : "Isolated worker error: " + sanitizePingError(err);
+                    }
+                }
+            } catch (Throwable err) {
+                String msg = err.getMessage();
+                if (msg != null && !msg.trim().isEmpty()) {
+                    errorText = "Isolated worker check failed: " + sanitizePingError(msg);
+                } else {
+                    errorText = "Isolated worker check unavailable.";
+                }
+            }
+            if (errorText == null) return;
+            final String finalMsg = errorText;
+            MAIN_HANDLER.post(() -> {
+                RamblerEnhancementsActivity liveAct = actWeak.get();
+                LinearLayout liveCard = cardWeak.get();
+                TextView liveSummary = summaryWeak.get();
+                TextView liveBadge = badgeWeak.get();
+                if (!RamblerUiFactory.isUsable(liveAct) || liveCard == null || liveSummary == null
+                        || !liveCard.isAttachedToWindow()) {
+                    return;
+                }
+                liveSummary.setText(finalMsg);
+                if (liveBadge != null) {
+                    liveBadge.setText("Check");
+                    liveBadge.setTextColor(pal.secondary);
+                }
+            });
+        });
+    }
+
+    private static String sanitizePingError(String raw) {
+        String collapsed = raw.replace('\n', ' ').replace('\r', ' ').trim();
+        return collapsed.length() <= 96 ? collapsed : (collapsed.substring(0, 93) + "...");
+    }
+
+    private static void showEnginePicker(RamblerEnhancementsActivity act, SafHost host) {
+        String[] ids = pickerEngineIds();
         String[] labels = new String[ids.length];
         for (int i = 0; i < ids.length; i++) labels[i] = HexOfflineSettings.displayEngineName(ids[i]);
         RamblerEnhancementsActivity.showTrackedDialog(act,
@@ -739,13 +820,6 @@ final class HexOfflineStudioSection {
                 RamblerDirectAsrModelManager.ModelPackDescriptor pack,
                 File packDir,
                 String verifiedSha256) {
-            if (appCtx != null && pack != null) {
-                HexOfflineSettings.DiagnosticsSnapshot diag = HexOfflineSettings.readDiagnostics(appCtx);
-                if (!diag.hasData()) {
-                    HexOfflineSettings.writeString(appCtx, HexOfflineSettings.PREF_KEY_ENGINE,
-                            HexOfflineSettings.ENGINE_AUTO);
-                }
-            }
             RamblerEnhancementsActivity act = actRef.get();
             if (RamblerUiFactory.isUsable(act)) {
                 act.runOnUiThread(() -> {

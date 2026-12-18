@@ -6,12 +6,19 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Build;
+import android.os.SystemClock;
+import android.text.TextUtils;
 
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLM;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPayloadCodec;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
 
+import java.lang.ref.WeakReference;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +39,18 @@ import java.util.Set;
 public final class RamblerBanglaContextSuggester {
     private static final int LOOKBACK_CHARS = 160;
     private static final int MIN_PREFIX_CHARS = 2;
+    private static final long CLIPBOARD_CACHE_TTL_MS = 2_000L;
+
+    private static final Object CLIP_CACHE_LOCK = new Object();
+    private static WeakReference<ClipboardManager> cachedClipboardRef = new WeakReference<>(null);
+    private static ClipboardManager.OnPrimaryClipChangedListener cachedClipListener;
+    private static boolean cachedClipListenerAttached;
+    private static long cachedClipReadRealtimeMs = -1L;
+    private static long cachedClipTimestamp = Long.MIN_VALUE;
+    private static int cachedClipMimeCount = -1;
+    private static String cachedClipLabel;
+    private static String cachedClipSnippet;
+    static volatile int clipboardPrimaryReadsForTesting;
 
     private static final Set<String> FORMAL_WORDS = unmodifiableSet(
             "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের",
@@ -93,6 +112,150 @@ public final class RamblerBanglaContextSuggester {
     }
 
     private RamblerBanglaContextSuggester() {}
+
+    static void clearClipboardCacheForTesting() {
+        synchronized (CLIP_CACHE_LOCK) {
+            cachedClipSnippet = null;
+            cachedClipReadRealtimeMs = -1L;
+            cachedClipTimestamp = Long.MIN_VALUE;
+            cachedClipMimeCount = -1;
+            cachedClipLabel = null;
+            clipboardPrimaryReadsForTesting = 0;
+        }
+    }
+
+    /** Reads safe clipboard reply context only when enabled and non-incognito, using a short TTL cache. */
+    static String readSafeClipboardSnippetIfEnabled(Context ctx) {
+        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive()) return "";
+        if (!RamblerBanglaAiSettings.readClipboardReplyContextEnabled(ctx)) return "";
+        return readSafeClipboardSnippetCached(ctx);
+    }
+
+    /**
+     * Timestamp- and listener-cached safe clipboard reader (~2s TTL) so repeated keystrokes on
+     * Android 12+ do not trigger repeated clipboard access notifications or Binder IPC storms.
+     */
+    static String readSafeClipboardSnippetCached(Context ctx) {
+        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive()) return "";
+        try {
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) {
+                Context appCtx = ctx.getApplicationContext();
+                if (appCtx != null && appCtx != ctx) {
+                    cm = (ClipboardManager) appCtx.getSystemService(Context.CLIPBOARD_SERVICE);
+                }
+            }
+            if (cm == null) return "";
+
+            long nowMs = SystemClock.elapsedRealtime();
+            boolean hasPrimary;
+            ClipDescription desc = null;
+            try {
+                hasPrimary = cm.hasPrimaryClip();
+                if (hasPrimary) {
+                    desc = cm.getPrimaryClipDescription();
+                }
+            } catch (Throwable ignored) {
+                return "";
+            }
+
+            if (!hasPrimary) {
+                synchronized (CLIP_CACHE_LOCK) {
+                    ensureClipListenerLocked(cm);
+                    cachedClipSnippet = "";
+                    cachedClipReadRealtimeMs = nowMs;
+                    cachedClipTimestamp = Long.MIN_VALUE;
+                    cachedClipMimeCount = -1;
+                    cachedClipLabel = null;
+                }
+                return "";
+            }
+
+            long descTs = (desc != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    ? desc.getTimestamp()
+                    : Long.MIN_VALUE;
+            int mimeCount = desc != null ? desc.getMimeTypeCount() : -1;
+            String label = (desc != null && desc.getLabel() != null) ? desc.getLabel().toString() : null;
+
+            synchronized (CLIP_CACHE_LOCK) {
+                ensureClipListenerLocked(cm);
+                if (cachedClipSnippet != null
+                        && cachedClipboardRef.get() == cm
+                        && cachedClipReadRealtimeMs >= 0L
+                        && (nowMs - cachedClipReadRealtimeMs) < CLIPBOARD_CACHE_TTL_MS) {
+                    boolean timestampMatches = descTs > 0L
+                            ? descTs == cachedClipTimestamp
+                            : (cachedClipListenerAttached && descTs == cachedClipTimestamp);
+                    if (timestampMatches
+                            && mimeCount == cachedClipMimeCount
+                            && equalsNullable(label, cachedClipLabel)) {
+                        return cachedClipSnippet;
+                    }
+                }
+            }
+
+            clipboardPrimaryReadsForTesting++;
+            ClipData clip = cm.getPrimaryClip();
+            String resolved = extractSafeSnippetFromClip(ctx, clip);
+            synchronized (CLIP_CACHE_LOCK) {
+                cachedClipboardRef = new WeakReference<>(cm);
+                cachedClipSnippet = resolved;
+                cachedClipReadRealtimeMs = SystemClock.elapsedRealtime();
+                cachedClipTimestamp = descTs;
+                cachedClipMimeCount = mimeCount;
+                cachedClipLabel = label;
+            }
+            return resolved;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static void ensureClipListenerLocked(ClipboardManager cm) {
+        ClipboardManager prev = cachedClipboardRef.get();
+        if (prev == cm && cachedClipListenerAttached) return;
+        if (prev != null && prev != cm && cachedClipListener != null) {
+            try {
+                prev.removePrimaryClipChangedListener(cachedClipListener);
+            } catch (Throwable ignored) {}
+        }
+        if (cachedClipListener == null) {
+            cachedClipListener = () -> {
+                synchronized (CLIP_CACHE_LOCK) {
+                    cachedClipSnippet = null;
+                    cachedClipReadRealtimeMs = -1L;
+                    cachedClipTimestamp = Long.MIN_VALUE;
+                    cachedClipMimeCount = -1;
+                    cachedClipLabel = null;
+                }
+            };
+        }
+        cachedClipboardRef = new WeakReference<>(cm);
+        cachedClipListenerAttached = false;
+        try {
+            cm.addPrimaryClipChangedListener(cachedClipListener);
+            cachedClipListenerAttached = true;
+        } catch (Throwable ignored) {
+            cachedClipListenerAttached = false;
+        }
+    }
+
+    private static String extractSafeSnippetFromClip(Context ctx, ClipData clip) {
+        if (clip == null || clip.getItemCount() <= 0) return "";
+        ClipData.Item item = clip.getItemAt(0);
+        if (item == null) return "";
+        CharSequence text = item.getText();
+        if (TextUtils.isEmpty(text)) {
+            text = item.coerceToText(ctx);
+        }
+        if (TextUtils.isEmpty(text)) return "";
+        if (!RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(text)) return "";
+        return text.toString().trim();
+    }
+
+    private static boolean equalsNullable(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
 
     public static boolean hasTriggerContext(CharSequence beforeCursor) {
         return parseContext(beforeCursor) != null;
@@ -323,19 +486,28 @@ public final class RamblerBanglaContextSuggester {
 
         int len = beforeCursor.length();
         int startWindow = Math.max(0, len - LOOKBACK_CHARS);
-        String tail = Normalizer.normalize(
-                beforeCursor.subSequence(startWindow, len).toString(), Normalizer.Form.NFC);
-        if (tail.isEmpty()) return null;
+        if (startWindow > 0) {
+            while (startWindow < len
+                    && (isClusterContinuationChar(beforeCursor.charAt(startWindow))
+                        || beforeCursor.charAt(startWindow - 1) == '\u09CD')) {
+                startWindow++;
+            }
+        }
+        String rawTail = beforeCursor.subSequence(startWindow, len).toString();
+        if (rawTail.isEmpty()) return null;
 
-        int n = tail.length();
-        char lastCh = tail.charAt(n - 1);
-        boolean endsWithSpace = (lastCh == ' ' || lastCh == '\t');
+        int rawLen = rawTail.length();
+        char rawLastCh = rawTail.charAt(rawLen - 1);
+        boolean endsWithSpace = (rawLastCh == ' ' || rawLastCh == '\t');
 
         String partialPrefix = "";
         int deleteCount = 0;
-        int scanEnd = n;
+        String tail;
+        int scanEnd;
 
         if (endsWithSpace) {
+            tail = Normalizer.normalize(rawTail, Normalizer.Form.NFC);
+            scanEnd = tail.length();
             while (scanEnd > 0 && isHorizontalSpace(tail.charAt(scanEnd - 1))) {
                 scanEnd--;
             }
@@ -345,22 +517,26 @@ public final class RamblerBanglaContextSuggester {
                 return null;
             }
         } else {
-            int tokStart = scanEnd;
-            while (tokStart > 0 && !isContextBoundary(tail.charAt(tokStart - 1))) {
-                tokStart--;
+            // Compute deleteCount on RAW UTF-16 code units BEFORE NFC normalization so NFD sequences
+            // (e.g. য+়, ড+়, ে+া) delete the exact buffer characters without under-deleting.
+            int rawTokStart = rawLen;
+            while (rawTokStart > 0 && !isContextBoundary(rawTail.charAt(rawTokStart - 1))) {
+                rawTokStart--;
             }
-            if (tokStart > 0) {
-                char prevBoundary = tail.charAt(tokStart - 1);
+            if (rawTokStart > 0) {
+                char prevBoundary = rawTail.charAt(rawTokStart - 1);
                 if (prevBoundary == '@' || prevBoundary == '#' || prevBoundary == '/') {
                     return null;
                 }
             }
-            partialPrefix = tail.substring(tokStart, scanEnd);
+            String rawPartial = rawTail.substring(rawTokStart, rawLen);
+            deleteCount = rawPartial.length();
+            partialPrefix = Normalizer.normalize(rawPartial, Normalizer.Form.NFC);
             if (partialPrefix.length() < MIN_PREFIX_CHARS || !isPureBanglaWord(partialPrefix)) {
                 return null;
             }
-            deleteCount = partialPrefix.length();
-            scanEnd = tokStart;
+            tail = Normalizer.normalize(rawTail.substring(0, rawTokStart), Normalizer.Form.NFC);
+            scanEnd = tail.length();
             while (scanEnd > 0 && isHorizontalSpace(tail.charAt(scanEnd - 1))) {
                 scanEnd--;
             }
@@ -457,6 +633,21 @@ public final class RamblerBanglaContextSuggester {
             if (!GboardRamblerPayloadCodec.isBengaliWordChar(s.charAt(i))) return false;
         }
         return true;
+    }
+
+    private static boolean isClusterContinuationChar(char c) {
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK
+                || (c >= '\u0981' && c <= '\u0983')
+                || c == '\u09BC'
+                || (c >= '\u09BE' && c <= '\u09CD')
+                || c == '\u09D7'
+                || (c >= '\u09E2' && c <= '\u09E3')
+                || c == '\u200C'
+                || c == '\u200D'
+                || Character.isLowSurrogate(c);
     }
 
     private static boolean isHorizontalSpace(char c) {

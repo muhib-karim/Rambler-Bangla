@@ -850,6 +850,13 @@ public final class RamblerBackupManager {
         out.put("voiceTypingMode", readVoiceTypingMode(context));
         out.put("style", s.style);
         out.put("language", s.language);
+        JSONArray recentArr = new JSONArray();
+        for (String lang : s.recentLanguages) {
+            if (lang != null && !lang.trim().isEmpty()) {
+                recentArr.put(lang.trim());
+            }
+        }
+        out.put("recentLanguages", recentArr);
         out.put("engine", s.engine);
         out.put("removeFillers", s.removeFillers);
         out.put("hedgeMode", s.hedgeMode);
@@ -868,6 +875,21 @@ public final class RamblerBackupManager {
         out.put("soundsEnabled", s.soundsEnabled);
         out.put("learnFromFixes", s.learnFromFixes);
         out.put("hexWords", new JSONObject(HexVocabularyStore.exportHexWordsJson(HexVocabularyStore.snapshot(context))));
+        JSONArray fixesArr = new JSONArray();
+        for (HexLearnedFixesStore.FixRule rule : HexLearnedFixesStore.readAll(context)) {
+            if (rule == null || rule.heard.isEmpty() || rule.meant.isEmpty()) continue;
+            JSONObject item = new JSONObject();
+            item.put("id", rule.id);
+            item.put("heard", rule.heard);
+            item.put("meant", rule.meant);
+            item.put("count", rule.count);
+            item.put("contradictions", rule.contradictions);
+            item.put("promoted", rule.promoted);
+            item.put("enabled", rule.enabled);
+            item.put("updatedAtMs", rule.updatedAtMs);
+            fixesArr.put(item);
+        }
+        out.put("learnedFixes", fixesArr);
         return out;
     }
 
@@ -875,6 +897,23 @@ public final class RamblerBackupManager {
         writeIfString(obj, "voiceTypingMode", v -> writeVoiceTypingMode(context, v));
         writeIfString(obj, "style", v -> HexOfflineSettings.writeStyle(context, v));
         writeIfString(obj, "language", v -> HexOfflineSettings.writeLanguage(context, v));
+        JSONArray recentArr = obj.optJSONArray("recentLanguages");
+        if (recentArr != null) {
+            List<String> recent = new ArrayList<>();
+            for (int i = 0; i < recentArr.length() && recent.size() < 8; i++) {
+                String code = recentArr.optString(i, "").trim();
+                if (!code.isEmpty()) {
+                    String norm = HexOfflineSettings.normalizeLanguage(code);
+                    if (!recent.contains(norm)) {
+                        recent.add(norm);
+                    }
+                }
+            }
+            if (!recent.isEmpty()) {
+                HexOfflineSettings.writeString(
+                        context, HexOfflineSettings.PREF_KEY_RECENT_LANGUAGES, String.join(",", recent));
+            }
+        }
         writeIfString(obj, "engine", v -> HexOfflineSettings.writeEngine(context, v));
         if (obj.has("removeFillers")) HexOfflineSettings.writeBoolean(context, HexOfflineSettings.PREF_KEY_REMOVE_FILLERS, obj.optBoolean("removeFillers", true));
         writeIfString(obj, "hedgeMode", v -> HexOfflineSettings.writeString(context, HexOfflineSettings.PREF_KEY_HEDGE_MODE, v));
@@ -885,7 +924,10 @@ public final class RamblerBackupManager {
         if (obj.has("sentenceEnds")) HexOfflineSettings.writeBoolean(context, HexOfflineSettings.PREF_KEY_SENTENCE_ENDS, obj.optBoolean("sentenceEnds", true));
         writeIfString(obj, "letterCase", v -> HexOfflineSettings.writeString(context, HexOfflineSettings.PREF_KEY_LETTER_CASE, v));
         if (obj.has("frenchSpacing")) HexOfflineSettings.writeBoolean(context, HexOfflineSettings.PREF_KEY_FRENCH_SPACING, obj.optBoolean("frenchSpacing", false));
-        writeIfString(obj, "signature", v -> HexOfflineSettings.writeString(context, HexOfflineSettings.PREF_KEY_SIGNATURE, v));
+        String signature = safeOptString(obj, "signature", null, 256);
+        if (signature != null) {
+            HexOfflineSettings.writeString(context, HexOfflineSettings.PREF_KEY_SIGNATURE, signature);
+        }
         if (obj.has("vadStreaming")) HexOfflineSettings.writeBoolean(context, HexOfflineSettings.PREF_KEY_VAD_STREAMING, obj.optBoolean("vadStreaming", true));
         if (obj.has("vadPauseMs")) HexOfflineSettings.writeInt(context, HexOfflineSettings.PREF_KEY_VAD_PAUSE_MS, obj.optInt("vadPauseMs", HexOfflineSettings.DEFAULT_VAD_PAUSE_MS));
         if (obj.has("silenceAutoStopMs")) HexOfflineSettings.writeInt(context, HexOfflineSettings.PREF_KEY_SILENCE_AUTO_STOP_MS, obj.optInt("silenceAutoStopMs", HexOfflineSettings.DEFAULT_SILENCE_AUTO_STOP_MS));
@@ -894,6 +936,29 @@ public final class RamblerBackupManager {
         if (obj.has("learnFromFixes")) HexOfflineSettings.writeBoolean(context, HexOfflineSettings.PREF_KEY_LEARN_FROM_FIXES, obj.optBoolean("learnFromFixes", true));
         JSONObject hw = obj.optJSONObject("hexWords");
         if (hw != null) HexVocabularyStore.importHexWordsJson(context, hw.toString());
+        if (obj.has("learnedFixes")) {
+            JSONArray fixesArr = obj.optJSONArray("learnedFixes");
+            if (fixesArr != null) {
+                List<HexLearnedFixesStore.FixRule> importedFixes = new ArrayList<>();
+                for (int i = 0; i < fixesArr.length() && importedFixes.size() < 100; i++) {
+                    JSONObject item = fixesArr.optJSONObject(i);
+                    if (item == null) continue;
+                    String heard = safeOptString(item, "heard", "", 160);
+                    String meant = safeOptString(item, "meant", "", 160);
+                    if (heard.trim().isEmpty() || meant.trim().isEmpty()) continue;
+                    importedFixes.add(new HexLearnedFixesStore.FixRule(
+                            safeOptString(item, "id", "", MAX_SHORT_STRING_LEN),
+                            heard,
+                            meant,
+                            Math.max(1, item.optInt("count", 1)),
+                            Math.max(0, item.optInt("contradictions", 0)),
+                            item.optBoolean("promoted", false),
+                            item.optBoolean("enabled", true),
+                            Math.max(0L, item.optLong("updatedAtMs", System.currentTimeMillis()))));
+                }
+                HexLearnedFixesStore.replaceAll(context, importedFixes);
+            }
+        }
     }
 
     private static JSONObject exportVoiceTranslate(Context context) throws JSONException {

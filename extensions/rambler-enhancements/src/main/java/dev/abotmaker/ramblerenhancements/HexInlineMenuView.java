@@ -35,6 +35,7 @@ import java.util.Locale;
  */
 public final class HexInlineMenuView {
     public static final String OVERLAY_TAG = "rambler_hex_inline_menu_overlay";
+    static final String TAG_ENGINE_ROW = "hex_inline_engine_row";
     private static final String[] QUICK_LANG_DEFAULTS = {
             "bn", "en", "auto", "es", "fr", "de", "ar", "hi", "ur", "ja", "ko", "zh", "pt"
     };
@@ -190,6 +191,25 @@ public final class HexInlineMenuView {
         langScroll.addView(langRow);
         body.addView(langScroll, RamblerUiFactory.matchWrap(ctx, 0, 10));
 
+        // 3.5. Quick ASR Engine selector (installed / supported engines)
+        body.addView(sectionLabel(ctx, "Offline ASR Engine", pal));
+        HorizontalScrollView engineScroll = new HorizontalScrollView(ctx);
+        engineScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout engineRow = RamblerUiFactory.rowCenter(ctx);
+        engineRow.setTag(TAG_ENGINE_ROW);
+        for (String engineId : resolveMenuEngines(ctx, hex.engine)) {
+            boolean sel = engineId.equals(hex.engine);
+            TextView chip = makeChip(ctx, shortEngineLabel(engineId), sel, pal);
+            chip.setOnClickListener(v -> {
+                HexOfflineSettings.writeEngine(ctx, engineId);
+                if (onConfigUpdated != null) onConfigUpdated.run();
+                renderMenu(service, root, pal, onConfigUpdated);
+            });
+            engineRow.addView(chip, RamblerUiFactory.wrap(ctx, 0, 6));
+        }
+        engineScroll.addView(engineRow);
+        body.addView(engineScroll, RamblerUiFactory.matchWrap(ctx, 0, 10));
+
         // 4. Universal Translation Quick Bar
         body.addView(sectionLabel(ctx, "Translation Mode (On-Device Only)", pal));
         RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(ctx);
@@ -264,6 +284,62 @@ public final class HexInlineMenuView {
         TextView tv = makeChip(ctx, (on ? "\u2713 " : "") + label, on, pal);
         tv.setOnClickListener(v -> onClick.run());
         row.addView(tv, RamblerUiFactory.wrap(ctx, 0, 6));
+    }
+
+    private static List<String> resolveMenuEngines(Context ctx, String currentEngine) {
+        String current = HexOfflineSettings.normalizeEngine(currentEngine);
+        String[] allEngines = {
+                HexOfflineSettings.ENGINE_SHOBDO_BANGLA,
+                HexOfflineSettings.ENGINE_ZIPFORMER_BN,
+                HexOfflineSettings.ENGINE_PARAKEET_TDT,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_TINY,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_BASE,
+                HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL
+        };
+        List<String> installedOrSelected = new ArrayList<>();
+        int installedCount = 0;
+        for (String id : allEngines) {
+            boolean installed = isEnginePackInstalled(ctx, id);
+            if (installed) installedCount++;
+            if (installed || id.equals(current)) {
+                installedOrSelected.add(id);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        out.add(HexOfflineSettings.ENGINE_AUTO);
+        if (installedCount == 0) {
+            for (String id : allEngines) {
+                out.add(id);
+            }
+        } else {
+            out.addAll(installedOrSelected);
+        }
+        return out;
+    }
+
+    private static boolean isEnginePackInstalled(Context ctx, String engineId) {
+        RamblerDirectAsrModelManager.ModelPackDescriptor pack = switch (engineId) {
+            case HexOfflineSettings.ENGINE_SHOBDO_BANGLA -> RamblerOfflineModelCatalog.PACK_SHOBDO_EAR;
+            case HexOfflineSettings.ENGINE_ZIPFORMER_BN -> RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN;
+            case HexOfflineSettings.ENGINE_PARAKEET_TDT -> RamblerOfflineModelCatalog.PACK_PARAKEET_FAST;
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_TINY -> RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY;
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_BASE -> RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE;
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL -> RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL;
+            default -> null;
+        };
+        return pack != null && RamblerDirectAsrModelManager.isPackInstalled(ctx, pack);
+    }
+
+    private static String shortEngineLabel(String engineId) {
+        return switch (HexOfflineSettings.normalizeEngine(engineId)) {
+            case HexOfflineSettings.ENGINE_SHOBDO_BANGLA -> "Shobdo Ear";
+            case HexOfflineSettings.ENGINE_ZIPFORMER_BN -> "Zipformer-BN";
+            case HexOfflineSettings.ENGINE_PARAKEET_TDT -> "Parakeet";
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_TINY -> "Whisper Tiny";
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_BASE -> "Whisper Base";
+            case HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL -> "Whisper Small";
+            default -> "Auto";
+        };
     }
 
     private static TextView sectionLabel(

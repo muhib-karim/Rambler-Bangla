@@ -204,12 +204,22 @@ public final class RamblerTarBz2AndCatalogTest {
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_WHISPER_BASE, "bn").id);
         assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST,
                 RamblerOfflineModelCatalog.recommendedPackFor(HexOfflineSettings.ENGINE_PARAKEET_TDT, "en").id);
-        assertEquals(HexOfflineSettings.ENGINE_AUTO,
+        assertEquals(HexOfflineSettings.ENGINE_PARAKEET_TDT,
                 HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_PARAKEET_TDT));
+        assertEquals(HexOfflineSettings.ENGINE_PARAKEET_TDT,
+                HexOfflineSettings.normalizeEngine(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST));
+        assertEquals(HexOfflineSettings.ENGINE_ZIPFORMER_BN,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_ZIPFORMER_BN));
+        assertEquals(HexOfflineSettings.ENGINE_ZIPFORMER_BN,
+                HexOfflineSettings.normalizeEngine(RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN));
         assertEquals(HexOfflineSettings.ENGINE_AUTO,
                 HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_SENSEVOICE));
-        assertEquals(HexOfflineSettings.ENGINE_WHISPER_TINY,
+        assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_TINY,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_WHISPER_TINY));
+        assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_BASE,
                 HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_WHISPER_BASE));
+        assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL,
+                HexOfflineSettings.normalizeEngine(HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL));
 
         assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
 

@@ -176,7 +176,7 @@ public final class RamblerVoiceTranslateEngine {
                     return new TranslationResult(false, "", engineId, REASON_HTTP_ERROR);
                 }
                 String extracted = extractGeminiText(resp.body);
-                return finalizeCloudOutput(extracted, engineId);
+                return finalizeCloudOutput(extracted, engineId, text, src, dst);
             } else {
                 String safeModel = model == null || model.trim().isEmpty()
                         ? RamblerByokCleanupEngine.DEFAULT_OPENAI_COMPAT_MODEL : model.trim();
@@ -203,23 +203,48 @@ public final class RamblerVoiceTranslateEngine {
                     return new TranslationResult(false, "", engineId, REASON_HTTP_ERROR);
                 }
                 String extracted = extractOpenAiText(resp.body);
-                return finalizeCloudOutput(extracted, engineId);
+                return finalizeCloudOutput(extracted, engineId, text, src, dst);
             }
         } catch (Throwable err) {
             return new TranslationResult(false, "", engineId, REASON_HTTP_ERROR);
         }
     }
 
-    private static TranslationResult finalizeCloudOutput(String raw, String engineId) {
+    static TranslationResult finalizeCloudOutput(
+            String raw, String engineId, String sourceText, String srcLang, String dstLang) {
         if (raw == null || raw.trim().isEmpty()) {
             return new TranslationResult(false, "", engineId, REASON_HTTP_ERROR);
         }
         String cleaned = raw.trim();
-        String lower = cleaned.toLowerCase(Locale.US);
-        if (lower.startsWith("translation:") || lower.startsWith("here is the translation")) {
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("translation:")
+                || lower.startsWith("here is the translation")
+                || lower.startsWith("translated text:")) {
             return new TranslationResult(false, "", engineId, REASON_LEAKAGE_REJECTED);
         }
+        if (sourceText != null && !sourceText.trim().isEmpty()) {
+            String srcTrim = sourceText.trim();
+            int inLen = srcTrim.codePointCount(0, srcTrim.length());
+            int outLen = cleaned.codePointCount(0, cleaned.length());
+            if (inLen > 0) {
+                boolean crossCompact = isCompactScript(srcLang, detectScriptHeuristic(srcTrim))
+                        && !isCompactScript(dstLang, detectScriptHeuristic(cleaned));
+                int floor = crossCompact ? 24 : 18;
+                int maxAllowed = Math.max(floor, inLen * 5);
+                if (outLen > maxAllowed) {
+                    return new TranslationResult(false, "", engineId, REASON_LEAKAGE_REJECTED);
+                }
+            }
+        }
         return new TranslationResult(true, cleaned, engineId, REASON_OK);
+    }
+
+    private static boolean isCompactScript(String langHint, String heuristicScript) {
+        String s = heuristicScript != null ? heuristicScript : "";
+        String l = langHint != null ? langHint.trim().toLowerCase(Locale.ROOT) : "";
+        return "zh".equals(s) || "ja".equals(s) || "ko".equals(s) || "bn".equals(s) || "hi".equals(s)
+                || l.startsWith("zh") || l.startsWith("ja") || l.startsWith("ko")
+                || l.startsWith("bn") || l.startsWith("hi");
     }
 
     private static String extractGeminiText(String json) throws JSONException {

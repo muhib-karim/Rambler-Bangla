@@ -321,6 +321,29 @@ public final class RamblerSpacebarTrigger {
             if (RamblerEnhancementsSettings.SPACEBAR_MODE_TOGGLE.equals(mode)) return;
 
             long heldMs = Math.max(0L, clock.elapsedRealtime() - triggerElapsed);
+            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                if (isCancel) {
+                    if (RamblerVoiceOrbRuntime.isFloatingModeActive()
+                            && heldMs < HOLD_CANCEL_TRANSITION_GRACE_MS) {
+                        // Ignore synthetic ACTION_CANCEL while transitioning into the Floating Orb.
+                        PENDING_TRIGGER_GENERATION.incrementAndGet();
+                        return;
+                    }
+                    if (RamblerOfflineVoiceController.isSessionActive()) {
+                        RamblerOfflineVoiceController.cancelActive();
+                    }
+                    return;
+                }
+                if (RamblerEnhancementsSettings.SPACEBAR_MODE_HYBRID.equals(mode)
+                        && heldMs < HYBRID_HOLD_THRESHOLD_MS) {
+                    return;
+                }
+                if (RamblerOfflineVoiceController.isSessionActive()) {
+                    RamblerOfflineVoiceController.finishActive();
+                }
+                return;
+            }
+
             if (isCancel && heldMs < HOLD_CANCEL_TRANSITION_GRACE_MS) {
                 // Ignore synthetic ACTION_CANCEL while transitioning into the Rambler overlay.
                 PENDING_TRIGGER_GENERATION.incrementAndGet();
@@ -328,13 +351,6 @@ public final class RamblerSpacebarTrigger {
             }
             if (RamblerEnhancementsSettings.SPACEBAR_MODE_HYBRID.equals(mode)
                     && heldMs < HYBRID_HOLD_THRESHOLD_MS) {
-                return;
-            }
-
-            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
-                if (RamblerOfflineVoiceController.isSessionActive()) {
-                    RamblerOfflineVoiceController.finishActive();
-                }
                 return;
             }
 

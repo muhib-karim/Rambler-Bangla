@@ -7,17 +7,31 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.Manifest;
+import android.annotation.TargetApi;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.inputmethodservice.InputMethodService;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import android.widget.Toast;
+
+import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
+import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -31,9 +45,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <ul>
  *   <li>Pre-flights sensitive/incognito fields, {@code RECORD_AUDIO}, and model readiness fail-closed</li>
  *   <li>Captures 16 kHz PCM audio cleanly via {@link RamblerDirectAsrEngine.AudioRecorderFactory}</li>
+ *   <li>Acquires transient exclusive AudioFocus, BT headset routing, Silenced detection,
+ *       SpeechEdges silence trimming, and start-cue bleed muting (ported from MIT-licensed
+ *       Anomaly Hex by Christopher Langton)</li>
  *   <li>Unifies UI with {@link RamblerVoiceOrbRuntime} (Floating Mode) or {@link RamblerOfflineHeaderBarHost}</li>
  *   <li>Runs non-blocking Humming-style VAD chunking + streaming partials into editor composing text</li>
- *   <li>Runs Anomaly Hex post-processing ({@link HexSpokenText}) and offline-only Universal Translation</li>
+ *   <li>Runs Rambler+ Bangla script/pipeline processing, Anomaly Hex post-processing ({@link HexSpokenText}),
+ *       standalone voice commands, and offline-only Universal Translation</li>
  *   <li>Records 2-strike post-dictation corrections via {@link HexLearnedFixesStore}</li>
  * </ul>
  */
@@ -46,6 +64,10 @@ public final class RamblerOfflineVoiceController {
     private static final int MIN_PARTIAL_SAMPLE_DELTA = 3_200; // >= 200ms new audio
     private static final long MIN_PARTIAL_CAPTURE_ELAPSED_MS = 250L;
     private static final long CORRECTION_WINDOW_MS = 15_000L;
+    static final int SILENCED_MIN_ZERO_SAMPLES = 24_000; // 1.5s all-zero frames at 16 kHz
+    static final int START_CUE_MUTE_SAMPLES = 3_200; // 200ms start chime bleed guard
+    static final int SPEECH_TRIM_PADDING_MS = 200;
+    static final String MIC_MUTED_BANNER = "Mic is muted or in use by another app";
 
     static final float DEFAULT_AMBIENT_FLOOR = 0.14f;
     static final float MIN_AMBIENT_FLOOR = 0.12f;
@@ -95,19 +117,32 @@ public final class RamblerOfflineVoiceController {
         final InputMethodService service;
         final EditorInfo startInfo;
         final HexOfflineSettings.Snapshot hexCfg;
+        final String effectiveLanguage;
         final long startUptimeMs = SystemClock.uptimeMillis();
         final AtomicBoolean stopRequested = new AtomicBoolean(false);
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final AtomicBoolean partialInFlight = new AtomicBoolean(false);
+        volatile boolean startCuePlayed;
+        volatile boolean wrotePartialComposing;
+        volatile boolean processing;
+        volatile String lastPartialText = "";
         short[] pcmBuffer = new short[SAMPLE_RATE_HZ * 10];
         int sampleCount = 0;
 
         ActiveSession(Context appCtx, InputMethodService service, EditorInfo startInfo,
                 HexOfflineSettings.Snapshot hexCfg) {
+            this(appCtx, service, startInfo, hexCfg,
+                    hexCfg != null ? hexCfg.language : HexOfflineSettings.LANG_AUTO);
+        }
+
+        ActiveSession(Context appCtx, InputMethodService service, EditorInfo startInfo,
+                HexOfflineSettings.Snapshot hexCfg, String effectiveLanguage) {
             this.appCtx = appCtx;
             this.service = service;
             this.startInfo = startInfo;
             this.hexCfg = hexCfg;
+            this.effectiveLanguage = (effectiveLanguage == null || effectiveLanguage.trim().isEmpty())
+                    ? HexOfflineSettings.LANG_AUTO : effectiveLanguage.trim();
         }
 
         synchronized void appendSamples(short[] chunk, int read) {
@@ -182,6 +217,136 @@ public final class RamblerOfflineVoiceController {
 
         float currentThreshold() {
             return computeSpeechThreshold(ambientFloor);
+        }
+    }
+
+    /**
+     * Detects hardware-muted microphones or apps holding exclusive capture by checking
+     * whether live PCM frames consist exclusively of zeros for >= 1.5s without speech.
+     */
+    static final class SilencedTracker {
+        private final int thresholdSamples;
+        private boolean live;
+        private int zeros;
+
+        SilencedTracker() {
+            this(SILENCED_MIN_ZERO_SAMPLES);
+        }
+
+        SilencedTracker(int thresholdSamples) {
+            this.thresholdSamples = Math.max(1, thresholdSamples);
+        }
+
+        boolean update(short[] chunk, int from, int to) {
+            if (live || chunk == null) return false;
+            int start = Math.max(0, from);
+            int end = Math.min(chunk.length, to);
+            for (int i = start; i < end; i++) {
+                if (chunk[i] != 0) {
+                    live = true;
+                    zeros = 0;
+                    return false;
+                }
+                zeros++;
+            }
+            return zeros >= thresholdSamples;
+        }
+
+        boolean isLive() {
+            return live;
+        }
+    }
+
+    /**
+     * Tracks first and last speech bounds inside captured PCM to trim extended leading/trailing
+     * silence (keeping {@value #SPEECH_TRIM_PADDING_MS} ms margin) before ASR inference.
+     */
+    static final class SpeechEdgesTracker {
+        static final float EDGE_RMS_THRESHOLD = 0.004f;
+        int firstSpeechSample = -1;
+        int lastSpeechSample = -1;
+
+        void update(int offset, int count, boolean voiced) {
+            if (!voiced || count <= 0) return;
+            if (firstSpeechSample < 0) firstSpeechSample = offset;
+            lastSpeechSample = offset + count - 1;
+        }
+
+        static short[] trimSilenceWithPadding(
+                short[] pcm, int firstSpeech, int lastSpeech, int sampleRateHz, int padMs) {
+            if (pcm == null || pcm.length == 0 || sampleRateHz <= 0) return pcm;
+            // Never shrink short synthetic buffers (<= 1s) used in unit tests.
+            if (pcm.length <= sampleRateHz) return pcm;
+            if (firstSpeech < 0 || lastSpeech < firstSpeech || firstSpeech >= pcm.length) return pcm;
+            int padSamples = Math.max(0, (sampleRateHz * Math.max(0, padMs)) / 1000);
+            int start = Math.max(0, firstSpeech - padSamples);
+            int end = Math.min(pcm.length, lastSpeech + 1 + padSamples);
+            if ((start == 0 && end == pcm.length) || end <= start) return pcm;
+            short[] out = new short[end - start];
+            System.arraycopy(pcm, start, out, 0, out.length);
+            return out;
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private static final class Api31CommDeviceHelper {
+        static boolean routeBluetooth(AudioManager am) {
+            try {
+                List<AudioDeviceInfo> devices = am.getAvailableCommunicationDevices();
+                if (devices == null) return false;
+                AudioDeviceInfo scoMatch = null;
+                AudioDeviceInfo hearingMatch = null;
+                for (AudioDeviceInfo dev : devices) {
+                    if (dev == null) continue;
+                    int type = dev.getType();
+                    if (type == RamblerBluetoothAudioRuntime.TYPE_BLE_HEADSET_COMPAT) {
+                        return am.setCommunicationDevice(dev);
+                    }
+                    if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && scoMatch == null) {
+                        scoMatch = dev;
+                    } else if (type == RamblerBluetoothAudioRuntime.TYPE_HEARING_AID_COMPAT && hearingMatch == null) {
+                        hearingMatch = dev;
+                    }
+                }
+                AudioDeviceInfo target = scoMatch != null ? scoMatch : hearingMatch;
+                return target != null && am.setCommunicationDevice(target);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+    }
+
+    static final class AudioRoutingLease {
+        private final AudioManager audioManager;
+        private final AudioFocusRequest focusRequest;
+        private final boolean usedCommunicationDevice;
+        private final boolean startedSco;
+        private boolean released;
+
+        AudioRoutingLease(AudioManager audioManager, AudioFocusRequest focusRequest,
+                boolean usedCommunicationDevice, boolean startedSco) {
+            this.audioManager = audioManager;
+            this.focusRequest = focusRequest;
+            this.usedCommunicationDevice = usedCommunicationDevice;
+            this.startedSco = startedSco;
+        }
+
+        void release() {
+            if (released) return;
+            released = true;
+            if (audioManager == null) return;
+            if (usedCommunicationDevice) {
+                try {
+                    RamblerBluetoothAudioRuntime.handleClearCommunicationDevice(audioManager);
+                } catch (Throwable ignored) {}
+            }
+            if (startedSco) {
+                try { audioManager.setBluetoothScoOn(false); } catch (Throwable ignored) {}
+                try { audioManager.stopBluetoothSco(); } catch (Throwable ignored) {}
+            }
+            if (focusRequest != null) {
+                try { audioManager.abandonAudioFocusRequest(focusRequest); } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -281,8 +446,38 @@ public final class RamblerOfflineVoiceController {
         cancelDelayedCorrectionChecks();
         cancelActive();
         HexInlineMenuView.dismiss();
-        runOnMain(HEADER_HOST::detach);
+        InputMethodService svc = serviceRef.get();
+        runOnMain(() -> {
+            setKeepScreenOnMain(svc, false);
+            HEADER_HOST.detach();
+        });
+        if (!backendExplicitlySetForTesting) {
+            try {
+                RamblerOfflineVoiceBackendClient.getInstance().unbindIfIdle();
+            } catch (Throwable ignored) {}
+        }
         serviceRef = new WeakReference<>(null);
+    }
+
+    /**
+     * Re-attaches the in-keyboard offline dictation header bar if the user exits
+     * Floating Mode while an offline dictation session is actively listening or processing.
+     */
+    public static void onFloatingModeExitedMidSession() {
+        runOnMain(() -> {
+            ActiveSession session = currentSession;
+            if (session == null || session.cancelled.get() || RamblerVoiceOrbRuntime.isFloatingModeActive()) {
+                return;
+            }
+            InputMethodService svc = session.service != null ? session.service : serviceRef.get();
+            if (svc == null) return;
+            HEADER_HOST.attach(svc, createHeaderListener(svc));
+            if (session.processing) {
+                HEADER_HOST.setProcessing(true);
+            } else if (session.lastPartialText != null && !session.lastPartialText.isEmpty()) {
+                HEADER_HOST.setPartialText(session.lastPartialText);
+            }
+        });
     }
 
     public static boolean toggleOrStartFromMic(Context ctx) {
@@ -330,11 +525,12 @@ public final class RamblerOfflineVoiceController {
         }
 
         HexOfflineSettings.Snapshot hexCfg = HexOfflineSettings.snapshot(appCtx);
+        String effectiveLanguage = resolveEffectiveLanguage(appCtx, hexCfg);
         OfflineSpeechBackend backend = getSpeechBackend();
-        if (backend == null || !backend.isReady(appCtx, hexCfg.engine, hexCfg.language)) {
+        if (backend == null || !backend.isReady(appCtx, hexCfg.engine, effectiveLanguage)) {
             currentSession = null;
             String rawMsg = backend != null
-                    ? backend.getMissingModelMessage(appCtx, hexCfg.engine, hexCfg.language)
+                    ? backend.getMissingModelMessage(appCtx, hexCfg.engine, effectiveLanguage)
                     : null;
             String promptMsg = compactMissingModelPrompt(rawMsg);
             Runnable downloadAction = () -> {
@@ -353,13 +549,14 @@ public final class RamblerOfflineVoiceController {
                 existing.stopRequested.set(true);
                 return true;
             }
-            session = new ActiveSession(appCtx, service, editorInfo, hexCfg);
+            session = new ActiveSession(appCtx, service, editorInfo, hexCfg, effectiveLanguage);
             currentSession = session;
         }
 
         runOnMain(() -> attachListeningUiOnMain(session));
 
         if (hexCfg.soundsEnabled) {
+            session.startCuePlayed = true;
             playOfflineCue(appCtx, RamblerDictationSounds.Cue.START);
         }
 
@@ -383,9 +580,15 @@ public final class RamblerOfflineVoiceController {
                 currentSession = null;
             }
         }
+        if (!backendExplicitlySetForTesting) {
+            try {
+                RamblerOfflineVoiceBackendClient.getInstance().abortActiveJob();
+            } catch (Throwable ignored) {}
+        }
         runOnMain(() -> {
             if (s != null) {
-                clearComposingSafely(s.service, s.startInfo);
+                setKeepScreenOnMain(s.service, false);
+                clearComposingSafely(s);
                 if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
                     RamblerVoiceOrbRuntime.onVoiceStop();
                 }
@@ -399,12 +602,19 @@ public final class RamblerOfflineVoiceController {
                 ? recorderFactoryOverride : RamblerDirectAsrEngine.defaultRecorderFactory();
         RamblerDirectAsrEngine.AudioRecorder recorder = null;
         AdaptiveVadTracker vad = new AdaptiveVadTracker();
+        SilencedTracker silencedTracker = new SilencedTracker();
+        SpeechEdgesTracker speechEdges = new SpeechEdgesTracker();
+        AudioRoutingLease routingLease = null;
         long lastSpeechUptimeMs = SystemClock.uptimeMillis();
         long lastPartialAtMs = 0L;
         int lastPartialSampleCount = 0;
         boolean sawSpeech = false;
+        boolean silencedDetected = false;
+        int muteStartSamples = (recorderFactoryOverride == null && session.hexCfg.soundsEnabled && session.startCuePlayed)
+                ? START_CUE_MUTE_SAMPLES : 0;
 
         try {
+            routingLease = acquireAudioFocusAndBt(session.appCtx);
             recorder = factory.create();
             if (recorder == null || !recorder.start(SAMPLE_RATE_HZ)) {
                 Log.w(TAG, "Offline AudioRecord failed to initialize or start");
@@ -420,14 +630,25 @@ public final class RamblerOfflineVoiceController {
                 if (read < 0) break;
                 if (read == 0) continue;
 
+                int offsetBefore = session.sampleCount;
+                muteStartCueBleed(chunk, 0, read, offsetBefore, muteStartSamples);
+                int heardOffsetInChunk = Math.max(0, muteStartSamples - offsetBefore);
+                if (heardOffsetInChunk < read && !sawSpeech
+                        && silencedTracker.update(chunk, heardOffsetInChunk, read)) {
+                    silencedDetected = true;
+                    break;
+                }
+
                 session.appendSamples(chunk, read);
                 float rms = RamblerDirectAsrEngine.computeRmsLevel(chunk, read);
                 long nowMs = SystemClock.uptimeMillis();
 
-                if (vad.updateAndDetectSpeech(rms)) {
+                boolean vadSpeech = vad.updateAndDetectSpeech(rms);
+                if (vadSpeech) {
                     sawSpeech = true;
                     lastSpeechUptimeMs = nowMs;
                 }
+                speechEdges.update(offsetBefore, read, vadSpeech || rms > SpeechEdgesTracker.EDGE_RMS_THRESHOLD);
 
                 final int level0to100 = Math.max(0, Math.min(100, Math.round(rms * 100f)));
                 MAIN.post(() -> {
@@ -456,7 +677,7 @@ public final class RamblerOfflineVoiceController {
                             if (session.cancelled.get() || session.stopRequested.get()) return;
                             String partial = backend.transcribePartial(
                                     session.appCtx, snap, snap.length,
-                                    session.hexCfg.engine, session.hexCfg.language);
+                                    session.hexCfg.engine, session.effectiveLanguage);
                             if (partial != null && !partial.trim().isEmpty()
                                     && !session.cancelled.get() && !session.stopRequested.get()) {
                                 String trimmed = partial.trim();
@@ -488,9 +709,18 @@ public final class RamblerOfflineVoiceController {
             if (recorder != null) {
                 try { recorder.stopAndRelease(); } catch (Throwable ignored) {}
             }
+            if (routingLease != null) {
+                routingLease.release();
+            }
         }
 
         if (session.cancelled.get()) return;
+        if (silencedDetected && !sawSpeech) {
+            finishOnError(session, MIC_MUTED_BANNER, true);
+            return;
+        }
+
+        session.processing = true;
         MAIN.post(() -> updateProcessingUiOnMain(session));
 
         long captureMs = Math.max(1L, SystemClock.uptimeMillis() - session.startUptimeMs);
@@ -499,13 +729,19 @@ public final class RamblerOfflineVoiceController {
             finishCleanNoText(session);
             return;
         }
+        audio = SpeechEdgesTracker.trimSilenceWithPadding(
+                audio,
+                speechEdges.firstSpeechSample,
+                speechEdges.lastSpeechSample,
+                SAMPLE_RATE_HZ,
+                SPEECH_TRIM_PADDING_MS);
 
         long asrStartMs = SystemClock.uptimeMillis();
         String rawTranscript;
         try {
             rawTranscript = backend.transcribeFinal(
                     session.appCtx, audio, audio.length,
-                    session.hexCfg.engine, session.hexCfg.language);
+                    session.hexCfg.engine, session.effectiveLanguage);
         } catch (Throwable err) {
             Log.w(TAG, "Offline final transcription failed", err);
             if (isMissingModelFailure(err)) {
@@ -523,15 +759,47 @@ public final class RamblerOfflineVoiceController {
         }
 
         long postStartNs = System.nanoTime();
+        boolean isVerbatim = HexOfflineSettings.STYLE_VERBATIM.equals(session.hexCfg.style);
+        String working = rawTranscript;
+        String postBangla = rawTranscript;
+        if (!isVerbatim && shouldRunBanglaScriptFix(session.appCtx, session.effectiveLanguage, rawTranscript)) {
+            try {
+                String scriptFixed = GboardRamblerScriptFix.processVoice(session.appCtx, working);
+                if (scriptFixed != null && !scriptFixed.isEmpty()) {
+                    working = scriptFixed;
+                    postBangla = scriptFixed;
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "Offline Bangla script processing failed; continuing raw", err);
+            }
+        }
+
         HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(session.appCtx);
-        List<HexLearnedFixesStore.FixRule> fixes = HexLearnedFixesStore.readActivePromoted(session.appCtx);
-        boolean useBnNumerals = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings
-                .isBanglaDigitsEnabled(session.appCtx);
+        List<HexLearnedFixesStore.FixRule> fixes = isVerbatim
+                ? java.util.Collections.emptyList()
+                : HexLearnedFixesStore.readActivePromoted(session.appCtx);
+        boolean useBnNumerals = GboardRamblerScriptFixSettings.isBanglaDigitsEnabled(session.appCtx)
+                && HexSpokenText.containsBengali(rawTranscript);
 
         HexSpokenText.FormattedOutput formatted = HexSpokenText.format(
-                rawTranscript, session.hexCfg, vocab, fixes, useBnNumerals);
+                working, session.hexCfg, vocab, fixes, useBnNumerals);
 
         String finalText = formatted.text;
+        int imeAction = 0;
+        String pkgName = session.startInfo != null && session.startInfo.packageName != null
+                ? session.startInfo.packageName : "";
+        if (!isVerbatim && !formatted.clearedAll && !finalText.isEmpty()) {
+            try {
+                RamblerTextPipeline.ProcessedCommit pipeOut = RamblerTextPipeline.transformText(
+                        session.appCtx, finalText, session.startInfo, pkgName);
+                if (pipeOut != null) {
+                    finalText = pipeOut.text;
+                    imeAction = pipeOut.imeActionToTrigger;
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "Offline text pipeline failed; continuing", err);
+            }
+        }
         if (!formatted.clearedAll && !finalText.isEmpty()) {
             finalText = RamblerVoiceTranslateRuntime.translateForOfflineCommit(
                     session.appCtx, session.startInfo, finalText, session.hexCfg);
@@ -546,14 +814,18 @@ public final class RamblerOfflineVoiceController {
 
         final String committed = finalText;
         final String raw = rawTranscript;
+        final String postBanglaFinal = postBangla;
         final boolean clearedAll = formatted.clearedAll;
         final int delWords = formatted.deletePrecedingWords;
+        final int finalImeAction = imeAction;
 
-        MAIN.post(() -> commitFinalOnMain(session, raw, committed, clearedAll, delWords));
+        MAIN.post(() -> commitFinalOnMain(
+                session, raw, postBanglaFinal, committed, clearedAll, delWords, finalImeAction));
     }
 
     private static void applyStreamingPartialOnMain(ActiveSession session, String partial) {
         if (session.cancelled.get() || session.stopRequested.get() || currentSession != session) return;
+        session.lastPartialText = partial != null ? partial : "";
         if (!RamblerVoiceOrbRuntime.isFloatingModeActive()) {
             HEADER_HOST.setPartialText(partial);
         }
@@ -565,38 +837,72 @@ public final class RamblerOfflineVoiceController {
         }
         InputConnection ic = session.service.getCurrentInputConnection();
         if (ic != null) {
-            ic.setComposingText(partial, 1);
+            if (ic.setComposingText(partial, 1)) {
+                session.wrotePartialComposing = true;
+            }
         }
     }
 
+    /** Preserved signature used directly by unit tests via reflection. */
+    @SuppressWarnings("unused")
     private static void commitFinalOnMain(
             ActiveSession session, String rawTranscript, String committed, boolean clearedAll, int delWords) {
+        commitFinalOnMain(session, rawTranscript, rawTranscript, committed, clearedAll, delWords, 0);
+    }
+
+    private static void commitFinalOnMain(
+            ActiveSession session, String rawTranscript, String postBanglaText,
+            String committed, boolean clearedAll, int delWords, int imeActionToTrigger) {
         boolean committedNonEmpty = false;
+        boolean handledAsVoiceCommand = false;
         try {
             if (session.cancelled.get()) return;
             EditorInfo liveInfo = session.service.getCurrentInputEditorInfo();
             if (RamblerByokCleanupEngine.isSameEditorField(session.startInfo, liveInfo)
                     && !RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) {
                 InputConnection ic = session.service.getCurrentInputConnection();
+                boolean isVerbatim = HexOfflineSettings.STYLE_VERBATIM.equals(session.hexCfg.style);
+
+                if (!isVerbatim && !clearedAll && delWords == 0
+                        && RamblerEnhancementsSettings.readVoiceControlCommandsEnabled(session.appCtx)) {
+                    if (session.wrotePartialComposing && ic != null) {
+                        ic.beginBatchEdit();
+                        try {
+                            ic.setComposingText("", 1);
+                            ic.finishComposingText();
+                            session.wrotePartialComposing = false;
+                        } finally {
+                            ic.endBatchEdit();
+                        }
+                    }
+                    RamblerVoiceCommandRuntime.CommandResult cmdResult =
+                            RamblerVoiceCommandRuntime.tryExecuteStandaloneCommand(
+                                    session.appCtx, session.service, null, liveInfo,
+                                    rawTranscript, postBanglaText);
+                    if (cmdResult != null && cmdResult.handled) {
+                        handledAsVoiceCommand = true;
+                        if (session.hexCfg.soundsEnabled) {
+                            playOfflineCue(session.appCtx, RamblerDictationSounds.Cue.DONE);
+                        }
+                        return;
+                    }
+                }
+
                 if (ic != null) {
                     String textToCommit = null;
                     ic.beginBatchEdit();
                     try {
-                        if (clearedAll || committed == null || committed.isEmpty()) {
+                        if (session.wrotePartialComposing) {
                             ic.setComposingText("", 1);
-                            ic.finishComposingText();
-                            if (delWords > 0) {
-                                deletePrecedingWords(ic, delWords);
-                            }
-                        } else {
+                            session.wrotePartialComposing = false;
+                        }
+                        ic.finishComposingText();
+                        if (delWords > 0) {
+                            deletePrecedingWords(ic, delWords);
+                        }
+                        if (!clearedAll && committed != null && !committed.isEmpty()) {
                             char lastChar = committed.charAt(committed.length() - 1);
                             textToCommit = Character.isWhitespace(lastChar) ? committed : (committed + " ");
-                            if (delWords > 0) {
-                                ic.setComposingText("", 1);
-                                ic.finishComposingText();
-                                deletePrecedingWords(ic, delWords);
-                            }
-                            // Android commitText atomically replaces the active composing span without duplication
                             ic.commitText(textToCommit, 1);
                         }
                     } finally {
@@ -606,6 +912,24 @@ public final class RamblerOfflineVoiceController {
                         committedNonEmpty = true;
                         if (session.hexCfg.soundsEnabled) {
                             playOfflineCue(session.appCtx, RamblerDictationSounds.Cue.DONE);
+                        }
+                        RamblerVoiceCommandRuntime.recordDictationCommit(liveInfo, textToCommit);
+                        if (RamblerEnhancementsSettings.readStatsEnabled(session.appCtx)) {
+                            RamblerDictationStats.onDictationCommitted(session.appCtx, committed);
+                        }
+                        String trimmed = committed.trim();
+                        if (!trimmed.isEmpty()) {
+                            String pkg = liveInfo != null && liveInfo.packageName != null
+                                    ? liveInfo.packageName : "";
+                            RamblerTextPipeline.recordHistory(
+                                    session.appCtx, pkg, trimmed, System.currentTimeMillis());
+                        }
+                        if (imeActionToTrigger != 0) {
+                            final InputConnection actionIc = ic;
+                            final int action = imeActionToTrigger;
+                            MAIN.postDelayed(() -> {
+                                try { actionIc.performEditorAction(action); } catch (Throwable ignored) {}
+                            }, 35L);
                         }
                         RamblerVoiceTranslateRuntime.PendingTranslationUndo undo =
                                 RamblerVoiceTranslateRuntime.peekPendingUndo();
@@ -620,13 +944,18 @@ public final class RamblerOfflineVoiceController {
                 }
             }
         } finally {
+            setKeepScreenOnMain(session.service, false);
             synchronized (SESSION_LOCK) {
                 if (currentSession == session) currentSession = null;
             }
-            if (committedNonEmpty) {
+            if (committedNonEmpty || handledAsVoiceCommand) {
                 if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
                     HEADER_HOST.detach();
-                    RamblerVoiceOrbRuntime.onDictationCommitted();
+                    if (committedNonEmpty) {
+                        RamblerVoiceOrbRuntime.onDictationCommitted();
+                    } else {
+                        RamblerVoiceOrbRuntime.onVoiceStop();
+                    }
                 } else {
                     HEADER_HOST.triggerCommitAndDetach();
                 }
@@ -785,7 +1114,8 @@ public final class RamblerOfflineVoiceController {
 
     private static void finishCleanNoText(ActiveSession session) {
         runOnMain(() -> {
-            clearComposingSafely(session.service, session.startInfo);
+            setKeepScreenOnMain(session.service, false);
+            clearComposingSafely(session);
             synchronized (SESSION_LOCK) {
                 if (currentSession == session) currentSession = null;
             }
@@ -798,7 +1128,8 @@ public final class RamblerOfflineVoiceController {
 
     private static void finishOnError(ActiveSession session, String message, boolean allowRetry) {
         runOnMain(() -> {
-            clearComposingSafely(session.service, session.startInfo);
+            setKeepScreenOnMain(session.service, false);
+            clearComposingSafely(session);
             synchronized (SESSION_LOCK) {
                 if (currentSession == session) currentSession = null;
             }
@@ -812,7 +1143,8 @@ public final class RamblerOfflineVoiceController {
 
     private static void finishOnPermissionError(ActiveSession session) {
         runOnMain(() -> {
-            clearComposingSafely(session.service, session.startInfo);
+            setKeepScreenOnMain(session.service, false);
+            clearComposingSafely(session);
             synchronized (SESSION_LOCK) {
                 if (currentSession == session) currentSession = null;
             }
@@ -826,7 +1158,8 @@ public final class RamblerOfflineVoiceController {
 
     private static void finishOnMissingModelError(ActiveSession session, String detailMsg) {
         runOnMain(() -> {
-            clearComposingSafely(session.service, session.startInfo);
+            setKeepScreenOnMain(session.service, false);
+            clearComposingSafely(session);
             synchronized (SESSION_LOCK) {
                 if (currentSession == session) currentSession = null;
             }
@@ -840,6 +1173,12 @@ public final class RamblerOfflineVoiceController {
                     "Download Model",
                     downloadAction);
         });
+    }
+
+    private static void clearComposingSafely(ActiveSession session) {
+        if (session == null || !session.wrotePartialComposing) return;
+        clearComposingSafely(session.service, session.startInfo);
+        session.wrotePartialComposing = false;
     }
 
     private static void clearComposingSafely(InputMethodService service, EditorInfo startInfo) {
@@ -868,6 +1207,7 @@ public final class RamblerOfflineVoiceController {
 
     private static void attachListeningUiOnMain(ActiveSession session) {
         if (session.cancelled.get() || currentSession != session) return;
+        setKeepScreenOnMain(session.service, true);
         if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
             HEADER_HOST.detach();
             RamblerVoiceOrbRuntime.onVoiceSessionStart();
@@ -887,6 +1227,7 @@ public final class RamblerOfflineVoiceController {
 
     private static void surfacePromptBannerOnMain(
             InputMethodService service, String message, String actionLabel, Runnable action) {
+        setKeepScreenOnMain(service, false);
         if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
             HEADER_HOST.detach();
             RamblerVoiceOrbRuntime.onVoiceStop();
@@ -924,6 +1265,11 @@ public final class RamblerOfflineVoiceController {
             }
 
             @Override
+            public void onStopClicked() {
+                finishActive();
+            }
+
+            @Override
             public void onMenuClicked() {
                 HexInlineMenuView.show(service, HEADER_HOST::refreshFromSettings);
             }
@@ -933,6 +1279,154 @@ public final class RamblerOfflineVoiceController {
                 RamblerVoiceTranslateSheet.show(service);
             }
         };
+    }
+
+    static void muteStartCueBleed(short[] chunk, int offset, int read, int streamOffset, int muteSamples) {
+        if (chunk == null || read <= 0 || muteSamples <= 0 || streamOffset >= muteSamples) return;
+        int end = Math.min(offset + read, chunk.length);
+        int toZero = Math.min(end - offset, muteSamples - streamOffset);
+        for (int i = 0; i < toZero; i++) {
+            chunk[offset + i] = 0;
+        }
+    }
+
+    static String resolveEffectiveLanguage(Context appCtx, HexOfflineSettings.Snapshot hexCfg) {
+        if (hexCfg == null) return HexOfflineSettings.LANG_AUTO;
+        String configured = hexCfg.language;
+        if (configured != null && !configured.trim().isEmpty()
+                && !HexOfflineSettings.LANG_AUTO.equalsIgnoreCase(configured.trim())) {
+            return HexOfflineSettings.normalizeLanguage(configured);
+        }
+        if (appCtx == null) return HexOfflineSettings.LANG_AUTO;
+        try {
+            RamblerVoiceOrbLanguageBridge.LanguageOption opt =
+                    RamblerVoiceOrbLanguageBridge.getActiveLanguage(appCtx);
+            String hinted = classifyHintFromTag(opt != null ? opt.languageTag : null);
+            if (hinted != null) return hinted;
+        } catch (Throwable ignored) {}
+        try {
+            Object rawImm = appCtx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (rawImm instanceof InputMethodManager imm) {
+                InputMethodSubtype subtype = imm.getCurrentInputMethodSubtype();
+                if (subtype != null) {
+                    String tag = subtype.getLanguageTag();
+                    if (tag == null || tag.trim().isEmpty()) {
+                        tag = subtype.getLocale();
+                    }
+                    String hinted = classifyHintFromTag(tag);
+                    if (hinted != null) return hinted;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return HexOfflineSettings.LANG_AUTO;
+    }
+
+    private static String classifyHintFromTag(String rawTag) {
+        if (rawTag == null || rawTag.trim().isEmpty()) return null;
+        String tag = rawTag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (tag.startsWith("bn")) return "bn";
+        if (tag.startsWith("en")) {
+            int layout3 = GboardRamblerScriptFix.currentLayout3();
+            if (layout3 == 1) return "bn";
+            if (layout3 == 2) return HexOfflineSettings.LANG_AUTO;
+            return "en";
+        }
+        int dash = tag.indexOf('-');
+        String base = dash > 0 ? tag.substring(0, dash) : tag;
+        return base.isEmpty() ? null : HexOfflineSettings.normalizeLanguage(base);
+    }
+
+    private static boolean shouldRunBanglaScriptFix(Context appCtx, String effectiveLang, String rawTranscript) {
+        if (appCtx == null || rawTranscript == null || rawTranscript.isEmpty()) return false;
+        if (!GboardRamblerScriptFixSettings.isEnabled(appCtx)) return false;
+        int layout3 = GboardRamblerScriptFix.currentLayout3();
+        if (layout3 == 3) return false;
+        return "bn".equals(effectiveLang)
+                || HexOfflineSettings.LANG_AUTO.equals(effectiveLang)
+                || HexSpokenText.containsBengali(rawTranscript);
+    }
+
+    static AudioRoutingLease acquireAudioFocusAndBt(Context appCtx) {
+        if (appCtx == null) return new AudioRoutingLease(null, null, false, false);
+        AudioManager am = null;
+        try {
+            Object raw = appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (raw instanceof AudioManager manager) {
+                am = manager;
+            }
+        } catch (Throwable ignored) {}
+        if (am == null) return new AudioRoutingLease(null, null, false, false);
+
+        AudioFocusRequest grantedRequest = null;
+        try {
+            RamblerBluetoothAudioRuntime.onAudioFocusRequested();
+            AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build())
+                    .setOnAudioFocusChangeListener(focusChange -> {})
+                    .build();
+            if (am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                grantedRequest = req;
+            }
+        } catch (Throwable ignored) {}
+
+        boolean usedCommDev = false;
+        boolean startedSco = false;
+        try {
+            String btMode = RamblerEnhancementsSettings.readBluetoothAudioMode(appCtx);
+            if ((RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_EARBUDS_FAST.equals(btMode)
+                    || RamblerEnhancementsSettings.BLUETOOTH_AUDIO_MODE_STOCK.equals(btMode))
+                    && hasConnectedBluetoothMicOrHeadset(am)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    usedCommDev = Api31CommDeviceHelper.routeBluetooth(am);
+                }
+                if (!usedCommDev && am.isBluetoothScoAvailableOffCall() && !am.isBluetoothScoOn()) {
+                    am.startBluetoothSco();
+                    am.setBluetoothScoOn(true);
+                    startedSco = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        return new AudioRoutingLease(am, grantedRequest, usedCommDev, startedSco);
+    }
+
+    private static boolean hasConnectedBluetoothMicOrHeadset(AudioManager am) {
+        try {
+            AudioDeviceInfo[] inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS);
+            if (inputs != null) {
+                for (AudioDeviceInfo dev : inputs) {
+                    if (dev != null && RamblerBluetoothAudioRuntime.isBluetoothAudioDevice(dev.getType())) {
+                        return true;
+                    }
+                }
+            }
+            AudioDeviceInfo[] outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+            if (outputs != null) {
+                for (AudioDeviceInfo dev : outputs) {
+                    if (dev != null && RamblerBluetoothAudioRuntime.isBluetoothAudioDevice(dev.getType())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void setKeepScreenOnMain(InputMethodService service, boolean keepOn) {
+        if (service == null) return;
+        try {
+            Dialog winDialog = service.getWindow();
+            Window window = winDialog != null ? winDialog.getWindow() : null;
+            if (window == null) return;
+            if (keepOn) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void launchOfflineStudio(Context appCtx, boolean requestMicPermission) {

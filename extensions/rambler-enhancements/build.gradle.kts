@@ -471,6 +471,7 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerDictationSounds;",
             "Ldev/abotmaker/ramblerenhancements/HexOfflineSettings;",
             "Ldev/abotmaker/ramblerenhancements/HexSpokenCleanup;",
+            "Ldev/abotmaker/ramblerenhancements/HexSpokenNumbers;",
             "Ldev/abotmaker/ramblerenhancements/HexSpokenText;",
             "Ldev/abotmaker/ramblerenhancements/HexVocabularyStore;",
             "Ldev/abotmaker/ramblerenhancements/HexLearnedFixesStore;",

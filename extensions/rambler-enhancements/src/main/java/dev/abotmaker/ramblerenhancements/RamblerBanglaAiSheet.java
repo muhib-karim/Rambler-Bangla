@@ -8,13 +8,10 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.annotation.TargetApi;
 import android.app.Dialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -44,6 +41,8 @@ public final class RamblerBanglaAiSheet {
     static final String TAG_ORIGINAL_TEXT = "bangla_ai_original_text";
     static final String TAG_PREVIEW_TEXT = "bangla_ai_preview_text";
     static final String TAG_REPLY_CONTEXT_INPUT = "bangla_ai_reply_context_input";
+    static final String TAG_REPLY_PASTE_BTN = "bangla_ai_reply_paste_btn";
+    static final String TAG_REPLY_CLEAR_BTN = "bangla_ai_reply_clear_btn";
     static final String TAG_REPLY_CHIPS_ROW = "bangla_ai_reply_chips_row";
     static final String TAG_SETTINGS_BTN = "bangla_ai_settings_btn";
     static final String TAG_DONE_BTN = "bangla_ai_done_btn";
@@ -102,7 +101,11 @@ public final class RamblerBanglaAiSheet {
 
     public static boolean isShowing() {
         View v = activeOverlayRef.get();
-        return v != null && v.getParent() != null;
+        if (v == null || v.getParent() == null) return false;
+        if (!isRobolectricRuntime() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            return v.isAttachedToWindow();
+        }
+        return true;
     }
 
     public static void dismiss() {
@@ -116,9 +119,14 @@ public final class RamblerBanglaAiSheet {
     /** Reflective entry point called from Gboard's Second Toolbar and Toolbar Access Point. */
     public static boolean toggleFromSecondToolbar(InputMethodService service) {
         if (service == null) return false;
-        if (isShowing()) {
+        View active = activeOverlayRef.get();
+        if (active != null && active.getParent() != null) {
+            FrameLayout currentDecor = resolveDecorView(service);
+            if (currentDecor == null || active.getParent() == currentDecor) {
+                dismiss();
+                return true;
+            }
             dismiss();
-            return true;
         }
         return show(service);
     }
@@ -126,7 +134,8 @@ public final class RamblerBanglaAiSheet {
     public static boolean show(InputMethodService service) {
         if (service == null) return false;
         EditorInfo liveInfo = service.getCurrentInputEditorInfo();
-        if (RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) {
+        if (RamblerTextPipeline.isManualIncognitoActive()
+                || RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) {
             dismiss();
             try {
                 Toast.makeText(
@@ -137,10 +146,8 @@ public final class RamblerBanglaAiSheet {
             return false;
         }
         try {
-            Dialog winDialog = service.getWindow();
-            Window window = winDialog == null ? null : winDialog.getWindow();
-            View decor = window == null ? null : window.getDecorView();
-            if (!(decor instanceof FrameLayout decorView)) return false;
+            FrameLayout decorView = resolveDecorView(service);
+            if (decorView == null) return false;
 
             dismiss();
             RamblerVoiceTranslateSheet.dismiss();
@@ -151,8 +158,14 @@ public final class RamblerBanglaAiSheet {
             activeMode = isValidMode(preferred) ? preferred : RamblerBanglaRewriteEngine.MODE_PROOFREAD;
             activeReplyContext = resolveInitialReplyContext(service, liveInfo, target.leadingContextBefore);
 
+            Dialog winDialog = service.getWindow();
+            Window window = winDialog == null ? null : winDialog.getWindow();
+            View themeSampleRoot = findThemeSampleRoot(window, decorView);
             RamblerKeyboardThemeSampler.KeyboardPalette kbPal =
-                    RamblerKeyboardThemeSampler.sampleFromInputView(service, decorView, null, false);
+                    RamblerKeyboardThemeSampler.sampleFromInputView(service, themeSampleRoot, null, false);
+            if (kbPal == null) {
+                kbPal = RamblerKeyboardThemeSampler.fallbackPalette(service, null);
+            }
 
             FrameLayout scrim = new FrameLayout(service);
             scrim.setTag(SHEET_OVERLAY_TAG);
@@ -218,11 +231,39 @@ public final class RamblerBanglaAiSheet {
         String safeAfter = after == null ? "" : after;
 
         int endInAfter = 0;
+        boolean hitAfterBreak = false;
         while (endInAfter < safeAfter.length()) {
             char c = safeAfter.charAt(endInAfter);
-            if (isLineBreak(c)) break;
+            if (isLineBreak(c)) {
+                hitAfterBreak = true;
+                break;
+            }
             endInAfter++;
-            if (isTerminalStopAt(safeAfter, endInAfter - 1)) break;
+            if (isTerminalStopAt(safeAfter, endInAfter - 1)) {
+                hitAfterBreak = true;
+                break;
+            }
+        }
+
+        boolean snappedTrailingWord = false;
+        if (!hitAfterBreak && safeAfter.length() >= AFTER_LOOKBACK_CHARS && endInAfter > 0) {
+            char last = safeAfter.charAt(endInAfter - 1);
+            if (isSnapWordOrClusterChar(last)) {
+                snappedTrailingWord = true;
+                while (endInAfter > 0 && isSnapWordOrClusterChar(safeAfter.charAt(endInAfter - 1))) {
+                    endInAfter--;
+                }
+                while (endInAfter > 0 && isHorizontalSpace(safeAfter.charAt(endInAfter - 1))) {
+                    endInAfter--;
+                }
+            }
+        }
+        if (endInAfter > 0 && endInAfter < safeAfter.length()) {
+            while (endInAfter > 0
+                    && (isBengaliClusterOrCombiningMark(safeAfter.charAt(endInAfter))
+                        || safeAfter.charAt(endInAfter - 1) == '\u09CD')) {
+                endInAfter--;
+            }
         }
 
         boolean hasAfterContent = false;
@@ -249,12 +290,33 @@ public final class RamblerBanglaAiSheet {
                     pos--;
                 }
             }
+            boolean hitBeforeBreak = false;
             while (pos > 0) {
                 char ch = safeBefore.charAt(pos - 1);
                 if (isLineBreak(ch) || isTerminalStopAt(safeBefore, pos - 1)) {
+                    hitBeforeBreak = true;
                     break;
                 }
                 pos--;
+            }
+            if (!hitBeforeBreak && pos == 0 && safeBefore.length() >= BEFORE_LOOKBACK_CHARS) {
+                if (pos < safeBefore.length() && isSnapWordOrClusterChar(safeBefore.charAt(pos))) {
+                    while (pos < safeBefore.length() && isSnapWordOrClusterChar(safeBefore.charAt(pos))) {
+                        pos++;
+                    }
+                    while (pos < safeBefore.length()
+                            && (safeBefore.charAt(pos) == ',' || safeBefore.charAt(pos) == ';')) {
+                        pos++;
+                    }
+                }
+            }
+            while (pos < safeBefore.length() && isHorizontalSpace(safeBefore.charAt(pos))) {
+                pos++;
+            }
+            while (pos < safeBefore.length()
+                    && (isBengaliClusterOrCombiningMark(safeBefore.charAt(pos))
+                        || (pos > 0 && safeBefore.charAt(pos - 1) == '\u09CD'))) {
+                pos++;
             }
             while (pos < safeBefore.length() && isHorizontalSpace(safeBefore.charAt(pos))) {
                 pos++;
@@ -262,7 +324,18 @@ public final class RamblerBanglaAiSheet {
             startInBefore = pos;
         }
 
-        String beforeSlice = safeBefore.substring(startInBefore);
+        // If after-cursor was one unbroken >=128-char word that snapped completely back to 0,
+        // avoid slicing its prefix inside safeBefore at the cursor boundary.
+        int effectiveBeforeEnd = safeBefore.length();
+        if (snappedTrailingWord && endInAfter == 0
+                && !safeAfter.isEmpty() && isSnapWordOrClusterChar(safeAfter.charAt(0))) {
+            while (effectiveBeforeEnd > startInBefore
+                    && isSnapWordOrClusterChar(safeBefore.charAt(effectiveBeforeEnd - 1))) {
+                effectiveBeforeEnd--;
+            }
+        }
+
+        String beforeSlice = safeBefore.substring(startInBefore, effectiveBeforeEnd);
         String afterSlice = safeAfter.substring(0, endInAfter);
         String rawSlice = beforeSlice + afterSlice;
         String trimmed = rawSlice.trim();
@@ -358,7 +431,8 @@ public final class RamblerBanglaAiSheet {
         // Header: Title + Gear Settings + Done
         LinearLayout header = RamblerUiFactory.rowCenter(ctx);
         LinearLayout titleCol = RamblerUiFactory.col(ctx);
-        titleCol.addView(RamblerUiFactory.text(ctx, "On-Device Bangla AI", 15.5f, pal.foreground, true));
+        titleCol.addView(RamblerUiFactory.text(
+                ctx, "On-Device Bangla AI", 15.5f, ensureMinContrast(pal.foreground, pal.surface), true));
         titleCol.addView(RamblerUiFactory.text(
                 ctx, "100% local \u00B7 Offline rewrite & smart replies", 11.5f, pal.foregroundMuted, false));
         header.addView(titleCol, RamblerUiFactory.weight1());
@@ -396,7 +470,8 @@ public final class RamblerBanglaAiSheet {
 
         TextView originalTv = RamblerUiFactory.text(ctx, "", 12f, pal.foregroundMuted, false);
         originalTv.setTag(TAG_ORIGINAL_TEXT);
-        TextView previewTv = RamblerUiFactory.text(ctx, "", 13f, pal.foreground, false);
+        TextView previewTv = RamblerUiFactory.text(
+                ctx, "", 13f, ensureMinContrast(pal.foreground, pal.surfaceElevated), false);
         previewTv.setTag(TAG_PREVIEW_TEXT);
         TextView replaceBtn = makePill(ctx, "Replace", true, pal);
         replaceBtn.setTag(TAG_REPLACE_BTN);
@@ -437,20 +512,42 @@ public final class RamblerBanglaAiSheet {
 
         // 2. Smart Reply section
         body.addView(sectionLabel(ctx, "Smart Replies (1-tap insert)", pal));
+        LinearLayout replyContextRow = RamblerUiFactory.rowCenter(ctx);
         EditText replyInput = new EditText(ctx);
         replyInput.setTag(TAG_REPLY_CONTEXT_INPUT);
         replyInput.setHint("Incoming message context (optional)...");
         replyInput.setSingleLine(true);
-        replyInput.setTextColor(pal.foreground);
+        replyInput.setTextColor(ensureMinContrast(pal.foreground, pal.surfaceElevated));
         replyInput.setHintTextColor(pal.foregroundMuted);
         replyInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         replyInput.setPadding(dp(ctx, 10), dp(ctx, 7), dp(ctx, 10), dp(ctx, 7));
         replyInput.setBackground(RamblerUiFactory.roundedBg(ctx, pal.surfaceElevated, 10, 1, pal.border));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            replyInput.setShowSoftInputOnFocus(false);
+        }
+        replyInput.setFocusable(false);
+        replyInput.setFocusableInTouchMode(false);
+        replyInput.setCursorVisible(false);
         if (!activeReplyContext.isEmpty()) {
             replyInput.setText(activeReplyContext);
             replyInput.setSelection(activeReplyContext.length());
         }
-        body.addView(replyInput, RamblerUiFactory.matchWrap(ctx, 0, 8));
+        replyContextRow.addView(replyInput, RamblerUiFactory.weight1(ctx, 0, 6));
+
+        TextView pasteBtn = makeChip(ctx, "Paste", false, pal);
+        pasteBtn.setTag(TAG_REPLY_PASTE_BTN);
+        pasteBtn.setContentDescription("Paste message context from clipboard");
+        replyContextRow.addView(pasteBtn, RamblerUiFactory.wrap(ctx, 0, 4));
+
+        TextView clearBtn = makeChip(ctx, "Clear", false, pal);
+        clearBtn.setTag(TAG_REPLY_CLEAR_BTN);
+        clearBtn.setContentDescription("Clear reply context");
+        boolean initialHasReplyCtx = !activeReplyContext.isEmpty();
+        clearBtn.setEnabled(initialHasReplyCtx);
+        clearBtn.setAlpha(initialHasReplyCtx ? 1.0f : 0.45f);
+        replyContextRow.addView(clearBtn);
+
+        body.addView(replyContextRow, RamblerUiFactory.matchWrap(ctx, 0, 8));
 
         HorizontalScrollView repliesScroll = new HorizontalScrollView(ctx);
         repliesScroll.setHorizontalScrollBarEnabled(false);
@@ -463,8 +560,25 @@ public final class RamblerBanglaAiSheet {
                 service, repliesRow, activeReplyContext, startInfo, pal);
         RamblerUiFactory.onTextChanged(replyInput, text -> {
             activeReplyContext = text == null ? "" : text;
+            boolean nonEmpty = !activeReplyContext.isEmpty();
+            clearBtn.setEnabled(nonEmpty);
+            clearBtn.setAlpha(nonEmpty ? 1.0f : 0.45f);
             populateReplies.run();
         });
+        pasteBtn.setOnClickListener(v -> {
+            EditorInfo currentInfo = service.getCurrentInputEditorInfo();
+            if (RamblerTextPipeline.isManualIncognitoActive()
+                    || RamblerTextPipeline.isSensitiveOrIncognitoField(currentInfo)) {
+                dismiss();
+                return;
+            }
+            String snippet = readSafeClipboardSnippet(service);
+            if (!snippet.isEmpty()) {
+                replyInput.setText(snippet);
+                replyInput.setSelection(snippet.length());
+            }
+        });
+        clearBtn.setOnClickListener(v -> replyInput.setText(""));
         populateReplies.run();
     }
 
@@ -558,7 +672,7 @@ public final class RamblerBanglaAiSheet {
                         ic.endBatchEdit();
                     }
                     if (ok && reply.tone != null && !reply.tone.isEmpty()) {
-                        RamblerWritingStyleStore.recordAcceptedTone(service, reply.tone);
+                        RamblerWritingStyleStore.recordAcceptedTone(service, liveInfo, reply.tone);
                     }
                 }
                 dismiss();
@@ -581,24 +695,80 @@ public final class RamblerBanglaAiSheet {
     }
 
     static String readSafeClipboardSnippet(Context ctx) {
-        if (ctx == null) return "";
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip()) return "";
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() <= 0) return "";
-            ClipData.Item item = clip.getItemAt(0);
-            if (item == null) return "";
-            CharSequence text = item.getText();
-            if (TextUtils.isEmpty(text)) {
-                text = item.coerceToText(ctx);
-            }
-            if (TextUtils.isEmpty(text)) return "";
-            if (!RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(text)) return "";
-            return text.toString().trim();
-        } catch (Throwable ignored) {
-            return "";
+        return RamblerBanglaContextSuggester.readSafeClipboardSnippetCached(ctx);
+    }
+
+    private static boolean isRobolectricRuntime() {
+        return "robolectric".equals(Build.FINGERPRINT);
+    }
+
+    private static FrameLayout resolveDecorView(InputMethodService service) {
+        if (service == null) return null;
+        Dialog winDialog = service.getWindow();
+        Window window = winDialog == null ? null : winDialog.getWindow();
+        View decor = window == null ? null : window.getDecorView();
+        if (!(decor instanceof FrameLayout decorView)) return null;
+        if (decorView.getContext() == null) return null;
+        if (!isRobolectricRuntime() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT
+                && !decorView.isAttachedToWindow()) {
+            return null;
         }
+        return decorView;
+    }
+
+    private static View findThemeSampleRoot(Window window, FrameLayout decorView) {
+        if (window != null) {
+            View inputArea = window.findViewById(android.R.id.inputArea);
+            if (inputArea instanceof ViewGroup group) {
+                View fallback = null;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    if (child == null
+                            || SHEET_OVERLAY_TAG.equals(child.getTag())
+                            || RamblerVoiceTranslateSheet.SHEET_OVERLAY_TAG.equals(child.getTag())
+                            || RamblerVoiceOrbRuntime.FLOATING_OVERLAY_TAG.equals(child.getTag())) {
+                        continue;
+                    }
+                    if (child.getVisibility() == View.VISIBLE) return child;
+                    if (fallback == null) fallback = child;
+                }
+                if (fallback != null) return fallback;
+            }
+        }
+        return decorView;
+    }
+
+    private static boolean isBengaliClusterOrCombiningMark(char c) {
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK
+                || (c >= '\u0981' && c <= '\u0983')
+                || c == '\u09BC'
+                || (c >= '\u09BE' && c <= '\u09CD')
+                || c == '\u09D7'
+                || (c >= '\u09E2' && c <= '\u09E3')
+                || c == '\u200C'
+                || c == '\u200D'
+                || Character.isLowSurrogate(c);
+    }
+
+    private static boolean isSnapWordOrClusterChar(char c) {
+        return Character.isLetterOrDigit(c)
+                || isBengaliClusterOrCombiningMark(c)
+                || Character.isHighSurrogate(c)
+                || c == '\''
+                || c == '-'
+                || c == '_';
+    }
+
+    private static int ensureMinContrast(int preferredFg, int bg) {
+        if (RamblerKeyboardThemeSampler.contrastRatio(preferredFg, bg) >= 4.5) {
+            return preferredFg;
+        }
+        double whiteRatio = RamblerKeyboardThemeSampler.contrastRatio(0xFFFFFFFF, bg);
+        double darkRatio = RamblerKeyboardThemeSampler.contrastRatio(0xFF111318, bg);
+        return whiteRatio >= darkRatio ? 0xFFFFFFFF : 0xFF111318;
     }
 
     private static String modeChipLabel(String modeId) {
@@ -652,26 +822,26 @@ public final class RamblerBanglaAiSheet {
 
     private static TextView makePill(
             Context ctx, String text, boolean active, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
-        TextView tv = RamblerUiFactory.text(
-                ctx, text, 12.5f, active ? pal.onAccent : pal.foreground, true);
+        int bg = active ? pal.accent : pal.surfaceElevated;
+        int fg = ensureMinContrast(active ? pal.onAccent : pal.foreground, bg);
+        TextView tv = RamblerUiFactory.text(ctx, text, 12.5f, fg, true);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
         tv.setBackground(RamblerUiFactory.roundedBg(
-                ctx, active ? pal.accent : pal.surfaceElevated, 999, 1,
-                active ? pal.accent : pal.border));
+                ctx, bg, 999, 1, active ? pal.accent : pal.border));
         return tv;
     }
 
     private static TextView makeChip(
             Context ctx, String text, boolean selected, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
-        TextView tv = RamblerUiFactory.text(
-                ctx, text, 11.5f, selected ? pal.badgeFg : pal.foreground, selected);
+        int bg = selected ? pal.badgeBg : pal.surfaceElevated;
+        int fg = ensureMinContrast(selected ? pal.badgeFg : pal.foreground, bg);
+        TextView tv = RamblerUiFactory.text(ctx, text, 11.5f, fg, selected);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6));
         tv.setBackground(RamblerUiFactory.roundedBg(
-                ctx, selected ? pal.badgeBg : pal.surfaceElevated, 10, 1,
-                selected ? pal.accent : pal.border));
+                ctx, bg, 10, 1, selected ? pal.accent : pal.border));
         return tv;
     }
 

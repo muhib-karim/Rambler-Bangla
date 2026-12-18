@@ -14,6 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -76,8 +77,8 @@ public final class HexLearnedFixesStore {
             Context ctx, EditorInfo editorInfo, String heard, String meant, long nowMs) {
         if (ctx == null || !HexOfflineSettings.snapshot(ctx).learnFromFixes) return null;
         if (RamblerTextPipeline.isSensitiveOrIncognitoField(editorInfo)) return null;
-        String h = heard == null ? "" : heard.trim();
-        String m = meant == null ? "" : meant.trim();
+        String h = normalizeToken(heard);
+        String m = normalizeToken(meant);
         if (h.isEmpty() || m.isEmpty() || h.equals(m)) return null;
         if (h.length() > 64 || m.length() > 64 || h.contains(" ") || m.contains(" ")) return null;
 
@@ -142,6 +143,25 @@ public final class HexLearnedFixesStore {
         return p != null && p.edit().putString(PREF_KEY_RULES_JSON, "[]").commit();
     }
 
+    static boolean replaceAll(Context ctx, List<FixRule> rules) {
+        LinkedHashMap<String, FixRule> map = new LinkedHashMap<>();
+        if (rules != null) {
+            for (FixRule r : rules) {
+                if (r == null) continue;
+                String h = normalizeToken(r.heard);
+                String m = normalizeToken(r.meant);
+                if (h.isEmpty() || m.isEmpty() || h.equals(m)) continue;
+                if (h.length() > 64 || m.length() > 64 || h.contains(" ") || m.contains(" ")) continue;
+                String id = buildId(h, m);
+                map.put(id, new FixRule(
+                        id, h, m, Math.max(1, r.count), Math.max(0, r.contradictions),
+                        r.promoted, r.enabled, r.updatedMs));
+                if (map.size() >= MAX_RULES) break;
+            }
+        }
+        return saveMap(ctx, map);
+    }
+
     private static Map<String, FixRule> readMap(Context ctx) {
         LinkedHashMap<String, FixRule> map = new LinkedHashMap<>();
         for (FixRule r : readAll(ctx)) map.put(r.id, r);
@@ -184,10 +204,10 @@ public final class HexLearnedFixesStore {
             for (int i = 0; i < arr.length() && out.size() < MAX_RULES; i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                String heard = o.optString("heard", "").trim();
-                String meant = o.optString("meant", "").trim();
+                String heard = normalizeToken(o.optString("heard", ""));
+                String meant = normalizeToken(o.optString("meant", ""));
                 if (heard.isEmpty() || meant.isEmpty()) continue;
-                String id = o.optString("id", buildId(heard, meant));
+                String id = buildId(heard, meant);
                 out.add(new FixRule(
                         id, heard, meant,
                         o.optInt("count", 1),
@@ -201,6 +221,12 @@ public final class HexLearnedFixesStore {
     }
 
     public static String buildId(String heard, String meant) {
-        return heard.trim().toLowerCase(Locale.ROOT) + "\u2192" + meant.trim();
+        return normalizeToken(heard).toLowerCase(Locale.ROOT) + "\u2192" + normalizeToken(meant);
+    }
+
+    private static String normalizeToken(String raw) {
+        if (raw == null) return "";
+        String t = raw.trim();
+        return t.isEmpty() ? "" : Normalizer.normalize(t, Normalizer.Form.NFC);
     }
 }

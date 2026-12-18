@@ -6,19 +6,25 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
+import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Outline;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -37,11 +43,14 @@ import java.util.List;
  */
 public final class RamblerOfflineHeaderBarHost {
     public static final String OVERLAY_TAG = "rambler_offline_header_bar_overlay";
+    static final String STATUS_PILL_TAG = "rambler_offline_status_pill";
+    static final long COMMIT_SWEEP_DETACH_DELAY_MS = 280L;
 
     public interface Listener {
         void onCancelClicked();
         void onMenuClicked();
         void onTranslateChipClicked();
+        default void onStopClicked() {}
     }
 
     private static final class HiddenChildState {
@@ -74,9 +83,15 @@ public final class RamblerOfflineHeaderBarHost {
     private LinearLayout overlayRow;
     private TextView cancelBtn;
     private TextView statusView;
+    private View spacerView;
     private TextView translateChip;
+    private TextView stopBtn;
     private TextView actionBtn;
     private RamblerKeyboardThemeSampler.KeyboardPalette palette;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingCommitDetachRunnable;
+    private int attachGeneration;
 
     private Listener listener;
     private boolean attached;
@@ -181,13 +196,43 @@ public final class RamblerOfflineHeaderBarHost {
     public void triggerCommitAndDetach() {
         RamblerWaveformRuntime.onDictationCommitted();
         RamblerLegacyWaveformDrawable drawable = this.waveformDrawable;
-        if (drawable != null) {
-            drawable.markSessionStopped();
+        View hostView = hostViewRef.get();
+        boolean canAnimateSweep = attached && !bannerMode && drawable != null
+                && hostView != null && hostView.isAttachedToWindow()
+                && !RamblerWaveformRuntime.isReduceMotionForDrawable(drawable)
+                && ValueAnimator.areAnimatorsEnabled();
+        if (!canAnimateSweep) {
+            if (drawable != null) {
+                drawable.markSessionStopped();
+            }
+            detach();
+            return;
         }
-        detach();
+        cancelPendingCommitDetach();
+        final int expectedGen = ++attachGeneration;
+        if (overlayRow != null) {
+            overlayRow.setAlpha(0.75f);
+        }
+        if (stopBtn != null) {
+            stopBtn.setEnabled(false);
+        }
+        if (cancelBtn != null) {
+            cancelBtn.setEnabled(false);
+        }
+        hostView.invalidate();
+        Runnable detachTask = () -> {
+            pendingCommitDetachRunnable = null;
+            if (attachGeneration == expectedGen) {
+                detach();
+            }
+        };
+        pendingCommitDetachRunnable = detachTask;
+        mainHandler.postDelayed(detachTask, COMMIT_SWEEP_DETACH_DELAY_MS);
     }
 
     public void detach() {
+        attachGeneration++;
+        cancelPendingCommitDetach();
         attached = false;
         bannerMode = false;
         processingMode = false;
@@ -235,9 +280,19 @@ public final class RamblerOfflineHeaderBarHost {
         overlayRow = null;
         cancelBtn = null;
         statusView = null;
+        spacerView = null;
         translateChip = null;
+        stopBtn = null;
         actionBtn = null;
         fallbackMode = false;
+    }
+
+    private void cancelPendingCommitDetach() {
+        Runnable existing = this.pendingCommitDetachRunnable;
+        this.pendingCommitDetachRunnable = null;
+        if (existing != null) {
+            mainHandler.removeCallbacks(existing);
+        }
     }
 
     private boolean attachInternal(InputMethodService service, Listener listener, boolean withWaveform) {
@@ -539,6 +594,7 @@ public final class RamblerOfflineHeaderBarHost {
         overlayRow.addView(cancelBtn, cancelLp);
 
         statusView = new TextView(ctx);
+        statusView.setTag(STATUS_PILL_TAG);
         statusView.setSingleLine(true);
         statusView.setMaxLines(1);
         statusView.setEllipsize(TextUtils.TruncateAt.END);
@@ -560,6 +616,13 @@ public final class RamblerOfflineHeaderBarHost {
         statusLp.setMarginStart(dp(ctx, 2));
         statusLp.setMarginEnd(dp(ctx, 4));
         overlayRow.addView(statusView, statusLp);
+
+        spacerView = new View(ctx);
+        spacerView.setClickable(false);
+        spacerView.setFocusable(false);
+        spacerView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(0, 1, 1f);
+        overlayRow.addView(spacerView, spacerLp);
 
         translateChip = new TextView(ctx);
         translateChip.setSingleLine(true);
@@ -589,6 +652,27 @@ public final class RamblerOfflineHeaderBarHost {
         chipLp.gravity = Gravity.CENTER_VERTICAL;
         chipLp.setMarginEnd(dp(ctx, 4));
         overlayRow.addView(translateChip, chipLp);
+
+        stopBtn = new TextView(ctx);
+        stopBtn.setText("\u2713");
+        stopBtn.setContentDescription("Finish offline dictation");
+        stopBtn.setGravity(Gravity.CENTER);
+        stopBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        stopBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        stopBtn.setMinWidth(minTouch);
+        stopBtn.setMinimumWidth(minTouch);
+        stopBtn.setMinHeight(minTouch);
+        stopBtn.setMinimumHeight(minTouch);
+        stopBtn.setClickable(true);
+        stopBtn.setFocusable(true);
+        stopBtn.setOnClickListener(v -> {
+            Listener current = this.listener;
+            if (current != null) current.onStopClicked();
+        });
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stopLp.gravity = Gravity.CENTER_VERTICAL;
+        overlayRow.addView(stopBtn, stopLp);
 
         actionBtn = new TextView(ctx);
         actionBtn.setSingleLine(true);
@@ -621,13 +705,20 @@ public final class RamblerOfflineHeaderBarHost {
         Context ctx = overlayRow.getContext();
 
         if (statusView != null) {
+            statusView.setVisibility(View.VISIBLE);
             statusView.setEllipsize(TextUtils.TruncateAt.END);
             statusView.setText(message != null && !message.trim().isEmpty()
                     ? message.trim() : "Offline dictation unavailable");
             statusView.setClickable(false);
         }
+        if (spacerView != null) {
+            spacerView.setVisibility(View.GONE);
+        }
         if (translateChip != null) {
             translateChip.setVisibility(View.GONE);
+        }
+        if (stopBtn != null) {
+            stopBtn.setVisibility(View.GONE);
         }
         if (actionBtn != null) {
             if (actionLabel != null && !actionLabel.trim().isEmpty() && actionRunnable != null) {
@@ -645,34 +736,63 @@ public final class RamblerOfflineHeaderBarHost {
         if (fallbackMode && waveformDrawable == null) {
             overlayRow.setBackground(RamblerUiFactory.roundedBg(
                     ctx, palette.surface, 16, 1, palette.border));
-        } else if (!fallbackMode && bannerMode) {
+            applyRoundedClip(overlayRow, dp(ctx, 16));
+        } else if (fallbackMode) {
+            applyRoundedClip(overlayRow, dp(ctx, 16));
+        } else if (bannerMode) {
             overlayRow.setBackground(RamblerUiFactory.roundedBg(
                     ctx, palette.surface, 14, 1, palette.border));
-        } else if (!fallbackMode) {
+            applyRoundedClip(overlayRow, dp(ctx, 14));
+        } else {
             overlayRow.setBackground(null);
+            clearRoundedClip(overlayRow);
         }
+
+        HexOfflineSettings.Snapshot hexCfg = HexOfflineSettings.snapshot(ctx);
+        boolean hideStatusForVoiceOnly = !bannerMode && hexCfg.voiceOnlyBar;
 
         if (cancelBtn != null) {
             cancelBtn.setTextColor(palette.foreground);
             int pillBg = RamblerWaveformPrimitives.withAlpha(palette.surfaceElevated, 0xD8);
             int inset = dp(ctx, 8);
-            cancelBtn.setBackground(new android.graphics.drawable.InsetDrawable(
+            cancelBtn.setBackground(new InsetDrawable(
                     RamblerUiFactory.roundedBg(ctx, pillBg, 999, 1, palette.border),
                     inset, inset, inset, inset));
         }
+        if (stopBtn != null) {
+            stopBtn.setVisibility(bannerMode ? View.GONE : View.VISIBLE);
+            stopBtn.setTextColor(palette.onAccent);
+            int inset = dp(ctx, 8);
+            stopBtn.setBackground(new InsetDrawable(
+                    RamblerUiFactory.roundedBg(ctx, palette.accent, 999, 0, palette.accent),
+                    inset, inset, inset, inset));
+        }
         if (statusView != null) {
-            statusView.setTextColor(palette.foreground);
-            if (!bannerMode) {
-                int scrimBg = RamblerWaveformPrimitives.withAlpha(palette.surface, 0xB8);
-                statusView.setBackground(RamblerUiFactory.roundedBg(ctx, scrimBg, 999));
-            } else {
+            if (hideStatusForVoiceOnly) {
+                statusView.setVisibility(View.GONE);
                 statusView.setBackground(null);
+                clearRoundedClip(statusView);
+            } else {
+                statusView.setVisibility(View.VISIBLE);
+                statusView.setTextColor(palette.foreground);
+                if (!bannerMode) {
+                    int scrimBg = RamblerWaveformPrimitives.withAlpha(palette.surface, 0xB8);
+                    statusView.setBackground(RamblerUiFactory.roundedBg(ctx, scrimBg, 999));
+                    applyRoundedClip(statusView, dp(ctx, 999));
+                } else {
+                    statusView.setBackground(null);
+                    clearRoundedClip(statusView);
+                }
             }
+        }
+        if (spacerView != null) {
+            spacerView.setVisibility(hideStatusForVoiceOnly ? View.VISIBLE : View.GONE);
         }
         if (actionBtn != null) {
             actionBtn.setTextColor(palette.onAccent);
             actionBtn.setBackground(RamblerUiFactory.roundedBg(
                     ctx, palette.accent, 999, 0, palette.accent));
+            applyRoundedClip(actionBtn, dp(ctx, 999));
         }
         refreshTranslateBadge(ctx);
     }
@@ -681,12 +801,14 @@ public final class RamblerOfflineHeaderBarHost {
         if (translateChip == null || palette == null) return;
         if (bannerMode) {
             translateChip.setVisibility(View.GONE);
+            clearRoundedClip(translateChip);
             return;
         }
         HexOfflineSettings.Snapshot hexCfg = HexOfflineSettings.snapshot(ctx);
         RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(ctx);
         if (hexCfg.voiceOnlyBar && !tCfg.enabled) {
             translateChip.setVisibility(View.GONE);
+            clearRoundedClip(translateChip);
             return;
         }
         translateChip.setVisibility(View.VISIBLE);
@@ -697,6 +819,23 @@ public final class RamblerOfflineHeaderBarHost {
                 : RamblerWaveformPrimitives.withAlpha(palette.surfaceElevated, 0xE6);
         int border = tCfg.enabled ? palette.accent : palette.border;
         translateChip.setBackground(RamblerUiFactory.roundedBg(ctx, bg, 999, 1, border));
+        applyRoundedClip(translateChip, dp(ctx, 999));
+    }
+
+    private static void applyRoundedClip(View view, int radiusPx) {
+        if (view == null) return;
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Math.max(0, radiusPx));
+            }
+        });
+        view.setClipToOutline(true);
+    }
+
+    private static void clearRoundedClip(View view) {
+        if (view == null) return;
+        view.setClipToOutline(false);
     }
 
     private static ViewGroup findHeaderHolder(Context ctx, ViewGroup root) {
@@ -765,36 +904,49 @@ public final class RamblerOfflineHeaderBarHost {
         return h > dp(ctx, 24) ? h : dp(ctx, 48);
     }
 
-    private static int[] computeHeaderHorizontalInsets(
+    static int[] computeHeaderHorizontalInsets(
             Context ctx, ViewGroup headerHolder, View leftSlot, View rightSlot) {
         int holderW = headerHolder.getWidth();
         if (holderW <= 0) holderW = headerHolder.getMeasuredWidth();
         int maxEdge = holderW > 0 ? Math.max(dp(ctx, 40), holderW / 3) : dp(ctx, 64);
         int defaultEdge = dp(ctx, 48);
         int pad = dp(ctx, 4);
+        boolean isRtl = headerHolder.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
         int leftInset = pad;
-        if (leftSlot != null && leftSlot.getVisibility() == View.VISIBLE) {
-            if (holderW > 0 && leftSlot.getWidth() > 0) {
-                int relRight = computeLeftInAncestor(leftSlot, headerHolder) + leftSlot.getWidth();
-                leftInset = Math.max(pad, Math.min(relRight + pad, maxEdge));
-            } else {
-                leftInset = defaultEdge;
-            }
-        }
-
         int rightInset = pad;
-        if (rightSlot != null && rightSlot.getVisibility() == View.VISIBLE) {
-            if (holderW > 0 && rightSlot.getWidth() > 0) {
-                int relLeft = computeLeftInAncestor(rightSlot, headerHolder);
-                int trail = holderW - relLeft;
-                rightInset = Math.max(pad, Math.min(trail + pad, maxEdge));
+        View[] slots = {leftSlot, rightSlot};
+        for (int i = 0; i < slots.length; i++) {
+            View slot = slots[i];
+            if (slot == null || slot.getVisibility() != View.VISIBLE) continue;
+            if (holderW > 0 && slot.getWidth() > 0) {
+                int slotLeft = computeLeftInAncestor(slot, headerHolder);
+                int slotRight = slotLeft + slot.getWidth();
+                int slotCenter = (slotLeft + slotRight) / 2;
+                if (slotCenter <= holderW / 2) {
+                    leftInset = Math.max(leftInset, Math.min(slotRight + pad, maxEdge));
+                } else {
+                    int trail = holderW - slotLeft;
+                    rightInset = Math.max(rightInset, Math.min(trail + pad, maxEdge));
+                }
             } else {
-                rightInset = defaultEdge;
+                boolean semanticStart = (i == 0);
+                boolean physicalLeft = isRtl ? !semanticStart : semanticStart;
+                if (physicalLeft) {
+                    leftInset = Math.max(leftInset, defaultEdge);
+                } else {
+                    rightInset = Math.max(rightInset, defaultEdge);
+                }
             }
         }
         return new int[] {leftInset, rightInset};
     }
+
+    TextView getStopButtonForTesting() { return stopBtn; }
+    TextView getCancelButtonForTesting() { return cancelBtn; }
+    TextView getStatusViewForTesting() { return statusView; }
+    View getSpacerViewForTesting() { return spacerView; }
+    LinearLayout getOverlayRowForTesting() { return overlayRow; }
 
     private static int computeLeftInAncestor(View view, ViewGroup ancestor) {
         int left = 0;

@@ -37,6 +37,9 @@ public final class RamblerVoiceTranslateSheet {
     public static final String SHEET_OVERLAY_TAG = "rambler_voice_translate_sheet_overlay";
 
     private static WeakReference<View> activeOverlayRef = new WeakReference<>(null);
+    private static WeakReference<InputMethodService> activeServiceRef = new WeakReference<>(null);
+    private static WeakReference<LinearLayout> activeCardRef = new WeakReference<>(null);
+    private static RamblerKeyboardThemeSampler.KeyboardPalette activePalette;
     private static boolean pickingSource;
     private static String filterQuery = "";
 
@@ -50,9 +53,24 @@ public final class RamblerVoiceTranslateSheet {
     public static void dismiss() {
         View v = activeOverlayRef.get();
         activeOverlayRef = new WeakReference<>(null);
+        activeServiceRef = new WeakReference<>(null);
+        activeCardRef = new WeakReference<>(null);
+        activePalette = null;
         if (v != null && v.getParent() instanceof ViewGroup vg) {
             vg.removeView(v);
         }
+    }
+
+    public static void refreshIfShowing() {
+        if (!isShowing()) return;
+        InputMethodService service = activeServiceRef.get();
+        LinearLayout card = activeCardRef.get();
+        RamblerKeyboardThemeSampler.KeyboardPalette pal = activePalette;
+        if (service == null || card == null || pal == null) {
+            dismiss();
+            return;
+        }
+        renderCardContents(service, card, pal);
     }
 
     /** Reflective entry point called from Gboard's Second Toolbar and Strip buttons. */
@@ -101,12 +119,16 @@ public final class RamblerVoiceTranslateSheet {
             cardLp.setMargins(margin, dp(service, 24), margin, dp(service, 8));
             scrim.addView(card, cardLp);
 
+            activeServiceRef = new WeakReference<>(service);
+            activeCardRef = new WeakReference<>(card);
+            activePalette = kbPal;
             renderCardContents(service, card, kbPal);
             decorView.addView(scrim, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             activeOverlayRef = new WeakReference<>(scrim);
             return true;
         } catch (Throwable err) {
+            dismiss();
             return false;
         }
     }
@@ -118,8 +140,8 @@ public final class RamblerVoiceTranslateSheet {
         card.removeAllViews();
         Context ctx = service;
         RamblerVoiceTranslateSettings.Snapshot s = RamblerVoiceTranslateSettings.snapshot(ctx);
+        boolean offlineVoiceMode = RamblerEnhancementsSettings.isOfflineVoiceMode(ctx);
         String voiceMode = RamblerEnhancementsSettings.readVoiceTypingMode(ctx);
-        boolean offlineVoiceMode = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(voiceMode);
         String modeLabel = offlineVoiceMode ? "Offline \u2B21 (On-Device Only)"
                 : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(voiceMode)
                 ? "Standard Gboard" : "Rambler+");
@@ -298,24 +320,40 @@ public final class RamblerVoiceTranslateSheet {
         addEngineChip(ctx, engRow, offlineVoiceMode ? "Auto (Offline ONNX)" : "Auto",
                 RamblerVoiceTranslateSettings.ENGINE_AUTO, s.engine, false, pal, () -> {
                     RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO);
+                    RamblerVoiceTranslateRuntime.notifySettingsChanged();
                     renderCardContents(service, card, pal);
                 });
         addEngineChip(ctx, engRow, offlineAvailable ? "On-Device NMT" : "On-Device NMT (Coming soon)",
                 RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, s.engine, !offlineAvailable, pal, () -> {
+                    if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
+                        renderCardContents(service, card, pal);
+                        return;
+                    }
                     RamblerVoiceTranslateSettings.writeEngine(
                             ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX);
+                    RamblerVoiceTranslateRuntime.notifySettingsChanged();
                     renderCardContents(service, card, pal);
                 });
         addEngineChip(ctx, engRow, offlineVoiceMode ? "Gemini (Offline blocked)" : "Gemini BYOK",
                 RamblerVoiceTranslateSettings.ENGINE_GEMINI_BYOK, s.engine, offlineVoiceMode, pal, () -> {
+                    if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                        renderCardContents(service, card, pal);
+                        return;
+                    }
                     RamblerVoiceTranslateSettings.writeEngine(
                             ctx, RamblerVoiceTranslateSettings.ENGINE_GEMINI_BYOK);
+                    RamblerVoiceTranslateRuntime.notifySettingsChanged();
                     renderCardContents(service, card, pal);
                 });
         addEngineChip(ctx, engRow, offlineVoiceMode ? "OpenAI (Offline blocked)" : "OpenAI BYOK",
                 RamblerVoiceTranslateSettings.ENGINE_OPENAI_BYOK, s.engine, offlineVoiceMode, pal, () -> {
+                    if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                        renderCardContents(service, card, pal);
+                        return;
+                    }
                     RamblerVoiceTranslateSettings.writeEngine(
                             ctx, RamblerVoiceTranslateSettings.ENGINE_OPENAI_BYOK);
+                    RamblerVoiceTranslateRuntime.notifySettingsChanged();
                     renderCardContents(service, card, pal);
                 });
         engScroll.addView(engRow);
@@ -334,6 +372,10 @@ public final class RamblerVoiceTranslateSheet {
                 ctx, offlineAvailable ? "Offline Studio" : "Offline (Coming soon)", false, pal);
         if (offlineAvailable) {
             studioBtn.setOnClickListener(v -> {
+                if (!RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) {
+                    renderCardContents(service, card, pal);
+                    return;
+                }
                 dismiss();
                 Intent intent = new Intent(ctx, RamblerEnhancementsActivity.class)
                         .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION,

@@ -375,7 +375,8 @@ public final class RamblerOfflineModelCatalog {
                     PACK_SHOBDO_EAR, PACK_ZIPFORMER_BN,
                     PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY);
         }
-        if (HexOfflineSettings.ENGINE_WHISPER_TINY.equals(eng)) {
+        if (HexOfflineSettings.ENGINE_HEX_WHISPER_TINY.equals(eng)
+                || HexOfflineSettings.ENGINE_WHISPER_TINY.equals(eng)) {
             return firstInstalled(ctx,
                     PACK_HEX_WHISPER_TINY, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_SMALL, PACK_WHISPER_TINY);
         }
@@ -411,13 +412,17 @@ public final class RamblerOfflineModelCatalog {
         if (HexOfflineSettings.ENGINE_WHISPER_BASE.equals(rawEng) || "hex_whisper_base".equals(rawEng)) {
             return findPack(PACK_HEX_WHISPER_BASE);
         }
+        if ("hex_whisper_tiny".equals(rawEng) || HexOfflineSettings.ENGINE_WHISPER_TINY.equals(rawEng)) {
+            return findPack(PACK_HEX_WHISPER_TINY);
+        }
 
         String eng = HexOfflineSettings.normalizeEngine(engineId);
         String lang = HexOfflineSettings.normalizeLanguage(languageCode);
         if (HexOfflineSettings.ENGINE_SHOBDO_BANGLA.equals(eng)) {
             return findPack(PACK_SHOBDO_EAR);
         }
-        if (HexOfflineSettings.ENGINE_WHISPER_TINY.equals(eng)) {
+        if (HexOfflineSettings.ENGINE_HEX_WHISPER_TINY.equals(eng)
+                || HexOfflineSettings.ENGINE_WHISPER_TINY.equals(eng)) {
             return findPack(PACK_HEX_WHISPER_TINY);
         }
         if ("bn".equals(lang) || lang.startsWith("bn-")) {

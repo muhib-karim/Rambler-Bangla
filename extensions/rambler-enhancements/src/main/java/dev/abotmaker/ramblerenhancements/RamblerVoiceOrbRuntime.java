@@ -698,6 +698,9 @@ public final class RamblerVoiceOrbRuntime {
             View restored = restorePrimaryInputViews(service);
             hiddenGboardInputView = new WeakReference<>(null);
             requestInsetsRelayout(service, restored);
+            if (RamblerOfflineVoiceController.isSessionActive()) {
+                RamblerOfflineVoiceController.onFloatingModeExitedMidSession();
+            }
         } catch (Throwable err) { logWarningSafely("exitFloatingMode failed", err); }
     }
 
@@ -956,10 +959,18 @@ public final class RamblerVoiceOrbRuntime {
         if (safe.height() > 1f) edgeDockedCenterYFrac = RamblerWaveformPrimitives.clamp((topMargin + handleH * 0.5f - safe.top) / safe.height(), 0f, 1f);
         FrameLayout.LayoutParams lp = ensureWidgetLayoutParams(handle);
         lp.width = handleW; lp.height = handleH;
-        lp.leftMargin = edgeDockedSide == EDGE_DOCK_RIGHT ? Math.max(0, decorW - handleW) : 0;
+        lp.leftMargin = computeEdgeHandleLeftMargin(edgeDockedSide, safe, decorW, handleW);
         lp.topMargin = topMargin;
         handle.setSide(edgeDockedSide); handle.setDragBounds(safe); handle.setLayoutParams(lp);
         handle.setTranslationX(0f); handle.setTranslationY(0f);
+    }
+
+    static int computeEdgeHandleLeftMargin(int side, RectF safe, int decorW, int handleW) {
+        int maxLeft = Math.max(0, decorW - handleW);
+        int rawLeft = side == EDGE_DOCK_RIGHT
+                ? (safe != null ? Math.round(safe.right) - handleW : decorW - handleW)
+                : (safe != null ? Math.round(safe.left) : 0);
+        return Math.max(0, Math.min(rawLeft, maxLeft));
     }
 
     private static void repositionOverlayWidgetsOnMain(

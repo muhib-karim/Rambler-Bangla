@@ -355,6 +355,7 @@ public final class GboardRamblerBanglaLM {
         final long[] mergeEntries;      // RBLM v3: ((w1<<40)|(w2<<24)|(wm<<8)|dq), sorted on (entry >>> 24)
         final long[] confusableEntries; // RBLM v3: ((src<<24)|(dst<<8)|margin_q), sorted on (entry >>> 8)
         final CompactIntListIndex skel1Index, skel2Index, skel3Index, conKeyIndex;
+        volatile int[] sortedVocabByUtf8;
 
         Snapshot(
                 int vocabCount, byte[] vocabBlob, int[] vocabOffsets, int[] vocabHashTable, byte[] unigramQ,
@@ -377,6 +378,18 @@ public final class GboardRamblerBanglaLM {
             this.skel2Index = skel2Index;
             this.skel3Index = skel3Index;
             this.conKeyIndex = conKeyIndex;
+        }
+
+        int[] getSortedVocabByUtf8() {
+            int[] idx = sortedVocabByUtf8;
+            if (idx != null) return idx;
+            synchronized (this) {
+                idx = sortedVocabByUtf8;
+                if (idx != null) return idx;
+                idx = buildSortedVocabByUtf8(this);
+                sortedVocabByUtf8 = idx;
+                return idx;
+            }
         }
     }
 
@@ -538,11 +551,18 @@ public final class GboardRamblerBanglaLM {
         }
 
         if (prefixLen > 0 && scores.size() < limit) {
-            for (int wid = 0; wid < s.vocabCount; wid++) {
-                if (scores.containsKey(wid)) continue;
-                if (wordStartsWithUtf8(s, wid, prefixUtf8, prefixLen)) {
-                    scores.put(wid, unigramIdLogP(s, wid) - BACKOFF_PENALTY);
+            int[] sorted = s.getSortedVocabByUtf8();
+            int startIdx = lowerBoundPrefixUtf8(s, sorted, prefixUtf8, prefixLen);
+            for (int i = startIdx; i < sorted.length; i++) {
+                int wid = sorted[i];
+                int start = s.vocabOffsets[wid];
+                int len = s.vocabOffsets[wid + 1] - start;
+                if (len < prefixLen
+                        || !GboardRamblerLoanRepair.bytesEqual(s.vocabBlob, start, prefixUtf8, 0, prefixLen)) {
+                    break;
                 }
+                if (len == prefixLen || scores.containsKey(wid)) continue;
+                scores.put(wid, unigramIdLogP(s, wid) - BACKOFF_PENALTY);
             }
         }
 
@@ -581,6 +601,74 @@ public final class GboardRamblerBanglaLM {
         int len = s.vocabOffsets[id + 1] - start;
         if (len <= prefixLen) return false;
         return GboardRamblerLoanRepair.bytesEqual(s.vocabBlob, start, prefixUtf8, 0, prefixLen);
+    }
+
+    private static int[] buildSortedVocabByUtf8(Snapshot s) {
+        int n = s.vocabCount;
+        int[] arr = new int[n];
+        for (int i = 0; i < n; i++) arr[i] = i;
+        if (n <= 1) return arr;
+        int[] tmp = new int[n];
+        for (int width = 1; width < n; width <<= 1) {
+            for (int i = 0; i < n; i += (width << 1)) {
+                int mid = Math.min(i + width, n);
+                int end = Math.min(i + (width << 1), n);
+                if (mid >= end) continue;
+                int p = i, q = mid, k = i;
+                while (p < mid && q < end) {
+                    if (compareVocabUtf8(s, arr[p], arr[q]) <= 0) {
+                        tmp[k++] = arr[p++];
+                    } else {
+                        tmp[k++] = arr[q++];
+                    }
+                }
+                while (p < mid) tmp[k++] = arr[p++];
+                while (q < end) tmp[k++] = arr[q++];
+                System.arraycopy(tmp, i, arr, i, end - i);
+            }
+        }
+        return arr;
+    }
+
+    private static int compareVocabUtf8(Snapshot s, int idA, int idB) {
+        int aOff = s.vocabOffsets[idA];
+        int aLen = s.vocabOffsets[idA + 1] - aOff;
+        int bOff = s.vocabOffsets[idB];
+        int bLen = s.vocabOffsets[idB + 1] - bOff;
+        int min = Math.min(aLen, bLen);
+        byte[] blob = s.vocabBlob;
+        for (int i = 0; i < min; i++) {
+            int diff = (blob[aOff + i] & 0xFF) - (blob[bOff + i] & 0xFF);
+            if (diff != 0) return diff;
+        }
+        return aLen - bLen;
+    }
+
+    private static int compareVocabToPrefixUtf8(
+            Snapshot s, int wid, byte[] prefixUtf8, int prefixLen) {
+        int off = s.vocabOffsets[wid];
+        int len = s.vocabOffsets[wid + 1] - off;
+        int min = Math.min(len, prefixLen);
+        byte[] blob = s.vocabBlob;
+        for (int i = 0; i < min; i++) {
+            int diff = (blob[off + i] & 0xFF) - (prefixUtf8[i] & 0xFF);
+            if (diff != 0) return diff;
+        }
+        return len - prefixLen;
+    }
+
+    private static int lowerBoundPrefixUtf8(
+            Snapshot s, int[] sorted, byte[] prefixUtf8, int prefixLen) {
+        int lo = 0, hi = sorted.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (compareVocabToPrefixUtf8(s, sorted[mid], prefixUtf8, prefixLen) < 0) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
     }
 
     private static int lowerBoundBigram(long[] arr, int w1Id) {
