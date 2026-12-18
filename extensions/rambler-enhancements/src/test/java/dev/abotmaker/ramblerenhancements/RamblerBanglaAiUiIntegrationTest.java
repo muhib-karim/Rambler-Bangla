@@ -2,6 +2,7 @@ package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -533,6 +534,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
             assertTrue(populated.hasData());
             assertFalse("Expected promoted phrase after 3 observations",
                     populated.promotedPhrases.isEmpty());
+            int initialPhraseCount = populated.promotedPhrases.size();
             String promotedPhrase = populated.promotedPhrases.get(0).phrase;
 
             act.refreshUiForTesting(true);
@@ -563,7 +565,19 @@ public final class RamblerBanglaAiUiIntegrationTest {
             assertTrue(((View) removeBtn.getParent()).getMinimumHeight() >= minTouchPx);
             removeBtn.performClick();
             ShadowLooper.idleMainLooper();
+            RamblerWritingStyleStore.StyleSnapshot afterOneRemove = RamblerWritingStyleStore.snapshot(act);
+            assertEquals(initialPhraseCount - 1, afterOneRemove.promotedPhrases.size());
+            for (RamblerWritingStyleStore.PhraseEntry entry : afterOneRemove.promotedPhrases) {
+                assertNotEquals(promotedPhrase, entry.phrase);
+            }
+            for (int i = 0; i < initialPhraseCount + 2; i++) {
+                TextView nextRemove = findTextViewByExactText(dialogRoot, "Remove");
+                if (nextRemove == null) break;
+                nextRemove.performClick();
+                ShadowLooper.idleMainLooper();
+            }
             assertTrue(RamblerWritingStyleStore.snapshot(act).promotedPhrases.isEmpty());
+            assertTrue(collectAllText(dialogRoot).contains("No promoted phrases learned yet"));
             phrasesDialog.dismiss();
 
             // Reset writing profile confirmation dialog
