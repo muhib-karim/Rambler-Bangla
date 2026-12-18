@@ -12,6 +12,7 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Rect;
+import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -36,6 +37,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -54,6 +59,8 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static final String KEY_OFFLINE = "dictation_type_offline";
     public static final int VOICE_KEYCODE_START = -10042;
     public static final int VOICE_KEYCODE_AGENTIC = -10217;
+    public static final int VOICE_KEYCODE_DOWN = -10224;
+    public static final int VOICE_KEYCODE_UP = -10225;
 
     private static final WeakHashMap<Object, Boolean> WRAPPED_DELEGATES = new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> POLISHED_ROOTS = new WeakHashMap<>();
@@ -283,6 +290,8 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             return null;
         }
         setIcon.invoke(builder, iconId);
+        clearIconFieldIfPresent(builder);
+        clearDownAndUpActions(builder);
 
         Method setPressKey = findMethod(
                 builder.getClass(), RamblerDynamicConfig.AP_BUILDER_PRESS_KEY_METHOD, int.class, Object.class);
@@ -297,6 +306,119 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             return null;
         }
         return build.invoke(builder);
+    }
+
+    private static void clearIconFieldIfPresent(Object builder) {
+        try {
+            for (Class<?> c = builder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && Icon.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        f.set(builder, null);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void clearDownAndUpActions(Object builder) {
+        if (builder == null) return;
+        try {
+            Field actionsField = findField(builder.getClass(), RamblerDynamicConfig.AP_BUILDER_ACTIONS_FIELD);
+            if (actionsField == null || Modifier.isStatic(actionsField.getModifiers())) {
+                return;
+            }
+            actionsField.setAccessible(true);
+            Object actionsObj = actionsField.get(builder);
+            if (actionsObj == null) return;
+
+            if (actionsObj instanceof Map<?, ?> map) {
+                Iterator<? extends Map.Entry<?, ?>> it = map.entrySet().iterator();
+                while (it.hasNext()) {
+                    Map.Entry<?, ?> e = it.next();
+                    if (isDownOrUpActionEntry(e.getKey(), e.getValue())) {
+                        it.remove();
+                    }
+                }
+                return;
+            }
+
+            // Guava ImmutableMap$Builder (Lwnv): Object[] entries (2 * size) + int size.
+            Field entriesField = null;
+            Field sizeField = null;
+            Field entriesUsedField = null;
+            Field duplicateField = null;
+            for (Class<?> c = actionsObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers())) continue;
+                    Class<?> t = f.getType();
+                    if (t == Object[].class && entriesField == null) {
+                        entriesField = f;
+                    } else if (t == int.class && sizeField == null) {
+                        sizeField = f;
+                    } else if (t == boolean.class && entriesUsedField == null) {
+                        entriesUsedField = f;
+                    } else if (!t.isPrimitive() && !Comparator.class.isAssignableFrom(t)
+                            && t != Object[].class && duplicateField == null) {
+                        duplicateField = f;
+                    }
+                }
+            }
+            if (entriesField == null || sizeField == null) return;
+            entriesField.setAccessible(true);
+            sizeField.setAccessible(true);
+            Object raw = entriesField.get(actionsObj);
+            if (!(raw instanceof Object[] entries)) return;
+            int size = sizeField.getInt(actionsObj);
+            if (size <= 0 || entries.length < size * 2) return;
+
+            int kept = 0;
+            for (int i = 0; i < size; i++) {
+                Object key = entries[2 * i];
+                Object val = entries[2 * i + 1];
+                if (!isDownOrUpActionEntry(key, val)) {
+                    if (kept != i) {
+                        entries[2 * kept] = key;
+                        entries[2 * kept + 1] = val;
+                    }
+                    kept++;
+                }
+            }
+            if (kept == size) return;
+            for (int i = kept; i < size; i++) {
+                entries[2 * i] = null;
+                entries[2 * i + 1] = null;
+            }
+            sizeField.setInt(actionsObj, kept);
+            if (entriesUsedField != null) {
+                entriesUsedField.setAccessible(true);
+                entriesUsedField.setBoolean(actionsObj, false);
+            }
+            if (duplicateField != null) {
+                duplicateField.setAccessible(true);
+                duplicateField.set(actionsObj, null);
+            }
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to clear DOWN/UP actions on cloned access point builder", err);
+        }
+    }
+
+    private static boolean isDownOrUpActionEntry(Object key, Object value) {
+        if (key instanceof Enum<?> en) {
+            String name = en.name();
+            if ("DOWN".equals(name) || "UP".equals(name)) {
+                return true;
+            }
+        } else if (key instanceof String s) {
+            if ("DOWN".equals(s) || "UP".equals(s)) {
+                return true;
+            }
+        }
+        if (value instanceof Integer code) {
+            int k = code;
+            return k == VOICE_KEYCODE_DOWN || k == VOICE_KEYCODE_UP;
+        }
+        return false;
     }
 
     private static Context resolveRuntimeContext() {
@@ -373,23 +495,31 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     /**
-     * Intercepts Gboard's voice launch keycodes (-10042 / -10217) when Offline mode is selected.
+     * Intercepts Gboard's voice keycodes (-10042 / -10217 / -10224 / -10225) when Offline mode is selected.
      *
      * <p>Privacy fail-closed: once Offline mode is active for these keycodes, always returns
      * {@code true} even if {@link RamblerOfflineVoiceController#toggleOrStartFromMic(Context)}
-     * rejects the field (e.g., password/incognito) or throws, preventing cloud fallback.</p>
+     * rejects the field (e.g., password/incognito) or throws, preventing cloud fallback.
+     * Release keycode {@code -10225} (UP) is consumed as {@code true} without starting a duplicate session.</p>
      *
      * @return {@code true} if Offline voice handled/blocked the trigger and stock voice IME must abort.
      */
     public static boolean maybeInterceptVoiceKeyCode(int keyCode) {
-        if (keyCode != VOICE_KEYCODE_START && keyCode != VOICE_KEYCODE_AGENTIC) {
+        if (!isInterceptedVoiceKeyCode(keyCode)) {
             return false;
         }
         return maybeInterceptVoiceKeyCodeWithContext(resolveRuntimeContext(), keyCode);
     }
 
+    private static boolean isInterceptedVoiceKeyCode(int keyCode) {
+        return keyCode == VOICE_KEYCODE_START
+                || keyCode == VOICE_KEYCODE_AGENTIC
+                || keyCode == VOICE_KEYCODE_DOWN
+                || keyCode == VOICE_KEYCODE_UP;
+    }
+
     private static boolean maybeInterceptVoiceKeyCodeWithContext(Context ctx, int keyCode) {
-        if (keyCode != VOICE_KEYCODE_START && keyCode != VOICE_KEYCODE_AGENTIC) {
+        if (!isInterceptedVoiceKeyCode(keyCode)) {
             return false;
         }
         boolean offlineActive = false;
@@ -398,11 +528,60 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                 return false;
             }
             offlineActive = true;
+            if (keyCode == VOICE_KEYCODE_UP) {
+                return true;
+            }
             RamblerOfflineVoiceController.toggleOrStartFromMic(ctx);
             return true;
         } catch (Throwable err) {
             Log.w(TAG, "Offline voice keycode intercept failed", err);
             return offlineActive;
+        }
+    }
+
+    /**
+     * Extracts finalized dictation text from Gboard's {@code Laaru} recognition payload.
+     *
+     * <p>In real Gboard {@code 18.5.4}, each {@code Laary} token carries {@code d:Z} ({@code finalized})
+     * and {@code e:Z} ({@code voiceEdit} result flag, {@code false} for normal streaming dictation).
+     * For test compatibility, legacy tokens without a finalized boolean field fall back to treating
+     * {@link RamblerDynamicConfig#LATIN_IME_TOKEN_PARTIAL_FIELD} ({@code e}) as interim-when-true.</p>
+     */
+    public static String extractFinalVoiceTextFromLaaru(Object laaru) {
+        if (laaru == null) return null;
+        try {
+            Field listField = findField(laaru.getClass(), RamblerDynamicConfig.LATIN_IME_RESULT_LIST_FIELD);
+            if (listField == null) return null;
+            Object rawList = listField.get(laaru);
+            if (!(rawList instanceof List<?> tokens) || tokens.isEmpty()) return null;
+
+            StringBuilder sb = new StringBuilder();
+            for (Object tok : tokens) {
+                if (tok == null) continue;
+                Class<?> tokCls = tok.getClass();
+                Field finalField = findField(tokCls, RamblerDynamicConfig.LATIN_IME_TOKEN_FINAL_FIELD);
+                if (finalField != null && finalField.getType() == boolean.class) {
+                    if (!finalField.getBoolean(tok)) {
+                        return null;
+                    }
+                } else {
+                    Field partialField = findField(tokCls, RamblerDynamicConfig.LATIN_IME_TOKEN_PARTIAL_FIELD);
+                    if (partialField != null && partialField.getType() == boolean.class
+                            && partialField.getBoolean(tok)) {
+                        return null;
+                    }
+                }
+                Field textField = findField(tokCls, RamblerDynamicConfig.LATIN_IME_TOKEN_TEXT_FIELD);
+                if (textField == null) continue;
+                Object text = textField.get(tok);
+                if (text != null) {
+                    sb.append(text);
+                }
+            }
+            return sb.length() == 0 ? null : sb.toString();
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to extract final voice text from Laaru", err);
+            return null;
         }
     }
 

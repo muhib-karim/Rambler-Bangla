@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Default {@link RamblerOfflineVoiceController.OfflineSpeechBackend} and
@@ -33,10 +34,13 @@ public final class RamblerOfflineVoiceBackendClient
     private static final String TAG = "RamblerOfflineClient";
     private static final RamblerOfflineVoiceBackendClient INSTANCE = new RamblerOfflineVoiceBackendClient();
     private static final long BIND_TIMEOUT_MS = 5_000L;
+    private static final int MAX_VOCAB_PROMPT_CHARS = 400;
 
     private final Object bindLock = new Object();
     private final Object fallbackLock = new Object();
     private final AtomicBoolean prewarmInFlight = new AtomicBoolean(false);
+    private final AtomicInteger inFlightCalls = new AtomicInteger(0);
+    private volatile Context boundAppContext;
     private volatile IBinder remoteBinder;
     private volatile ServiceConnection activeConnection;
     private volatile CountDownLatch bindLatch;
@@ -90,13 +94,25 @@ public final class RamblerOfflineVoiceBackendClient
     @Override
     public String transcribePartial(
             Context ctx, short[] pcm16, int count, String engineId, String languageCode) throws Exception {
-        return executeTranscription(ctx, pcm16, count, engineId, languageCode, true);
+        return transcribePartial(ctx, pcm16, count, engineId, languageCode, buildVocabPrompt(ctx));
+    }
+
+    public String transcribePartial(
+            Context ctx, short[] pcm16, int count, String engineId, String languageCode, String vocabPrompt)
+            throws Exception {
+        return executeTranscription(ctx, pcm16, count, engineId, languageCode, true, vocabPrompt);
     }
 
     @Override
     public String transcribeFinal(
             Context ctx, short[] pcm16, int count, String engineId, String languageCode) throws Exception {
-        return executeTranscription(ctx, pcm16, count, engineId, languageCode, false);
+        return transcribeFinal(ctx, pcm16, count, engineId, languageCode, buildVocabPrompt(ctx));
+    }
+
+    public String transcribeFinal(
+            Context ctx, short[] pcm16, int count, String engineId, String languageCode, String vocabPrompt)
+            throws Exception {
+        return executeTranscription(ctx, pcm16, count, engineId, languageCode, false, vocabPrompt);
     }
 
     public String pingIsolatedService(Context ctx) throws Exception {
@@ -121,6 +137,34 @@ public final class RamblerOfflineVoiceBackendClient
         }
     }
 
+    /** Unloads cached engines and releases the isolated service binding when no calls are active. */
+    public void unbindIfIdle() {
+        if (inFlightCalls.get() > 0) return;
+        unloadIdleIfBound();
+        synchronized (bindLock) {
+            if (inFlightCalls.get() > 0) return;
+            CountDownLatch prevLatch = bindLatch;
+            bindLatch = null;
+            if (prevLatch != null) {
+                prevLatch.countDown();
+            }
+            remoteBinder = null;
+            unbindQuietlyLocked(boundAppContext);
+        }
+    }
+
+    /** Requests immediate cancellation of any active native transcription job without blocking. */
+    public void abortActiveJob() {
+        RamblerOfflineInferenceService local = fallbackService;
+        if (local != null) {
+            try { local.onAbort(); } catch (Throwable ignored) {}
+        }
+        IBinder binder = remoteBinder;
+        if (binder != null && binder.isBinderAlive()) {
+            try { RamblerOfflineIpc.abort(binder); } catch (Throwable ignored) {}
+        }
+    }
+
     @Override
     public boolean isPairSupported(Context ctx, String sourceLang, String targetLang) {
         if (ctx == null || !RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) {
@@ -138,40 +182,45 @@ public final class RamblerOfflineVoiceBackendClient
         if (plan.isEmpty()) {
             throw new IllegalStateException("Offline NMT pack not installed for " + sourceLang + " -> " + targetLang);
         }
-        IBinder binder = ensureBound(appCtx);
-        String current = text.trim();
-        for (int i = 0; i < plan.size(); i++) {
-            RamblerOfflineModelCatalog.TranslationHop hop = plan.get(i);
-            if (binder == null) {
-                current = getFallbackService().translateWithFallback(
-                        appCtx, hop.packId, current, hop.sourceLang, hop.targetLang);
-            } else {
-                try {
-                    current = RamblerOfflineIpc.translateOffline(
-                            binder, hop.packId, current, hop.sourceLang, hop.targetLang);
-                } catch (DeadObjectException dead) {
-                    invalidateDeadBinder(appCtx, binder);
-                    binder = ensureBound(appCtx);
-                    if (binder != null) {
+        inFlightCalls.incrementAndGet();
+        try {
+            IBinder binder = ensureBound(appCtx);
+            String current = text.trim();
+            for (int i = 0; i < plan.size(); i++) {
+                RamblerOfflineModelCatalog.TranslationHop hop = plan.get(i);
+                if (binder == null) {
+                    current = getFallbackService().translateWithFallback(
+                            appCtx, hop.packId, current, hop.sourceLang, hop.targetLang);
+                } else {
+                    try {
                         current = RamblerOfflineIpc.translateOffline(
                                 binder, hop.packId, current, hop.sourceLang, hop.targetLang);
-                    } else {
-                        current = getFallbackService().translateWithFallback(
-                                appCtx, hop.packId, current, hop.sourceLang, hop.targetLang);
+                    } catch (DeadObjectException dead) {
+                        invalidateDeadBinder(appCtx, binder);
+                        binder = ensureBound(appCtx);
+                        if (binder != null) {
+                            current = RamblerOfflineIpc.translateOffline(
+                                    binder, hop.packId, current, hop.sourceLang, hop.targetLang);
+                        } else {
+                            current = getFallbackService().translateWithFallback(
+                                    appCtx, hop.packId, current, hop.sourceLang, hop.targetLang);
+                        }
                     }
                 }
+                if (current == null || current.trim().isEmpty()) {
+                    return "";
+                }
+                current = current.trim();
             }
-            if (current == null || current.trim().isEmpty()) {
-                return "";
-            }
-            current = current.trim();
+            return current;
+        } finally {
+            inFlightCalls.decrementAndGet();
         }
-        return current;
     }
 
     private String executeTranscription(
-            Context ctx, short[] pcm16, int count, String engineId, String languageCode, boolean isPartial)
-            throws Exception {
+            Context ctx, short[] pcm16, int count, String engineId, String languageCode,
+            boolean isPartial, String vocabPrompt) throws Exception {
         if (ctx == null || pcm16 == null || count <= 0) return "";
         Context appCtx = appContextOf(ctx);
         RamblerDirectAsrModelManager.ModelPackDescriptor pack =
@@ -179,30 +228,35 @@ public final class RamblerOfflineVoiceBackendClient
         if (pack == null) {
             throw new IllegalStateException(getMissingModelMessage(appCtx, engineId, languageCode));
         }
+        String safePrompt = RamblerHexWhisperEngine.sanitizePrompt(vocabPrompt);
 
-        IBinder binder = ensureBound(appCtx);
-        if (binder == null) {
-            // Fallback in environments where isolated process binding is unavailable
-            return getFallbackService().transcribeBufferedShorts(
-                    appCtx, pack.id, languageCode, pcm16, count, isPartial, !isPartial);
-        }
-
+        inFlightCalls.incrementAndGet();
         try {
-            return transcribeViaBinder(binder, pack.id, languageCode, pcm16, count, isPartial);
-        } catch (DeadObjectException dead) {
-            invalidateDeadBinder(appCtx, binder);
-            IBinder rebound = ensureBound(appCtx);
-            if (rebound != null) {
-                return transcribeViaBinder(rebound, pack.id, languageCode, pcm16, count, isPartial);
+            IBinder binder = ensureBound(appCtx);
+            if (binder == null) {
+                return getFallbackService().transcribeBufferedShorts(
+                        appCtx, pack.id, languageCode, pcm16, count, isPartial, !isPartial, safePrompt);
             }
-            return getFallbackService().transcribeBufferedShorts(
-                    appCtx, pack.id, languageCode, pcm16, count, isPartial, !isPartial);
+
+            try {
+                return transcribeViaBinder(binder, pack.id, languageCode, pcm16, count, isPartial, safePrompt);
+            } catch (DeadObjectException dead) {
+                invalidateDeadBinder(appCtx, binder);
+                IBinder rebound = ensureBound(appCtx);
+                if (rebound != null) {
+                    return transcribeViaBinder(rebound, pack.id, languageCode, pcm16, count, isPartial, safePrompt);
+                }
+                return getFallbackService().transcribeBufferedShorts(
+                        appCtx, pack.id, languageCode, pcm16, count, isPartial, !isPartial, safePrompt);
+            }
+        } finally {
+            inFlightCalls.decrementAndGet();
         }
     }
 
     private static String transcribeViaBinder(
-            IBinder binder, String packId, String languageCode, short[] pcm16, int count, boolean isPartial)
-            throws RemoteException {
+            IBinder binder, String packId, String languageCode, short[] pcm16, int count,
+            boolean isPartial, String vocabPrompt) throws RemoteException {
         String sid = UUID.randomUUID().toString();
         RamblerOfflineIpc.beginAudio(binder, sid);
         try {
@@ -212,9 +266,32 @@ public final class RamblerOfflineVoiceBackendClient
                 RamblerOfflineIpc.appendAudioShorts(binder, sid, pcm16, offset, chunk);
                 offset += chunk;
             }
-            return RamblerOfflineIpc.transcribe(binder, sid, packId, languageCode, isPartial, !isPartial);
+            return RamblerOfflineIpc.transcribe(
+                    binder, sid, packId, languageCode, isPartial, !isPartial, vocabPrompt);
         } finally {
             try { RamblerOfflineIpc.endAudio(binder, sid); } catch (Throwable ignored) {}
+        }
+    }
+
+    static String buildVocabPrompt(Context ctx) {
+        if (ctx == null) return "";
+        try {
+            HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(ctx);
+            if (vocab == null || vocab.words.isEmpty()) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < vocab.words.size(); i++) {
+                String w = vocab.words.get(i);
+                if (w == null) continue;
+                String clean = w.replace('\r', ' ').replace('\n', ' ').trim();
+                if (clean.isEmpty()) continue;
+                int extra = (sb.length() > 0 ? 2 : 0) + clean.length();
+                if (sb.length() + extra > MAX_VOCAB_PROMPT_CHARS) break;
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(clean);
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 
@@ -225,6 +302,7 @@ public final class RamblerOfflineVoiceBackendClient
             return current;
         }
         Context appCtx = appContextOf(ctx);
+        boundAppContext = appCtx;
         CountDownLatch latchToAwait;
         synchronized (bindLock) {
             current = remoteBinder;
@@ -263,6 +341,7 @@ public final class RamblerOfflineVoiceBackendClient
                         synchronized (bindLock) {
                             if (activeConnection == this) {
                                 remoteBinder = null;
+                                if (bindLatch == newLatch) bindLatch = null;
                                 unbindQuietlyLocked(appCtx);
                             }
                         }
@@ -274,6 +353,7 @@ public final class RamblerOfflineVoiceBackendClient
                         synchronized (bindLock) {
                             if (activeConnection == this) {
                                 remoteBinder = null;
+                                if (bindLatch == newLatch) bindLatch = null;
                                 unbindQuietlyLocked(appCtx);
                             }
                         }
@@ -289,6 +369,7 @@ public final class RamblerOfflineVoiceBackendClient
                 }
                 if (!bound) {
                     unbindQuietlyLocked(appCtx);
+                    bindLatch = null;
                     newLatch.countDown();
                     return null;
                 }
@@ -303,13 +384,27 @@ public final class RamblerOfflineVoiceBackendClient
             Log.w(TAG, "ensureBound called on main thread before :offline_voice connected; skipping await");
             return null;
         }
+        boolean completed = false;
         try {
-            latchToAwait.await(BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            completed = latchToAwait.await(BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
         }
         IBinder resolved = remoteBinder;
-        return (resolved != null && resolved.isBinderAlive()) ? resolved : null;
+        if (resolved != null && resolved.isBinderAlive()) {
+            return resolved;
+        }
+        if (!completed) {
+            synchronized (bindLock) {
+                if (bindLatch == latchToAwait && (remoteBinder == null || !remoteBinder.isBinderAlive())) {
+                    remoteBinder = null;
+                    bindLatch = null;
+                    unbindQuietlyLocked(appCtx);
+                }
+            }
+            latchToAwait.countDown();
+        }
+        return null;
     }
 
     private RamblerOfflineInferenceService getFallbackService() {
@@ -330,6 +425,9 @@ public final class RamblerOfflineVoiceBackendClient
         synchronized (bindLock) {
             if (remoteBinder == deadBinder) {
                 remoteBinder = null;
+                CountDownLatch prev = bindLatch;
+                bindLatch = null;
+                if (prev != null) prev.countDown();
                 unbindQuietlyLocked(appCtx);
             }
         }
@@ -352,8 +450,11 @@ public final class RamblerOfflineVoiceBackendClient
         prewarmInFlight.set(false);
         synchronized (bindLock) {
             remoteBinder = null;
+            CountDownLatch prev = bindLatch;
             bindLatch = null;
-            unbindQuietlyLocked(ctx);
+            if (prev != null) prev.countDown();
+            unbindQuietlyLocked(ctx != null ? ctx : boundAppContext);
+            boundAppContext = null;
         }
         synchronized (fallbackLock) {
             if (fallbackService != null) {

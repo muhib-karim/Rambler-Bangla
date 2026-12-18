@@ -66,7 +66,8 @@ public final class RamblerDynamicConfig {
             AP_BUILDER_RUNNABLE_METHOD = "q", AP_BUILDER_BUILD_METHOD = "a",
             AP_BUILDER_ICON_FIELD = "c", AP_BUILDER_LABEL_FIELD = "d",
             AP_TO_BUILDER_METHOD = "d", AP_BUILDER_ICON_RES_METHOD = "i",
-            AP_BUILDER_PRESS_KEY_METHOD = "p";
+            AP_BUILDER_PRESS_KEY_METHOD = "p",
+            AP_BUILDER_ACTIONS_FIELD = "a", AP_ACTION_ENUM_CLASS = "qae";
 
     // Spacebar long-press -> Rambler trigger bindings
     public static String SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "g",
@@ -117,6 +118,7 @@ public final class RamblerDynamicConfig {
     // Standard Gboard LatinIme voice result bindings (Laaru / Laary) & Offline event fields
     public static String LATIN_IME_RESULT_LIST_FIELD = "b",
             LATIN_IME_TOKEN_TEXT_FIELD = "c",
+            LATIN_IME_TOKEN_FINAL_FIELD = "d",
             LATIN_IME_TOKEN_PARTIAL_FIELD = "e",
             OFFLINE_EVENT_KEYDATA_FIELD = "b",
             OFFLINE_KEYDATA_CODE_FIELD = "c";

@@ -29,8 +29,8 @@ import java.util.zip.GZIPInputStream;
 
 /**
  * Extracts and verifies bundled {@code .so.gz} native payloads ({@code libonnxruntime.so},
- * {@code libsherpa-onnx-jni.so}, {@code librambler_shobdo_ort.so}) from {@code assets/} into
- * app-private read-only storage and loads them in strict dependency order.
+ * {@code libsherpa-onnx-jni.so}, {@code librambler_shobdo_ort.so}, {@code libhexspeech.so}) from
+ * {@code assets/} into app-private read-only storage and loads them in strict dependency order.
  */
 public final class RamblerOfflineNativeLoader {
     private static final String TAG = "RamblerOfflineNative";
@@ -40,6 +40,7 @@ public final class RamblerOfflineNativeLoader {
     private static final int IO_BUFFER_BYTES = 32 * 1024;
     private static final Object EXTRACT_JVM_LOCK = new Object();
     private static volatile boolean loaded;
+    private static volatile boolean hexSpeechLoaded;
     private static volatile String lastError = "";
 
     interface AssetStreamOpener {
@@ -52,6 +53,10 @@ public final class RamblerOfflineNativeLoader {
         return loaded;
     }
 
+    public static boolean isHexSpeechLoaded() {
+        return hexSpeechLoaded;
+    }
+
     public static String getLastError() {
         return lastError;
     }
@@ -62,8 +67,19 @@ public final class RamblerOfflineNativeLoader {
         return ctx != null && ensureLoaded(ctx);
     }
 
+    public static boolean ensureHexSpeechLoadedIfInitialized() {
+        if (hexSpeechLoaded) return true;
+        Context ctx = resolveAnyContext();
+        return ctx != null && ensureHexSpeechLoaded(ctx);
+    }
+
     public static synchronized boolean ensureLoaded(Context context) {
-        if (loaded) return true;
+        if (loaded) {
+            if (!hexSpeechLoaded && context != null) {
+                ensureHexSpeechLoaded(context);
+            }
+            return true;
+        }
         Context ctx = context != null ? appContextOf(context) : resolveAnyContext();
         if (ctx == null) {
             lastError = "Application context unavailable";
@@ -77,6 +93,9 @@ public final class RamblerOfflineNativeLoader {
             verifyArm64Abi();
             if (tryLoadFromSystemLibDir()) {
                 loaded = true;
+                if (!hexSpeechLoaded && hasAsset(ctx, RamblerOfflineNativeManifest.HEXSPEECH_ASSET)) {
+                    ensureHexSpeechLoaded(ctx);
+                }
                 lastError = "";
                 return true;
             }
@@ -92,13 +111,19 @@ public final class RamblerOfflineNativeLoader {
                     RamblerOfflineNativeManifest.BRIDGE_ASSET,
                     RamblerOfflineNativeManifest.BRIDGE_LIB,
                     RamblerOfflineNativeManifest.BRIDGE_SHA256);
+            File hexspeech = materializeLibrary(ctx,
+                    RamblerOfflineNativeManifest.HEXSPEECH_ASSET,
+                    RamblerOfflineNativeManifest.HEXSPEECH_LIB,
+                    RamblerOfflineNativeManifest.HEXSPEECH_SHA256);
 
             // Load in strict dependency order so DT_NEEDED("libonnxruntime.so") & explicit dlopen resolve cleanly
             System.load(ort.getAbsolutePath());
             System.load(sherpa.getAbsolutePath());
             System.load(bridge.getAbsolutePath());
             RamblerOrtBridge.bindOrtLibraryPath(ort.getAbsolutePath());
+            System.load(hexspeech.getAbsolutePath());
             loaded = true;
+            hexSpeechLoaded = true;
             lastError = "";
             return true;
         } catch (Throwable err) {
@@ -108,11 +133,51 @@ public final class RamblerOfflineNativeLoader {
         }
     }
 
+    public static synchronized boolean ensureHexSpeechLoaded(Context context) {
+        if (hexSpeechLoaded) return true;
+        Context ctx = context != null ? appContextOf(context) : resolveAnyContext();
+        if (ctx == null) {
+            lastError = "Application context unavailable";
+            return false;
+        }
+        if (!isUserUnlockedSafely(ctx)) {
+            lastError = "Device storage locked before user unlock";
+            return false;
+        }
+        try {
+            verifyArm64Abi();
+            try {
+                System.loadLibrary("hexspeech");
+                hexSpeechLoaded = true;
+                lastError = "";
+                return true;
+            } catch (UnsatisfiedLinkError ignored) {}
+
+            try {
+                System.loadLibrary("c++_shared");
+            } catch (UnsatisfiedLinkError ignored) {}
+
+            File hexspeech = materializeLibrary(ctx,
+                    RamblerOfflineNativeManifest.HEXSPEECH_ASSET,
+                    RamblerOfflineNativeManifest.HEXSPEECH_LIB,
+                    RamblerOfflineNativeManifest.HEXSPEECH_SHA256);
+            System.load(hexspeech.getAbsolutePath());
+            hexSpeechLoaded = true;
+            lastError = "";
+            return true;
+        } catch (Throwable err) {
+            lastError = err.getClass().getSimpleName() + ": " + String.valueOf(err.getMessage());
+            Log.w(TAG, "HexSpeech native runtime load deferred/failed: " + lastError);
+            return false;
+        }
+    }
+
     public static boolean hasPackagedAssets(Context ctx) {
         if (ctx == null || !hasArm64AbiSupport()) return false;
         return hasAsset(ctx, RamblerOfflineNativeManifest.ORT_ASSET)
                 && hasAsset(ctx, RamblerOfflineNativeManifest.SHERPA_ASSET)
-                && hasAsset(ctx, RamblerOfflineNativeManifest.BRIDGE_ASSET);
+                && hasAsset(ctx, RamblerOfflineNativeManifest.BRIDGE_ASSET)
+                && hasAsset(ctx, RamblerOfflineNativeManifest.HEXSPEECH_ASSET);
     }
 
     private static boolean hasAsset(Context ctx, String assetPath) {
@@ -155,6 +220,10 @@ public final class RamblerOfflineNativeLoader {
             System.loadLibrary("sherpa-onnx-jni");
             System.loadLibrary("rambler_shobdo_ort");
             RamblerOrtBridge.bindOrtLibraryPath("libonnxruntime.so");
+            try {
+                System.loadLibrary("hexspeech");
+                hexSpeechLoaded = true;
+            } catch (UnsatisfiedLinkError ignored) {}
             return true;
         } catch (UnsatisfiedLinkError ignored) {
             return false;

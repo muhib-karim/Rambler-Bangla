@@ -30,15 +30,21 @@ public final class RamblerOfflineIpc {
     public static final int TX_END_AUDIO = IBinder.FIRST_CALL_TRANSACTION + 4;
     public static final int TX_UNLOAD_IDLE = IBinder.FIRST_CALL_TRANSACTION + 5;
     public static final int TX_TRANSLATE_OFFLINE = IBinder.FIRST_CALL_TRANSACTION + 6;
+    public static final int TX_ABORT = IBinder.FIRST_CALL_TRANSACTION + 7;
 
     public interface ServiceHandler {
         String onPing();
         void onBeginAudio(String sessionId);
         void onAppendAudio(String sessionId, byte[] pcm16Le);
         String onTranscribe(String sessionId, String packId, String language, boolean isPartial, boolean useVad);
+        default String onTranscribe(
+                String sessionId, String packId, String language, boolean isPartial, boolean useVad, String vocabPrompt) {
+            return onTranscribe(sessionId, packId, language, isPartial, useVad);
+        }
         void onEndAudio(String sessionId);
         void onUnloadIdle();
         String onTranslateOffline(String packId, String text, String sourceLang, String targetLang);
+        default void onAbort() {}
     }
 
     private RamblerOfflineIpc() {}
@@ -51,7 +57,7 @@ public final class RamblerOfflineIpc {
                     if (reply != null) reply.writeString(DESCRIPTOR);
                     return true;
                 }
-                if (code < TX_PING || code > TX_TRANSLATE_OFFLINE) {
+                if (code < TX_PING || code > TX_ABORT) {
                     return super.onTransact(code, data, reply, flags);
                 }
                 data.enforceInterface(DESCRIPTOR);
@@ -81,8 +87,10 @@ public final class RamblerOfflineIpc {
                         String lang = data.readString();
                         boolean partial = data.readInt() != 0;
                         boolean useVad = data.readInt() != 0;
+                        String vocabPrompt = data.dataAvail() > 0 ? data.readString() : "";
                         try {
-                            String out = handler.onTranscribe(sid, packId, lang, partial, useVad);
+                            String out = handler.onTranscribe(
+                                    sid, packId, lang, partial, useVad, vocabPrompt == null ? "" : vocabPrompt);
                             reply.writeNoException();
                             reply.writeString(out);
                         } catch (Throwable err) {
@@ -113,6 +121,11 @@ public final class RamblerOfflineIpc {
                         } catch (Throwable err) {
                             reply.writeException(new IllegalStateException(safeMessage(err)));
                         }
+                        return true;
+                    }
+                    case TX_ABORT -> {
+                        handler.onAbort();
+                        if (reply != null) reply.writeNoException();
                         return true;
                     }
                     default -> {
@@ -172,6 +185,17 @@ public final class RamblerOfflineIpc {
     public static String transcribe(
             IBinder remote, String sessionId, String packId, String language, boolean isPartial, boolean useVad)
             throws RemoteException {
+        return transcribe(remote, sessionId, packId, language, isPartial, useVad, "");
+    }
+
+    public static String transcribe(
+            IBinder remote,
+            String sessionId,
+            String packId,
+            String language,
+            boolean isPartial,
+            boolean useVad,
+            String vocabPrompt) throws RemoteException {
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
@@ -181,6 +205,7 @@ public final class RamblerOfflineIpc {
             data.writeString(language);
             data.writeInt(isPartial ? 1 : 0);
             data.writeInt(useVad ? 1 : 0);
+            data.writeString(vocabPrompt == null ? "" : vocabPrompt);
             remote.transact(TX_TRANSCRIBE, data, reply, 0);
             reply.readException();
             return reply.readString();
@@ -231,6 +256,20 @@ public final class RamblerOfflineIpc {
             remote.transact(TX_TRANSLATE_OFFLINE, data, reply, 0);
             reply.readException();
             return reply.readString();
+        } finally {
+            reply.recycle();
+            data.recycle();
+        }
+    }
+
+    public static void abort(IBinder remote) throws RemoteException {
+        if (remote == null) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            remote.transact(TX_ABORT, data, reply, 0);
+            reply.readException();
         } finally {
             reply.recycle();
             data.recycle();

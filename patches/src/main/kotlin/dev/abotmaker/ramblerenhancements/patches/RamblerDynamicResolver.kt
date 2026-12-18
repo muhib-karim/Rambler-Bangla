@@ -317,6 +317,11 @@ internal data class OfflineVoiceTargets(
     val apDescriptorClass: String = "mtr",
     val apBuilderClass: String = "mtm",
     val apBuilderBuildMethod: String = "a",
+    val ngaVoiceEventMethod: MutableMethod? = null,
+    val voiceImeExtensionEventMethod: MutableMethod? = null,
+    val tokenFinalField: String = "d",
+    val apBuilderActionsField: String = "a",
+    val apActionEnumClass: String = "qae",
 )
 
 internal object RamblerDynamicResolver {
@@ -2337,12 +2342,39 @@ internal object RamblerDynamicResolver {
             }?.name
         } ?: "k"
 
-        // 2. VoiceInputManagerWrapper (-10042 / -10043) & AgenticDictationExtension (-10217) event handlers.
+        // 2. VoiceInputManagerWrapper (-10042 / -10043), NgaVoiceInputHandlerSwitcher,
+        // VoiceImeExtension$4, and AgenticDictationExtension (-10217) event handlers.
         var eventType: String? = null
         var eventKeyDataField = "b"
         var keyDataCodeField = "c"
         var voiceEventOwnerDef: ClassDef? = null
         var voiceEventMethodDef: Method? = null
+        var voiceEventBestScore = Int.MIN_VALUE
+
+        fun resolveVoiceKeyDataArrayField(
+            evClass: ClassDef,
+            pType: String,
+            insns: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>,
+        ): com.android.tools.smali.dexlib2.iface.Field? {
+            val accessedArrRefs = insns.mapNotNull { insn ->
+                (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, pType)
+                    ?.takeIf { it.type.startsWith("[L") }
+            }
+            if (accessedArrRefs.isEmpty()) return null
+            val resolvedFields = accessedArrRefs.mapNotNull { ref ->
+                evClass.instanceFields.firstOrNull { it.name == ref.name && it.type == ref.type }
+            }
+            if (resolvedFields.isEmpty()) return null
+            return resolvedFields.firstOrNull { f ->
+                f.type == "[Lcom/google/android/libraries/inputmethod/metadata/KeyData;"
+            } ?: resolvedFields.firstOrNull { f ->
+                val elemType = f.type.substring(1)
+                insns.any { insn ->
+                    (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET, elemType, "I") != null
+                }
+            } ?: resolvedFields.firstOrNull()
+        }
+
         for (cls in dex.allClasses) {
             for (m in cls.methods) {
                 if (m.isStatic || m.returnType != "Z" || m.parameterTypes.size != 1) continue
@@ -2352,26 +2384,32 @@ internal object RamblerDynamicResolver {
                 if (hasStart && hasStop) {
                     val pType = m.parameterTypes[0].toString()
                     val evClass = dex.byType[pType] ?: continue
-                    val arrField = insns.firstNotNullOfOrNull { insn ->
-                        (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, pType)
-                            ?.takeIf { it.type.startsWith("[L") }
-                    }?.let { ref ->
-                        evClass.instanceFields.firstOrNull { it.name == ref.name && it.type == ref.type }
-                    } ?: evClass.instanceFields.firstOrNull { it.type.startsWith("[L") } ?: continue
-                    eventKeyDataField = arrField.name
+                    val arrField = resolveVoiceKeyDataArrayField(evClass, pType, insns) ?: continue
                     val elemType = arrField.type.substring(1)
                     val elemClass = dex.byType[elemType]
-                    val codeField = insns.firstNotNullOfOrNull { insn ->
+                    val insnCodeField = insns.firstNotNullOfOrNull { insn ->
                         (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET, elemType, "I")?.name
-                    } ?: elemClass?.instanceFields?.firstOrNull { it.type == "I" }?.name
-                    if (codeField != null) keyDataCodeField = codeField
-                    eventType = pType
-                    voiceEventOwnerDef = cls
-                    voiceEventMethodDef = m
-                    break
+                    }
+                    val resolvedCodeField = insnCodeField
+                        ?: elemClass?.instanceFields?.firstOrNull { it.type == "I" }?.name
+                    var score = 0
+                    if (insnCodeField != null) score += 10
+                    if (cls.containsClassString("VoiceInputHandler") || cls.containsClassString("VoiceInputManagerWrapper")) {
+                        score += 50
+                    }
+                    if (arrField.type == "[Lcom/google/android/libraries/inputmethod/metadata/KeyData;") {
+                        score += 20
+                    }
+                    if (voiceEventMethodDef == null || score > voiceEventBestScore) {
+                        voiceEventBestScore = score
+                        eventKeyDataField = arrField.name
+                        if (resolvedCodeField != null) keyDataCodeField = resolvedCodeField
+                        eventType = pType
+                        voiceEventOwnerDef = cls
+                        voiceEventMethodDef = m
+                    }
                 }
             }
-            if (voiceEventMethodDef != null) break
         }
         val voiceInputEventMethod = if (voiceEventOwnerDef != null && voiceEventMethodDef != null && eventType != null) {
             mutableClassDefBy(voiceEventOwnerDef.type).methods.firstOrNull {
@@ -2381,26 +2419,54 @@ internal object RamblerDynamicResolver {
 
         var agenticOwnerDef: ClassDef? = null
         var agenticMethodDef: Method? = null
+        var ngaOwnerDef: ClassDef? = null
+        var ngaMethodDef: Method? = null
+        var voiceImeExtOwnerDef: ClassDef? = null
+        var voiceImeExtMethodDef: Method? = null
         if (eventType != null) {
             val resolvedEv = eventType
             for (cls in dex.allClasses) {
-                val hit = cls.methods.firstOrNull { m ->
-                    !m.isStatic && m.returnType == "Z" &&
-                        m.parameterTypes.size == 1 && m.parameterTypes[0].toString() == resolvedEv &&
-                        m.insns.any { it.literalIntValue() == -10217 }
-                }
-                if (hit != null) {
-                    agenticOwnerDef = cls
-                    agenticMethodDef = hit
-                    break
+                for (m in cls.methods) {
+                    if (m.isStatic || m.returnType != "Z" ||
+                        m.parameterTypes.size != 1 || m.parameterTypes[0].toString() != resolvedEv
+                    ) continue
+                    val insns = m.insns
+                    if (agenticMethodDef == null && insns.any { it.literalIntValue() == -10217 }) {
+                        agenticOwnerDef = cls
+                        agenticMethodDef = m
+                    }
+                    val hasStart = insns.any { it.literalIntValue() == -10042 }
+                    if (hasStart) {
+                        val isNga = cls.containsAnyClassString { it.contains("NgaVoiceInputHandlerSwitcher") } ||
+                            m.hasInstruction { it.stringRefOrNull?.contains("NgaVoiceInputHandlerSwitcher") == true }
+                        if (ngaMethodDef == null && isNga) {
+                            ngaOwnerDef = cls
+                            ngaMethodDef = m
+                        }
+                        if (voiceImeExtMethodDef == null && !isNga &&
+                            (cls.containsAnyClassString { it.contains("VoiceImeExtension") } ||
+                                m.hasInstruction { insn ->
+                                    val s = insn.stringRefOrNull
+                                    s != null && (s.contains("VoiceImeExtension") || s.contains("LAUNCH_VOICE_IME"))
+                                })
+                        ) {
+                            voiceImeExtOwnerDef = cls
+                            voiceImeExtMethodDef = m
+                        }
+                    }
                 }
             }
         }
-        val agenticEventMethod = if (agenticOwnerDef != null && agenticMethodDef != null && eventType != null) {
-            mutableClassDefBy(agenticOwnerDef.type).methods.firstOrNull {
-                it.matchesSig(agenticMethodDef.name, listOf(eventType), "Z", static = false)
-            }
-        } else null
+        fun toMutableEventMethod(owner: ClassDef?, def: Method?): MutableMethod? =
+            if (owner != null && def != null && eventType != null) {
+                mutableClassDefBy(owner.type).methods.firstOrNull {
+                    it.matchesSig(def.name, listOf(eventType), "Z", static = false)
+                }
+            } else null
+
+        val agenticEventMethod = toMutableEventMethod(agenticOwnerDef, agenticMethodDef)
+        val ngaVoiceEventMethod = toMutableEventMethod(ngaOwnerDef, ngaMethodDef)
+        val voiceImeExtensionEventMethod = toMutableEventMethod(voiceImeExtOwnerDef, voiceImeExtMethodDef)
 
         // 3. LatinIme voice result commit handler (Laaru; Lsgm; Ljava/lang/String;)V.
         val latinImeType = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
@@ -2408,6 +2474,7 @@ internal object RamblerDynamicResolver {
         var latinCommitMethodDef: Method? = null
         var resultListField = "b"
         var tokenTextField = "c"
+        var tokenFinalField = "d"
         var tokenPartialField = "e"
         if (latinImeDef != null) {
             latinCommitMethodDef = latinImeDef.methods.firstOrNull { m ->
@@ -2435,8 +2502,40 @@ internal object RamblerDynamicResolver {
                 if (strGet != null) {
                     tokenTextField = strGet.name
                     val tokType = strGet.definingClass
-                    dex.byType[tokType]?.instanceFields?.firstOrNull { it.type == "Z" && it.name == "e" }
-                        ?.let { tokenPartialField = it.name }
+                    val tokDef = dex.byType[tokType]
+
+                    fun resolvePredicateTokenBoolField(range: IntRange): String? {
+                        for (idx in range) {
+                            val insn = insns.getOrNull(idx) ?: continue
+                            if (insn.opcode != Opcode.NEW_INSTANCE) continue
+                            val predType = insn.typeRefOrNull ?: continue
+                            val predDef = dex.byType[predType] ?: continue
+                            for (pm in predDef.methods) {
+                                if (pm.isStatic || pm.returnType != "Z" || pm.parameterTypes.size != 1) continue
+                                val hit = pm.insns.firstNotNullOfOrNull { pi ->
+                                    (pi as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_BOOLEAN, tokType, "Z")?.name
+                                }
+                                if (hit != null) return hit
+                            }
+                        }
+                        return null
+                    }
+
+                    val toStringIdx = insns.indexOfFirst {
+                        it.methodRefIf("Ljava/lang/StringBuilder;", "toString", returnType = TYPE_STRING) != null
+                    }
+                    if (toStringIdx >= 0) {
+                        resolvePredicateTokenBoolField(0 until toStringIdx)?.let { tokenPartialField = it }
+                        resolvePredicateTokenBoolField((toStringIdx + 1)..insns.lastIndex)?.let { tokenFinalField = it }
+                    }
+                    if (tokenFinalField == "d") {
+                        tokDef?.instanceFields?.firstOrNull { it.type == "Z" && it.name == "d" }
+                            ?.let { tokenFinalField = it.name }
+                    }
+                    if (tokenPartialField == "e") {
+                        tokDef?.instanceFields?.firstOrNull { it.type == "Z" && it.name == "e" }
+                            ?.let { tokenPartialField = it.name }
+                    }
                 }
             }
         }
@@ -2620,6 +2719,31 @@ internal object RamblerDynamicResolver {
             "mtm"
         }
 
+        var apBuilderActionsField = "a"
+        var apActionEnumClass = "qae"
+        val addActionMethod = apBuilderDef?.methods?.firstOrNull { m ->
+            !m.isStatic && m.returnType == "V" && m.paramTypeList.size == 1 &&
+                m.paramTypeList[0].startsWith("L") &&
+                m.insns.any { insn ->
+                    (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, apBuilderType) != null
+                } &&
+                m.insns.any { insn ->
+                    val actionParam = m.paramTypeList[0]
+                    val fRef = (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, actionParam)
+                    fRef != null && dex.byType[fRef.type]?.superclass == TYPE_ENUM
+                }
+        }
+        if (addActionMethod != null) {
+            val actionParam = addActionMethod.paramTypeList[0]
+            addActionMethod.insns.firstNotNullOfOrNull { insn ->
+                (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, apBuilderType)?.name
+            }?.let { apBuilderActionsField = it }
+            addActionMethod.insns.firstNotNullOfOrNull { insn ->
+                val fRef = (insn as? TwoRegisterInstruction)?.fieldRefIf(Opcode.IGET_OBJECT, actionParam)
+                if (fRef != null && dex.byType[fRef.type]?.superclass == TYPE_ENUM) fRef.type else null
+            }?.let { apActionEnumClass = descriptorToJavaName(it) }
+        }
+
         return OfflineVoiceTargets(
             voiceSettingsInitMethod = voiceInitMutable,
             voiceInputEventMethod = voiceInputEventMethod,
@@ -2651,6 +2775,11 @@ internal object RamblerDynamicResolver {
             apDescriptorClass = apDescriptorClass,
             apBuilderClass = apBuilderClass,
             apBuilderBuildMethod = apBuilderBuildMethod,
+            ngaVoiceEventMethod = ngaVoiceEventMethod,
+            voiceImeExtensionEventMethod = voiceImeExtensionEventMethod,
+            tokenFinalField = tokenFinalField,
+            apBuilderActionsField = apBuilderActionsField,
+            apActionEnumClass = apActionEnumClass,
         )
     }
 }

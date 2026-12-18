@@ -103,25 +103,33 @@ fun gzipLevel9Deterministic(raw: ByteArray): ByteArray {
     return baos.toByteArray()
 }
 
-fun findNdkClang(sdkRoot: File?, localPropsFile: File?): File {
-    val candidates = mutableListOf<File>()
+fun findSdkCandidates(sdkRoot: File?, localPropsFile: File?): List<File> {
     var localSdkDir: File? = null
     if (localPropsFile != null && localPropsFile.isFile) {
         val props = Properties()
         localPropsFile.inputStream().use { props.load(it) }
-        props.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
         props.getProperty("sdk.dir")?.takeIf { it.isNotBlank() }?.let { localSdkDir = File(it) }
     }
-    listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT").forEach { env ->
-        System.getenv(env)?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
-    }
-    listOfNotNull(
+    return listOfNotNull(
         sdkRoot,
         localSdkDir,
         System.getenv("ANDROID_HOME")?.let(::File),
         System.getenv("ANDROID_SDK_ROOT")?.let(::File),
         File("/usr/local/lib/android/sdk").takeIf { it.isDirectory },
-    ).forEach { sdk ->
+    ).distinct()
+}
+
+fun findNdkClang(sdkRoot: File?, localPropsFile: File?): File {
+    val candidates = mutableListOf<File>()
+    if (localPropsFile != null && localPropsFile.isFile) {
+        val props = Properties()
+        localPropsFile.inputStream().use { props.load(it) }
+        props.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
+    }
+    listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT").forEach { env ->
+        System.getenv(env)?.takeIf { it.isNotBlank() }?.let { candidates += File(it) }
+    }
+    findSdkCandidates(sdkRoot, localPropsFile).forEach { sdk ->
         File(sdk, "ndk").listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }
             ?.forEach { candidates += it }
         File(sdk, "ndk-bundle").takeIf { it.isDirectory }?.let { candidates += it }
@@ -137,18 +145,81 @@ fun findNdkClang(sdkRoot: File?, localPropsFile: File?): File {
     throw GradleException("Android NDK aarch64-linux-android26-clang not found. Checked: ${candidates.distinct()}")
 }
 
+fun findExecutableOnPath(name: String): File? =
+    System.getenv("PATH")?.split(File.pathSeparatorChar)
+        ?.asSequence()
+        ?.filter { it.isNotBlank() }
+        ?.map { File(it, name) }
+        ?.firstOrNull { it.isFile && it.canExecute() }
+
+fun findCmakeExecutable(sdkRoot: File?, localPropsFile: File?): File {
+    for (sdk in findSdkCandidates(sdkRoot, localPropsFile)) {
+        val cmakeDir = File(sdk, "cmake")
+        val versions = cmakeDir.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+        for (ver in versions) {
+            val candidate = File(ver, "bin/cmake")
+            if (candidate.isFile && candidate.canExecute()) return candidate
+        }
+    }
+    return findExecutableOnPath("cmake")
+        ?: throw GradleException("CMake executable not found in Android SDK cmake/ or PATH.")
+}
+
+fun findNdkRootFromClang(clang: File): File {
+    var dir: File? = clang.parentFile
+    while (dir != null) {
+        if (File(dir, "build/cmake/android.toolchain.cmake").isFile) return dir
+        dir = dir.parentFile
+    }
+    throw GradleException("Could not locate Android NDK root containing build/cmake/android.toolchain.cmake from $clang")
+}
+
+fun runCheckedCommand(cmd: List<String>, workDir: File? = null, label: String) {
+    val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+    if (workDir != null) pb.directory(workDir)
+    val proc = pb.start()
+    val output = proc.inputStream.bufferedReader().readText()
+    val exitCode = proc.waitFor()
+    if (exitCode != 0) {
+        throw GradleException("$label failed ($exitCode):\n$output")
+    }
+}
+
+fun downloadVerifiedFile(url: String, destFile: File, expectedSha256: String, label: String) {
+    if (destFile.isFile && sha256Hex(destFile.readBytes()) == expectedSha256) return
+    destFile.parentFile.mkdirs()
+    val tmp = File(destFile.parentFile, "${destFile.name}.part")
+    URI(url).toURL().openStream().use { input ->
+        tmp.outputStream().use { output -> input.copyTo(output) }
+    }
+    val actual = sha256Hex(tmp.readBytes())
+    check(actual == expectedSha256) {
+        tmp.delete()
+        "$label SHA-256 mismatch: $actual != $expectedSha256"
+    }
+    if (destFile.exists()) destFile.delete()
+    check(tmp.renameTo(destFile)) { "Failed to rename downloaded $label to $destFile" }
+}
+
 val sherpaAarVersion = "1.13.8"
 val sherpaAarSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
 val sherpaAarCacheFile = layout.buildDirectory.file("caches/sherpa-onnx-$sherpaAarVersion.aar")
 val ortShimSource = layout.projectDirectory.file("src/main/cpp/rambler_ort_jni.c")
 val ortIncludeDir = layout.projectDirectory.dir("src/main/cpp/include")
+val whisperCommit = "d1be6fde11ac6e0407606b4e42fe72d34add8037"
+val whisperTarballSha256 = "645445da884df6dbd52b30f82d7be7c01d1767c938714e477e786b88d529e9f4"
+val whisperTarballCacheFile = layout.buildDirectory.file("caches/whisper-cpp-$whisperCommit.tar.gz")
+val hexspeechCppDir = layout.projectDirectory.dir("src/main/cpp/hexspeech")
 
 val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads") {
-    description = "Fetches verified sherpa-onnx 1.13.8 arm64 libs, compiles C11 ORT JNI shim (16KiB), and stages gzip assets."
+    description = "Fetches verified sherpa-onnx 1.13.8 & whisper.cpp arm64 libs, compiles C11 ORT shim and Hex libhexspeech.so (16KiB), and stages gzip assets."
     inputs.file(ortShimSource)
     inputs.dir(ortIncludeDir)
+    inputs.dir(hexspeechCppDir)
     inputs.property("sherpaVersion", sherpaAarVersion)
     inputs.property("sherpaSha256", sherpaAarSha256)
+    inputs.property("whisperCommit", whisperCommit)
+    inputs.property("whisperTarballSha256", whisperTarballSha256)
     outputs.dir(offlineNativeAssetsDir)
     outputs.dir(offlineNativeJavaDir)
 
@@ -157,21 +228,14 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
 
     doLast {
         val aarFile = sherpaAarCacheFile.get().asFile
-        if (!aarFile.isFile || sha256Hex(aarFile.readBytes()) != sherpaAarSha256) {
-            aarFile.parentFile.mkdirs()
-            val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaAarVersion/sherpa-onnx-$sherpaAarVersion.aar"
-            logger.lifecycle("Downloading pinned sherpa-onnx AAR: $url")
-            val tmp = File(aarFile.parentFile, "${aarFile.name}.part")
-            URI(url).toURL().openStream().use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
-            }
-            val actual = sha256Hex(tmp.readBytes())
-            check(actual == sherpaAarSha256) {
-                tmp.delete()
-                "sherpa-onnx-$sherpaAarVersion.aar SHA-256 mismatch: $actual != $sherpaAarSha256"
-            }
-            tmp.renameTo(aarFile)
-        }
+        val sherpaUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaAarVersion/sherpa-onnx-$sherpaAarVersion.aar"
+        logger.lifecycle("Preparing pinned sherpa-onnx AAR: $sherpaUrl")
+        downloadVerifiedFile(sherpaUrl, aarFile, sherpaAarSha256, "sherpa-onnx-$sherpaAarVersion.aar")
+
+        val whisperTarball = whisperTarballCacheFile.get().asFile
+        val whisperUrl = "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/$whisperCommit"
+        logger.lifecycle("Preparing pinned whisper.cpp tarball: $whisperUrl")
+        downloadVerifiedFile(whisperUrl, whisperTarball, whisperTarballSha256, "whisper.cpp-$whisperCommit.tar.gz")
 
         val extracted = mutableMapOf<String, ByteArray>()
         ZipInputStream(aarFile.inputStream().buffered()).use { zis ->
@@ -194,7 +258,7 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
         shimOut.parentFile.mkdirs()
         val resolvedSdk = runCatching { sdkDirectoryProvider.orNull?.asFile }.getOrNull()
         val clang = findNdkClang(resolvedSdk, localPropertiesFile)
-        val cmd = listOf(
+        val ortCmd = listOf(
             clang.absolutePath,
             "-O2",
             "-std=c11",
@@ -214,18 +278,103 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
             "-ldl",
             "-o", shimOut.absolutePath,
         )
-        val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
-        val clangOut = proc.inputStream.bufferedReader().readText()
-        val exitCode = proc.waitFor()
-        if (exitCode != 0) {
-            throw GradleException("Clang compilation of rambler_ort_jni.c failed ($exitCode):\n$clangOut")
-        }
+        runCheckedCommand(ortCmd, label = "Clang compilation of rambler_ort_jni.c")
         val shimBytes = shimOut.readBytes()
+
+        val whisperSrcDir = layout.buildDirectory.dir("caches/whisper-cpp-$whisperCommit-src").get().asFile
+        val patchOrder = listOf(
+            "ggml-no-debugger.patch",
+            "whisper-state-timings.patch",
+            "whisper-threadpool.patch",
+            "whisper-language-choice.patch",
+        )
+        val patchFiles = patchOrder.map { name ->
+            hexspeechCppDir.file("patches/$name").asFile.also {
+                check(it.isFile) { "Missing Hex whisper.cpp patch: $it" }
+            }
+        }
+        val expectedPatchStamp = buildString {
+            append(whisperTarballSha256)
+            for (pf in patchFiles) {
+                append('|').append(pf.name).append(':').append(sha256Hex(pf.readBytes()))
+            }
+        }
+        val patchStampFile = File(whisperSrcDir, ".rambler-hex-patches-applied")
+        val hexspeechBuildDir = layout.buildDirectory.dir("caches/hexspeech-arm64-v8a").get().asFile
+        if (!whisperSrcDir.isDirectory || !patchStampFile.isFile || patchStampFile.readText() != expectedPatchStamp) {
+            whisperSrcDir.deleteRecursively()
+            whisperSrcDir.mkdirs()
+            hexspeechBuildDir.deleteRecursively()
+            val tarExe = findExecutableOnPath("tar") ?: throw GradleException("tar executable not found on PATH")
+            val patchExe = findExecutableOnPath("patch") ?: throw GradleException("patch executable not found on PATH")
+            runCheckedCommand(
+                listOf(tarExe.absolutePath, "-xzf", whisperTarball.absolutePath, "--strip-components=1", "-C", whisperSrcDir.absolutePath),
+                label = "Extract whisper.cpp tarball",
+            )
+            for (pf in patchFiles) {
+                runCheckedCommand(
+                    listOf(patchExe.absolutePath, "-p1", "-N", "-t", "-F0", "-i", pf.absolutePath),
+                    workDir = whisperSrcDir,
+                    label = "Apply ${pf.name}",
+                )
+            }
+            patchStampFile.writeText(expectedPatchStamp, StandardCharsets.UTF_8)
+        }
+
+        val ndkRoot = findNdkRootFromClang(clang)
+        val toolchainFile = File(ndkRoot, "build/cmake/android.toolchain.cmake")
+        val cmakeExe = findCmakeExecutable(resolvedSdk, localPropertiesFile)
+        val ninjaExe = File(cmakeExe.parentFile, "ninja").takeIf { it.isFile && it.canExecute() }
+            ?: findExecutableOnPath("ninja")
+        val llvmNm = File(clang.parentFile, "llvm-nm").takeIf { it.isFile && it.canExecute() }
+        val llvmStrip = File(clang.parentFile, "llvm-strip")
+        check(llvmStrip.isFile && llvmStrip.canExecute()) {
+            "Android NDK llvm-strip not found alongside clang: $llvmStrip"
+        }
+
+        hexspeechBuildDir.mkdirs()
+        val cmakeConfigCmd = mutableListOf(
+            cmakeExe.absolutePath,
+            "-S", hexspeechCppDir.asFile.absolutePath,
+            "-B", hexspeechBuildDir.absolutePath,
+        )
+        if (ninjaExe != null) {
+            cmakeConfigCmd += listOf("-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=${ninjaExe.absolutePath}")
+        }
+        cmakeConfigCmd += listOf(
+            "-DCMAKE_TOOLCHAIN_FILE=${toolchainFile.absolutePath}",
+            "-DANDROID_ABI=arm64-v8a",
+            "-DANDROID_PLATFORM=android-26",
+            "-DANDROID_STL=c++_static",
+            "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DWHISPER_SRC_DIR=${whisperSrcDir.absolutePath}",
+        )
+        if (llvmNm != null) {
+            cmakeConfigCmd += "-DCMAKE_NM=${llvmNm.absolutePath}"
+        }
+        runCheckedCommand(cmakeConfigCmd, label = "CMake configure of hexspeech")
+
+        val parallelJobs = Runtime.getRuntime().availableProcessors().coerceAtLeast(1).toString()
+        runCheckedCommand(
+            listOf(cmakeExe.absolutePath, "--build", hexspeechBuildDir.absolutePath, "--target", "hexspeech", "-j", parallelJobs),
+            label = "CMake build of hexspeech",
+        )
+        val builtHexSo = File(hexspeechBuildDir, "libhexspeech.so")
+        check(builtHexSo.isFile) { "Built libhexspeech.so not found: $builtHexSo" }
+        val strippedHexSo = layout.buildDirectory.file("caches/libhexspeech.so").get().asFile
+        strippedHexSo.parentFile.mkdirs()
+        runCheckedCommand(
+            listOf(llvmStrip.absolutePath, "--strip-unneeded", "-o", strippedHexSo.absolutePath, builtHexSo.absolutePath),
+            label = "llvm-strip libhexspeech.so",
+        )
+        val hexBytes = strippedHexSo.readBytes()
 
         val payloads = linkedMapOf(
             "libonnxruntime.so" to ortBytes,
             "libsherpa-onnx-jni.so" to sherpaBytes,
             "librambler_shobdo_ort.so" to shimBytes,
+            "libhexspeech.so" to hexBytes,
         )
 
         val assetAbiDir = offlineNativeAssetsDir.get().dir("rambler-offline-native/arm64-v8a").asFile
@@ -262,6 +411,10 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
                 public static final String BRIDGE_LIB = "librambler_shobdo_ort.so";
                 public static final String BRIDGE_ASSET = "rambler-offline-native/arm64-v8a/librambler_shobdo_ort.so.gz";
                 public static final String BRIDGE_SHA256 = "${hashes["librambler_shobdo_ort.so"]}";
+
+                public static final String HEXSPEECH_LIB = "libhexspeech.so";
+                public static final String HEXSPEECH_ASSET = "rambler-offline-native/arm64-v8a/libhexspeech.so.gz";
+                public static final String HEXSPEECH_SHA256 = "${hashes["libhexspeech.so"]}";
 
                 private RamblerOfflineNativeManifest() {}
             }
@@ -332,6 +485,9 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerUnigramTokenizer;",
             "Ldev/abotmaker/ramblerenhancements/RamblerOnnxNmtEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerShobdoEarEngine;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerShobdoKnLm;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerHexWhisperNative;",
+            "Ldev/abotmaker/ramblerenhancements/RamblerHexWhisperEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerSherpaAsrEngine;",
             "Ldev/abotmaker/ramblerenhancements/RamblerSherpaOnnxBridge;",
             "Ldev/abotmaker/ramblerenhancements/RamblerTarBz2Extractor;",
@@ -340,6 +496,7 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerOfflineInferenceService;",
             "Ldev/abotmaker/ramblerenhancements/RamblerOfflineVoiceBackendClient;",
             "Lcom/k2fsa/sherpa/onnx/OfflineRecognizer;",
+            "Lcom/k2fsa/sherpa/onnx/OnlineRecognizer;",
             "Lcom/k2fsa/sherpa/onnx/Vad;",
             "Ldev/abotmaker/ramblerenhancements/RamblerVoiceTranslateSettings;",
             "Ldev/abotmaker/ramblerenhancements/RamblerVoiceTranslateEngine;",

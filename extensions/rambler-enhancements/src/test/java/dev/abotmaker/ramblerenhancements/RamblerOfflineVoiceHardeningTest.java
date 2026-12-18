@@ -149,6 +149,9 @@ public final class RamblerOfflineVoiceHardeningTest {
 
         OfflineRecognizer rec = OfflineRecognizer.createUninitializedForTesting();
         OfflineStream zeroStream = new OfflineStream(0L);
+        assertThrowsIllegalState(() -> zeroStream.acceptWaveform(new float[8], 16000));
+        assertThrowsIllegalState(() -> zeroStream.setOption("k", "v"));
+        assertThrowsIllegalState(() -> zeroStream.getOption("k"));
         assertThrowsIllegalState(rec::createStream);
         assertThrowsIllegalState(() -> rec.createStream("hotword"));
         assertThrowsIllegalState(() -> rec.decode(zeroStream));
@@ -430,7 +433,8 @@ public final class RamblerOfflineVoiceHardeningTest {
 
         byte[] shobdoZip = buildTestZip(
                 "shobdo-ear-fc22-int8.onnx", "EAR_ONNX".getBytes(StandardCharsets.UTF_8),
-                "shobdo-ear-meta.json", "{}".getBytes(StandardCharsets.UTF_8));
+                "shobdo-ear-meta.json", "{}".getBytes(StandardCharsets.UTF_8),
+                "shobdo-ear-kn3-lm.json.gz", gzip("{\"schema_version\":2}".getBytes(StandardCharsets.UTF_8)));
         String shobdoSha = RamblerDirectAsrModelManager.sha256Hex(shobdoZip);
         RamblerDirectAsrModelManager.ModelPackDescriptor testShobdoPack =
                 new RamblerDirectAsrModelManager.ModelPackDescriptor(
@@ -440,7 +444,10 @@ public final class RamblerOfflineVoiceHardeningTest {
                         shobdoZip.length,
                         "https://github.com/muhib-karim/shobdo/releases/download/v2.0.0/shobdo-ear-test.zip",
                         shobdoSha,
-                        Arrays.asList("shobdo-ear-fc22-int8.onnx", "shobdo-ear-meta.json"),
+                        Arrays.asList(
+                                "shobdo-ear-fc22-int8.onnx",
+                                "shobdo-ear-meta.json",
+                                "shobdo-ear-kn3-lm.json.gz"),
                         "Test Shobdo pack");
 
         // StatFs insufficient space check
@@ -514,9 +521,14 @@ public final class RamblerOfflineVoiceHardeningTest {
         assertTrue(text.contains("Active ASR packs"));
         assertTrue(text.contains("Download below"));
 
-        // Only 2 clean ASR packs rendered; no Shobdo Sense / Parakeet 0.6B / manual Silero VAD
+        // Curated 6 ASR packs rendered; no Shobdo Sense / Parakeet 0.6B / manual Silero VAD / legacy Whisper
         assertTrue(text.contains("Shobdo Ear FC22"));
-        assertTrue(text.contains("Whisper Tiny INT8"));
+        assertTrue(text.contains("Zipformer Bangla Streaming"));
+        assertTrue(text.contains("Parakeet TDT-CTC 110M"));
+        assertTrue(text.contains("Hex Whisper Tiny Q5_1"));
+        assertTrue(text.contains("Hex Whisper Base Q5_1"));
+        assertTrue(text.contains("Hex Whisper Small Q5_1"));
+        assertFalse(text.contains("Whisper Tiny INT8 (Sherpa Legacy"));
         assertFalse(text.contains("Shobdo Sense v2"));
         assertFalse(text.contains("Parakeet 0.6B"));
         assertFalse(text.contains("Silero VAD (INT8"));

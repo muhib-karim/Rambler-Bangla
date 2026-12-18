@@ -146,10 +146,10 @@ public final class RamblerUnigramTokenizer {
         JSONArray piecesArr = obj.getJSONArray("src_pieces");
         for (int i = 0; i < piecesArr.length(); i++) {
             JSONArray row = piecesArr.getJSONArray(i);
-            String piece = row.getString(0);
-            double score = row.getDouble(1);
+            String piece = row.optString(0, "");
+            double score = row.isNull(1) ? UNK_STEP_PENALTY : row.optDouble(1, UNK_STEP_PENALTY);
             int tid = row.getInt(2);
-            if (piece == null || piece.isEmpty()) continue;
+            if (piece == null || piece.isEmpty() || isControlPiece(piece) || tid == unkId) continue;
             TrieNode cur = root;
             for (int c = 0; c < piece.length(); c++) {
                 cur = cur.getOrCreateChild(piece.charAt(c));
@@ -238,10 +238,17 @@ public final class RamblerUnigramTokenizer {
             }
         }
 
+        int[] rev = new int[n];
         int count = 0;
+        int lastEmitted = Integer.MIN_VALUE;
         for (int pos = n; pos > 0; pos = prev[pos]) {
             if (prev[pos] < 0) break;
-            count++;
+            int tid = tokAt[pos];
+            if (tid == unkTokenId && lastEmitted == unkTokenId) {
+                continue;
+            }
+            rev[count++] = tid;
+            lastEmitted = tid;
         }
 
         int extraPrefix = prefixId >= 0 ? 1 : 0;
@@ -249,10 +256,8 @@ public final class RamblerUnigramTokenizer {
         if (prefixId >= 0) {
             out[0] = prefixId;
         }
-        int writeIdx = extraPrefix + count - 1;
-        for (int pos = n; pos > 0 && writeIdx >= extraPrefix; pos = prev[pos]) {
-            if (prev[pos] < 0) break;
-            out[writeIdx--] = tokAt[pos];
+        for (int i = 0; i < count; i++) {
+            out[extraPrefix + i] = rev[count - 1 - i];
         }
         out[out.length - 1] = eosTokenId;
         return out;
@@ -264,12 +269,12 @@ public final class RamblerUnigramTokenizer {
         StringBuilder sb = new StringBuilder(lim * 4);
         for (int i = 0; i < lim; i++) {
             int tid = ids[i];
-            if (tid == eosTokenId || tid == padTokenId || tid == decoderStartTokenId) {
+            if (tid == eosTokenId || tid == padTokenId || tid == decoderStartTokenId || tid == unkTokenId) {
                 continue;
             }
             if (tid >= 0 && tid < tgtVocab.length) {
                 String piece = tgtVocab[tid];
-                if (piece == null || piece.isEmpty()) continue;
+                if (piece == null || piece.isEmpty() || isControlPiece(piece)) continue;
                 if (piece.startsWith(">>") && piece.endsWith("<<")) continue;
                 sb.append(piece);
             }
@@ -281,6 +286,10 @@ public final class RamblerUnigramTokenizer {
                 .replace("\u09A1\u09BC", "\u09DC")
                 .replace("\u09A2\u09BC", "\u09DD")
                 .replace("\u09AF\u09BC", "\u09DF");
+    }
+
+    private static boolean isControlPiece(String piece) {
+        return "<unk>".equals(piece) || "</s>".equals(piece) || "<s>".equals(piece) || "<pad>".equals(piece);
     }
 
     public boolean hasSpecialToken(String token) {
