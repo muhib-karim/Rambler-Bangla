@@ -414,13 +414,14 @@ import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntim
         }
     }
     private static Drawable whiteIcon() { return new ColorDrawable(Color.WHITE); }
-    private static ToolbarButton btn(String token, String label, boolean disabled) { return new ToolbarButton(token, label, whiteIcon(), disabled); }
+    private static ToolbarButton btn(String token, String label, Drawable icon, boolean disabled) { return new ToolbarButton(token, label, icon, disabled); }
     private static void setHost(Supplier<ToolbarState> loader, List<String> triggered) { setHost(loader, triggered, null, null); }
     private static void setHost(Supplier<ToolbarState> loader, List<String> triggered, Runnable onSync, Consumer<Boolean> onEnable) {
-        setHost(() -> loader.get(), triggered, () -> {
-            if (onSync != null) onSync.run();
-        }, newEnabled -> {
-            if (onEnable != null) onEnable.accept(newEnabled);
+        GboardSecondToolbarRuntime.setToolbarHost(new GboardSecondToolbarRuntime.ToolbarHost() {
+            @Override public ToolbarState loadState(Context context) { return loader.get(); }
+            @Override public boolean triggerButton(InputMethodService s, String token) { if (triggered != null) triggered.add(token); return true; }
+            @Override public void maybeSyncCatalog(Context context) { if (onSync != null) onSync.run(); }
+            @Override public void setEnabled(Context context, boolean en) { if (onEnable != null) onEnable.accept(en); }
         });
     }
     public static final class TestImeService extends InputMethodService {

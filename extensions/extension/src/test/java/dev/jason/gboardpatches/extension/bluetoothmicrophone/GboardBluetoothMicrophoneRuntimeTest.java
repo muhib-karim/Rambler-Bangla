@@ -1,4 +1,5 @@
 package dev.jason.gboardpatches.extension.bluetoothmicrophone;
+import dev.jason.gboardpatches.extension.GboardExtensionTestHarness.InMemoryPrefs;
 import org.junit.*;
 import static org.junit.Assert.*;
 public final class GboardBluetoothMicrophoneRuntimeTest {
@@ -8,11 +9,11 @@ public final class GboardBluetoothMicrophoneRuntimeTest {
         assertNull(GboardBluetoothMicrophoneRuntime.readFlagName(new WrongTypeReceiver(Integer.valueOf(1))));
     }
     @Test public void seamForcesOnlyEnabledExactBooleanFalse() {
-        TestSharedPreferences enabledPreferences = new TestSharedPreferences();
+        InMemoryPrefs enabledPreferences = new InMemoryPrefs();
         enabledPreferences.values.put(GboardBluetoothMicrophoneSettings.PREF_KEY_ENABLED, Boolean.TRUE);
-        TestSharedPreferences disabledPreferences = new TestSharedPreferences();
+        InMemoryPrefs disabledPreferences = new InMemoryPrefs();
         disabledPreferences.values.put(GboardBluetoothMicrophoneSettings.PREF_KEY_ENABLED, Boolean.FALSE);
-        TestSharedPreferences malformedPreferences = new TestSharedPreferences();
+        InMemoryPrefs malformedPreferences = new InMemoryPrefs();
         malformedPreferences.values.put(GboardBluetoothMicrophoneSettings.PREF_KEY_ENABLED, Integer.valueOf(1));
         assertEquals(Boolean.TRUE, GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(new FirstReceiver("enable_use_bluetooth_setting"), Boolean.FALSE, enabledPreferences));
         assertSame(Boolean.FALSE, GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(new FirstReceiver("enable_use_bluetooth_setting"), Boolean.FALSE, disabledPreferences));
@@ -22,11 +23,11 @@ public final class GboardBluetoothMicrophoneRuntimeTest {
         assertNull(GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(null, null, enabledPreferences));
     }
     @Test public void irrelevantResultsDoNotReadPreferencesOnTheFlagGetterHotPath() {
-        TestSharedPreferences preferences = new TestSharedPreferences();
+        InMemoryPrefs preferences = new InMemoryPrefs();
         assertSame(Boolean.FALSE, GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(new FirstReceiver("unrelated"), Boolean.FALSE, preferences));
         assertSame(Boolean.TRUE, GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(new FirstReceiver("enable_use_bluetooth_setting"), Boolean.TRUE, preferences));
         assertEquals("false", GboardBluetoothMicrophoneRuntime.applyOverriddenFlagValue(new FirstReceiver("enable_use_bluetooth_setting"), "false", preferences));
-        assertEquals(0, preferences.getAllCalls);
+        assertEquals(0, preferences.getGetAllCount());
     }
     private static final class FirstReceiver {
         private final String a;

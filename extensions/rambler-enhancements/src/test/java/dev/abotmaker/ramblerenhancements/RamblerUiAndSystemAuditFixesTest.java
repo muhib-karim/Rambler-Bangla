@@ -53,7 +53,7 @@ public final class RamblerUiAndSystemAuditFixesTest {
             }
         };
         throwingDecor.addView(inputArea); throwingDecor.layout(0, 0, 1080, 2400);
-        FakeImeService ime = new FakeImeService(app, null, null);
+        FakeImeService ime = new FakeImeService(app, (InputConnection) null, (EditorInfo) null);
         ime.dialog = new Dialog(app) { @Override public Window getWindow() { return new ForwardingWindow(app, super.getWindow(), throwingDecor); } };
         ime.editorInfo = textEditor(null);
 
@@ -70,7 +70,7 @@ public final class RamblerUiAndSystemAuditFixesTest {
         FrameLayout inputArea = new FrameLayout(app); inputArea.setId(android.R.id.inputArea);
         inputArea.addView(new View(app));
         FrameLayout decor = new FrameLayout(app); decor.addView(inputArea); decor.layout(0, 0, 1080, 2400);
-        FakeImeService ime = new FakeImeService(app, null, null);
+        FakeImeService ime = new FakeImeService(app, (InputConnection) null, (EditorInfo) null);
         ime.dialog = new Dialog(app) { @Override public Window getWindow() { return new ForwardingWindow(app, super.getWindow(), decor); } };
         ime.editorInfo = textEditor(null);
 

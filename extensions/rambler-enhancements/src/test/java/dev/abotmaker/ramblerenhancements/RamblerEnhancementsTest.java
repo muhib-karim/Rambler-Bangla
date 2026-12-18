@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.Application;
 import android.content.*;
 import android.graphics.*;
+import dev.abotmaker.ramblerenhancements.RamblerTestFixtures.RecordingCanvas;
 import android.os.*;
 import android.provider.Settings;
 import android.view.MotionEvent;

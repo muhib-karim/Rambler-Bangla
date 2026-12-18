@@ -154,7 +154,7 @@ public final class RamblerV372FeaturesTest {
                 {base, 5_000L, 350L, "আমি new dark mode test", RamblerDictationStats.MODE_MIXED},
                 {base + 5_000L, 2_000L, 250L, "Ship version now", RamblerDictationStats.MODE_EN}}) {
             wall[0] = (Long) c[0]; RamblerDictationStats.onVoiceStart(); elap[0] += (Long) c[1]; RamblerDictationStats.onListeningStop(); elap[0] += (Long) c[2];
-            RamblerDictationStats.onDictationCommitted(app, (String) c[3], (String) c[4]);
+            RamblerDictationStats.onDictationCommitted(app, (String) c[3], (Integer) c[4]);
         }
         RamblerDictationStats.StatsSnapshot snap = RamblerDictationStats.readSnapshot(app);
         assertEquals(15L, snap.totalWords); assertEquals(4L, snap.totalSessions); assertEquals(7L, snap.pureBnWords); assertEquals(5L, snap.mixedWords); assertEquals(3L, snap.enWords); assertEquals(15L, snap.totalModeWords());

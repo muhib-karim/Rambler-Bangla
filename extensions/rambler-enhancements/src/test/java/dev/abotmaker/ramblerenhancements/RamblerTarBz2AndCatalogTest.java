@@ -129,7 +129,7 @@ public final class RamblerTarBz2AndCatalogTest {
                 {HexOfflineSettings.ENGINE_SENSEVOICE, HexOfflineSettings.ENGINE_AUTO},
                 {HexOfflineSettings.ENGINE_WHISPER_TINY, HexOfflineSettings.ENGINE_HEX_WHISPER_TINY},
                 {HexOfflineSettings.ENGINE_WHISPER_BASE, HexOfflineSettings.ENGINE_HEX_WHISPER_BASE},
-                {HexOfflineSettings.ENGINE_WHISPER_SMALL, HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL}
+                {HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL, HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL}
         }) assertEquals(n[1], HexOfflineSettings.normalizeEngine(n[0]));
 
         assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));

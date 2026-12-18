@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.inputmethodservice.InputMethodService;
 import android.os.*;
 import android.text.InputType;
 import android.view.View;

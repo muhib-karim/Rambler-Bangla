@@ -119,7 +119,7 @@ public final class GboardExtensionTestHarness {
     public static class InMemoryPrefs implements SharedPreferences {
         public final Map<String, Object> values = new LinkedHashMap<>();
         private final CopyOnWriteArrayList<OnSharedPreferenceChangeListener> listeners = new CopyOnWriteArrayList<>(); private int editCalls;
-        private int applyCount; private int commitCount; private int failOnApplyNumber = Integer.MAX_VALUE; private boolean failCommit;
+        private int applyCount; private int commitCount; private int getAllCount; private int failOnApplyNumber = Integer.MAX_VALUE; private boolean failCommit;
         private boolean failNextCommit; private boolean strictTypes;
         public void setFailOnApplyNumber(int n) { this.failOnApplyNumber = n; }
         public void setFailCommit(boolean fail) { this.failCommit = fail; }
@@ -128,11 +128,12 @@ public final class GboardExtensionTestHarness {
         public int getEditCalls() { return editCalls; }
         public int getApplyCount() { return applyCount; }
         public int getCommitCount() { return commitCount; }
+        public int getGetAllCount() { return getAllCount; }
         protected void onBeforeApply() {
             applyCount++;
             if (applyCount == failOnApplyNumber) throw new RuntimeException("Injected apply failure");
         }
-        @Override public Map<String, ?> getAll() { return Collections.unmodifiableMap(new HashMap<>(values)); }
+        @Override public Map<String, ?> getAll() { getAllCount++; return Collections.unmodifiableMap(new HashMap<>(values)); }
         @Override public String getString(String k, String def) {
             Object v = values.get(k);
             if (v == null) return def;

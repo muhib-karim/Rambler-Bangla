@@ -1,9 +1,10 @@
 package dev.jason.gboardpatches.extension.longpressquickactions;
+import dev.jason.gboardpatches.extension.GboardExtensionTestHarness.InMemoryPrefs;
 import org.junit.*;
 import static org.junit.Assert.*;
 public final class GboardLongPressQuickActionsRuntimeSettingsTest {
     @Test public void localSnapshotHonorsDisabledValue() {
-        TestSharedPreferences preferences = new TestSharedPreferences();
+        InMemoryPrefs preferences = new InMemoryPrefs();
         preferences.values.put(GboardLongPressQuickActionsSettings.PREF_KEY_ENABLED, "false");
         GboardLongPressQuickActionsRuntimeSettings.Snapshot snapshot = GboardLongPressQuickActionsRuntimeSettings.snapshotFromPreferences(preferences, 123L);
         assertEquals(123L, snapshot.loadedAtElapsedMs); assertFalse(snapshot.enabled); assertFalse(snapshot.globeDragEnabled);
@@ -21,7 +22,7 @@ public final class GboardLongPressQuickActionsRuntimeSettingsTest {
         } finally { GboardLongPressQuickActionsRuntimeSettings.clearEnabledOverrideForTest(); }
     }
     @Test public void shortcutPlacementSnapshotDefaultsLastAndHonorsFirstAndOverride() {
-        TestSharedPreferences preferences = new TestSharedPreferences();
+        InMemoryPrefs preferences = new InMemoryPrefs();
         assertFalse(GboardLongPressQuickActionsRuntimeSettings.snapshotFromPreferences(null, 0L).shortcutFirst);
         assertFalse(GboardLongPressQuickActionsRuntimeSettings.snapshotFromPreferences(preferences, 1L).shortcutFirst);
         preferences.values.put(GboardLongPressQuickActionsSettings.PREF_KEY_SHORTCUT_PLACEMENT, "first");
@@ -34,7 +35,7 @@ public final class GboardLongPressQuickActionsRuntimeSettingsTest {
         } finally { GboardLongPressQuickActionsRuntimeSettings.clearEnabledOverrideForTest(); }
     }
     @Test public void selectAllSnapshotDefaultsOffAndParentGateIsRequired() {
-        TestSharedPreferences preferences = new TestSharedPreferences();
+        InMemoryPrefs preferences = new InMemoryPrefs();
         assertFalse(GboardLongPressQuickActionsRuntimeSettings.snapshotFromPreferences(preferences, 1L).selectAllWhenUnselected);
         preferences.values.put(GboardLongPressQuickActionsSettings.PREF_KEY_SELECT_ALL_WHEN_UNSELECTED, true);
         assertTrue(GboardLongPressQuickActionsRuntimeSettings.snapshotFromPreferences(preferences, 2L).selectAllWhenUnselected);

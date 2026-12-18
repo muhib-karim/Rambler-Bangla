@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.toprowswipe;
 import static dev.jason.gboardpatches.extension.GboardExtensionTestHarness.*;
 import static org.junit.Assert.*;
 import dev.jason.gboardpatches.extension.GboardExtensionTestHarness.InMemoryPrefs;
+import dev.jason.gboardpatches.extension.GboardExtensionTestHarness.TestHost;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract.*;
 import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSettings.*;
 import static org.junit.Assert.assertEquals;
@@ -854,7 +855,7 @@ public final class GboardTopRowSwipeSettingsTest {
         return (List<?>) method.invoke(null, dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeStrings.from(null));
     }
     private static Host host(SharedPreferences p) {
-        return new GboardExtensionTestHarness.TestHost(p) {
+        return new TestHost(p) {
             @Override public void showManagedDialog(ManagedDialogAction a) {
                 if (a != null) a.show(() -> {});
             }

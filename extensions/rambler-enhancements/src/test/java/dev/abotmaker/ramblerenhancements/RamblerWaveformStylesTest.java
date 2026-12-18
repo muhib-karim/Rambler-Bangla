@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.FrameLayout;
 import dev.abotmaker.ramblerenhancements.RamblerTestFixtures.*;
+import dev.abotmaker.ramblerenhancements.RamblerTestFixtures.RecordingCanvas;
 import dev.abotmaker.ramblerenhancements.RamblerWaveformSettings.SettingsSnapshot;
 import java.time.Duration;
 import org.junit.*;
