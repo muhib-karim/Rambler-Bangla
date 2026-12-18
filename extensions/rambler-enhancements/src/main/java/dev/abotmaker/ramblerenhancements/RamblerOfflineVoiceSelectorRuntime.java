@@ -37,6 +37,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Coordinates the 3-way selector inside Gboard's {@code Settings -> Voice typing} screen
@@ -60,6 +61,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     private static final WeakHashMap<View, Boolean> ATTACHED_SECRET_TAP_HOSTS = new WeakHashMap<>();
     private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
     private static final WeakHashMap<Object, RewrittenDefEntry> REWRITTEN_VOICE_DEFS = new WeakHashMap<>();
+    private static final AtomicBoolean REFRESH_MIC_POSTED = new AtomicBoolean(false);
     private static volatile WeakReference<Object> voiceIconModuleRef = new WeakReference<>(null);
     private static volatile Class<?> cachedEventClass;
     private static volatile Field cachedKeyDataArrayField;
@@ -159,7 +161,9 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     public static void refreshVoiceMicIcon() {
         Object module = voiceIconModuleRef.get();
         if (module == null) return;
+        if (!REFRESH_MIC_POSTED.compareAndSet(false, true)) return;
         Runnable task = () -> {
+            REFRESH_MIC_POSTED.set(false);
             Object current = voiceIconModuleRef.get();
             if (current == null) return;
             try {
@@ -186,6 +190,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     static void resetVoiceIconStateForTesting() {
+        REFRESH_MIC_POSTED.set(false);
         voiceIconModuleRef = new WeakReference<>(null);
         synchronized (REWRITTEN_VOICE_DEFS) {
             REWRITTEN_VOICE_DEFS.clear();
