@@ -46,6 +46,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
 
     private String cachedPackId = "";
     private String cachedLanguage = "";
+    private String loadedVadStamp = "";
     private RamblerShobdoEarEngine earEngine;
     private RamblerSherpaAsrEngine sherpaEngine;
     private String cachedNmtPackId = "";
@@ -146,36 +147,43 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
 
     @Override
     public String onTranslateOffline(String packId, String text, String sourceLang, String targetLang) {
+        return translateWithFallback(this, packId, text, sourceLang, targetLang);
+    }
+
+    String translateWithFallback(
+            Context ctx, String packId, String text, String sourceLang, String targetLang) {
+        Context safeCtx = ctx != null ? ctx : this;
         OfflineTranslateDelegate delegate = translateDelegate;
         if (delegate != null) {
             try {
-                return delegate.translate(this, packId, text, sourceLang, targetLang);
+                return delegate.translate(safeCtx, packId, text, sourceLang, targetLang);
             } catch (RuntimeException re) {
                 throw re;
             } catch (Exception err) {
                 throw new IllegalStateException(err.getMessage(), err);
             }
         }
-        return translateWithOnnxNmt(this, packId, text, sourceLang, targetLang);
+        return translateWithOnnxNmt(safeCtx, packId, text, sourceLang, targetLang);
     }
 
     String translateWithOnnxNmt(
             Context ctx, String packId, String text, String sourceLang, String targetLang) {
         if (text == null || text.trim().isEmpty()) return "";
+        Context safeCtx = ctx != null ? ctx : this;
         activeCalls.incrementAndGet();
         mainHandler.removeCallbacks(idleUnloadRunnable);
         try {
             RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerDirectAsrModelManager.findPackById(packId);
             if (pack == null
                     || !RamblerOfflineModelCatalog.ENGINE_TYPE_ONNX_NMT.equals(pack.engineType)
-                    || !RamblerDirectAsrModelManager.isPackInstalled(ctx, pack)) {
+                    || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, pack)) {
                 throw new IllegalStateException("Offline NMT pack not installed: " + packId);
             }
-            File packDir = RamblerDirectAsrModelManager.getPackDir(ctx, pack.id);
+            File packDir = RamblerDirectAsrModelManager.getPackDir(safeCtx, pack.id);
             if (packDir == null || !packDir.isDirectory()) {
                 throw new IllegalStateException("Offline NMT directory missing: " + pack.id);
             }
-            if (!RamblerOfflineNativeLoader.ensureLoaded(ctx)) {
+            if (!RamblerOfflineNativeLoader.ensureLoaded(safeCtx)) {
                 throw new IllegalStateException(
                         "Native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
             }
@@ -184,7 +192,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                 if (nmtEngine == null || !pack.id.equals(cachedNmtPackId)) {
                     closeNmtLocked();
                     nmtEngine = RamblerOnnxNmtEngine.open(
-                            ctx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                            safeCtx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
                     cachedNmtPackId = pack.id;
                 }
                 return nmtEngine.translate(text, targetLang);
@@ -203,37 +211,43 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     String transcribeBufferedShorts(
             Context ctx, String packId, String language, short[] pcm16, int count, boolean isPartial, boolean useVad) {
         if (pcm16 == null || count <= 0) return "";
+        Context safeCtx = ctx != null ? ctx : this;
         activeCalls.incrementAndGet();
         mainHandler.removeCallbacks(idleUnloadRunnable);
         try {
             RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerDirectAsrModelManager.findPackById(packId);
-            if (pack == null || !RamblerDirectAsrModelManager.isPackInstalled(ctx, pack)) {
+            if (pack == null || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, pack)) {
                 throw new IllegalStateException("Offline model pack not installed: " + packId);
             }
-            File packDir = RamblerDirectAsrModelManager.getPackDir(ctx, pack.id);
+            File packDir = RamblerDirectAsrModelManager.getPackDir(safeCtx, pack.id);
             if (packDir == null || !packDir.isDirectory()) {
                 throw new IllegalStateException("Offline model directory missing: " + pack.id);
             }
-            if (!RamblerOfflineNativeLoader.ensureLoaded(ctx)) {
+            if (!RamblerOfflineNativeLoader.ensureLoaded(safeCtx)) {
                 throw new IllegalStateException(
                         "Native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
             }
 
             synchronized (engineLock) {
                 String langKey = language == null ? "" : language.trim();
+                boolean isShobdoEar = RamblerOfflineModelCatalog.ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType);
+                File vadFile = isShobdoEar ? null : resolveInstalledSileroVad(safeCtx);
+                String currentVadStamp = isShobdoEar ? "" : computeVadStamp(vadFile);
+                boolean vadChanged = !isShobdoEar && sherpaEngine != null && !currentVadStamp.equals(loadedVadStamp);
                 boolean needReload = !pack.id.equals(cachedPackId)
                         || (earEngine == null && sherpaEngine == null)
+                        || vadChanged
                         || (sherpaEngine != null && !langKey.equals(cachedLanguage)
                         && (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_WHISPER.equals(pack.engineType)
                         || RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_SENSEVOICE.equals(pack.engineType)));
                 if (needReload) {
                     closeEnginesLocked();
-                    if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType)) {
+                    if (isShobdoEar) {
                         earEngine = RamblerShobdoEarEngine.open(
-                                ctx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                                safeCtx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
                     } else {
-                        File vadFile = resolveInstalledSileroVad(ctx);
-                        sherpaEngine = RamblerSherpaAsrEngine.open(ctx, pack, packDir, vadFile, langKey);
+                        sherpaEngine = RamblerSherpaAsrEngine.open(safeCtx, pack, packDir, vadFile, langKey);
+                        loadedVadStamp = currentVadStamp;
                     }
                     cachedPackId = pack.id;
                     cachedLanguage = langKey;
@@ -255,6 +269,25 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
             if (activeCalls.decrementAndGet() <= 0) {
                 mainHandler.postDelayed(idleUnloadRunnable, IDLE_UNLOAD_DELAY_MS);
             }
+        }
+    }
+
+    static String computeVadStamp(File vadFile) {
+        if (vadFile == null || !vadFile.isFile()) return "";
+        return vadFile.getAbsolutePath() + ":" + vadFile.length() + ":" + vadFile.lastModified();
+    }
+
+    String getLoadedVadStampForTesting() {
+        synchronized (engineLock) {
+            return loadedVadStamp;
+        }
+    }
+
+    boolean isVadReloadRequired(Context ctx) {
+        synchronized (engineLock) {
+            if (sherpaEngine == null) return false;
+            String current = computeVadStamp(resolveInstalledSileroVad(ctx != null ? ctx : this));
+            return !current.equals(loadedVadStamp);
         }
     }
 
@@ -284,6 +317,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private void closeEnginesLocked() {
         cachedPackId = "";
         cachedLanguage = "";
+        loadedVadStamp = "";
         if (earEngine != null) {
             try { earEngine.close(); } catch (Throwable ignored) {}
             earEngine = null;

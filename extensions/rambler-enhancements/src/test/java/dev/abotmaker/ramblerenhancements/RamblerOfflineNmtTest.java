@@ -149,11 +149,12 @@ public final class RamblerOfflineNmtTest {
 
     @Test
     public void catalogNmtPacksAndPivotRoutingWorkDeterministically() {
-        assertEquals(9, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
+        assertEquals(3, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
+        assertEquals(2, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmtPacks =
                 RamblerOfflineModelCatalog.getOfflineTranslatePacks();
         assertEquals(4, nmtPacks.size());
-        assertEquals(13, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
+        assertEquals(7, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
 
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : nmtPacks) {
             assertEquals(RamblerOfflineModelCatalog.ENGINE_TYPE_ONNX_NMT, p.engineType);

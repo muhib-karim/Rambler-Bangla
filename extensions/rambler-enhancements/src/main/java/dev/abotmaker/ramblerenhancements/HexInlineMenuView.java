@@ -6,14 +6,17 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
+import android.annotation.TargetApi;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -86,9 +89,15 @@ public final class HexInlineMenuView {
 
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-            int m = dp(service, 8);
-            lp.setMargins(m, dp(service, 28), m, dp(service, 8));
+            applySafeSheetMargins(service, decorView, lp, decorView.getRootWindowInsets());
             scrim.addView(sheet, lp);
+            scrim.setOnApplyWindowInsetsListener((v, wi) -> {
+                if (sheet.getLayoutParams() instanceof FrameLayout.LayoutParams sheetLp) {
+                    applySafeSheetMargins(service, decorView, sheetLp, wi);
+                    sheet.setLayoutParams(sheetLp);
+                }
+                return wi;
+            });
 
             renderMenu(service, sheet, pal, onConfigUpdated);
             decorView.addView(scrim, new ViewGroup.LayoutParams(
@@ -134,7 +143,6 @@ public final class HexInlineMenuView {
         root.addView(scroll, scrollLp);
 
         // Writing Style (mode switching lives cleanly in Settings -> Voice typing)
-        body.addView(sectionLabel(ctx, "Writing Style", pal));
         body.addView(sectionLabel(ctx, "Writing Style", pal));
         HorizontalScrollView styleScroll = new HorizontalScrollView(ctx);
         styleScroll.setHorizontalScrollBarEnabled(false);
@@ -292,5 +300,48 @@ public final class HexInlineMenuView {
 
     private static int dp(Context ctx, int dp) {
         return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    private static void applySafeSheetMargins(
+            Context ctx, View decorView, FrameLayout.LayoutParams lp, WindowInsets wi) {
+        int m = dp(ctx, 8);
+        int insetL = 0, insetT = 0, insetR = 0, insetB = 0;
+        WindowInsets resolved = wi != null ? wi : (decorView != null ? decorView.getRootWindowInsets() : null);
+        if (resolved != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    int[] sys = Api30InsetsHelper.readSystemAndCutoutInsets(resolved);
+                    insetL = sys[0];
+                    insetT = sys[1];
+                    insetR = sys[2];
+                    insetB = sys[3];
+                } else {
+                    @SuppressWarnings("deprecation") int sysL = resolved.getSystemWindowInsetLeft();
+                    @SuppressWarnings("deprecation") int sysT = resolved.getSystemWindowInsetTop();
+                    @SuppressWarnings("deprecation") int sysR = resolved.getSystemWindowInsetRight();
+                    @SuppressWarnings("deprecation") int sysB = resolved.getSystemWindowInsetBottom();
+                    insetL = sysL;
+                    insetT = sysT;
+                    insetR = sysR;
+                    insetB = sysB;
+                }
+            } catch (Throwable ignored) {}
+        }
+        lp.setMargins(
+                Math.max(m, insetL),
+                Math.max(dp(ctx, 28), insetT),
+                Math.max(m, insetR),
+                insetB > 0 ? (insetB + m) : m);
+    }
+
+    @TargetApi(Build.VERSION_CODES.R)
+    private static final class Api30InsetsHelper {
+        private Api30InsetsHelper() {}
+
+        static int[] readSystemAndCutoutInsets(WindowInsets wi) {
+            android.graphics.Insets sys = wi.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            return new int[] {sys.left, sys.top, sys.right, sys.bottom};
+        }
     }
 }

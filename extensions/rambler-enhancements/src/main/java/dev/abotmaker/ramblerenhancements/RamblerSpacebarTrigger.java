@@ -209,12 +209,24 @@ public final class RamblerSpacebarTrigger {
             seedAppContext(ctx);
 
             if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                boolean wasActive = RamblerOfflineVoiceController.isSessionActive();
                 InputMethodService liveIms = RamblerVoiceOrbRuntime.getActiveInputMethodService();
                 if (liveIms != null) {
                     RamblerOfflineVoiceController.toggleOrStart(ctx, liveIms);
+                } else {
+                    RamblerOfflineVoiceController.toggleOrStartFromMic(ctx);
                 }
-                pendingHoldRelease = false;
-                holdPointerId = MotionEvent.INVALID_POINTER_ID;
+                String mode = RamblerEnhancementsSettings.readSpacebarLongPressMode(ctx);
+                PENDING_TRIGGER_GENERATION.incrementAndGet();
+                if (!wasActive && RamblerOfflineVoiceController.isSessionActive()
+                        && !RamblerEnhancementsSettings.SPACEBAR_MODE_TOGGLE.equals(mode)) {
+                    pendingTriggerElapsedMs = clock.elapsedRealtime();
+                    holdPointerId = activeTouchPointerId;
+                    pendingHoldRelease = true;
+                } else {
+                    pendingHoldRelease = false;
+                    holdPointerId = MotionEvent.INVALID_POINTER_ID;
+                }
                 return true;
             }
             // Optional Direct Bangladeshi Audio ASR override (OFF by default).
@@ -316,6 +328,13 @@ public final class RamblerSpacebarTrigger {
             }
             if (RamblerEnhancementsSettings.SPACEBAR_MODE_HYBRID.equals(mode)
                     && heldMs < HYBRID_HOLD_THRESHOLD_MS) {
+                return;
+            }
+
+            if (RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                if (RamblerOfflineVoiceController.isSessionActive()) {
+                    RamblerOfflineVoiceController.finishActive();
+                }
                 return;
             }
 

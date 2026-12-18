@@ -9,6 +9,8 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.res.Resources;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
@@ -24,6 +26,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.shadows.ShadowLooper;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -133,9 +136,106 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         }
     }
 
+    public static final class FakeAccessPointBuilder {
+        int iconRes;
+        int pressKeyCode;
+        Object pressKeyData;
+
+        FakeAccessPointBuilder(int iconRes, int pressKeyCode, Object pressKeyData) {
+            this.iconRes = iconRes;
+            this.pressKeyCode = pressKeyCode;
+            this.pressKeyData = pressKeyData;
+        }
+
+        public void i(int icon) {
+            this.iconRes = icon;
+        }
+
+        public void p(int keyCode, Object data) {
+            this.pressKeyCode = keyCode;
+            this.pressKeyData = data;
+        }
+
+        public FakeAccessPointDef a() {
+            return new FakeAccessPointDef(iconRes, pressKeyCode, pressKeyData);
+        }
+    }
+
+    public static final class FakeAccessPointDef {
+        final int iconRes;
+        final int pressKeyCode;
+        final Object pressKeyData;
+
+        FakeAccessPointDef(int iconRes, int pressKeyCode, Object pressKeyData) {
+            this.iconRes = iconRes;
+            this.pressKeyCode = pressKeyCode;
+            this.pressKeyData = pressKeyData;
+        }
+
+        public FakeAccessPointBuilder d() {
+            return new FakeAccessPointBuilder(iconRes, pressKeyCode, pressKeyData);
+        }
+    }
+
+    public static final class FakeVoiceIconModule {
+        public Context b;
+        public int d;
+        public final AtomicInteger refreshCalls = new AtomicInteger(0);
+
+        FakeVoiceIconModule(Context ctx, int stateMask) {
+            this.b = ctx;
+            this.d = stateMask;
+        }
+
+        public void a() {
+            refreshCalls.incrementAndGet();
+        }
+    }
+
+    public static final class FakeVoiceKeyData {
+        public final int c;
+
+        FakeVoiceKeyData(int keyCode) {
+            this.c = keyCode;
+        }
+    }
+
+    public static final class FakeVoiceEvent {
+        public final FakeVoiceKeyData[] b;
+
+        FakeVoiceEvent(int keyCode) {
+            this.b = new FakeVoiceKeyData[]{new FakeVoiceKeyData(keyCode)};
+        }
+    }
+
+    private static Context wrapWithDrawableIds(Context base, Map<String, Integer> drawableIds) {
+        Resources baseRes = base.getResources();
+        @SuppressWarnings("deprecation")
+        Resources wrappedRes = new Resources(
+                baseRes.getAssets(), baseRes.getDisplayMetrics(), baseRes.getConfiguration()) {
+            @Override
+            public int getIdentifier(String name, String defType, String defPackage) {
+                if ("drawable".equals(defType) && name != null && drawableIds.containsKey(name)) {
+                    Integer id = drawableIds.get(name);
+                    return id != null ? id : 0;
+                }
+                return super.getIdentifier(name, defType, defPackage);
+            }
+        };
+        return new ContextWrapper(base) {
+            @Override
+            public Resources getResources() {
+                return wrappedRes;
+            }
+        };
+    }
+
     @Before
     public void setUp() {
         ctx = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(ctx);
+        RamblerOfflineVoiceSelectorRuntime.resetVoiceIconStateForTesting();
+        RamblerOfflineVoiceController.onInputViewFinished();
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerEnhancementsSettings.preferencesOrNull(ctx).edit().clear().commit();
         RamblerVoiceTranslateEngine.setOfflineBackend(null);
@@ -144,9 +244,12 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
 
     @After
     public void tearDown() {
+        RamblerOfflineVoiceSelectorRuntime.resetVoiceIconStateForTesting();
+        RamblerOfflineVoiceController.onInputViewFinished();
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerVoiceTranslateEngine.setOfflineBackend(null);
         RamblerVoiceTranslateEngine.setHttpTransportForTesting(null);
+        RamblerFlagRuntime.clearForTesting();
     }
 
     @Test
@@ -588,5 +691,141 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertEquals(
                 RamblerEnhancementsSettings.VOICE_MODE_OFFLINE,
                 RamblerEnhancementsSettings.readVoiceTypingMode(ctx));
+    }
+
+    @Test
+    public void voiceIconAccessPointRewriteSwapsInOfflineCachesAndRevertsLosslessly() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
+        Map<String, Integer> drawables = new HashMap<>();
+        drawables.put("ic_voice_offline_hex_key", 0x7f088801);
+        drawables.put("ic_voice_offline_hex", 0x7f088802);
+        Context resCtx = wrapWithDrawableIds(ctx, drawables);
+
+        FakeVoiceIconModule module = new FakeVoiceIconModule(resCtx, 0x41);
+        FakeAccessPointDef stockDef = new FakeAccessPointDef(0x7f0805ec, -10217, "extra");
+
+        // Rambler+ mode leaves stock AccessPointDef untouched.
+        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+        assertEquals(0, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
+
+        // Switch to Offline mode.
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                resCtx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+
+        // Non-active state masks (hidden 0x08, mic-off 0x04, password 0x02, enterprise 0x10, no bit 0x01)
+        // and null context/def must leave stockDef untouched.
+        for (int inactiveMask : new int[]{0x00, 0x02, 0x04, 0x08, 0x10, 0x40, 0x42, 0x44, 0x48, 0x50}) {
+            module.d = inactiveMask;
+            assertSame("Expected untouched stockDef for mask 0x" + Integer.toHexString(inactiveMask),
+                    stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+        }
+        module.b = null;
+        module.d = 0x41;
+        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+        assertNull(RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, null));
+
+        // Active state (0x41 / 0x21 / 0x01) rewrites to Hex key drawable + -10042, caching by stockDef.
+        module.b = resCtx;
+        module.d = 0x41;
+        Object rewrittenObj = RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef);
+        assertNotSame(stockDef, rewrittenObj);
+        assertTrue(rewrittenObj instanceof FakeAccessPointDef);
+        FakeAccessPointDef rewritten = (FakeAccessPointDef) rewrittenObj;
+        assertEquals(0x7f088801, rewritten.iconRes);
+        assertEquals(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START, rewritten.pressKeyCode);
+        assertNull(rewritten.pressKeyData);
+        // Stock object remains unmodified for lossless revert.
+        assertEquals(0x7f0805ec, stockDef.iconRes);
+        assertEquals(-10217, stockDef.pressKeyCode);
+
+        // Cache hit returns exact same instance.
+        assertSame(rewritten, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+        assertEquals(1, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
+
+        // Standard (0x01) active state mask also rewrites in Offline mode.
+        module.d = 0x01;
+        assertSame(rewritten, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+
+        // Switching back to Rambler+ or Standard reverts immediately and losslessly.
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                resCtx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
+        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                resCtx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
+        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef));
+
+        // Fallback to ic_voice_offline_hex when ic_voice_offline_hex_key is absent (0).
+        drawables.put("ic_voice_offline_hex_key", 0);
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                resCtx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        FakeAccessPointDef fallbackRewritten = (FakeAccessPointDef)
+                RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(module, stockDef);
+        assertNotSame(rewritten, fallbackRewritten);
+        assertEquals(0x7f088802, fallbackRewritten.iconRes);
+    }
+
+    @Test
+    public void selectingVoiceModePostsRefreshVoiceMicIconOnMainLooper() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
+        FakeVoiceIconModule module = new FakeVoiceIconModule(ctx, 0x41);
+        RamblerOfflineVoiceSelectorRuntime.captureVoiceIconModule(module);
+
+        FakeObfuscatedSelectorPref jetson = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref traditional = new FakeObfuscatedSelectorPref();
+        FakeObfuscatedSelectorPref offline = new FakeObfuscatedSelectorPref();
+        jetson.c = () -> {
+            jetson.k(true);
+            traditional.k(false);
+        };
+        traditional.c = () -> {
+            jetson.k(false);
+            traditional.k(true);
+        };
+        Map<String, Object> prefs = new HashMap<>();
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_JETSON, jetson);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_TRADITIONAL, traditional);
+        prefs.put(RamblerOfflineVoiceSelectorRuntime.KEY_OFFLINE, offline);
+        FakeObfuscatedVoiceFragment fragment = new FakeObfuscatedVoiceFragment(ctx, prefs);
+
+        RamblerOfflineVoiceSelectorRuntime.syncThreeWaySelectors(fragment, true);
+        assertEquals(0, module.refreshCalls.get());
+
+        offline.c.a();
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, module.refreshCalls.get());
+
+        jetson.c.a();
+        ShadowLooper.idleMainLooper();
+        assertEquals(2, module.refreshCalls.get());
+
+        traditional.c.a();
+        ShadowLooper.idleMainLooper();
+        assertEquals(3, module.refreshCalls.get());
+    }
+
+    @Test
+    public void offlineVoiceKeyAndEventInterceptFailClosedWithoutActiveService() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
+        RamblerOfflineVoiceController.onInputViewFinished();
+
+        // Rambler+ mode must not intercept voice keycodes or events.
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                ctx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10217));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10042)));
+
+        // Offline mode must fail-closed (return true) for -10042 and -10217 even when
+        // toggleOrStartFromMic returns false (e.g., no IMS / password / incognito / error),
+        // while letting non-voice key events pass through.
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(
+                ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10042));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(-10217));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(65));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10042)));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(-10217)));
+        assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(65)));
     }
 }

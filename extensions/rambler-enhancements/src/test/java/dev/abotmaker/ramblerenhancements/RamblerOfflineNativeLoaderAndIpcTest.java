@@ -16,6 +16,7 @@ import android.content.ContextWrapper;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.os.UserManager;
 
 import org.json.JSONObject;
 import org.junit.After;
@@ -27,6 +28,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 
@@ -201,5 +203,23 @@ public final class RamblerOfflineNativeLoaderAndIpcTest {
             fos.write(new byte[] {0x7F, 'E', 'L', 'F'});
         }
         assertTrue(RamblerDirectAsrModelManager.hasNativeRuntimeSupport(fakeNativeCtx));
+
+        // ABI list matching (supports x86_64 + arm64-v8a KVM emulators and sparse Robolectric env)
+        assertTrue(RamblerOfflineNativeLoader.supportsArm64Abi(new String[] {"x86_64", "arm64-v8a"}));
+        assertTrue(RamblerOfflineNativeLoader.supportsArm64Abi(new String[] {"arm64-v8a"}));
+        assertFalse(RamblerOfflineNativeLoader.supportsArm64Abi(new String[] {"armeabi-v7a", "x86"}));
+        assertTrue(RamblerOfflineNativeLoader.supportsArm64Abi(new String[0]));
+
+        // Direct-Boot locked state returns false cleanly without crashing
+        UserManager um = ctx.getSystemService(UserManager.class);
+        if (um != null) {
+            Shadows.shadowOf(um).setUserUnlocked(false);
+            try {
+                assertFalse(RamblerOfflineNativeLoader.ensureLoaded(ctx));
+                assertTrue(RamblerOfflineNativeLoader.getLastError().toLowerCase().contains("locked"));
+            } finally {
+                Shadows.shadowOf(um).setUserUnlocked(true);
+            }
+        }
     }
 }

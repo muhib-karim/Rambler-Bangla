@@ -124,8 +124,15 @@ public final class RamblerVoiceTranslateStripOverlay {
     private static ViewGroup findHeaderContainer(View root) {
         if (root == null) return null;
         try {
-            int headerId = root.getResources().getIdentifier(
-                    "keyboard_header", "id", root.getContext().getPackageName());
+            String pkg = root.getContext().getPackageName();
+            int holderId = root.getResources().getIdentifier("keyboard_header_view_holder", "id", pkg);
+            if (holderId != 0) {
+                View holder = root.findViewById(holderId);
+                if (holder instanceof ViewGroup vg && vg.getVisibility() == View.VISIBLE) {
+                    return vg;
+                }
+            }
+            int headerId = root.getResources().getIdentifier("keyboard_header", "id", pkg);
             if (headerId != 0) {
                 View header = root.findViewById(headerId);
                 if (header instanceof ViewGroup vg && vg.getVisibility() == View.VISIBLE) {

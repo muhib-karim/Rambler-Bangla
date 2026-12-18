@@ -29,7 +29,7 @@ import java.util.function.*;
  */
 public final class RamblerEnhancementsActivity extends Activity {
     private static final int REQ_IMPORT_WORDS = 4101, REQ_EXPORT_WORDS = 4102, REQ_CONTACTS_PERMISSION = 4103,
-            REQ_IMPORT_HEXWORDS = 4104, REQ_EXPORT_HEXWORDS = 4105, PREVIEW_WORD_LIMIT = 8;
+            REQ_IMPORT_HEXWORDS = 4104, REQ_EXPORT_HEXWORDS = 4105, REQ_MIC_PERMISSION = 4201, PREVIEW_WORD_LIMIT = 8;
     private static final String TAG = "RamblerEnhancements", EXPORT_FILE_NAME = "rambler-voice-dictionary.txt";
     static final int MAX_SAF_READ_BYTES = 5 * 1024 * 1024; // 5 MB hard cap for SAF imports
     private static final String SAF_FILE_TOO_LARGE_MSG = "File is too large (maximum supported size is 5 MB).";
@@ -41,7 +41,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     static final String TAG_HUB_SEARCH_INPUT = "rambler_hub_search_input", TAG_HUB_SEARCH_CLEAR = "rambler_hub_search_clear",
             TAG_HUB_SEARCH_RESULTS = "rambler_hub_search_results", TAG_HUB_BODY = "rambler_hub_body";
 
-    public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager";
+    public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager",
+            EXTRA_REQUEST_MIC_PERMISSION = "dev.abotmaker.ramblerenhancements.REQUEST_MIC_PERMISSION";
     public static final String SECTION_BANGLA = "bangla", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
             SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
             SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions",
@@ -397,6 +398,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         handleUpdateInstallIntent(launchIntent);
         if (launchIntent != null && RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(launchIntent.getAction())) launchIntent.setAction(null);
         refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck();
+        maybeHandleMicPermissionIntent(launchIntent);
     }
 
     @Override
@@ -424,6 +426,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             intent.removeExtra(EXTRA_OPEN_MANAGER);
             maybeAutoOpenStripManager();
         } else finishOnStripManagerDismiss = false;
+        maybeHandleMicPermissionIntent(intent);
     }
 
     @Override
@@ -873,12 +876,59 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
+    public static boolean hasRecordAudioPermission(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    void requestMicrophonePermissionFromStudio() {
+        if (hasRecordAudioPermission(this)) {
+            refreshUi();
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERMISSION);
+    }
+
+    private void maybeHandleMicPermissionIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_REQUEST_MIC_PERMISSION, false)) {
+            return;
+        }
+        intent.removeExtra(EXTRA_REQUEST_MIC_PERMISSION);
+        if (!hasRecordAudioPermission(this)) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERMISSION);
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_CONTACTS_PERMISSION) {
             if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) syncContactsNow();
             else { showToast("Contacts permission not granted."); refreshUi(); }
+        } else if (requestCode == REQ_MIC_PERMISSION) {
+            if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                showToast("Microphone permission granted.");
+                refreshUi();
+            } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                showTrackedDialog(this, new AlertDialog.Builder(this)
+                        .setTitle("Microphone permission required")
+                        .setMessage("Microphone access is currently blocked. Open App Settings to allow Microphone permission for offline dictation.")
+                        .setPositiveButton("App Settings", (d, w) -> {
+                            Intent settingsIntent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", getPackageName(), null))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try { startActivity(settingsIntent); } catch (Throwable ignored) {}
+                        })
+                        .setNegativeButton("Cancel", null));
+                refreshUi();
+            } else {
+                showToast("Microphone permission not granted.");
+                refreshUi();
+            }
         }
     }
 
