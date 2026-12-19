@@ -237,7 +237,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
         if (prefs != null) prefs.edit().putBoolean(RamblerSwiftKeyShortcutsStore.PREF_KEY_SWIFTKEY_ENABLED, false).commit();
         RamblerAtMentionStore.setEnabled(app, false);
         RamblerVoiceTranslateSettings.writeEnabled(app, true);
-        RamblerVoiceTranslateSettings.writeShowButtonUnderStrip(app, true);
+        RamblerVoiceTranslateSettings.writeBoolean(app, RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, true);
         RamblerAtMentionStripRuntime.onInputViewStarted(ime, editor);
 
         // 1. Compact preview when ⇄ BN badge is visible, plus trailing-space revert after offline voice commit.
