@@ -55,7 +55,7 @@ public final class RamblerOfflineVoiceBackendClient
         String eng = HexOfflineSettings.normalizeEngine(engineId), normLang = HexOfflineSettings.normalizeLanguage(lang);
         if (HexOfflineSettings.ENGINE_AUTO.equals(eng)) {
             if ("en".equals(normLang) || normLang.startsWith("en-")) return "Install Parakeet English or Whisper Small";
-            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla or Whisper Small";
+            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla";
         }
         RamblerDirectAsrModelManager.ModelPackDescriptor rec = RamblerOfflineModelCatalog.recommendedPackFor(engineId, lang);
         return "Install " + (rec != null ? rec.displayName : "Whisper Small (99 Languages)");

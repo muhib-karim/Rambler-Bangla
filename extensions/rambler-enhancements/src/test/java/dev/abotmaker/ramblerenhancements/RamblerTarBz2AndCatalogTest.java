@@ -149,6 +149,15 @@ public final class RamblerTarBz2AndCatalogTest {
         assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
         assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en").id);
         RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
+        // Whisper Small serves English and global languages (e.g. Spanish), never Bangla under ENGINE_AUTO.
+        RamblerDirectAsrModelManager.ModelPackDescriptor wSmall = RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL);
+        assertNotNull(wSmall);
+        File wDir = RamblerDirectAsrModelManager.getPackDir(ctx, wSmall.id); assertTrue(wDir.exists() || wDir.mkdirs());
+        for (String rel : wSmall.requiredFiles) RamblerTestFixtures.writeUtf8(new File(wDir, rel), "stub");
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en").id);
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "es").id);
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
+        RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL);
     }
 
     private static void writeTarBz2(File out, Map<String, byte[]> entries) throws IOException {

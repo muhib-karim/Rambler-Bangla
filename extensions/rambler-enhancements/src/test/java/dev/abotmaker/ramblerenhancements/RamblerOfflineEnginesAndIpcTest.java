@@ -155,7 +155,11 @@ public final class RamblerOfflineEnginesAndIpcTest {
                 {"you", 0.006f, false, ""}, {"Thank you.", 0.009f, false, ""}, {"Thanks for watching!", 0.008f, true, ""},
                 {"MBC", 0.010f, false, ""}, {"Thank you.", 0.06f, true, "Thank you."},
                 {"Hello [MUSIC] world. (background noise)", 0.05f, true, "Hello world."},
-                {"আমি বাসায\u09BC যাচ্ছি।", 0.05f, true, "আমি বাসায় যাচ্ছি।"}
+                {"আমি বাসায\u09BC যাচ্ছি।", 0.05f, true, "আমি বাসায় যাচ্ছি।"},
+                {"ಕಿರಿಕರಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕಿಕ.", 0.05f, true, ""},
+                {"Hello world\uFFFD", 0.05f, true, "Hello world"},
+                {"আমি ধীরে ধীরে বাংলা বলছি।", 0.05f, true, "আমি ধীরে ধীরে বাংলা বলছি।"},
+                {"very very good", 0.05f, true, "very very good"}
         };
         for (Object[] h : hal) assertEquals(h[3], RamblerHexWhisperEngine.filterHallucinations((String) h[0], (Float) h[1], (Boolean) h[2]));
         assertFalse(RamblerOfflineNativeLoader.ensureHexSpeechLoaded(app));

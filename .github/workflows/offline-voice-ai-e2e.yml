@@ -214,7 +214,7 @@ jobs:
           print("Verified RamblerOfflineInferenceService (:offline_voice, exported=false) in AndroidManifest.xml")
           PY
 
-      - name: Synthesize real spoken English and Bangla 16 kHz WAV fixtures
+      - name: Synthesize real spoken English, Bangla, and Spanish 16 kHz WAV fixtures
         shell: bash
         run: |
           set -euo pipefail
@@ -230,6 +230,7 @@ jobs:
           os.makedirs("e2e-audio", exist_ok=True)
           en_text = "Hello, this is a test of offline voice typing."
           bn_text = "আমি বাংলায় কথা বলছি। আমার সোনার বাংলা, আমি তোমায় ভালোবাসি।"
+          es_text = "Hola, esta es una prueba de dictado sin conexión."
 
           def synth_gtts(text: str, lang: str, out_mp3: str) -> bool:
               try:
@@ -261,7 +262,16 @@ jobs:
               raise RuntimeError("gTTS synthesis failed for Bangla test audio (bn_test.wav)")
           to_wav(bn_mp3, bn_wav)
 
-          for path in (en_wav, bn_wav):
+          es_mp3 = "e2e-audio/es_raw.mp3"
+          es_wav = "e2e-audio/es_test.wav"
+          if synth_gtts(es_text, "es", es_mp3):
+              to_wav(es_mp3, es_wav)
+          else:
+              es_espeak = "e2e-audio/es_espeak.wav"
+              subprocess.run(["espeak-ng", "-v", "es", "-s", "140", "-w", es_espeak, es_text], check=True)
+              to_wav(es_espeak, es_wav)
+
+          for path in (en_wav, bn_wav, es_wav):
               with wave.open(path, "rb") as wf:
                   ch, sr, sw, n = wf.getnchannels(), wf.getframerate(), wf.getsampwidth(), wf.getnframes()
                   raw = wf.readframes(n)
@@ -274,8 +284,8 @@ jobs:
               assert 2.5 <= dur <= 8.0, f"{path}: duration {dur:.2f}s outside [2.5, 8.0]"
               assert rms > 0.03, f"{path}: RMS {rms:.4f} <= 0.03"
           PY
-          rm -f e2e-audio/*_raw.mp3 e2e-audio/en_espeak.wav
-          cp e2e-audio/en_test.wav e2e-audio/bn_test.wav offline-voice-ai-artifacts/
+          rm -f e2e-audio/*_raw.mp3 e2e-audio/*_espeak.wav
+          cp e2e-audio/en_test.wav e2e-audio/bn_test.wav e2e-audio/es_test.wav offline-voice-ai-artifacts/
 
       - name: Enable KVM
         shell: bash

@@ -203,11 +203,11 @@ public final class RamblerHexWhisperEngine implements Closeable {
 
     public static String filterHallucinations(String raw, float rms, boolean vadSawSpeech) {
         if (raw == null) return "";
-        String s = Normalizer.normalize(raw, Normalizer.Form.NFC);
+        String s = Normalizer.normalize(raw, Normalizer.Form.NFC).replace("\uFFFD", "");
         s = ANGLE_TAG_RE.matcher(s).replaceAll(" "); s = BRACKET_TAG_RE.matcher(s).replaceAll(" ");
         s = PAREN_NOISE_RE.matcher(s).replaceAll(" "); s = STAR_ACTION_RE.matcher(s).replaceAll(" ");
         s = MUSIC_NOTE_RE.matcher(s).replaceAll(" "); s = WHITESPACE_RE.matcher(s).replaceAll(" ").trim();
-        if (s.isEmpty() || !hasAlnum(s)) return "";
+        if (s.isEmpty() || !hasAlnum(s) || isDegenerateRepetitionLoop(s)) return "";
         String phrase = STRIP_PUNCT_RE.matcher(s).replaceAll(" ").trim().toLowerCase(Locale.ROOT);
         if (phrase.isEmpty()) return "";
         if (!vadSawSpeech || rms < LOW_ENERGY_HALLUCINATION_RMS) {
@@ -216,6 +216,31 @@ public final class RamblerHexWhisperEngine implements Closeable {
             if (!vadSawSpeech && rms < 0.008f && phrase.split(" ").length <= 2) return "";
         }
         return s;
+    }
+
+    static boolean isDegenerateRepetitionLoop(String s) {
+        if (s == null || s.length() < 12) return false;
+        int[] cps = s.codePoints().filter(cp -> {
+            int t = Character.getType(cp);
+            return Character.isLetterOrDigit(cp) || t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK;
+        }).toArray();
+        int n = cps.length;
+        if (n < 12) return false;
+        for (int pLen = 1; pLen <= 6; pLen++) {
+            for (int start = 0; start <= n - pLen * 6; start++) {
+                int reps = 1;
+                while (start + (reps + 1) * pLen <= n) {
+                    boolean match = true;
+                    for (int k = 0; k < pLen; k++) {
+                        if (cps[start + k] != cps[start + reps * pLen + k]) { match = false; break; }
+                    }
+                    if (!match) break;
+                    reps++;
+                }
+                if (reps >= 6 && reps * pLen * 2 >= n) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hasAlnum(String s) {

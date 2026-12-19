@@ -27,10 +27,11 @@ ENGINE_SPECS = (
     ("zipformer_bn", PRIMARY_PACK_TITLE, False, "zipformer_bn", "bn", "bn_test.wav", "bn", None, None, 180.0),
     ("parakeet_en", "Parakeet English", False, "parakeet_tdt_v2", "en", "en_test.wav", "en", None, None, 180.0),
     ("whisper_small_en", "Whisper Small (99 Languages)", False, "hex_whisper_small", "en", "en_test.wav", "en", None, None, 240.0),
-    ("whisper_small_bn", "Whisper Small (99 Languages)", False, "hex_whisper_small", "bn", "bn_test.wav", "bn", None, None, 240.0),
+    ("whisper_small_es", "Whisper Small (99 Languages)", False, "hex_whisper_small", "es", "es_test.wav", "es", None, None, 240.0),
     ("nmt_bn_en", NMT_BN_EN_TITLE, True, "zipformer_bn", "bn", "bn_test.wav", "nmt", "bn", "en", 180.0),
 )
 EN_KEYWORDS = ("hello", "test", "offline", "voice", "typing")
+ES_KEYWORDS = ("hola", "esta", "prueba", "dictado", "conex")
 BN_KEYWORDS = ("বাংলা", "কথা", "আমি", "সোনার", "ভালোবাসি")
 BN_ROMANIZED_KEYWORDS = ("ami", "bangla", "amar", "shonar", "sonar", "tomai", "balu", "bhalo", "bolchi", "bolci", "kotha")
 
@@ -157,6 +158,11 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
         hits = [w for w in EN_KEYWORDS if w in low]
         if len(hits) < 3:
             raise AssertionError(f"[{label}] English accuracy too low (hits={hits}): {transcript!r}")
+    elif mode == "es":
+        low = transcript.lower()
+        hits = [w for w in ES_KEYWORDS if w in low]
+        if len(hits) < 2:
+            raise AssertionError(f"[{label}] Spanish accuracy too low (hits={hits}): {transcript!r}")
     elif mode == "bn":
         bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
         hits = [w for w in BN_KEYWORDS if w in transcript]
@@ -539,7 +545,7 @@ class OfflineVoiceAiDriver:
             self.log("Skipping --verify-all-engines real-audio matrix because --audio-dir was not provided")
             self.results["checks"]["engines_skipped"] = "no --audio-dir provided"
             return
-        for wav_name in ("en_test.wav", "bn_test.wav"):
+        for wav_name in ("en_test.wav", "bn_test.wav", "es_test.wav"):
             self._push_selftest_audio(wav_name)
         for label, pack_title, is_nmt, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s in ENGINE_SPECS:
             self._ensure_studio_pack_installed(pack_title, is_nmt=is_nmt, timeout_s=300.0)
@@ -802,7 +808,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
     ap.add_argument("--out-dir", default="offline-voice-ai-artifacts")
     ap.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
-    ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav and bn_test.wav")
+    ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav, bn_test.wav, and es_test.wav")
     ap.add_argument("--verify-all-engines", action="store_true", help="Download and run real-audio selftest across all offline ASR/NMT engines")
     ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
     args = ap.parse_args()

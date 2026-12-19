@@ -66,6 +66,9 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
         base = {"ok": True, "error": "", "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "process": ":offline_voice", "ortVersion": "1.28.2"}}
         self.e2e.validate_selftest_result("en", {**base, "formattedTranscript": "Hello, this is a test of offline voice typing."}, "en")
+        self.e2e.validate_selftest_result("es", {**base, "formattedTranscript": "Hola, esta es una prueba de dictado sin conexión."}, "es")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("es_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "es")
         self.e2e.validate_selftest_result("bn", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn")
         self.e2e.validate_selftest_result("tiny_bn_uni", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn_or_romanized")
         self.e2e.validate_selftest_result("tiny_bn_rom", {**base, "formattedTranscript": "Ami banglaik atabolchi Amar shonar bangla Ami tomai balubashi."}, "bn_or_romanized")
