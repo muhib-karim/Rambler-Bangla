@@ -379,7 +379,8 @@ public final class RamblerTextPipeline {
 
     public static boolean isSensitiveOrIncognitoField(EditorInfo info) {
         if (isManualIncognitoActive() || info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return true;
-        if (!isBlank(info.packageName) && RamblerBanglaNotificationListenerService.isSensitivePackage(info.packageName)) return true;
+        if (!isBlank(info.packageName) && !"com.android.settings".equalsIgnoreCase(info.packageName.trim())
+                && RamblerBanglaNotificationListenerService.isSensitivePackage(info.packageName)) return true;
         if (!isBlank(info.privateImeOptions)) {
             String low = info.privateImeOptions.toLowerCase(Locale.ROOT);
             if (low.contains("otp") || low.contains("pin") || low.contains("password")) return true;

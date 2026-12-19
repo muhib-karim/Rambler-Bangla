@@ -97,12 +97,12 @@ public final class RamblerOfflineModelCatalog {
     private static final ModelPackDescriptor PACK_DESC_LLM_QWEN3_06B = pack(PACK_LLM_QWEN3_06B, "Qwen3 0.6B Bangla Mini (Fast \u00B7 378 MB)", ENGINE_TYPE_HEX_LLM,
             396_705_472L, "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf",
             "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
-            "Qwen3-0.6B-Q4_K_M.gguf", null, 900, 2048,
+            "Qwen3-0.6B-Q4_K_M.gguf", null, 2048, 900,
             "Fast opt-in Apache-2.0 Q4_K_M neural Bangla LLM for rewrite, summarize & replies (~900 MB runtime RAM).");
     private static final ModelPackDescriptor PACK_DESC_LLM_QWEN3_17B = pack(PACK_LLM_QWEN3_17B, "Qwen3 1.7B Bangla Plus (Best \u00B7 1.03 GB)", ENGINE_TYPE_HEX_LLM,
             1_107_409_472L, "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf",
             "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
-            "Qwen3-1.7B-Q4_K_M.gguf", null, 2000, 4096,
+            "Qwen3-1.7B-Q4_K_M.gguf", null, 4096, 2000,
             "Higher-fluency opt-in Apache-2.0 Q4_K_M neural Bangla LLM (~2.0 GB runtime RAM).");
 
     private static final List<ModelPackDescriptor> VISIBLE_VOICE_PACKS = List.of(

@@ -32,7 +32,7 @@ public final class RamblerVoiceTranslateRuntime {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "rambler-voice-translate"); t.setDaemon(true); return t;
     });
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
     private static final AtomicLong TRANSLATE_GEN = new AtomicLong(0L);
     private static volatile PendingTranslationUndo pendingUndo;
     private static volatile String lastStatusNotice = "";
@@ -40,6 +40,23 @@ public final class RamblerVoiceTranslateRuntime {
     private static volatile WeakReference<Runnable> stripBadgeRefreshListener = new WeakReference<>(null);
 
     private RamblerVoiceTranslateRuntime() {}
+
+    private static Handler mainHandler() {
+        Handler h = mainHandler;
+        if (h != null) return h;
+        try {
+            Looper looper = Looper.getMainLooper();
+            if (looper != null) { h = new Handler(looper); mainHandler = h; return h; }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void postMain(Runnable r) {
+        if (r == null) return;
+        Handler h = mainHandler();
+        if (h != null) h.post(r);
+        else r.run();
+    }
 
     public static void seedContext(Context ctx) {
         if (ctx != null) { Context app = ctx.getApplicationContext(); appContextRef = new WeakReference<>(app != null ? app : ctx); }
@@ -52,8 +69,8 @@ public final class RamblerVoiceTranslateRuntime {
 
     public static void notifySettingsChanged() {
         Runnable r = stripBadgeRefreshListener.get();
-        MAIN.post(r != null ? r : RamblerVoiceTranslateStripOverlay::syncIfStarted);
-        MAIN.post(RamblerVoiceTranslateSheet::refreshIfShowing);
+        postMain(r != null ? r : RamblerVoiceTranslateStripOverlay::syncIfStarted);
+        postMain(RamblerVoiceTranslateSheet::refreshIfShowing);
         try { Class.forName("dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime").getMethod("requestLiveRefresh").invoke(null); }
         catch (Throwable ignored) {}
     }
@@ -158,7 +175,7 @@ public final class RamblerVoiceTranslateRuntime {
             }
             String out = preserveEdgeSpaces(committedText, res.translatedText);
             if (out.equals(committedText)) { if (RamblerVoiceTranslateSettings.consumeNextDictationIfNeeded(appCtx)) notifySettingsChanged(); return; }
-            MAIN.post(() -> {
+            postMain(() -> {
                 if (TRANSLATE_GEN.get() != gen) return;
                 EditorInfo liveInfo = service.getCurrentInputEditorInfo();
                 if (!RamblerByokCleanupEngine.isSameEditorField(startInfo, liveInfo) || RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) return;
@@ -220,7 +237,7 @@ public final class RamblerVoiceTranslateRuntime {
     private static void postStatusToast(Context ctx, String msg) {
         if (ctx == null || msg == null || msg.isEmpty()) return;
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        MAIN.post(() -> { try { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} });
+        postMain(() -> { try { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} });
     }
 
     private static String preserveEdgeSpaces(String original, String translated) {

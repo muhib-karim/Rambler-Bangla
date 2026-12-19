@@ -550,7 +550,7 @@ public final class RamblerBanglaLlmAndContextTest {
         RamblerBanglaAiSettings.writeStyleLearningEnabled(app, true);
         EditorInfo normal = RamblerTestFixtures.textEditor(CHAT_PKG);
         for (int i = 0; i < 3; i++) {
-            RamblerWritingStyleStore.observeTextNow(app, normal, "তুমি কেমন আছো? ধন্যবাদ ভাই, আজকে ৫টায় কথা হবে।");
+            RamblerWritingStyleStore.observeTextNow(app, normal, "ধন্যবাদ ভাই, তুমি কেমন আছো।");
         }
         String formalPrompt = RamblerBanglaRewriteEngine.buildLlmSystemPrompt(app, RamblerBanglaRewriteEngine.MODE_FORMAL);
         assertFalse("MODE_FORMAL prompt must not inject conflicting casual register hint: " + formalPrompt,
