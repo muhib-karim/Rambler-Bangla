@@ -562,8 +562,14 @@ class OfflineVoiceAiDriver:
             self.fail(f"Isolated worker process {self.pkg}:offline_voice not alive after tapping Offline mic")
 
         status_pill = common.find_node(listen_nodes, r"Open Hex voice menu", ("desc",), self.pkg) or self.fail("Status pill ('Open Hex voice menu') missing")
-        self.tap_node(status_pill, wait=1.0)
+        self.tap_node(status_pill, wait=0.9)
         menu_nodes = self.snap("offline-hex-inline-menu")[1]
+        if not common.find_node(menu_nodes, HEX_MENU_RE.pattern, ("text", "desc"), self.pkg):
+            # On -noaudio emulators, SilencedTracker replaces the listening bar with "Mic is muted..." after ~2.25s.
+            restart_btn = common.find_node(menu_nodes, r"^Retry$", ("text", "desc"), self.pkg) or mic_btn
+            self.tap_node(restart_btn, wait=0.35)
+            self.tap(status_pill["cx"], status_pill["cy"], wait=0.8)
+            menu_nodes = self.snap("offline-hex-inline-menu-retry")[1]
         if not common.find_node(menu_nodes, HEX_MENU_RE.pattern, ("text", "desc"), self.pkg):
             self.fail("Hex Inline Menu ('Hex menu') did not open when tapping status pill")
         done_btn = common.find_node(menu_nodes, HEX_MENU_DONE_RE.pattern, ("text", "desc"), self.pkg) or self.fail("Hex Inline Menu 'Done' button missing")
@@ -606,8 +612,9 @@ class OfflineVoiceAiDriver:
             _, restored_nodes, _ = self.inflate_normal_keyboard("offline-spacebar-ready")
         space_node = find_spacebar_node(restored_nodes, self.screen_w, self.screen_h, self.pkg) or self.fail("Could not find Spacebar node for long-press test")
         self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 850")
-        time.sleep(1.1); sp_nodes = self.snap("offline-spacebar-longpress")[1]
-        if not common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg):
+        time.sleep(0.8); sp_nodes = self.snap("offline-spacebar-longpress")[1]
+        if not (common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg)
+                or common.find_node(sp_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)):
             self.fail("Spacebar long-press (850ms) in Offline mode did not start Offline dictation overlay")
         sp_cancel = common.find_node(sp_nodes, r"Cancel offline dictation", ("desc",), self.pkg) or self.fail("Cancel offline dictation button missing after Spacebar long-press")
         self.tap_node(sp_cancel, wait=0.9)
