@@ -59,7 +59,7 @@ public final class HexOfflineSettings {
         public static Snapshot defaults() {
             return new Snapshot(STYLE_POLISHED, LANG_AUTO, List.of("auto", "bn", "en"), ENGINE_AUTO,
                     true, HEDGE_CONSERVATIVE, true, true, true, true, true, CASE_SENTENCE, false, "",
-                    true, DEFAULT_VAD_PAUSE_MS, DEFAULT_SILENCE_AUTO_STOP_MS, true, true, true);
+                    false, DEFAULT_VAD_PAUSE_MS, DEFAULT_SILENCE_AUTO_STOP_MS, true, true, true);
         }
     }
 
@@ -91,7 +91,7 @@ public final class HexOfflineSettings {
                 p.getBoolean(PREF_KEY_PUNCTUATION_COMMANDS, true), p.getBoolean(PREF_KEY_VOICE_EDIT_COMMANDS, true),
                 p.getBoolean(PREF_KEY_SENTENCE_ENDS, true), normalizeCase(p.getString(PREF_KEY_LETTER_CASE, CASE_SENTENCE)),
                 p.getBoolean(PREF_KEY_FRENCH_SPACING, false), safeTrimmed(p.getString(PREF_KEY_SIGNATURE, ""), 160),
-                p.getBoolean(PREF_KEY_VAD_STREAMING, true),
+                p.getBoolean(PREF_KEY_VAD_STREAMING, false),
                 Math.max(MIN_VAD_PAUSE_MS, Math.min(MAX_VAD_PAUSE_MS, p.getInt(PREF_KEY_VAD_PAUSE_MS, DEFAULT_VAD_PAUSE_MS))),
                 Math.max(0, Math.min(MAX_SILENCE_AUTO_STOP_MS, p.getInt(PREF_KEY_SILENCE_AUTO_STOP_MS, DEFAULT_SILENCE_AUTO_STOP_MS))),
                 p.getBoolean(PREF_KEY_VOICE_ONLY_BAR, true), p.getBoolean(PREF_KEY_SOUNDS_ENABLED, true),

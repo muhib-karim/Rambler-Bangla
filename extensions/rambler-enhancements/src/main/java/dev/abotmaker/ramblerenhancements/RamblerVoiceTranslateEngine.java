@@ -70,24 +70,23 @@ public final class RamblerVoiceTranslateEngine {
                 || ("auto".equals(src) && dst.equalsIgnoreCase(detectScriptHeuristic(text)))) {
             return new TranslationResult(true, text, "identity", REASON_SAME_LANGUAGE);
         }
-        boolean strictOffline = offlineVoiceModeActive || RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(cfg.engine);
-        String eng = RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineVoiceModeActive);
-        if (strictOffline && !RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(eng)) return fail("", REASON_CLOUD_BLOCKED_IN_OFFLINE_MODE);
-        if (RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(eng) || strictOffline) {
-            return translateViaOfflineBackend(ctx, text, src, dst);
-        }
-        if (RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE.equals(eng)) {
-            TranslationResult res = translateViaGoogleTranslate(text, src, dst);
-            if (!res.ok && RamblerVoiceTranslateSettings.ENGINE_AUTO.equals(cfg.engine)) {
-                OfflineTranslatorBackend backend = getOfflineBackend();
-                if (backend != null && backend.isPairSupported(ctx, src, dst)) {
-                    TranslationResult fb = translateViaOfflineBackend(ctx, text, src, dst);
-                    if (fb.ok) return fb;
-                }
+        boolean explicitOffline = RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(cfg.engine);
+        if (explicitOffline) return translateViaOfflineBackend(ctx, text, src, dst);
+        if (RamblerVoiceTranslateSettings.ENGINE_AUTO.equals(cfg.engine)) {
+            OfflineTranslatorBackend backend = getOfflineBackend();
+            if (offlineVoiceModeActive && backend != null && backend.isPairSupported(ctx, src, dst)) {
+                TranslationResult offRes = translateViaOfflineBackend(ctx, text, src, dst);
+                if (offRes.ok) return offRes;
             }
-            return res;
+            TranslationResult googleRes = translateViaGoogleTranslate(text, src, dst);
+            if (!googleRes.ok && !offlineVoiceModeActive && backend != null && backend.isPairSupported(ctx, src, dst)) {
+                TranslationResult fb = translateViaOfflineBackend(ctx, text, src, dst);
+                if (fb.ok) return fb;
+            }
+            return googleRes;
         }
-        return translateViaCloudByok(ctx, text, src, dst, eng);
+        if (RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE.equals(cfg.engine)) return translateViaGoogleTranslate(text, src, dst);
+        return translateViaCloudByok(ctx, text, src, dst, cfg.engine);
     }
 
     private static TranslationResult translateViaOfflineBackend(Context ctx, String text, String src, String dst) {
@@ -132,7 +131,7 @@ public final class RamblerVoiceTranslateEngine {
             StringBuilder combined = new StringBuilder();
             for (GboardTranslateRuntime.Chunk chunk : chunks) {
                 String q = URLEncoder.encode(chunk.text, StandardCharsets.UTF_8.name());
-                String url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + sl + "&tl=" + tl + "&dt=t&q=" + q;
+                String url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + sl + "&tl=" + tl + "&dt=t&ie=UTF-8&oe=UTF-8&q=" + q;
                 RamblerByokCleanupEngine.HttpResponse resp = tx != null
                         ? tx.get(url, headers, 2500, 5000)
                         : RamblerByokCleanupEngine.executeHttpGet(url, headers, 2500, 5000, "Blocked translation endpoint.");
@@ -140,6 +139,10 @@ public final class RamblerVoiceTranslateEngine {
                 String part = parseGoogleTranslateResponse(resp.body);
                 if (part == null || part.isEmpty()) return fail(eng, REASON_HTTP_ERROR);
                 combined.append(part).append(chunk.trailingSeparator);
+            }
+            if ("bn".equals(tl) && "auto".equals(sl) && detectScriptHeuristic(text) == null
+                    && !HexSpokenText.containsBengali(combined.toString())) {
+                return translateViaGoogleTranslate(text, "en", dst);
             }
             return finalizeCloudOutput(combined.toString(), eng, text, src, dst);
         } catch (Throwable err) { return fail(eng, REASON_HTTP_ERROR); }

@@ -179,16 +179,23 @@ public final class RamblerOfflineVoiceHardeningTest {
         ActivityController<RamblerEnhancementsActivity> ctrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
         RamblerEnhancementsActivity act = ctrl.get(); idle(); assertFalse(RamblerEnhancementsActivity.hasRecordAudioPermission(act));
         View root = act.findViewById(android.R.id.content); String text = collectVisibleText(root);
-        for (String want : new String[]{"Offline readiness", "Microphone permission", "Grant", "Native runtime ready", "Active ASR packs", "Download below", "Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)", "Active model", "Dictation language", "Auto (Keyboard)", "Offline translation packs (optional)", "Advanced options"}) assertTrue(want, text.contains(want));
-        for (String drop : new String[]{"Shobdo Ear FC22", "Hex Whisper Tiny Q5_1", "Hex Whisper Base Q5_1", "Whisper Tiny INT8 (Sherpa Legacy", "Shobdo Sense v2", "Parakeet 0.6B", "Silero VAD (INT8", "Voice typing mode", "Voice-only compact bar", "Offline NMT: Bangla -> English", "Remove fillers & stutters"}) assertFalse(drop, text.contains(drop));
+        assertFalse(HexOfflineSettings.snapshot(app).vadStreaming);
+        for (String want : new String[]{"Offline readiness", "Microphone permission", "Grant", "Native runtime ready", "Active ASR packs", "Download below", "Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)", "Active model", "Dictation language", "Auto (Keyboard)", "Advanced options"}) assertTrue(want, text.contains(want));
+        for (String drop : new String[]{"Shobdo Ear FC22", "Hex Whisper Tiny Q5_1", "Hex Whisper Base Q5_1", "Whisper Tiny INT8 (Sherpa Legacy", "Shobdo Sense v2", "Parakeet 0.6B", "Silero VAD (INT8", "Voice typing mode", "Voice-only compact bar", "Offline translation packs (optional)", "On-Device NMT packs (optional)", "Translation mode enabled", "Offline NMT: Bangla -> English", "Remove fillers & stutters"}) assertFalse(drop, text.contains(drop));
 
-        root.findViewWithTag(HexOfflineStudioSection.TAG_NMT_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isTranslatePacksExpanded(act));
-        String exp = collectVisibleText(act.findViewById(android.R.id.content)); assertTrue(exp.contains("Offline NMT: Bangla -> English") && exp.contains("Offline NMT: English -> Bangla"));
         act.findViewById(android.R.id.content).findViewWithTag(HexOfflineStudioSection.TAG_ADVANCED_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isAdvancedExpanded(act));
         String advText = collectVisibleText(act.findViewById(android.R.id.content));
-        assertTrue(advText.contains("Remove fillers & stutters") && advText.contains("Show offline controls overlay in header"));
+        assertTrue(advText.contains("Remove fillers & stutters") && advText.contains("Show offline controls overlay in header") && advText.contains("Live typing preview (experimental)"));
+        assertFalse(advText.contains("Translation mode enabled"));
         Switch sw = findSwitchForRowText(act.findViewById(android.R.id.content), "Show offline controls overlay in header"); assertNotNull(sw); assertFalse(sw.isChecked());
         ((View) sw.getParent().getParent()).performClick(); idle(); assertFalse(HexOfflineSettings.snapshot(act).voiceOnlyBar);
+
+        act.openSectionForTesting(RamblerEnhancementsActivity.SECTION_VOICE_TRANSLATE); idle();
+        View vtRoot = act.findViewById(android.R.id.content); String vtText = collectVisibleText(vtRoot);
+        for (String want : new String[]{"Auto Translation", "Auto-translate voice dictation", "Translation engine", "Show badge beside mic when ON", "On-Device NMT packs (optional)"}) assertTrue(want, vtText.contains(want));
+        vtRoot.findViewWithTag(RamblerVoiceTranslateSheet.TAG_NMT_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isTranslatePacksExpanded(act));
+        String exp = collectVisibleText(act.findViewById(android.R.id.content)); assertTrue(exp.contains("Offline NMT: Bangla -> English") && exp.contains("Offline NMT: English -> Bangla"));
+        act.openSectionForTesting(RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE); idle();
 
         View pCard = act.findViewById(android.R.id.content).findViewWithTag(HexOfflineStudioSection.TAG_PROGRESS_CARD); assertEquals(View.GONE, pCard.getVisibility());
         RamblerDirectAsrModelManager.publishSnapshotForTesting(new RamblerDirectAsrModelManager.DownloadProgressSnapshot(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, true, false, 42, 420L, 1000L, "Downloading Shobdo Ear... 42%", null, false));
@@ -262,6 +269,24 @@ public final class RamblerOfflineVoiceHardeningTest {
         assertEquals("line one\n", ims.ic.committed.toString());
         ims.initBuffer(""); cm.invoke(null, sCtor.newInstance(app, ims, normal, HexOfflineSettings.Snapshot.defaults()), "hello", "hello", false, 0);
         assertEquals("hello ", ims.ic.committed.toString());
+
+        // Simulate Flutter/Compose dropping the composing region mid-session; previous partials must not duplicate.
+        ims.initBuffer("");
+        Object flutterSess = sCtor.newInstance(app, ims, normal, HexOfflineSettings.Snapshot.defaults());
+        java.lang.reflect.Field csField = RamblerOfflineVoiceController.class.getDeclaredField("currentSession");
+        csField.setAccessible(true); csField.set(null, flutterSess);
+        try {
+            Method pm = declaredMethod(RamblerOfflineVoiceController.class, "applyStreamingPartialOnMain", sCls, String.class);
+            pm.invoke(null, flutterSess, "Hello");
+            // Simulate editor committing "Hello" and clearing composing span unexpectedly.
+            ims.ic.finishComposingText();
+            pm.invoke(null, flutterSess, "Hello world");
+            assertEquals("", ims.ic.beforeBuf.toString());
+            assertEquals("Hello world", ims.ic.composing.toString());
+            ims.ic.finishComposingText();
+            cm.invoke(null, flutterSess, "Hello world.", "Hello world.", false, 0);
+            assertEquals("Hello world. ", ims.ic.committed.toString());
+        } finally { csField.set(null, null); }
     }
 
     private static final class DeadTestBinder implements IBinder {

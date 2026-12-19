@@ -77,6 +77,7 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
         self.assertEqual(self.e2e.VISIBLE_ASR_PACKS, ("Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)"))
         self.assertEqual(len(self.e2e.ENGINE_SPECS), 5)
+        self.assertEqual(self.e2e.NMT_SECTION_TITLE, "On-Device NMT packs (optional)")
         self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Listening offline..."))
         self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Translate"))
         self.assertFalse(self.e2e.CLUTTER_PILL_RE.search("Mic is muted or in use by another app"))

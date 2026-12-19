@@ -69,7 +69,7 @@ public final class RamblerVoiceTranslateRuntime {
         return true;
     }
 
-    /** Offline voice entry point: guarantees zero network traffic before/at commit. */
+    /** Offline voice entry point: uses On-Device NMT when explicit or installed, else Auto falls back to Google Translate. */
     public static String translateForOfflineCommit(
             Context ctx, EditorInfo info, String cleanedSourceText, HexOfflineSettings.Snapshot hexCfg) {
         if (ctx == null || cleanedSourceText == null || cleanedSourceText.trim().isEmpty()) return cleanedSourceText;
@@ -77,7 +77,12 @@ public final class RamblerVoiceTranslateRuntime {
         if (!tCfg.enabled) return cleanedSourceText;
         RamblerVoiceTranslateEngine.TranslationResult res = RamblerVoiceTranslateEngine.translateSync(ctx, info, cleanedSourceText, tCfg, true);
         if (!res.ok) {
-            if (RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING.equals(res.reason)) lastStatusNotice = "Download offline translation pack in Offline Studio";
+            String msg = RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING.equals(res.reason)
+                    ? "Download On-Device NMT pack in Auto Translation settings"
+                    : "Translation unavailable \u2014 check internet or download NMT pack";
+            lastStatusNotice = msg;
+            android.util.Log.w("RamblerVoiceTranslate", "Offline commit translation failed (" + res.engineUsed + "): " + res.reason);
+            postStatusToast(ctx, msg);
             return cleanedSourceText;
         }
         String finalOut = res.translatedText;
@@ -130,9 +135,17 @@ public final class RamblerVoiceTranslateRuntime {
             if (TRANSLATE_GEN.get() != gen) return;
             RamblerVoiceTranslateEngine.TranslationResult res = RamblerVoiceTranslateEngine.translateSync(appCtx, startInfo, committedText, tCfg, offlineOnly);
             if (!res.ok || TRANSLATE_GEN.get() != gen) {
-                if (RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING.equals(res.reason)) lastStatusNotice = "Offline NMT pack missing (check Offline Studio)";
-                else if (RamblerVoiceTranslateEngine.REASON_BYOK_MISSING_KEY.equals(res.reason)) lastStatusNotice = "API key missing (set in Rambler Hub or switch to Auto)";
-                else if (RamblerVoiceTranslateEngine.REASON_HTTP_ERROR.equals(res.reason)) lastStatusNotice = "Translation unavailable (check internet connection)";
+                if (TRANSLATE_GEN.get() == gen) {
+                    String msg = "";
+                    if (RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING.equals(res.reason)) msg = "On-Device NMT pack missing (check Auto Translation settings)";
+                    else if (RamblerVoiceTranslateEngine.REASON_BYOK_MISSING_KEY.equals(res.reason)) msg = "API key missing (set in Rambler Hub or switch to Auto)";
+                    else if (RamblerVoiceTranslateEngine.REASON_HTTP_ERROR.equals(res.reason)) msg = "Translation unavailable (check internet connection)";
+                    if (!msg.isEmpty()) {
+                        lastStatusNotice = msg;
+                        android.util.Log.w("RamblerVoiceTranslate", "Translation failed (" + res.engineUsed + "): " + res.reason);
+                        postStatusToast(appCtx, msg);
+                    }
+                }
                 return;
             }
             String out = preserveEdgeSpaces(committedText, res.translatedText);
@@ -194,6 +207,12 @@ public final class RamblerVoiceTranslateRuntime {
         if (direct != null && type.isAssignableFrom(direct.getType())) return direct;
         if (publicFallback) for (Field f : cls.getFields()) if (type.isAssignableFrom(f.getType())) return f;
         return null;
+    }
+
+    private static void postStatusToast(Context ctx, String msg) {
+        if (ctx == null || msg == null || msg.isEmpty()) return;
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        MAIN.post(() -> { try { Toast.makeText(app, msg, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} });
     }
 
     private static String preserveEdgeSpaces(String original, String translated) {

@@ -218,7 +218,7 @@ public final class RamblerBackupManager {
         hxS("letterCase", HexOfflineSettings.PREF_KEY_LETTER_CASE, MAX_SHORT_LEN, s -> s.letterCase),
         hxB("frenchSpacing", HexOfflineSettings.PREF_KEY_FRENCH_SPACING, false, s -> s.frenchSpacing),
         hxS("signature", HexOfflineSettings.PREF_KEY_SIGNATURE, 256, s -> s.signature),
-        hxB("vadStreaming", HexOfflineSettings.PREF_KEY_VAD_STREAMING, true, s -> s.vadStreaming),
+        hxB("vadStreaming", HexOfflineSettings.PREF_KEY_VAD_STREAMING, false, s -> s.vadStreaming),
         iSlot("vadPauseMs", HexOfflineSettings.DEFAULT_VAD_PAUSE_MS, s -> s.vadPauseMs, (c, v) -> HexOfflineSettings.writeInt(c, HexOfflineSettings.PREF_KEY_VAD_PAUSE_MS, v)),
         iSlot("silenceAutoStopMs", HexOfflineSettings.DEFAULT_SILENCE_AUTO_STOP_MS, s -> s.silenceAutoStopMs, (c, v) -> HexOfflineSettings.writeInt(c, HexOfflineSettings.PREF_KEY_SILENCE_AUTO_STOP_MS, v)),
         hxB("voiceOnlyBar", HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, true, s -> s.voiceOnlyBar),

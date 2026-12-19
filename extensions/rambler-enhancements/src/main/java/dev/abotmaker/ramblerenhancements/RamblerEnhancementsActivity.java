@@ -48,6 +48,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             EXTRA_OFFLINE_SELFTEST_OUT = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_OUT",
             SECTION_BANGLA = "bangla", SECTION_BANGLA_AI = "bangla_ai", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
             SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
+            SECTION_VOICE_TRANSLATE = "voice_translate",
             SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions", SECTION_BEHAVIOR = "behavior", SECTION_PRODUCTIVITY = "productivity",
             SECTION_DICTIONARY = "dictionary", SECTION_CONTACTS = "contacts", SECTION_HISTORY = "history",
             SECTION_HISTORY_LIST = "history_list", SECTION_PERSONALIZED_STRIP = "personalized_strip", SECTION_UPDATES = "updates";
@@ -86,7 +87,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     };
     private static final Map<String, String> SECTION_TITLES = Map.ofEntries(
             Map.entry(SECTION_BANGLA, "Rambler Bangla (engine & modes)"), Map.entry(SECTION_BANGLA_AI, "On-Device Bangla AI"),
-            Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio"), Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
+            Map.entry(SECTION_OFFLINE_VOICE, "Offline Voice Studio"), Map.entry(SECTION_VOICE_TRANSLATE, "Auto Translation"), Map.entry(SECTION_AI_ENGINE, "Optional Cloud AI (API Key)"),
             Map.entry(SECTION_PLAYGROUND, "Live Dictation Playground"), Map.entry(SECTION_WAVEFORM, "Voice animations"),
             Map.entry(SECTION_VOICE_ORB, "Floating Voice Toolbar"), Map.entry(SECTION_CUSTOM_INSTRUCTIONS, "Instructions & app rules"),
             Map.entry(SECTION_BEHAVIOR, "Dictation & reliability"), Map.entry(SECTION_PRODUCTIVITY, "Voice actions, snippets & replace"),
@@ -144,7 +145,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
             se("On-Device Bangla AI", "Offline rewrite, summarize, smart replies, context suggestions & private local writing-style learning.", SECTION_BANGLA_AI, "bangla ai rewrite summarize smart reply context style learning writing profile"),
-            se("Offline Voice Studio", "100% on-device voice typing with the Rambler+ Toolbar & Orb interface.", SECTION_OFFLINE_VOICE, "offline voice on-device hex humming shobdo translate"),
+            se("Offline Voice Studio", "On-device speech models (Zipformer, Parakeet, Whisper) & voice settings.", SECTION_OFFLINE_VOICE, "offline voice on-device hex humming shobdo"),
+            se("Auto Translation", "Translate voice dictation across Rambler+, Standard & Offline (Google Translate or optional NMT packs).", SECTION_VOICE_TRANSLATE, "auto translation voice translate google translate nmt bangla english language pair"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),
@@ -174,7 +176,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (norm == null) return true;
         return switch (norm) {
             case SECTION_BANGLA -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
-            case SECTION_BANGLA_AI, SECTION_OFFLINE_VOICE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
+            case SECTION_BANGLA_AI, SECTION_OFFLINE_VOICE, SECTION_VOICE_TRANSLATE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
             case SECTION_WAVEFORM -> RamblerDynamicConfig.FEATURE_WAVEFORM;
             case SECTION_VOICE_ORB -> RamblerDynamicConfig.FEATURE_VOICE_ORB || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
             case SECTION_CUSTOM_INSTRUCTIONS -> RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
@@ -574,6 +576,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 @Override public void launchExportHexWords() { launchSafDoc(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, HexVocabularyStore.EXPORT_FILE_NAME), REQ_EXPORT_HEXWORDS, "Could not open .hexwords save dialog."); }
                 @Override public void refreshUi() { RamblerEnhancementsActivity.this.refreshUi(); }
             });
+            case SECTION_VOICE_TRANSLATE -> RamblerVoiceTranslateSheet.buildSettingsSection(this, contentContainer, this::refreshUi);
             case SECTION_AI_ENGINE -> buildAiEngineSection();
             case SECTION_PLAYGROUND -> RamblerPlaygroundSection.build(this, contentContainer, playgroundState, mainHandler);
             case SECTION_WAVEFORM -> RamblerUiFactory.buildWaveformSection(this, contentContainer, isSectionAvailable(SECTION_VOICE_ORB), () -> openSection(SECTION_VOICE_ORB), this::refreshUi);
@@ -640,7 +643,14 @@ public final class RamblerEnhancementsActivity extends Activity {
             String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this); HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(this);
             String badge = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(activeMode) ? ("Active \u00B7 " + HexOfflineSettings.displayStyleName(hex.style))
                     : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(activeMode) ? "Standard" : "Rambler+");
-            addNavRow("Offline Voice Studio", "On-device dictation, 5 Hex styles, .hexwords vocab & Universal Translation", badge, SECTION_OFFLINE_VOICE);
+            addNavRow("Offline Voice Studio", "On-device speech models (Zipformer, Parakeet, Whisper) & voice settings", badge, SECTION_OFFLINE_VOICE);
+        }
+        if (isSectionAvailable(SECTION_VOICE_TRANSLATE)) {
+            RamblerVoiceTranslateSettings.Snapshot vt = RamblerVoiceTranslateSettings.snapshot(this);
+            boolean off = RamblerEnhancementsSettings.isOfflineVoiceMode(this);
+            String vtBadge = !vt.enabled ? "Off" : (RamblerVoiceTranslateSettings.formatCompactBadge(this) + " \u00B7 "
+                    + RamblerVoiceTranslateSettings.displayEngineName(RamblerVoiceTranslateSettings.effectiveEngine(this, off), off));
+            addNavRow("Auto Translation", "Translate voice dictation across Rambler+, Standard & Offline", vtBadge, SECTION_VOICE_TRANSLATE);
         }
         if (isSectionAvailable(SECTION_VOICE_ORB)) {
             boolean on = RamblerEnhancementsSettings.readFloatingVoiceToolbarEnabled(this);

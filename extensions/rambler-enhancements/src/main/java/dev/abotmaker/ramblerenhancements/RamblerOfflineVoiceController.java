@@ -64,7 +64,7 @@ public final class RamblerOfflineVoiceController {
         final HexOfflineSettings.Snapshot hexCfg; final String effectiveLanguage;
         final long startUptimeMs = SystemClock.uptimeMillis();
         final AtomicBoolean stopRequested = new AtomicBoolean(false), cancelled = new AtomicBoolean(false), partialInFlight = new AtomicBoolean(false);
-        volatile boolean startCuePlayed, wrotePartialComposing, processing; volatile String lastPartialText = "";
+        volatile boolean startCuePlayed, wrotePartialComposing, processing; volatile String lastPartialText = "", lastAppliedPartialText = "";
         short[] pcmBuffer = new short[SAMPLE_RATE_HZ * 10]; int sampleCount;
 
         ActiveSession(Context appCtx, InputMethodService service, EditorInfo startInfo, HexOfflineSettings.Snapshot hexCfg) {
@@ -411,7 +411,12 @@ public final class RamblerOfflineVoiceController {
         EditorInfo live = s.service.getCurrentInputEditorInfo();
         if (!RamblerByokCleanupEngine.isSameEditorField(s.startInfo, live) || RamblerTextPipeline.isSensitiveOrIncognitoField(live)) return;
         InputConnection ic = s.service.getCurrentInputConnection();
-        if (ic != null && ic.setComposingText(partial, 1)) s.wrotePartialComposing = true;
+        if (ic == null) return;
+        ic.beginBatchEdit();
+        try {
+            clearPreviousPartialSafely(s, ic);
+            if (ic.setComposingText(partial, 1)) { s.wrotePartialComposing = true; s.lastAppliedPartialText = partial != null ? partial : ""; }
+        } finally { ic.endBatchEdit(); }
     }
 
     /** Preserved signature used directly by unit tests via reflection. */
@@ -436,7 +441,7 @@ public final class RamblerOfflineVoiceController {
                 if (ic != null) {
                     String toCommit = null; ic.beginBatchEdit();
                     try {
-                        if (s.wrotePartialComposing) { ic.setComposingText("", 1); s.wrotePartialComposing = false; }
+                        clearPreviousPartialSafely(s, ic);
                         ic.finishComposingText(); if (delWords > 0) deletePrecedingWords(ic, delWords);
                         if (!clearedAll && committed != null && !committed.isEmpty()) {
                             toCommit = Character.isWhitespace(committed.charAt(committed.length() - 1)) ? committed : (committed + " ");
@@ -466,9 +471,20 @@ public final class RamblerOfflineVoiceController {
         }
     }
 
+    private static void clearPreviousPartialSafely(ActiveSession s, InputConnection ic) {
+        if (ic == null || !s.wrotePartialComposing) { s.wrotePartialComposing = false; s.lastAppliedPartialText = ""; return; }
+        ic.setComposingText("", 1);
+        String prev = s.lastAppliedPartialText;
+        if (prev != null && !prev.isEmpty()) {
+            CharSequence before = ic.getTextBeforeCursor(prev.length(), 0);
+            if (before != null && prev.equals(before.toString())) ic.deleteSurroundingText(prev.length(), 0);
+        }
+        s.wrotePartialComposing = false; s.lastAppliedPartialText = "";
+    }
+
     private static void clearComposingBatch(ActiveSession s, InputConnection ic) {
-        if (!s.wrotePartialComposing || ic == null) return;
-        ic.beginBatchEdit(); try { ic.setComposingText("", 1); ic.finishComposingText(); s.wrotePartialComposing = false; } finally { ic.endBatchEdit(); }
+        if (!s.wrotePartialComposing || ic == null) { if (s != null) { s.wrotePartialComposing = false; s.lastAppliedPartialText = ""; } return; }
+        ic.beginBatchEdit(); try { clearPreviousPartialSafely(s, ic); ic.finishComposingText(); } finally { ic.endBatchEdit(); }
     }
 
     private static void recordPendingCommitObservation(ActiveSession s, EditorInfo live, InputConnection ic, String raw, String fmt, String committed) {
@@ -536,7 +552,7 @@ public final class RamblerOfflineVoiceController {
             if (s.startInfo != null) { EditorInfo live = s.service.getCurrentInputEditorInfo(); if (!RamblerByokCleanupEngine.isSameEditorField(s.startInfo, live) || RamblerTextPipeline.isSensitiveOrIncognitoField(live)) return; }
             clearComposingBatch(s, s.service.getCurrentInputConnection());
         } catch (Throwable err) { Log.w(TAG, "Failed to clear composing text safely", err); }
-        s.wrotePartialComposing = false;
+        s.wrotePartialComposing = false; s.lastAppliedPartialText = "";
     }
 
     private static void surfacePromptBannerOnMain(InputMethodService s, String msg, String lbl, Runnable act) {

@@ -158,13 +158,22 @@ public final class RamblerOfflineNmtTest {
     public void googleTranslateDefaultsOnlineBlocksOfflineAndFallsBackToInstalledNmt() throws Exception {
         RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO);
         assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, RamblerVoiceTranslateSettings.effectiveEngine(ctx, false));
-        assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, RamblerVoiceTranslateSettings.effectiveEngine(ctx, true));
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, RamblerVoiceTranslateSettings.effectiveEngine(ctx, true));
         assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, RamblerVoiceTranslateSettings.normalizeEngine("gboard_translate"));
         assertEquals("zh-CN", RamblerVoiceTranslateEngine.mapGoogleLangCode("zh"));
         assertEquals("tl", RamblerVoiceTranslateEngine.mapGoogleLangCode("fil"));
         assertEquals("Hello world!", RamblerVoiceTranslateEngine.parseGoogleTranslateResponse(
                 "[[[\"Hello \",\"হ্যালো \"],[\"world!\",\"পৃথিবী!\"]],null,\"bn\"]"));
         assertNull(RamblerVoiceTranslateEngine.parseGoogleTranslateResponse("not-json"));
+
+        // Same-language prevention (never BN -> BN or EN -> EN).
+        RamblerVoiceTranslateSettings.writeSourceLang(ctx, "bn");
+        RamblerVoiceTranslateSettings.writeTargetLang(ctx, "bn");
+        assertEquals("auto", RamblerVoiceTranslateSettings.snapshot(ctx).sourceLang);
+        assertEquals("bn", RamblerVoiceTranslateSettings.snapshot(ctx).targetLang);
+        RamblerVoiceTranslateSettings.writeSourceLang(ctx, "bn");
+        assertEquals("bn", RamblerVoiceTranslateSettings.snapshot(ctx).sourceLang);
+        assertEquals("en", RamblerVoiceTranslateSettings.snapshot(ctx).targetLang);
 
         List<String> urls = new ArrayList<>();
         RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) -> {
@@ -180,7 +189,7 @@ public final class RamblerOfflineNmtTest {
         assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, ok.engineUsed);
         assertEquals("Translated chunk", ok.translatedText);
         assertEquals(1, urls.size());
-        assertTrue(urls.get(0).startsWith("https://translate.googleapis.com/translate_a/single?client=gtx&sl=bn&tl=en&dt=t&q="));
+        assertTrue(urls.get(0).startsWith("https://translate.googleapis.com/translate_a/single?client=gtx&sl=bn&tl=en&dt=t&ie=UTF-8&oe=UTF-8&q="));
 
         // Long input splits cleanly into multiple chunks.
         urls.clear();
@@ -190,19 +199,64 @@ public final class RamblerOfflineNmtTest {
         assertTrue(chunked.ok);
         assertTrue("Expected multi-chunk request, got " + urls.size(), urls.size() >= 2);
 
-        // Strict Offline mode MUST make zero Google Translate network calls.
+        // Bengali script guard: if sl=auto&tl=bn returns Latin/Banglish without Bengali script, retry with sl=en.
+        urls.clear();
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) -> {
+            urls.add(url);
+            String body = url.contains("sl=en&") ? "[[[\"হ্যালো কেমন আছেন\",\"hello\"]]]" : "[[[\"Hello kemon achen\",\"hello\"]]]";
+            return new RamblerByokCleanupEngine.HttpResponse(200, body);
+        });
+        RamblerVoiceTranslateSettings.Snapshot autoToBn = new RamblerVoiceTranslateSettings.Snapshot(
+                true, "auto", "bn", false, RamblerVoiceTranslateSettings.ENGINE_AUTO, true, true, true, false, Arrays.asList("bn", "en"));
+        RamblerVoiceTranslateEngine.TranslationResult bnGuard = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "Hello how are you", autoToBn, false);
+        assertTrue(bnGuard.ok);
+        assertEquals("হ্যালো কেমন আছেন", bnGuard.translatedText);
+        assertEquals(2, urls.size());
+        assertTrue(urls.get(0).contains("sl=auto&tl=bn") && urls.get(1).contains("sl=en&tl=bn"));
+
+        // ENGINE_AUTO in Offline voice mode falls back to Google Translate when no NMT pack is installed.
+        urls.clear();
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) -> {
+            urls.add(url);
+            return new RamblerByokCleanupEngine.HttpResponse(200, "[[[\"Google offline fallback\",\"src\"]],null,\"bn\"]");
+        });
+        RamblerVoiceTranslateEngine.TranslationResult offAutoNoPack = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, true);
+        assertTrue(offAutoNoPack.ok);
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, offAutoNoPack.engineUsed);
+        assertEquals("Google offline fallback", offAutoNoPack.translatedText);
+        assertEquals(1, urls.size());
+
+        // When an NMT pack IS installed, ENGINE_AUTO in Offline voice mode uses On-Device NMT with zero network calls.
         urls.clear();
         RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() {
             @Override public boolean isPairSupported(Context c, String s, String t) { return true; }
             @Override public String translate(Context c, String text, String s, String t) { return "Offline result"; }
         });
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, RamblerVoiceTranslateSettings.effectiveEngine(ctx, true));
         RamblerVoiceTranslateEngine.TranslationResult offRes = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, true);
         assertTrue(offRes.ok);
         assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, offRes.engineUsed);
         assertEquals("Offline result", offRes.translatedText);
         assertEquals(0, urls.size());
 
+        // Explicit ENGINE_OFFLINE_ONNX strictly blocks network calls even when no NMT pack is installed.
+        urls.clear();
+        RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() {
+            @Override public boolean isPairSupported(Context c, String s, String t) { return false; }
+            @Override public String translate(Context c, String text, String s, String t) { return ""; }
+        });
+        RamblerVoiceTranslateSettings.Snapshot explicitOff = new RamblerVoiceTranslateSettings.Snapshot(
+                true, "bn", "en", false, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, true, true, true, false, Arrays.asList("en", "bn"));
+        RamblerVoiceTranslateEngine.TranslationResult strictFail = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", explicitOff, true);
+        assertFalse(strictFail.ok);
+        assertEquals(RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING, strictFail.reason);
+        assertEquals(0, urls.size());
+
         // Online ENGINE_AUTO gracefully falls back to installed NMT when Google returns HTTP 429.
+        RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() {
+            @Override public boolean isPairSupported(Context c, String s, String t) { return true; }
+            @Override public String translate(Context c, String text, String s, String t) { return "Offline result"; }
+        });
         RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) ->
                 new RamblerByokCleanupEngine.HttpResponse(429, ""));
         RamblerVoiceTranslateEngine.TranslationResult fb = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, false);

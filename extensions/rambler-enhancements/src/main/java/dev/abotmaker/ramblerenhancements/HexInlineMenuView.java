@@ -186,6 +186,14 @@ public final class HexInlineMenuView {
         } catch (Throwable ignored) {}
     }
 
+    static void openVoiceTranslateSettings(Context ctx) {
+        try {
+            ctx.startActivity(new Intent(ctx, RamblerEnhancementsActivity.class)
+                    .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, RamblerEnhancementsActivity.SECTION_VOICE_TRANSLATE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        } catch (Throwable ignored) {}
+    }
+
     private static TextView sectionLabel(Context ctx, String title, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
         TextView tv = RamblerUiFactory.text(ctx, title, 11.5f, pal.foregroundMuted, true); tv.setPadding(0, 0, 0, dp(ctx, 5)); return tv;
     }

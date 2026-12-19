@@ -126,7 +126,11 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         RamblerOfflineVoiceSelectorRuntime.applyExclusiveCheckedState(j, t, o, RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
         assertFalse(j.checked || o.checked); assertTrue(t.checked);
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
-        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx) && !RamblerEnhancementsSettings.isStandardVoiceMode(ctx) && RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx) && !RamblerEnhancementsSettings.isStandardVoiceMode(ctx) && !RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX);
+        assertTrue(RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO);
+        assertFalse(RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
         assertEquals(-10042, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(-10042));
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(ctx)); assertFalse(RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
@@ -139,7 +143,7 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true); RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
         RamblerEnhancementsSettings.writeByokApiKey(ctx, "AIzaFakeKey123"); RamblerVoiceTranslateSettings.writeEnabled(ctx, true);
         RamblerVoiceTranslateSettings.writeSourceLang(ctx, "bn"); RamblerVoiceTranslateSettings.writeTargetLang(ctx, "en");
-        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_GEMINI_BYOK); RamblerVoiceTranslateSettings.writeNextDictationOnly(ctx, true);
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX); RamblerVoiceTranslateSettings.writeNextDictationOnly(ctx, true);
         AtomicInteger httpCalls = new AtomicInteger();
         RamblerVoiceTranslateEngine.setHttpTransportForTesting((u, h, j, ct, rt) -> { httpCalls.incrementAndGet(); return new RamblerByokCleanupEngine.HttpResponse(200, "{}"); });
         RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() { @Override public boolean isPairSupported(Context c, String s, String t) { return "bn".equals(s) && "en".equals(t); } @Override public String translate(Context c, String text, String s, String t) { return "I am fine today"; } });

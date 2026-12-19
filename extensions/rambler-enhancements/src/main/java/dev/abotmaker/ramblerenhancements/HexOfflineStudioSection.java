@@ -56,7 +56,6 @@ final class HexOfflineStudioSection {
         HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(act);
         HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(act);
         List<HexLearnedFixesStore.FixRule> fixes = HexLearnedFixesStore.readAll(act);
-        RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(act);
         HexOfflineSettings.DiagnosticsSnapshot diag = HexOfflineSettings.readDiagnostics(act);
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> asrPacks = RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
         Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
@@ -75,16 +74,6 @@ final class HexOfflineStudioSection {
                 "Select", true, "Active model: " + HexOfflineSettings.displayEngineName(hex.engine), () -> showEnginePicker(act, safHost));
         addRowWithA11y(act, root, "Dictation language", displayDictationLanguage(hex.language),
                 "Select", true, "Dictation language: " + displayDictationLanguage(hex.language), () -> showLanguagePicker(act, safHost));
-
-        List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmtPacks = RamblerOfflineModelCatalog.getOfflineTranslatePacks();
-        int nmtCount = 0; for (RamblerDirectAsrModelManager.ModelPackDescriptor tp : nmtPacks) if (RamblerDirectAsrModelManager.isPackInstalled(act, tp)) nmtCount++;
-        boolean exp = isTranslatePacksExpanded(act);
-        String nmtSum = exp ? "Tap to collapse. Only needed for Offline Mode — Rambler+ & Standard use Google Translate automatically."
-                : (nmtCount > 0 ? nmtCount + " of " + nmtPacks.size() + " installed · Only needed for Offline Mode (Rambler+ & Standard use Google Translate automatically)"
-                        : "Only needed for Offline Mode — Rambler+ & Standard use Google Translate automatically.");
-        addRowWithA11y(act, root, "Offline translation packs (optional)", nmtSum, exp ? "Hide" : "Show", true,
-                "Offline translation packs (optional), " + (exp ? "expanded" : "collapsed"), () -> { TRANSLATE_PACKS_EXPANDED.put(act, !exp); safHost.refreshUi(); }).setTag(TAG_NMT_TOGGLE_ROW);
-        if (exp) for (RamblerDirectAsrModelManager.ModelPackDescriptor p : nmtPacks) addPackCatalogRow(act, root, appCtx, safHost, p, devRamMb);
 
         boolean advExp = isAdvancedExpanded(act);
         addRowWithA11y(act, root, "Advanced options",
@@ -116,18 +105,10 @@ final class HexOfflineStudioSection {
                             hex.signature, false, false, val -> { HexOfflineSettings.writeString(act, HexOfflineSettings.PREF_KEY_SIGNATURE, val); safHost.refreshUi(); }));
 
             RamblerUiFactory.addSectionHeader(act, root, "Humming streaming & voice bar", pal);
-            addHexBool(act, root, safHost, "Instant VAD pause streaming", "Stream partial words live during brief speech pauses (Humming 400ms segmentation).", HexOfflineSettings.PREF_KEY_VAD_STREAMING, hex.vadStreaming);
+            addHexBool(act, root, safHost, "Live typing preview (experimental)", "Off by default (matches Rambler+ clean insert). Shows partial words while speaking.", HexOfflineSettings.PREF_KEY_VAD_STREAMING, hex.vadStreaming);
             addBool(act, root, "Show offline controls overlay in header", "Display cancel, live partial text, and finish buttons over the waveform while dictating.", !hex.voiceOnlyBar,
                     show -> { HexOfflineSettings.writeBoolean(act, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, !show); safHost.refreshUi(); });
             addHexBool(act, root, safHost, "Dictation audio feedback sounds", "Play crisp start & commit tones when Offline dictation starts or inserts.", HexOfflineSettings.PREF_KEY_SOUNDS_ENABLED, hex.soundsEnabled);
-
-            RamblerUiFactory.addSectionHeader(act, root, "Universal dictation translation", pal);
-            addBool(act, root, "Translation mode enabled", "Dictate in " + RamblerVoiceTranslateSettings.displayName(tCfg.sourceLang)
-                    + " and output in " + RamblerVoiceTranslateSettings.displayName(tCfg.targetLang) + " across Offline, Rambler+, and Standard modes.", tCfg.enabled,
-                    v -> { RamblerVoiceTranslateSettings.writeEnabled(act, v); RamblerVoiceTranslateRuntime.notifySettingsChanged(); safHost.refreshUi(); });
-            addTranslateBool(act, root, safHost, "Show Translate button under strip", "Exposes Voice Translate in toolbar catalog, Second Toolbar row, and strip pill.", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, tCfg.showButtonUnderStrip, true, true);
-            addTranslateBool(act, root, safHost, "Always show Translate pill under strip", "Keep the Translate pill visible under the toolbar even when Translation is off.", RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, tCfg.alwaysShowUnderStrip, false, true);
-            addTranslateBool(act, root, safHost, "Show 1-tap Undo original chip after translation", "Offers an Undo chip on the suggestion strip to revert translated text to raw dictation.", RamblerVoiceTranslateSettings.PREF_KEY_UNDO_CHIP, tCfg.showUndoOriginalChip, false, false);
 
             RamblerUiFactory.addSectionHeader(act, root, "Vocabulary & replacements (.hexwords)", pal);
             addRowWithA11y(act, root, "Offline vocabulary & replacements", vocab.words.size() + " custom word(s) \u00B7 " + vocab.replacements.size() + " replacement rule(s)",
@@ -162,12 +143,29 @@ final class HexOfflineStudioSection {
         }
     }
 
-    private static void addTranslateBool(RamblerEnhancementsActivity act, LinearLayout root, SafHost host, String t, String s, String k, boolean cur, boolean refTb, boolean ntfTr) {
-        addBool(act, root, t, s, cur, v -> {
-            RamblerVoiceTranslateSettings.writeBoolean(act, k, v);
-            if (refTb) RamblerToolbarAccessPoint.refreshRegisteredControllers(act);
-            if (ntfTr) RamblerVoiceTranslateRuntime.notifySettingsChanged(); host.refreshUi();
-        });
+    static void buildNmtPacksBlock(RamblerEnhancementsActivity act, LinearLayout container, LinearLayout root, Runnable refreshUi) {
+        detachProgressController(container);
+        SafHost host = new SafHost() {
+            @Override public void launchImportHexWords() {}
+            @Override public void launchExportHexWords() {}
+            @Override public void refreshUi() { refreshUi.run(); }
+        };
+        RamblerWaveformDialogs.Palette pal = RamblerUiFactory.palette(act);
+        Context appCtx = act.getApplicationContext() != null ? act.getApplicationContext() : act;
+        long devRamMb = RamblerOfflineModelCatalog.queryDeviceTotalRamMb(act);
+        List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmtPacks = RamblerOfflineModelCatalog.getOfflineTranslatePacks();
+        int nmtCount = 0; for (RamblerDirectAsrModelManager.ModelPackDescriptor tp : nmtPacks) if (RamblerDirectAsrModelManager.isPackInstalled(act, tp)) nmtCount++;
+        boolean exp = isTranslatePacksExpanded(act);
+        String nmtSum = exp ? "Tap to collapse. Optional offline MarianMT packs for zero-internet translation."
+                : (nmtCount > 0 ? nmtCount + " of " + nmtPacks.size() + " installed \u00B7 Optional offline packs for zero-internet translation."
+                        : "Optional offline MarianMT packs for zero-internet translation.");
+        addRowWithA11y(act, root, "On-Device NMT packs (optional)", nmtSum, exp ? "Hide" : "Show", true,
+                "On-Device NMT packs (optional), " + (exp ? "expanded" : "collapsed"), () -> { TRANSLATE_PACKS_EXPANDED.put(act, !exp); host.refreshUi(); }).setTag(TAG_NMT_TOGGLE_ROW);
+        if (exp) {
+            StudioProgressController pc = new StudioProgressController(act, host, buildProgressCard(act, root, pal, host));
+            attachProgressController(container, root, pc); pc.bindSnapshot(RamblerDirectAsrModelManager.getProgressSnapshot());
+            for (RamblerDirectAsrModelManager.ModelPackDescriptor p : nmtPacks) addPackCatalogRow(act, root, appCtx, host, p, devRamMb);
+        }
     }
 
     private static void buildReadinessCard(RamblerEnhancementsActivity act, LinearLayout container, RamblerWaveformDialogs.Palette pal, List<RamblerDirectAsrModelManager.ModelPackDescriptor> asrPacks) {

@@ -16,7 +16,7 @@ VISIBLE_ASR_PACKS = (
     "Parakeet English",
     "Whisper Small (99 Languages)",
 )
-NMT_SECTION_TITLE = "Offline translation packs (optional)"
+NMT_SECTION_TITLE = "On-Device NMT packs (optional)"
 NMT_BN_EN_TITLE = "Offline NMT: Bangla -> English"
 ADVANCED_SECTION_TITLE = "Advanced options"
 PRIMARY_PACK_TITLE = "Zipformer Bangla"
@@ -353,12 +353,13 @@ class OfflineVoiceAiDriver:
         return png, kb_nodes, (mic_btn or self.fail(f"Could not find keyboard voice mic button on {label}"))
 
     def _open_studio_and_maybe_expand_nmt(self, label: str, expand_nmt: bool = False) -> list[dict]:
-        _, nodes = self.open_hub_section(r"^Offline Voice Studio$", label, wait=2.0, reject_coming_soon=True)
+        section_re = r"^Auto Translation$" if expand_nmt else r"^Offline Voice Studio$"
+        _, nodes = self.open_hub_section(section_re, label, wait=2.0, reject_coming_soon=not expand_nmt)
         if not expand_nmt:
             return nodes
         nmt_row, nodes = self.scroll_find(re.escape(NMT_SECTION_TITLE), f"{label}-find-nmt", max_scrolls=10, pkg=self.pkg)
         if not nmt_row:
-            self.fail(f"'{NMT_SECTION_TITLE}' row missing in Offline Voice Studio")
+            self.fail(f"'{NMT_SECTION_TITLE}' row missing in Auto Translation settings")
         if "collapsed" in (nmt_row.get("desc") or "").lower() or (
             "expanded" not in (nmt_row.get("desc") or "").lower()
             and not common.find_node(nodes, re.escape(NMT_SECTION_TITLE) + r",\s*expanded", ("desc",), pkg=self.pkg)
@@ -452,6 +453,8 @@ class OfflineVoiceAiDriver:
             ("Shobdo Ear FC22", "Legacy model 'Shobdo Ear FC22' should not clutter the 3-model Studio catalog"),
             ("Hex Whisper Tiny Q5_1", "Legacy model 'Hex Whisper Tiny Q5_1' should not clutter the 3-model Studio catalog"),
             ("Hex Whisper Base Q5_1", "Legacy model 'Hex Whisper Base Q5_1' should not clutter the 3-model Studio catalog"),
+            ("Offline translation packs", "Translation packs should be in separate Auto Translation section, not Offline Voice Studio"),
+            (NMT_SECTION_TITLE, f"'{NMT_SECTION_TITLE}' should be in separate Auto Translation section, not Offline Voice Studio"),
         ):
             if bad in joined:
                 self.fail(msg)
@@ -460,7 +463,6 @@ class OfflineVoiceAiDriver:
             (("Granted",), "Offline Studio Readiness card did not show Microphone permission Granted"),
             (VISIBLE_ASR_PACKS, f"Expected exact 3 visible ASR packs in Studio: {VISIBLE_ASR_PACKS}"),
             (("Active model", "Dictation language", "Auto (Keyboard)"), "Missing clean Essentials rows (Active model / Dictation language / Auto (Keyboard))"),
-            ((NMT_SECTION_TITLE,), f"Missing collapsible '{NMT_SECTION_TITLE}' row in Studio"),
             ((ADVANCED_SECTION_TITLE,), f"Missing collapsible '{ADVANCED_SECTION_TITLE}' row in Studio"),
         ):
             if (missing := [r for r in req if r not in joined]):
@@ -640,10 +642,28 @@ class OfflineVoiceAiDriver:
 
         sheet_nodes = self._open_voice_translate_sheet_from_drawer(after_cancel, "offline-voice-translate")
         sheet_text = "\n".join(f"{n.get('text') or ''} {n.get('desc') or ''}".strip() for n in sheet_nodes if n.get("pkg") == self.pkg)
-        if "Auto (On-Device)" not in sheet_text or "Google (Offline blocked)" not in sheet_text:
-            self.fail(f"Offline Voice Translate sheet missing offline-isolation engine labels: {sheet_text[:300]}")
+        if "Google Translate" not in sheet_text or "Google (Offline blocked)" in sheet_text or "Settings" not in sheet_text:
+            self.fail(f"Offline Voice Translate sheet missing decoupled Google Translate / Settings controls: {sheet_text[:300]}")
+        off_pill = common.find_node(sheet_nodes, r"^Off$", ("text", "desc"), self.pkg)
+        if off_pill:
+            self.tap_node(off_pill, wait=0.5)
+            sheet_nodes = self.snap("offline-voice-translate-on")[1]
         done_vt = common.find_node(sheet_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
-        self.tap_node(done_vt, wait=0.8)
+        self.tap_node(done_vt, wait=0.9)
+        badge_nodes = self.snap("offline-translate-mic-badge")[1]
+        mic_badge = common.find_node(badge_nodes, r"\u21c4\s*[A-Z]{2,3}", ("text", "desc"), self.pkg)
+        if not mic_badge:
+            self.fail("Inline mic translate badge (⇄ <LANG>) did not appear beside microphone when Voice Translate is ON")
+        if mic_badge["b"][1] < mic_btn["b"][1] - 8 or mic_badge["b"][3] > mic_btn["b"][3] + 8 or mic_badge["b"][2] > mic_btn["b"][0] + 8:
+            self.fail(f"Inline translate badge is not inside header row beside mic: badge={mic_badge['b']} mic={mic_btn['b']}")
+        self.results["checks"]["offline_inline_mic_badge_verified"] = True
+        reopen_nodes = self._open_voice_translate_sheet_from_drawer(badge_nodes, "offline-voice-translate-off")
+        on_pill = common.find_node(reopen_nodes, r"^ON\b", ("text", "desc"), self.pkg)
+        if on_pill:
+            self.tap_node(on_pill, wait=0.5)
+            reopen_nodes = self.snap("offline-voice-translate-toggled-off")[1]
+        done_vt2 = common.find_node(reopen_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
+        self.tap_node(done_vt2, wait=0.8)
         after_vt = self.snap("offline-voice-translate-closed")[1]
         self.results["checks"]["offline_translate_sheet_verified"] = True
 
@@ -776,8 +796,8 @@ class OfflineVoiceAiDriver:
                 self.fail(f"Keyboard mic icon did not visibly change between Offline and Rambler+: {diff}")
             online_sheet = self._open_voice_translate_sheet_from_drawer(rp_nodes, "rambler-voice-translate")
             online_sheet_text = "\n".join(f"{n.get('text') or ''} {n.get('desc') or ''}".strip() for n in online_sheet if n.get("pkg") == self.pkg)
-            if "Auto (Google)" not in online_sheet_text or "Google Translate" not in online_sheet_text:
-                self.fail(f"Rambler+ Voice Translate sheet missing Google Translate labels: {online_sheet_text[:300]}")
+            if "Auto" not in online_sheet_text or "Google Translate" not in online_sheet_text or "Settings" not in online_sheet_text:
+                self.fail(f"Rambler+ Voice Translate sheet missing Google Translate / Settings labels: {online_sheet_text[:300]}")
             done_on = common.find_node(online_sheet, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Online Voice Translate 'Done' button missing")
             self.tap_node(done_on, wait=0.7)
             self.results["checks"]["online_translate_google_verified"] = True

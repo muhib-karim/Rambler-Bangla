@@ -60,8 +60,10 @@ public final class RamblerVoiceTranslateSettings {
     public static Snapshot snapshot(Context ctx) {
         SharedPreferences p = RamblerEnhancementsSettings.preferencesOrNull(ctx);
         if (p == null) return Snapshot.defaults();
-        return new Snapshot(p.getBoolean(PREF_KEY_ENABLED, false), normalizeSourceCode(p.getString(PREF_KEY_SOURCE_LANG, "auto")),
-                normalizeTargetCode(p.getString(PREF_KEY_TARGET_LANG, "en")), p.getBoolean(PREF_KEY_NEXT_ONLY, false),
+        String src = normalizeSourceCode(p.getString(PREF_KEY_SOURCE_LANG, "auto"));
+        String dst = normalizeTargetCode(p.getString(PREF_KEY_TARGET_LANG, "en"));
+        if (!"auto".equals(src) && src.equalsIgnoreCase(dst)) src = "auto";
+        return new Snapshot(p.getBoolean(PREF_KEY_ENABLED, false), src, dst, p.getBoolean(PREF_KEY_NEXT_ONLY, false),
                 normalizeEngine(p.getString(PREF_KEY_ENGINE, ENGINE_AUTO)), p.getBoolean(PREF_KEY_KEEP_STYLE, true),
                 p.getBoolean(PREF_KEY_UNDO_CHIP, true), p.getBoolean(PREF_KEY_UNDER_STRIP_BUTTON, true),
                 p.getBoolean(PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, false),
@@ -69,7 +71,14 @@ public final class RamblerVoiceTranslateSettings {
     }
 
     public static boolean writeEnabled(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_ENABLED, v); }
-    public static boolean writeSourceLang(Context ctx, String code) { return putStr(ctx, PREF_KEY_SOURCE_LANG, normalizeSourceCode(code)); }
+    public static boolean writeSourceLang(Context ctx, String code) {
+        SharedPreferences p = RamblerEnhancementsSettings.preferencesOrNull(ctx);
+        if (p == null) return false;
+        String norm = normalizeSourceCode(code), curDst = normalizeTargetCode(p.getString(PREF_KEY_TARGET_LANG, "en"));
+        SharedPreferences.Editor ed = p.edit().putString(PREF_KEY_SOURCE_LANG, norm);
+        if (!"auto".equals(norm) && norm.equalsIgnoreCase(curDst)) ed.putString(PREF_KEY_TARGET_LANG, "en".equals(norm) ? "bn" : "en");
+        return ed.commit();
+    }
     public static boolean writeNextDictationOnly(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_NEXT_ONLY, v); }
     public static boolean writeEngine(Context ctx, String e) { return putStr(ctx, PREF_KEY_ENGINE, normalizeEngine(e)); }
     public static boolean writeBoolean(Context ctx, String key, boolean v) { return putBool(ctx, key, v); }
@@ -81,7 +90,10 @@ public final class RamblerVoiceTranslateSettings {
         ArrayList<String> recent = new ArrayList<>(parseRecentTargets(p.getString(PREF_KEY_RECENT_TARGETS, "en,bn,es,ar,hi,ja")));
         recent.remove(norm); recent.add(0, norm);
         if (recent.size() > MAX_RECENT_TARGETS) recent = new ArrayList<>(recent.subList(0, MAX_RECENT_TARGETS));
-        return p.edit().putString(PREF_KEY_TARGET_LANG, norm).putString(PREF_KEY_RECENT_TARGETS, String.join(",", recent)).commit();
+        SharedPreferences.Editor ed = p.edit().putString(PREF_KEY_TARGET_LANG, norm).putString(PREF_KEY_RECENT_TARGETS, String.join(",", recent));
+        String curSrc = normalizeSourceCode(p.getString(PREF_KEY_SOURCE_LANG, "auto"));
+        if (!"auto".equals(curSrc) && curSrc.equalsIgnoreCase(norm)) ed.putString(PREF_KEY_SOURCE_LANG, "auto");
+        return ed.commit();
     }
 
     public static boolean swapSourceAndTarget(Context ctx) {
@@ -96,21 +108,26 @@ public final class RamblerVoiceTranslateSettings {
         return p != null && p.edit().putBoolean(PREF_KEY_ENABLED, false).putBoolean(PREF_KEY_NEXT_ONLY, false).commit();
     }
 
-    /** Hard gate: in Offline voice mode, online engines are strictly disabled. */
+    /** Online engines are only blocked when the user explicitly chooses On-Device NMT. */
     public static boolean isOnlineEngineBlocked(Context ctx) {
-        return RamblerEnhancementsSettings.isOfflineVoiceMode(ctx) || ENGINE_OFFLINE_ONNX.equals(snapshot(ctx).engine);
+        return ENGINE_OFFLINE_ONNX.equals(snapshot(ctx).engine);
     }
 
     public static String effectiveEngine(Context ctx, boolean offlineVoiceModeActive) {
-        String cfg = snapshot(ctx).engine;
-        if (offlineVoiceModeActive || ENGINE_OFFLINE_ONNX.equals(cfg)) return ENGINE_OFFLINE_ONNX;
+        Snapshot s = snapshot(ctx);
+        String cfg = s.engine;
+        if (ENGINE_OFFLINE_ONNX.equals(cfg)) return ENGINE_OFFLINE_ONNX;
         if (ENGINE_GOOGLE_TRANSLATE.equals(cfg) || ENGINE_GEMINI_BYOK.equals(cfg) || ENGINE_OPENAI_BYOK.equals(cfg)) return cfg;
+        if (offlineVoiceModeActive && ctx != null) {
+            RamblerVoiceTranslateEngine.OfflineTranslatorBackend backend = RamblerVoiceTranslateEngine.getOfflineBackend();
+            if (backend != null && backend.isPairSupported(ctx, s.sourceLang, s.targetLang)) return ENGINE_OFFLINE_ONNX;
+        }
         return ENGINE_GOOGLE_TRANSLATE;
     }
 
     public static String displayEngineName(String engine, boolean offlineVoiceModeActive) {
         String norm = normalizeEngine(engine);
-        if (ENGINE_AUTO.equals(norm)) return offlineVoiceModeActive ? "Auto (On-Device)" : "Auto (Google Translate)";
+        if (ENGINE_AUTO.equals(norm)) return "Auto (Google Translate)";
         return switch (norm) {
             case ENGINE_GOOGLE_TRANSLATE -> "Google Translate";
             case ENGINE_OFFLINE_ONNX -> "On-Device NMT";

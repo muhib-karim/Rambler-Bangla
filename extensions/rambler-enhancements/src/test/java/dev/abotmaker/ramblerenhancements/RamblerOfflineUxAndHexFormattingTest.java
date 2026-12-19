@@ -415,12 +415,14 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertTrue(RamblerVoiceTranslateSheet.show(h.service));
         View sheetOverlay = h.decorView.findViewWithTag(RamblerVoiceTranslateSheet.SHEET_OVERLAY_TAG); assertNotNull(sheetOverlay);
         String lockedSheet = collectVisibleText(sheetOverlay);
-        assertTrue(lockedSheet.contains("Google Translate") && lockedSheet.contains("On-Device NMT (Coming soon)") && lockedSheet.contains("Offline (Coming soon)"));
+        assertTrue(lockedSheet.contains("Google Translate") && lockedSheet.contains("On-Device NMT (Coming soon)") && lockedSheet.contains("Settings"));
         assertTrue(lockedSheet.contains("Active: Google Translate"));
 
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true); RamblerVoiceTranslateSettings.writeEnabled(app, true);
+        RamblerVoiceTranslateSettings.writeEngine(app, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX);
         RamblerVoiceTranslateRuntime.notifySettingsChanged(); idle();
-        assertTrue(collectVisibleText(h.decorView.findViewWithTag(RamblerVoiceTranslateSheet.SHEET_OVERLAY_TAG)).contains("Offline Studio"));
+        String nmtSheet = collectVisibleText(h.decorView.findViewWithTag(RamblerVoiceTranslateSheet.SHEET_OVERLAY_TAG));
+        assertTrue(nmtSheet.contains("Settings") && nmtSheet.contains("Active: On-Device NMT"));
         RamblerVoiceTranslateSheet.dismiss(); assertFalse(RamblerVoiceTranslateSheet.isShowing());
         RamblerVoiceTranslateStripOverlay.onInputViewStarted(h.service); RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
         RamblerVoiceTranslateStripOverlay.sync(h.service); assertNull(h.decorView.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
@@ -541,10 +543,12 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceTranslateSettings.writeEnabled(app, true);
         RamblerVoiceTranslateStripOverlay.sync(svc);
         View stripBefore = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripBefore); assertTrue(stripBefore.getParent() instanceof View);
-        View stripRow = (View) stripBefore.getParent();
-        assertSame(col, stripRow.getParent());
-        assertEquals(col.indexOfChild(headerHolder) + 1, col.indexOfChild(stripRow));
+        assertNotNull(stripBefore); assertSame(decor, stripBefore.getParent());
+        assertEquals(2, col.getChildCount());
+        FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) stripBefore.getLayoutParams();
+        assertTrue("Expected pill inside headerHolder Y bounds, got " + slp.topMargin, slp.topMargin >= 120 && slp.topMargin < 240);
+        assertTrue("Expected pill left of rightSlot, got rightMargin=" + slp.rightMargin, slp.rightMargin >= 120);
+        assertTrue(((TextView) stripBefore).getText().toString().startsWith("\u21C4 "));
         assertNull(headerHolder.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         AtomicInteger menuClicks = new AtomicInteger(), cancelClicks = new AtomicInteger(), stopClicks = new AtomicInteger();
@@ -573,7 +577,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
 
         host.detach();
         View stripAfter = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripAfter); assertSame(col, ((View) stripAfter.getParent()).getParent());
+        assertNotNull(stripAfter); assertSame(decor, stripAfter.getParent());
         RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
         assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
         RamblerVoiceOrbRuntime.exitFloatingMode(); idle();
