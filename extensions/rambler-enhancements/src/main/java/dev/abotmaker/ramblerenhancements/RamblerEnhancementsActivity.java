@@ -1156,12 +1156,20 @@ public final class RamblerEnhancementsActivity extends Activity {
         Context appCtx = ctx == null ? null : (ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx);
         HexOfflineSettings.Snapshot cfg = HexOfflineSettings.snapshot(appCtx);
         String effEngine = (engine != null && !engine.trim().isEmpty()) ? engine.trim() : cfg.engine;
-        String effLang = (lang != null && !lang.trim().isEmpty()) ? HexOfflineSettings.normalizeLanguage(lang) : cfg.language;
+        String rawLang = lang == null ? "" : lang.trim();
+        boolean overrideKb = "bn-mix".equalsIgnoreCase(rawLang) || "bn-dual".equalsIgnoreCase(rawLang);
+        boolean hadExplicitKb = overrideKb && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.hasExplicitActiveKeyboard();
+        String effLang = overrideKb ? "bn" : (!rawLang.isEmpty() ? HexOfflineSettings.normalizeLanguage(rawLang) : cfg.language);
         JSONObject ping = new JSONObject();
         String packId = "", rawTranscript = "", formattedTranscript = "", translatedText = "", errMsg = "";
         int sampleCount = 0; long asrMs = 0L, translateMs = 0L; boolean ok = false;
         File outFile = null;
         try {
+            if ("bn-mix".equalsIgnoreCase(rawLang)) {
+                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "bengali_transliteration");
+            } else if ("bn-dual".equalsIgnoreCase(rawLang)) {
+                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
+            }
             if (appCtx == null) throw new IllegalStateException("Context is null.");
             File filesDir = appCtx.getFilesDir();
             String safeOut = (outRel == null || outRel.trim().isEmpty()) ? "offline-selftest-result.json" : outRel;
@@ -1207,6 +1215,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         } catch (Throwable err) {
             errMsg = errMsg.isEmpty() ? safeSelfTestError(err) : (errMsg + "; " + safeSelfTestError(err));
             ok = false;
+        } finally {
+            if (overrideKb && !hadExplicitKb) {
+                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+            }
         }
         JSONObject result = new JSONObject();
         try {

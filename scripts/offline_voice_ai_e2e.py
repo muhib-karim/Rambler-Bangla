@@ -209,6 +209,19 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
             raise AssertionError(
                 f"[{label}] Bangla/romanized accuracy too low (bn_chars={len(bn_chars)}, bn_hits={bn_hits}, rom_hits={rom_hits}): {transcript!r}"
             )
+    elif mode == "bn_mix":
+        bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
+        en_words = re.findall(r"[A-Za-z]{3,}", transcript)
+        if not bn_chars or not en_words:
+            raise AssertionError(
+                f"[{label}] Mix BN+EN fusion must contain both Bengali and English words (bn_chars={len(bn_chars)}, en_words={en_words}): {transcript!r}"
+            )
+    elif mode == "bn_phonetic":
+        bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
+        if len(bn_chars) < 4:
+            raise AssertionError(
+                f"[{label}] English-on-Bangla phonetic output must contain Bengali Unicode (bn_chars={len(bn_chars)}): {transcript!r}"
+            )
     elif mode == "nmt":
         translated = data.get("translatedText") if data.get("translatedText") is not None else (data.get("translated_text") or "")
         translated_s = str(translated).strip()
@@ -684,8 +697,12 @@ class OfflineVoiceAiDriver:
         for label, pack_title, is_nmt, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s in ENGINE_SPECS:
             self._ensure_studio_pack_installed(pack_title, is_nmt=is_nmt, timeout_s=300.0)
             self._run_engine_selftest(label, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s=timeout_s)
-        # Ensure Parakeet English is installed so interactive English QWERTY mic testing starts clean waveform.
+        # Ensure Parakeet English is installed so interactive English QWERTY mic testing and dual-engine fusion work.
         self._ensure_studio_pack_installed("Parakeet English", is_nmt=False, timeout_s=300.0)
+        if os.path.isfile(os.path.join(self.audio_dir, "mix_test.wav")):
+            self._push_selftest_audio("mix_test.wav")
+            self._run_engine_selftest("dual_mix_bn_en", "auto", "bn-mix", "mix_test.wav", "bn_mix", None, None, timeout_s=180.0)
+        self._run_engine_selftest("dual_en_on_bangla", "auto", "bn-dual", "en_test.wav", "bn_phonetic", None, None, timeout_s=180.0)
 
     def _wait_offline_process(self, timeout_s: float = 2.0) -> bool:
         target = f"{self.pkg}:offline_voice"
@@ -776,6 +793,9 @@ class OfflineVoiceAiDriver:
         sheet_text = "\n".join(f"{n.get('text') or ''} {n.get('desc') or ''}".strip() for n in sheet_nodes if n.get("pkg") == self.pkg)
         if "Google Translate" not in sheet_text or "Google (Offline blocked)" in sheet_text or "Settings" not in sheet_text:
             self.fail(f"Offline Voice Translate sheet missing decoupled Google Translate / Settings controls: {sheet_text[:300]}")
+        if "Bidirectional" not in sheet_text:
+            self.fail(f"Offline Voice Translate sheet missing Bidirectional toggle: {sheet_text[:300]}")
+        self.results["checks"]["voice_translate_bidirectional_ui_verified"] = True
         off_pill = common.find_node(sheet_nodes, r"^Off$", ("text", "desc"), self.pkg)
         if off_pill:
             self.tap_node(off_pill, wait=0.5)
@@ -783,20 +803,29 @@ class OfflineVoiceAiDriver:
         done_vt = common.find_node(sheet_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
         self.tap_node(done_vt, wait=0.9)
         badge_nodes = self.snap("offline-translate-mic-badge")[1]
-        mic_badge = common.find_node(badge_nodes, r"\u21c4\s*[A-Z]{2,3}", ("text", "desc"), self.pkg)
-        if not mic_badge:
-            self.fail("Inline mic translate badge (⇄ <LANG>) did not appear beside microphone when Voice Translate is ON")
-        if mic_badge["b"][1] < mic_btn["b"][1] - 8 or mic_badge["b"][3] > mic_btn["b"][3] + 8 or mic_badge["b"][2] > mic_btn["b"][0] + 8:
-            self.fail(f"Inline translate badge is not inside header row beside mic: badge={mic_badge['b']} mic={mic_btn['b']}")
-        self.results["checks"]["offline_inline_mic_badge_verified"] = True
-        reopen_nodes = self._open_voice_translate_sheet_from_drawer(badge_nodes, "offline-voice-translate-off")
-        on_pill = common.find_node(reopen_nodes, r"^ON\b", ("text", "desc"), self.pkg)
-        if on_pill:
-            self.tap_node(on_pill, wait=0.5)
-            reopen_nodes = self.snap("offline-voice-translate-toggled-off")[1]
-        done_vt2 = common.find_node(reopen_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
-        self.tap_node(done_vt2, wait=0.8)
-        after_vt = self.snap("offline-voice-translate-closed")[1]
+        if common.find_node(badge_nodes, r"\u21c4\s*[A-Z]{2,3}", ("text", "desc"), self.pkg):
+            self.fail("Obsolete overlapping inline translate pill (⇄ <LANG>) must not appear beside mic")
+        tinted_mic = common.find_node(badge_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+        if not tinted_mic or "Translate active" not in str(tinted_mic.get("desc") or ""):
+            self.fail(f"Header mic button missing 'Translate active' tint state when Voice Translate is ON: {tinted_mic!r}")
+        self.results["checks"]["offline_mic_translate_tint_no_overlap_verified"] = True
+        # Test live Mic long-press radial wheel direct Translate OFF toggle (drag straight down into Translate 0..90 deg sector).
+        live_mic = tinted_mic
+        common.radial_wheel_gesture(live_mic["cx"], live_mic["cy"], live_mic["cx"], live_mic["cy"] + 180, hold_secs=0.40)
+        time.sleep(0.9)
+        after_wheel = self.snap("offline-mic-wheel-direct-toggle")[1]
+        after_mic = common.find_node(after_wheel, r"key_pos_header_power_key", ("res",), self.pkg)
+        if after_mic and "Translate active" in str(after_mic.get("desc") or ""):
+            common.radial_wheel_gesture(after_mic["cx"], after_mic["cy"], after_mic["cx"], after_mic["cy"] + 200, hold_secs=0.50)
+            time.sleep(0.9)
+            after_wheel = self.snap("offline-mic-wheel-direct-toggle-retry")[1]
+            after_mic = common.find_node(after_wheel, r"key_pos_header_power_key", ("res",), self.pkg)
+        if common.find_node(after_wheel, r"Dictation Translation", ("text", "desc"), self.pkg):
+            self.fail("Mic radial wheel Translate sector opened a sheet instead of directly toggling Translate OFF")
+        if not after_mic or "Translate active" in str(after_mic.get("desc") or ""):
+            self.fail(f"Mic long-press radial wheel did not directly toggle Translate OFF: {after_mic!r}")
+        self.results["checks"]["mic_radial_wheel_direct_toggle_verified"] = True
+        after_vt = after_wheel
         self.results["checks"]["offline_translate_sheet_verified"] = True
 
         more_btn = common.find_node(after_vt, r"open features menu", ("desc", "text"), self.pkg) or self.fail("'open features menu' not found")

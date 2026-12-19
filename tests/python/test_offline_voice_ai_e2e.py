@@ -78,6 +78,14 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
         self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
+        self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "formattedTranscript": "আজকে office এ meeting আছে"}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bad_bn_only", {**base, "formattedTranscript": "আজকে অফিসে মিটিং আছে"}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bad_en_only", {**base, "formattedTranscript": "today office meeting"}, "bn_mix")
+        self.e2e.validate_selftest_result("dual_en_on_bangla", {**base, "formattedTranscript": "হ্যালো দিস ইজ এ টেস্ট"}, "bn_phonetic")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_en_on_bangla_bad", {**base, "formattedTranscript": "Hello this is a test"}, "bn_phonetic")
         self.assertEqual(self.e2e.VISIBLE_ASR_PACKS, ("Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)"))
         self.assertEqual(len(self.e2e.ENGINE_SPECS), 5)
         self.assertEqual(self.e2e.NMT_SECTION_TITLE, "On-Device NMT packs (optional)")

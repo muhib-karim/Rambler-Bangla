@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.0.0] - 2026-12-19
+
+### Added
+- **Dual-Engine Bilingual Offline ASR Fusion (`Zipformer Bangla` + `Parakeet English`):** Runs both already-pinned Sherpa-ONNX packs in parallel (2-slot `:offline_voice` cache, `~0.14–0.17 RTF`, zero new hosted binaries) and fuses time-aligned transcripts in the IME process via `RamblerBilingualFusionEngine` using real English/Bangla lexicons and Bengali phonetic skeleton cross-verification. Produces true mixed **Bangla + English** on the Mix keyboard (`bn-XU`), cleanly routes pure English spoken on the All-Bangla keyboard (`bn-BD`) through `GboardRamblerEnglishG2P` to accurate phonetic Bangla, and rescues garbled loanwords (`অফলাই মুড` → `offline mode` → `অফলাইন মোড`) with zero English leaks on pure Bangla.
+- **Mic Long-Press Radial Wheel & Floating Orb Voice/Translate Controls:** Long-pressing Gboard's header microphone key (or the expanded Floating Toolbar mic button) in **Rambler+**, **Standard**, or **Offline** opens a GTA-style radial wheel with **`Rambler+` · `Standard` · `Offline`** on the top half and **`Translate` (direct 1-gesture ON/OFF toggle) · `Settings`** on the bottom half. The Circular Orb radial wheel also exposes voice mode cycling and direct Translate toggling.
+- **Bidirectional Translation (`A ⇄ B`):** New opt-in `Bidirectional (A ⇄ B)` toggle (default OFF) in **Auto Translation** settings and the inline **Dictation Translation** sheet auto-flips direction based on spoken script (e.g. `BN ⇄ EN` both online via Google/BYOK and offline via `nmt-bn-en` + `nmt-en-bn`), persists in `RamblerBackupManager`, and renders compact `BN⇄EN` badges on the radial wheel.
+- **Multi-Language Whisper Allowlist:** `RamblerHexWhisperEngine.normalizeWhisperLanguage` now preserves up to 3 comma-separated valid Whisper language codes (e.g. `bn,en`) to unlock `libhexspeech.so`'s built-in multi-language detector.
+
+### Changed
+- **Fast-Speech Offline Capture & Padded Silero VAD:** Reduced `START_CUE_MUTE_SAMPLES` from `200 ms` (`3,200`) to `60 ms` (`960`) so fast first syllables are not clipped, and added `100 ms` onset/offset padding plus `240 ms` gap-merging to Silero VAD speech ranges in `RamblerSherpaAsrEngine`.
+- **Zero-Overlap Mic Translate Indicator:** Removed the floating `[⇄ BN]` overlay pill beside the microphone that could overlap Gboard toolbar icons, replacing it with a non-overlapping accent tint and accessibility state (`", Translate active"`) on the microphone icon itself. Renamed the settings toggle to **Show Translate shortcut in toolbar**.
+
+### Verified
+- Head-to-head 17-clip Colab CPU benchmark (`zipformer-bn-v2-int8`, `fp16`, `parakeet-en-int8`, dual fusion, `omikhan-distil-q4_0/q5_0`, `whisper-small`, `whisper-l3-turbo`, `bangla-asr-small`).
+- All 495+ Robolectric unit tests, `lintDebug`, Python unit tests, static suite, cross-surface parity, and live Android 15 KVM E2E verification.
+
 ## [43.0.0] - 2026-12-19
 
 ### Added, Changed & Fixed
