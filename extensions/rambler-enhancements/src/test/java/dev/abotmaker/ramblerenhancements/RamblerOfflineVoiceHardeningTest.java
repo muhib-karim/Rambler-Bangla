@@ -179,13 +179,16 @@ public final class RamblerOfflineVoiceHardeningTest {
         ActivityController<RamblerEnhancementsActivity> ctrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
         RamblerEnhancementsActivity act = ctrl.get(); idle(); assertFalse(RamblerEnhancementsActivity.hasRecordAudioPermission(act));
         View root = act.findViewById(android.R.id.content); String text = collectVisibleText(root);
-        for (String want : new String[]{"Offline readiness", "Microphone permission", "Grant", "Native runtime ready", "Active ASR packs", "Download below", "Shobdo Ear FC22", "Zipformer Bangla Streaming", "Parakeet TDT-CTC 110M", "Hex Whisper Tiny Q5_1", "Hex Whisper Base Q5_1", "Hex Whisper Small Q5_1", "Show live partial text in header", "Offline translation packs (optional)"}) assertTrue(want, text.contains(want));
-        for (String drop : new String[]{"Whisper Tiny INT8 (Sherpa Legacy", "Shobdo Sense v2", "Parakeet 0.6B", "Silero VAD (INT8", "Voice typing mode", "Voice-only compact bar", "Offline NMT: Bangla -> English"}) assertFalse(drop, text.contains(drop));
+        for (String want : new String[]{"Offline readiness", "Microphone permission", "Grant", "Native runtime ready", "Active ASR packs", "Download below", "Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)", "Active model", "Dictation language", "Auto (Keyboard)", "Offline translation packs (optional)", "Advanced options"}) assertTrue(want, text.contains(want));
+        for (String drop : new String[]{"Shobdo Ear FC22", "Hex Whisper Tiny Q5_1", "Hex Whisper Base Q5_1", "Whisper Tiny INT8 (Sherpa Legacy", "Shobdo Sense v2", "Parakeet 0.6B", "Silero VAD (INT8", "Voice typing mode", "Voice-only compact bar", "Offline NMT: Bangla -> English", "Remove fillers & stutters"}) assertFalse(drop, text.contains(drop));
 
         root.findViewWithTag(HexOfflineStudioSection.TAG_NMT_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isTranslatePacksExpanded(act));
         String exp = collectVisibleText(act.findViewById(android.R.id.content)); assertTrue(exp.contains("Offline NMT: Bangla -> English") && exp.contains("Offline NMT: English -> Bangla"));
-        Switch sw = findSwitchForRowText(act.findViewById(android.R.id.content), "Show live partial text in header"); assertNotNull(sw); assertTrue(sw.isChecked());
-        ((View) sw.getParent().getParent()).performClick(); idle(); assertTrue(HexOfflineSettings.snapshot(act).voiceOnlyBar);
+        act.findViewById(android.R.id.content).findViewWithTag(HexOfflineStudioSection.TAG_ADVANCED_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isAdvancedExpanded(act));
+        String advText = collectVisibleText(act.findViewById(android.R.id.content));
+        assertTrue(advText.contains("Remove fillers & stutters") && advText.contains("Show offline controls overlay in header"));
+        Switch sw = findSwitchForRowText(act.findViewById(android.R.id.content), "Show offline controls overlay in header"); assertNotNull(sw); assertFalse(sw.isChecked());
+        ((View) sw.getParent().getParent()).performClick(); idle(); assertFalse(HexOfflineSettings.snapshot(act).voiceOnlyBar);
 
         View pCard = act.findViewById(android.R.id.content).findViewWithTag(HexOfflineStudioSection.TAG_PROGRESS_CARD); assertEquals(View.GONE, pCard.getVisibility());
         RamblerDirectAsrModelManager.publishSnapshotForTesting(new RamblerDirectAsrModelManager.DownloadProgressSnapshot(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, true, false, 42, 420L, 1000L, "Downloading Shobdo Ear... 42%", null, false));
@@ -247,6 +250,10 @@ public final class RamblerOfflineVoiceHardeningTest {
         RamblerOfflineVoiceController.AdaptiveVadTracker tr = new RamblerOfflineVoiceController.AdaptiveVadTracker();
         for (int i = 0; i < 5; i++) assertFalse(tr.updateAndDetectSpeech(0.18f));
         assertTrue(tr.currentThreshold() >= 0.25f); assertFalse(tr.updateAndDetectSpeech(0.22f)); assertTrue(tr.updateAndDetectSpeech(0.50f));
+        RamblerOfflineVoiceController.AdaptiveVadTracker noisy = new RamblerOfflineVoiceController.AdaptiveVadTracker();
+        for (int i = 0; i < 5; i++) assertFalse(noisy.updateAndDetectSpeech(0.38f));
+        assertTrue(noisy.currentAmbientFloor() >= 0.35f && noisy.currentThreshold() >= 0.46f);
+        assertFalse(noisy.updateAndDetectSpeech(0.42f)); assertTrue(noisy.updateAndDetectSpeech(0.55f));
 
         ims.initBuffer(""); Class<?> sCls = Class.forName("dev.abotmaker.ramblerenhancements.RamblerOfflineVoiceController$ActiveSession");
         Constructor<?> sCtor = sCls.getDeclaredConstructor(Context.class, InputMethodService.class, EditorInfo.class, HexOfflineSettings.Snapshot.class); sCtor.setAccessible(true);

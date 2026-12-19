@@ -99,6 +99,21 @@ public final class RamblerByokCleanupEngine {
         } finally { conn.disconnect(); }
     }
 
+    static HttpResponse executeHttpGet(String url, Map<String, String> headers,
+            int connectTimeoutMs, int readTimeoutMs, String blockedMessage) throws IOException {
+        if (!isAllowedEndpoint(url)) throw new IOException(blockedMessage);
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(false); conn.setRequestMethod("GET");
+        conn.setConnectTimeout(connectTimeoutMs); conn.setReadTimeout(readTimeoutMs);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", "Rambler-Bangla");
+        if (headers != null) headers.forEach((k, v) -> { if (k != null && v != null) conn.setRequestProperty(k, v); });
+        try {
+            int code = conn.getResponseCode();
+            return new HttpResponse(code, readCappedUtf8(code >= 400 ? conn.getErrorStream() : conn.getInputStream(), MAX_RESPONSE_BYTES));
+        } finally { conn.disconnect(); }
+    }
+
     static String resolveGeminiGenerateUrl(String endpointOverride, String model) {
         String encoded = urlEncodePathSegment(model), trimmed = endpointOverride == null ? "" : endpointOverride.trim();
         if (trimmed.contains(":generateContent")) return trimmed;
@@ -245,10 +260,22 @@ public final class RamblerByokCleanupEngine {
         if (ic == null || committedText == null || committedText.isEmpty() || refinedText == null || refinedText.isEmpty()) return false;
         String norm = Normalizer.normalize(refinedText, Normalizer.Form.NFC);
         if (committedText.equals(norm) || !isAcceptableRefinement(committedText, norm)) return false;
-        CharSequence sel = ic.getSelectedText(0), before = ic.getTextBeforeCursor(committedText.length(), 0);
-        if ((sel != null && sel.length() > 0) || before == null || !committedText.equals(before.toString())) return false;
+        return applyAtomicTextSwapInternal(ic, committedText, norm);
+    }
+
+    /** Atomically replaces {@code expectedBefore} with {@code replacement} without same-language length-ratio guards. */
+    public static boolean applyAtomicTextSwap(InputConnection ic, String expectedBefore, String replacement) {
+        if (ic == null || expectedBefore == null || expectedBefore.isEmpty() || replacement == null || replacement.isEmpty()) return false;
+        String norm = Normalizer.normalize(replacement, Normalizer.Form.NFC);
+        if (expectedBefore.equals(norm)) return false;
+        return applyAtomicTextSwapInternal(ic, expectedBefore, norm);
+    }
+
+    private static boolean applyAtomicTextSwapInternal(InputConnection ic, String expectedBefore, String norm) {
+        CharSequence sel = ic.getSelectedText(0), before = ic.getTextBeforeCursor(expectedBefore.length(), 0);
+        if ((sel != null && sel.length() > 0) || before == null || !expectedBefore.equals(before.toString())) return false;
         ic.beginBatchEdit();
-        try { return ic.deleteSurroundingText(committedText.length(), 0) && ic.commitText(norm, 1); }
+        try { return ic.deleteSurroundingText(expectedBefore.length(), 0) && ic.commitText(norm, 1); }
         finally { ic.endBatchEdit(); }
     }
 

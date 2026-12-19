@@ -72,6 +72,11 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
         self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
+        self.assertEqual(self.e2e.VISIBLE_ASR_PACKS, ("Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)"))
+        self.assertEqual(len(self.e2e.ENGINE_SPECS), 5)
+        self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Listening offline..."))
+        self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Translate"))
+        self.assertFalse(self.e2e.CLUTTER_PILL_RE.search("Mic is muted or in use by another app"))
 
     def test_scan_offline_logcat_ignores_stock_dictation_jni_only(self):
         pkg = "com.aidev2024.ramblerbangla.dev"

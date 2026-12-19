@@ -34,6 +34,7 @@ public final class RamblerOfflineNmtTest {
         RamblerOfflineInferenceService.setTranslateDelegate(null);
         RamblerVoiceTranslateEngine.setOfflineBackend(null);
         RamblerVoiceTranslateEngine.setHttpTransportForTesting(null);
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting(null);
     }
 
     @Test
@@ -86,7 +87,7 @@ public final class RamblerOfflineNmtTest {
     @Test
     public void catalogNmtPacksAndPivotRoutingWorkDeterministically() {
         assertEquals(8, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
-        assertEquals(6, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
+        assertEquals(3, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmt = RamblerOfflineModelCatalog.getOfflineTranslatePacks();
         assertEquals(4, nmt.size()); assertEquals(12, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
 
@@ -151,6 +152,71 @@ public final class RamblerOfflineNmtTest {
         assertEquals(0, http.get()); assertTrue(res.ok);
         assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, res.engineUsed);
         assertEquals("Manana ire a Dhaka.", res.translatedText);
+    }
+
+    @Test
+    public void googleTranslateDefaultsOnlineBlocksOfflineAndFallsBackToInstalledNmt() throws Exception {
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO);
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, RamblerVoiceTranslateSettings.effectiveEngine(ctx, false));
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, RamblerVoiceTranslateSettings.effectiveEngine(ctx, true));
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, RamblerVoiceTranslateSettings.normalizeEngine("gboard_translate"));
+        assertEquals("zh-CN", RamblerVoiceTranslateEngine.mapGoogleLangCode("zh"));
+        assertEquals("tl", RamblerVoiceTranslateEngine.mapGoogleLangCode("fil"));
+        assertEquals("Hello world!", RamblerVoiceTranslateEngine.parseGoogleTranslateResponse(
+                "[[[\"Hello \",\"হ্যালো \"],[\"world!\",\"পৃথিবী!\"]],null,\"bn\"]"));
+        assertNull(RamblerVoiceTranslateEngine.parseGoogleTranslateResponse("not-json"));
+
+        List<String> urls = new ArrayList<>();
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) -> {
+            urls.add(url);
+            return new RamblerByokCleanupEngine.HttpResponse(200, "[[[\"Translated chunk\",\"src\"]],null,\"bn\"]");
+        });
+        RamblerVoiceTranslateSettings.Snapshot autoCfg = new RamblerVoiceTranslateSettings.Snapshot(
+                true, "bn", "en", false, RamblerVoiceTranslateSettings.ENGINE_AUTO, true, true, true, false, Arrays.asList("en", "bn"));
+        EditorInfo editor = RamblerTestFixtures.textEditor(null);
+
+        RamblerVoiceTranslateEngine.TranslationResult ok = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, false);
+        assertTrue(ok.ok);
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, ok.engineUsed);
+        assertEquals("Translated chunk", ok.translatedText);
+        assertEquals(1, urls.size());
+        assertTrue(urls.get(0).startsWith("https://translate.googleapis.com/translate_a/single?client=gtx&sl=bn&tl=en&dt=t&q="));
+
+        // Long input splits cleanly into multiple chunks.
+        urls.clear();
+        StringBuilder longBn = new StringBuilder();
+        for (int i = 0; i < 60; i++) longBn.append("আমি বাংলায় কথা বলছি। ");
+        RamblerVoiceTranslateEngine.TranslationResult chunked = RamblerVoiceTranslateEngine.translateSync(ctx, editor, longBn.toString(), autoCfg, false);
+        assertTrue(chunked.ok);
+        assertTrue("Expected multi-chunk request, got " + urls.size(), urls.size() >= 2);
+
+        // Strict Offline mode MUST make zero Google Translate network calls.
+        urls.clear();
+        RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() {
+            @Override public boolean isPairSupported(Context c, String s, String t) { return true; }
+            @Override public String translate(Context c, String text, String s, String t) { return "Offline result"; }
+        });
+        RamblerVoiceTranslateEngine.TranslationResult offRes = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, true);
+        assertTrue(offRes.ok);
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, offRes.engineUsed);
+        assertEquals("Offline result", offRes.translatedText);
+        assertEquals(0, urls.size());
+
+        // Online ENGINE_AUTO gracefully falls back to installed NMT when Google returns HTTP 429.
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, hdrs, cMs, rMs) ->
+                new RamblerByokCleanupEngine.HttpResponse(429, ""));
+        RamblerVoiceTranslateEngine.TranslationResult fb = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", autoCfg, false);
+        assertTrue(fb.ok);
+        assertEquals(RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, fb.engineUsed);
+        assertEquals("Offline result", fb.translatedText);
+
+        // Explicit Google engine in online mode reports HTTP error without silently switching engines.
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE);
+        RamblerVoiceTranslateSettings.Snapshot explicitGoogle = new RamblerVoiceTranslateSettings.Snapshot(
+                true, "bn", "en", false, RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, true, true, true, false, Arrays.asList("en", "bn"));
+        RamblerVoiceTranslateEngine.TranslationResult err = RamblerVoiceTranslateEngine.translateSync(ctx, editor, "আমি ভালো আছি।", explicitGoogle, false);
+        assertFalse(err.ok);
+        assertEquals(RamblerVoiceTranslateEngine.REASON_HTTP_ERROR, err.reason);
     }
 
     private static void installStubPack(Context ctx, String packId) throws Exception {

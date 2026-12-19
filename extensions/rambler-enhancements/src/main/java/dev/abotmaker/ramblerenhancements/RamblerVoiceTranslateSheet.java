@@ -89,7 +89,7 @@ public final class RamblerVoiceTranslateSheet {
 
         LinearLayout pairRow = RamblerUiFactory.rowCenter(ctx);
         addPairPill(pairRow, HexInlineMenuView.makePill(ctx, s.enabled ? "ON \u2713" : "Off", s.enabled, pal, 7), RamblerUiFactory.wrap(ctx, 0, 8),
-                () -> { RamblerVoiceTranslateSettings.writeEnabled(ctx, !s.enabled); RamblerVoiceTranslateRuntime.notifySettingsChanged(); renderCardContents(svc, card, pal); });
+                () -> { RamblerVoiceTranslateRuntime.clearLastStatusNotice(); RamblerVoiceTranslateSettings.writeEnabled(ctx, !s.enabled); RamblerVoiceTranslateRuntime.notifySettingsChanged(); renderCardContents(svc, card, pal); });
         addPairPill(pairRow, HexInlineMenuView.makePill(ctx, RamblerVoiceTranslateSettings.badgeForCode(s.sourceLang) + " \u25BE", pickingSource, pal, 7), RamblerUiFactory.weight1(ctx, 0, 4),
                 () -> { pickingSource = true; renderCardContents(svc, card, pal); });
         addPairPill(pairRow, HexInlineMenuView.makePill(ctx, "\u21C4", false, pal, 7), RamblerUiFactory.wrap(ctx, 4, 4),
@@ -150,8 +150,10 @@ public final class RamblerVoiceTranslateSheet {
 
         LinearLayout engRow = HexInlineMenuView.hScrollRow(ctx, card, 8);
         boolean offAvail = RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx);
-        addEngineChip(ctx, engRow, offlineMode ? "Auto (Offline ONNX)" : "Auto", RamblerVoiceTranslateSettings.ENGINE_AUTO, s.engine, false, pal,
+        addEngineChip(ctx, engRow, offlineMode ? "Auto (On-Device)" : "Auto (Google)", RamblerVoiceTranslateSettings.ENGINE_AUTO, s.engine, false, pal,
                 () -> setEngineAndRefresh(ctx, RamblerVoiceTranslateSettings.ENGINE_AUTO, svc, card, pal));
+        addEngineChip(ctx, engRow, offlineMode ? "Google (Offline blocked)" : "Google Translate", RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, s.engine, offlineMode, pal,
+                () -> { if (!RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) setEngineAndRefresh(ctx, RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, svc, card, pal); else renderCardContents(svc, card, pal); });
         addEngineChip(ctx, engRow, offAvail ? "On-Device NMT" : "On-Device NMT (Coming soon)", RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, s.engine, !offAvail, pal,
                 () -> { if (RamblerEnhancementsSettings.isOfflineVoiceAvailable(ctx)) setEngineAndRefresh(ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, svc, card, pal); else renderCardContents(svc, card, pal); });
         addEngineChip(ctx, engRow, offlineMode ? "Gemini (Offline blocked)" : "Gemini BYOK", RamblerVoiceTranslateSettings.ENGINE_GEMINI_BYOK, s.engine, offlineMode, pal,
@@ -161,7 +163,7 @@ public final class RamblerVoiceTranslateSheet {
 
         LinearLayout footer = RamblerUiFactory.rowCenter(ctx);
         String notice = RamblerVoiceTranslateRuntime.readLastStatusNotice();
-        TextView infoTv = RamblerUiFactory.text(ctx, !notice.isEmpty() ? notice : ("Active engine: " + RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineMode)),
+        TextView infoTv = RamblerUiFactory.text(ctx, !notice.isEmpty() ? notice : ("Active: " + RamblerVoiceTranslateSettings.displayEngineName(RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineMode), offlineMode)),
                 11f, pal.foregroundMuted, false);
         infoTv.setEllipsize(TextUtils.TruncateAt.END); infoTv.setSingleLine(true); footer.addView(infoTv, RamblerUiFactory.weight1());
         TextView studioBtn = HexInlineMenuView.makeChip(ctx, offAvail ? "Offline Studio" : "Offline (Coming soon)", false, pal);
@@ -186,6 +188,7 @@ public final class RamblerVoiceTranslateSheet {
         RamblerVoiceTranslateSettings.writeEnabled(ctx, true); RamblerVoiceTranslateRuntime.notifySettingsChanged(); renderCardContents(svc, card, pal);
     }
     private static void setEngineAndRefresh(Context ctx, String eng, InputMethodService svc, LinearLayout card, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
+        RamblerVoiceTranslateRuntime.clearLastStatusNotice();
         RamblerVoiceTranslateSettings.writeEngine(ctx, eng); RamblerVoiceTranslateRuntime.notifySettingsChanged(); renderCardContents(svc, card, pal);
     }
     private static void addEngineChip(Context ctx, LinearLayout row, String lbl, String id, String sel, boolean blk,

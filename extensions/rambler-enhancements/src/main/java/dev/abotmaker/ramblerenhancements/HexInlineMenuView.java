@@ -23,9 +23,8 @@ public final class HexInlineMenuView {
     private static final String[] QUICK_LANG_DEFAULTS = "bn,en,auto,es,fr,de,ar,hi,ur,ja,ko,zh,pt".split(","),
             STYLE_IDS = {HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.STYLE_CASUAL,
                     HexOfflineSettings.STYLE_FORMAL, HexOfflineSettings.STYLE_NOTES, HexOfflineSettings.STYLE_VERBATIM},
-            ENGINE_IDS = {HexOfflineSettings.ENGINE_SHOBDO_BANGLA, HexOfflineSettings.ENGINE_ZIPFORMER_BN,
-                    HexOfflineSettings.ENGINE_PARAKEET_TDT, HexOfflineSettings.ENGINE_HEX_WHISPER_TINY,
-                    HexOfflineSettings.ENGINE_HEX_WHISPER_BASE, HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL};
+            ENGINE_IDS = {HexOfflineSettings.ENGINE_ZIPFORMER_BN, HexOfflineSettings.ENGINE_PARAKEET_TDT,
+                    HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL};
     private static WeakReference<View> overlayRef = new WeakReference<>(null);
 
     private HexInlineMenuView() {}
@@ -149,7 +148,7 @@ public final class HexInlineMenuView {
     private static String shortEngineLabel(String id) {
         return switch (HexOfflineSettings.normalizeEngine(id)) {
             case HexOfflineSettings.ENGINE_SHOBDO_BANGLA -> "Shobdo Ear";
-            case HexOfflineSettings.ENGINE_ZIPFORMER_BN -> "Zipformer-BN";
+            case HexOfflineSettings.ENGINE_ZIPFORMER_BN -> "Zipformer Bangla";
             case HexOfflineSettings.ENGINE_PARAKEET_TDT -> "Parakeet";
             case HexOfflineSettings.ENGINE_HEX_WHISPER_TINY -> "Whisper Tiny";
             case HexOfflineSettings.ENGINE_HEX_WHISPER_BASE -> "Whisper Base";

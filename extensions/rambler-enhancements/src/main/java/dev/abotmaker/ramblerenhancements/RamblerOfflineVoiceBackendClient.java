@@ -52,8 +52,13 @@ public final class RamblerOfflineVoiceBackendClient
 
     @Override public String getMissingModelMessage(Context ctx, String engineId, String lang) {
         if (!RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) return "Offline native runtime assets missing in this APK build.";
+        String eng = HexOfflineSettings.normalizeEngine(engineId), normLang = HexOfflineSettings.normalizeLanguage(lang);
+        if (HexOfflineSettings.ENGINE_AUTO.equals(eng)) {
+            if ("en".equals(normLang) || normLang.startsWith("en-")) return "Install Parakeet English or Whisper Small";
+            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla or Whisper Small";
+        }
         RamblerDirectAsrModelManager.ModelPackDescriptor rec = RamblerOfflineModelCatalog.recommendedPackFor(engineId, lang);
-        return "Download " + (rec != null ? rec.displayName : "Shobdo / Whisper") + " in Offline Studio to start offline dictation.";
+        return "Install " + (rec != null ? rec.displayName : "Whisper Small (99 Languages)");
     }
 
     @Override public String transcribePartial(Context ctx, short[] pcm16, int cnt, String eng, String lang) throws Exception {
@@ -123,6 +128,7 @@ public final class RamblerOfflineVoiceBackendClient
         Context app = appContextOf(ctx);
         RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(app, eng, lang);
         if (pack == null) throw new IllegalStateException(getMissingModelMessage(app, eng, lang));
+        if (partial && !RamblerOfflineModelCatalog.supportsStreamingPartials(pack)) return "";
         String safePrompt = RamblerHexWhisperEngine.sanitizePrompt(prompt);
         inFlightCalls.incrementAndGet();
         try {

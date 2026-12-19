@@ -61,28 +61,27 @@ public final class RamblerOfflineModelCatalog {
                     new PackFileSpec("shobdo-ear-meta.json", 25_652L, SHOBDO_V2_BASE + "shobdo-ear-meta.json", "a3f263d3f0618f6073ac6d27fc8e0cc236534129a4aae90cf858f6cd1350d1a9"),
                     new PackFileSpec("shobdo-ear-kn3-lm.json.gz", 1_321_901L, SHOBDO_V2_BASE + "shobdo-ear-kn3-lm.json.gz", "d0853b0999dcc066e7d334859eb04a239d149f3fe04ea8bf7460aa07407a0255")),
             1000, 65, "Recommended default: 24.7 MB Bangladeshi Bangla + Banglish ASR with KN3-LM (~65 MB RAM).");
-    private static final ModelPackDescriptor PACK_DESC_ZIPFORMER_BN = pack(PACK_ZIPFORMER_BN, "Zipformer Bangla Streaming (Vosk INT8)", ENGINE_TYPE_SHERPA_ONLINE_TRANSDUCER,
+    private static final ModelPackDescriptor PACK_DESC_ZIPFORMER_BN = pack(PACK_ZIPFORMER_BN, "Zipformer Bangla", ENGINE_TYPE_SHERPA_ONLINE_TRANSDUCER,
             87_289_525L, SHERPA_ASR_BASE + "sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09.tar.bz2", "1bc89d81ee33ba7ddef8454736aeeb55e3cc1593274272485c6da342202b4b18",
-            "encoder.onnx,decoder.onnx,joiner.onnx,tokens.txt", null, 1500, 190, "Streaming Bengali Zipformer transducer model (~190 MB RAM).");
-    private static final ModelPackDescriptor PACK_DESC_PARAKEET_FAST = pack(PACK_PARAKEET_FAST, "Parakeet TDT-CTC 110M (Fast English INT8)", ENGINE_TYPE_SHERPA_NEMO_CTC,
+            "encoder.onnx,decoder.onnx,joiner.onnx,tokens.txt", null, 1500, 190, "Best for Bangla \u00B7 Fast streaming Bengali speech (~190 MB RAM).");
+    private static final ModelPackDescriptor PACK_DESC_PARAKEET_FAST = pack(PACK_PARAKEET_FAST, "Parakeet English", ENGINE_TYPE_SHERPA_NEMO_CTC,
             104_337_827L, SHERPA_ASR_BASE + "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2", "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b",
-            "model.int8.onnx,tokens.txt", null, 1500, 220, "Ultra-fast NVIDIA Parakeet 110M English INT8 CTC pack (~220 MB RAM).");
+            "model.int8.onnx,tokens.txt", null, 1500, 220, "Best for English \u00B7 Fast, accurate NVIDIA NeMo (~220 MB RAM).");
     private static final ModelPackDescriptor PACK_DESC_HEX_WHISPER_TINY = pack(PACK_HEX_WHISPER_TINY, "Hex Whisper Tiny Q5_1 (99 Languages)", ENGINE_TYPE_HEX_WHISPER,
             32_152_673L, HEX_WHISPER_BASE + "ggml-tiny-q5_1.bin", "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
             "ggml-tiny-q5_1.bin", null, 1000, 110, "32 MB GGML Q5_1 multilingual whisper.cpp model with custom vocab prompts (~110 MB RAM).");
     private static final ModelPackDescriptor PACK_DESC_HEX_WHISPER_BASE = pack(PACK_HEX_WHISPER_BASE, "Hex Whisper Base Q5_1 (99 Languages)", ENGINE_TYPE_HEX_WHISPER,
             59_707_625L, HEX_WHISPER_BASE + "ggml-base-q5_1.bin", "422f1ae452adef6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a898",
             "ggml-base-q5_1.bin", null, 1500, 190, "60 MB balanced GGML Q5_1 multilingual whisper.cpp model (~190 MB RAM).");
-    private static final ModelPackDescriptor PACK_DESC_HEX_WHISPER_SMALL = pack(PACK_HEX_WHISPER_SMALL, "Hex Whisper Small Q5_1 (High Accuracy, 99 Langs)", ENGINE_TYPE_HEX_WHISPER,
+    private static final ModelPackDescriptor PACK_DESC_HEX_WHISPER_SMALL = pack(PACK_HEX_WHISPER_SMALL, "Whisper Small (99 Languages)", ENGINE_TYPE_HEX_WHISPER,
             190_085_487L, HEX_WHISPER_BASE + "ggml-small-q5_1.bin", "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
-            "ggml-small-q5_1.bin", null, 2500, 450, "190 MB high-accuracy GGML Q5_1 multilingual whisper.cpp model (~450 MB RAM).");
+            "ggml-small-q5_1.bin", null, 2500, 450, "Best all-in-one \u00B7 Bangla, English, Banglish & 97 more (~450 MB RAM).");
     private static final ModelPackDescriptor PACK_DESC_WHISPER_TINY = pack(PACK_WHISPER_TINY, "Whisper Tiny INT8 (Sherpa Legacy, 99 Languages)", ENGINE_TYPE_SHERPA_WHISPER,
             116_204_861L, SHERPA_ASR_BASE + "sherpa-onnx-whisper-tiny.tar.bz2", "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
             "tiny-encoder.int8.onnx,tiny-decoder.int8.onnx,tiny-tokens.txt", null, 1200, 180, "Legacy Sherpa-ONNX INT8 Whisper pack retained for compatibility (~180 MB RAM).");
 
     private static final List<ModelPackDescriptor> VISIBLE_VOICE_PACKS = List.of(
-            PACK_DESC_SHOBDO_EAR, PACK_DESC_ZIPFORMER_BN, PACK_DESC_PARAKEET_FAST,
-            PACK_DESC_HEX_WHISPER_TINY, PACK_DESC_HEX_WHISPER_BASE, PACK_DESC_HEX_WHISPER_SMALL);
+            PACK_DESC_ZIPFORMER_BN, PACK_DESC_PARAKEET_FAST, PACK_DESC_HEX_WHISPER_SMALL);
     private static final List<ModelPackDescriptor> OFFLINE_PACKS = List.of(
             PACK_DESC_SILERO_VAD, PACK_DESC_SHOBDO_EAR, PACK_DESC_ZIPFORMER_BN, PACK_DESC_PARAKEET_FAST,
             PACK_DESC_HEX_WHISPER_TINY, PACK_DESC_HEX_WHISPER_BASE, PACK_DESC_HEX_WHISPER_SMALL, PACK_DESC_WHISPER_TINY);
@@ -129,11 +128,18 @@ public final class RamblerOfflineModelCatalog {
         return p != null && (totalRamMb <= 0L || p.minRamMb <= 0 || totalRamMb >= p.minRamMb);
     }
 
+    public static boolean supportsStreamingPartials(ModelPackDescriptor pack) {
+        if (pack == null) return false;
+        return ENGINE_TYPE_SHERPA_ONLINE_TRANSDUCER.equals(pack.engineType)
+                || ENGINE_TYPE_SHERPA_NEMO_CTC.equals(pack.engineType)
+                || ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType);
+    }
+
     private static String[] packCandidates(String engineId, String langCode, boolean autoPrefersBn) {
         String rawEng = engineId == null ? "" : engineId.trim().toLowerCase(Locale.US);
         if ("zipformer_bn".equals(rawEng) || PACK_ZIPFORMER_BN.equals(rawEng)) return new String[] {PACK_ZIPFORMER_BN, PACK_SHOBDO_EAR};
         if (HexOfflineSettings.ENGINE_PARAKEET_TDT.equals(rawEng) || "parakeet_fast".equals(rawEng) || PACK_PARAKEET_FAST.equals(rawEng))
-            return new String[] {PACK_PARAKEET_FAST, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
+            return new String[] {PACK_PARAKEET_FAST, PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
         if ("hex_whisper_small".equals(rawEng) || PACK_HEX_WHISPER_SMALL.equals(rawEng)) return new String[] {PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY};
         if (HexOfflineSettings.ENGINE_WHISPER_BASE.equals(rawEng) || "hex_whisper_base".equals(rawEng) || PACK_HEX_WHISPER_BASE.equals(rawEng))
             return new String[] {PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_HEX_WHISPER_SMALL};
@@ -143,11 +149,13 @@ public final class RamblerOfflineModelCatalog {
             return new String[] {PACK_SHOBDO_EAR, PACK_ZIPFORMER_BN, PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
         if (HexOfflineSettings.ENGINE_HEX_WHISPER_TINY.equals(eng) || HexOfflineSettings.ENGINE_WHISPER_TINY.equals(eng))
             return new String[] {PACK_HEX_WHISPER_TINY, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_SMALL, PACK_WHISPER_TINY};
-        if ("bn".equals(lang) || lang.startsWith("bn-") || (autoPrefersBn && "auto".equals(lang)))
-            return new String[] {PACK_SHOBDO_EAR, PACK_ZIPFORMER_BN, PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY, PACK_PARAKEET_FAST};
+        if ("bn".equals(lang) || lang.startsWith("bn-"))
+            return new String[] {PACK_ZIPFORMER_BN, PACK_HEX_WHISPER_SMALL, PACK_SHOBDO_EAR, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
         if ("en".equals(lang) || lang.startsWith("en-"))
-            return new String[] {PACK_PARAKEET_FAST, PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY, PACK_SHOBDO_EAR, PACK_ZIPFORMER_BN};
-        return new String[] {PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY, PACK_PARAKEET_FAST, PACK_SHOBDO_EAR, PACK_ZIPFORMER_BN};
+            return new String[] {PACK_PARAKEET_FAST, PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
+        if ("auto".equals(lang))
+            return new String[] {PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY, PACK_ZIPFORMER_BN, PACK_PARAKEET_FAST, PACK_SHOBDO_EAR};
+        return new String[] {PACK_HEX_WHISPER_SMALL, PACK_HEX_WHISPER_BASE, PACK_HEX_WHISPER_TINY, PACK_WHISPER_TINY};
     }
 
     /** Resolves which installed pack to run for {@code (engineId, languageCode)}, or {@code null} if none installed. */
@@ -167,11 +175,7 @@ public final class RamblerOfflineModelCatalog {
         String rawEng = engineId == null ? "" : engineId.trim().toLowerCase(Locale.US);
         ModelPackDescriptor direct = findPack(rawEng);
         if (direct != null) return direct;
-        String first = packCandidates(engineId, langCode, false)[0];
-        if (PACK_HEX_WHISPER_SMALL.equals(first) && !"hex_whisper_small".equals(rawEng)) {
-            return findPack(PACK_HEX_WHISPER_TINY);
-        }
-        return findPack(first);
+        return findPack(packCandidates(engineId, langCode, false)[0]);
     }
 
     /** Resolves a 1-hop direct or 2-hop English-pivot offline NMT plan using installed packs. */

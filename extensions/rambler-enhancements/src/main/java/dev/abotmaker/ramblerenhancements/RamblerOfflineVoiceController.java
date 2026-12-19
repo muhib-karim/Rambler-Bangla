@@ -32,9 +32,9 @@ public final class RamblerOfflineVoiceController {
     private static final long MIN_PARTIAL_CAPTURE_ELAPSED_MS = 250L, CORRECTION_WINDOW_MS = 15_000L;
     static final int SILENCED_MIN_ZERO_SAMPLES = 24_000, START_CUE_MUTE_SAMPLES = 3_200, SPEECH_TRIM_PADDING_MS = 200;
     static final String MIC_MUTED_BANNER = "Mic is muted or in use by another app";
-    static final float DEFAULT_AMBIENT_FLOOR = 0.14f, MIN_AMBIENT_FLOOR = 0.12f, MAX_AMBIENT_FLOOR = 0.30f,
-            MIN_SPEECH_THRESHOLD = 0.18f, MAX_SPEECH_THRESHOLD = 0.38f, SPEECH_MARGIN_ABOVE_FLOOR = 0.08f;
-    private static final float IMMEDIATE_SPEECH_GUARD = 0.35f;
+    static final float DEFAULT_AMBIENT_FLOOR = 0.14f, MIN_AMBIENT_FLOOR = 0.12f, MAX_AMBIENT_FLOOR = 0.45f,
+            MIN_SPEECH_THRESHOLD = 0.18f, MAX_SPEECH_THRESHOLD = 0.56f, SPEECH_MARGIN_ABOVE_FLOOR = 0.10f;
+    private static final float IMMEDIATE_SPEECH_GUARD = 0.55f;
 
     public interface OfflineSpeechBackend {
         boolean isReady(Context ctx, String engineId, String languageCode);
@@ -571,7 +571,20 @@ public final class RamblerOfflineVoiceController {
         if (cfg == null) return HexOfflineSettings.LANG_AUTO;
         String c = cfg.language; if (c != null && !c.trim().isEmpty() && !HexOfflineSettings.LANG_AUTO.equalsIgnoreCase(c.trim())) return HexOfflineSettings.normalizeLanguage(c);
         if (appCtx == null) return HexOfflineSettings.LANG_AUTO;
-        try { RamblerVoiceOrbLanguageBridge.LanguageOption opt = RamblerVoiceOrbLanguageBridge.getActiveLanguage(appCtx); String h = classifyHintFromTag(opt != null ? opt.languageTag : null); if (h != null) return h; } catch (Throwable ignored) {}
+        try {
+            RamblerVoiceOrbLanguageBridge.LanguageOption opt = RamblerVoiceOrbLanguageBridge.getActiveLanguage(appCtx);
+            if (opt != null) {
+                int k = GboardRamblerScriptFix.classifyActiveKeyboard(opt.languageTag, opt.layoutId);
+                if (k == 1) return "bn";
+                if (k == 2) return HexOfflineSettings.LANG_AUTO;
+                if (k == 3) {
+                    String tag = opt.languageTag == null ? "" : opt.languageTag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+                    if (tag.isEmpty() || tag.startsWith("en") || tag.startsWith("bn-xa")) return "en";
+                    int dash = tag.indexOf('-');
+                    return HexOfflineSettings.normalizeLanguage(dash > 0 ? tag.substring(0, dash) : tag);
+                }
+            }
+        } catch (Throwable ignored) {}
         try {
             if (appCtx.getSystemService(Context.INPUT_METHOD_SERVICE) instanceof InputMethodManager imm) {
                 InputMethodSubtype st = imm.getCurrentInputMethodSubtype();
@@ -585,7 +598,13 @@ public final class RamblerOfflineVoiceController {
         if (rawTag == null || rawTag.trim().isEmpty()) return null;
         String tag = rawTag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
         if (tag.startsWith("bn")) return "bn";
-        if (tag.startsWith("en")) { int l3 = GboardRamblerScriptFix.currentLayout3(); return l3 == 1 ? "bn" : (l3 == 2 ? HexOfflineSettings.LANG_AUTO : "en"); }
+        if (tag.startsWith("en")) {
+            if (GboardRamblerScriptFix.hasExplicitActiveKeyboard()) {
+                int l3 = GboardRamblerScriptFix.currentLayout3();
+                return l3 == 1 ? "bn" : (l3 == 2 ? HexOfflineSettings.LANG_AUTO : "en");
+            }
+            return "en";
+        }
         int dash = tag.indexOf('-'); String base = dash > 0 ? tag.substring(0, dash) : tag;
         return base.isEmpty() ? null : HexOfflineSettings.normalizeLanguage(base);
     }
@@ -647,7 +666,7 @@ public final class RamblerOfflineVoiceController {
 
     private static String compactMissingModelPrompt(String msg) {
         String t = msg == null ? "" : msg.trim();
-        return t.isEmpty() ? "Offline model needed" : (t.toLowerCase(Locale.US).contains("native runtime") ? "Native runtime missing" : (t.length() <= 36 ? t : "Offline model needed"));
+        return t.isEmpty() ? "Offline model needed" : (t.toLowerCase(Locale.US).contains("native runtime") ? "Native runtime missing" : (t.length() <= 44 ? t : "Offline model needed"));
     }
 
     private static boolean hasThrowableMessageMatch(Throwable err, boolean checkSec, String a, String b, boolean both) {

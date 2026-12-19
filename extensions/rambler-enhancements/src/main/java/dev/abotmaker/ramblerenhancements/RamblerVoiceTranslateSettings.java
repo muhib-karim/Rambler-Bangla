@@ -12,7 +12,7 @@ import java.util.*;
 
 /** Preferences and 40+ language catalog for Universal Dictation Translation Mode. */
 public final class RamblerVoiceTranslateSettings {
-    public static final String ENGINE_AUTO = "auto", ENGINE_OFFLINE_ONNX = "offline_onnx",
+    public static final String ENGINE_AUTO = "auto", ENGINE_GOOGLE_TRANSLATE = "google_translate", ENGINE_OFFLINE_ONNX = "offline_onnx",
             ENGINE_GEMINI_BYOK = "gemini_byok", ENGINE_OPENAI_BYOK = "openai_byok",
             PREF_KEY_ENABLED = "pref_rambler_voice_translate_enabled",
             PREF_KEY_SOURCE_LANG = "pref_rambler_voice_translate_source",
@@ -104,12 +104,20 @@ public final class RamblerVoiceTranslateSettings {
     public static String effectiveEngine(Context ctx, boolean offlineVoiceModeActive) {
         String cfg = snapshot(ctx).engine;
         if (offlineVoiceModeActive || ENGINE_OFFLINE_ONNX.equals(cfg)) return ENGINE_OFFLINE_ONNX;
-        if (ENGINE_GEMINI_BYOK.equals(cfg) || ENGINE_OPENAI_BYOK.equals(cfg)) return cfg;
-        if (ctx != null && !RamblerEnhancementsSettings.readByokApiKey(ctx).trim().isEmpty()) {
-            return RamblerByokCleanupEngine.PROVIDER_OPENAI_COMPAT.equals(RamblerEnhancementsSettings.readByokProvider(ctx))
-                    ? ENGINE_OPENAI_BYOK : ENGINE_GEMINI_BYOK;
-        }
-        return ENGINE_OFFLINE_ONNX;
+        if (ENGINE_GOOGLE_TRANSLATE.equals(cfg) || ENGINE_GEMINI_BYOK.equals(cfg) || ENGINE_OPENAI_BYOK.equals(cfg)) return cfg;
+        return ENGINE_GOOGLE_TRANSLATE;
+    }
+
+    public static String displayEngineName(String engine, boolean offlineVoiceModeActive) {
+        String norm = normalizeEngine(engine);
+        if (ENGINE_AUTO.equals(norm)) return offlineVoiceModeActive ? "Auto (On-Device)" : "Auto (Google Translate)";
+        return switch (norm) {
+            case ENGINE_GOOGLE_TRANSLATE -> "Google Translate";
+            case ENGINE_OFFLINE_ONNX -> "On-Device NMT";
+            case ENGINE_GEMINI_BYOK -> "Gemini BYOK";
+            case ENGINE_OPENAI_BYOK -> "OpenAI BYOK";
+            default -> "Google Translate";
+        };
     }
 
     public static String formatCompactBadge(Context ctx) {
@@ -143,6 +151,7 @@ public final class RamblerVoiceTranslateSettings {
     public static String normalizeEngine(String raw) {
         if (raw == null) return ENGINE_AUTO;
         return switch (raw.trim().toLowerCase(Locale.US)) {
+            case ENGINE_GOOGLE_TRANSLATE, "google", "gboard_translate" -> ENGINE_GOOGLE_TRANSLATE;
             case ENGINE_OFFLINE_ONNX -> ENGINE_OFFLINE_ONNX; case ENGINE_GEMINI_BYOK -> ENGINE_GEMINI_BYOK;
             case ENGINE_OPENAI_BYOK -> ENGINE_OPENAI_BYOK; default -> ENGINE_AUTO;
         };

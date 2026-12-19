@@ -57,9 +57,9 @@ public final class HexOfflineSettings {
             this.voiceOnlyBar = voiceOnlyBar; this.soundsEnabled = soundsEnabled; this.learnFromFixes = learnFromFixes;
         }
         public static Snapshot defaults() {
-            return new Snapshot(STYLE_POLISHED, "bn", List.of("bn", "en", "auto"), ENGINE_AUTO,
+            return new Snapshot(STYLE_POLISHED, LANG_AUTO, List.of("auto", "bn", "en"), ENGINE_AUTO,
                     true, HEDGE_CONSERVATIVE, true, true, true, true, true, CASE_SENTENCE, false, "",
-                    true, DEFAULT_VAD_PAUSE_MS, DEFAULT_SILENCE_AUTO_STOP_MS, false, true, true);
+                    true, DEFAULT_VAD_PAUSE_MS, DEFAULT_SILENCE_AUTO_STOP_MS, true, true, true);
         }
     }
 
@@ -83,8 +83,8 @@ public final class HexOfflineSettings {
     public static Snapshot snapshot(Context ctx) {
         SharedPreferences p = preferencesOrNull(ctx);
         if (p == null) return Snapshot.defaults();
-        return new Snapshot(normalizeStyle(p.getString(PREF_KEY_STYLE, STYLE_POLISHED)), normalizeLanguage(p.getString(PREF_KEY_LANGUAGE, "bn")),
-                parseRecentLanguages(p.getString(PREF_KEY_RECENT_LANGUAGES, "bn,en,auto")), normalizeEngine(p.getString(PREF_KEY_ENGINE, ENGINE_AUTO)),
+        return new Snapshot(normalizeStyle(p.getString(PREF_KEY_STYLE, STYLE_POLISHED)), normalizeLanguage(p.getString(PREF_KEY_LANGUAGE, LANG_AUTO)),
+                parseRecentLanguages(p.getString(PREF_KEY_RECENT_LANGUAGES, "auto,bn,en")), normalizeEngine(p.getString(PREF_KEY_ENGINE, ENGINE_AUTO)),
                 p.getBoolean(PREF_KEY_REMOVE_FILLERS, true),
                 HEDGE_AGGRESSIVE.equals(p.getString(PREF_KEY_HEDGE_MODE, HEDGE_CONSERVATIVE)) ? HEDGE_AGGRESSIVE : HEDGE_CONSERVATIVE,
                 p.getBoolean(PREF_KEY_SMART_LISTS, true), p.getBoolean(PREF_KEY_SPOKEN_NUMBERS, true),
@@ -94,7 +94,7 @@ public final class HexOfflineSettings {
                 p.getBoolean(PREF_KEY_VAD_STREAMING, true),
                 Math.max(MIN_VAD_PAUSE_MS, Math.min(MAX_VAD_PAUSE_MS, p.getInt(PREF_KEY_VAD_PAUSE_MS, DEFAULT_VAD_PAUSE_MS))),
                 Math.max(0, Math.min(MAX_SILENCE_AUTO_STOP_MS, p.getInt(PREF_KEY_SILENCE_AUTO_STOP_MS, DEFAULT_SILENCE_AUTO_STOP_MS))),
-                p.getBoolean(PREF_KEY_VOICE_ONLY_BAR, false), p.getBoolean(PREF_KEY_SOUNDS_ENABLED, true),
+                p.getBoolean(PREF_KEY_VOICE_ONLY_BAR, true), p.getBoolean(PREF_KEY_SOUNDS_ENABLED, true),
                 p.getBoolean(PREF_KEY_LEARN_FROM_FIXES, true));
     }
 
@@ -108,7 +108,7 @@ public final class HexOfflineSettings {
         SharedPreferences p = preferencesOrNull(ctx);
         if (p == null) return false;
         String norm = normalizeLanguage(langCode);
-        List<String> recent = new ArrayList<>(parseRecentLanguages(p.getString(PREF_KEY_RECENT_LANGUAGES, "bn,en,auto")));
+        List<String> recent = new ArrayList<>(parseRecentLanguages(p.getString(PREF_KEY_RECENT_LANGUAGES, "auto,bn,en")));
         recent.remove(norm); recent.add(0, norm);
         if (recent.size() > MAX_RECENT_LANGUAGES) recent = recent.subList(0, MAX_RECENT_LANGUAGES);
         return p.edit().putString(PREF_KEY_LANGUAGE, norm).putString(PREF_KEY_RECENT_LANGUAGES, String.join(",", recent)).commit();
@@ -144,13 +144,13 @@ public final class HexOfflineSettings {
 
     public static String displayEngineName(String engine) {
         return switch (normalizeEngine(engine)) {
-            case ENGINE_SHOBDO_BANGLA -> "Shobdo Ear FC22 (Bangla + Banglish)";
-            case ENGINE_ZIPFORMER_BN -> "Zipformer Bangla (Streaming)";
-            case ENGINE_PARAKEET_TDT -> "Parakeet TDT-CTC 110M (Fast English)";
-            case ENGINE_HEX_WHISPER_TINY -> "Hex Whisper Tiny Q5_1 (99 Langs)";
-            case ENGINE_HEX_WHISPER_BASE -> "Hex Whisper Base Q5_1 (99 Langs)";
-            case ENGINE_HEX_WHISPER_SMALL -> "Hex Whisper Small Q5_1 (99 Langs)";
-            default -> "Auto (Language-matched)";
+            case ENGINE_SHOBDO_BANGLA -> "Shobdo Ear FC22 (Legacy)";
+            case ENGINE_ZIPFORMER_BN -> "Zipformer Bangla";
+            case ENGINE_PARAKEET_TDT -> "Parakeet English";
+            case ENGINE_HEX_WHISPER_TINY -> "Hex Whisper Tiny Q5_1 (Legacy)";
+            case ENGINE_HEX_WHISPER_BASE -> "Hex Whisper Base Q5_1 (Legacy)";
+            case ENGINE_HEX_WHISPER_SMALL -> "Whisper Small (99 Languages)";
+            default -> "Auto (Smart match)";
         };
     }
 
@@ -184,19 +184,19 @@ public final class HexOfflineSettings {
     }
 
     public static String normalizeLanguage(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return "bn";
+        if (raw == null || raw.trim().isEmpty()) return LANG_AUTO;
         String clean = raw.trim().toLowerCase(Locale.US);
         return clean.length() > 12 ? clean.substring(0, 12) : clean;
     }
 
     static List<String> parseRecentLanguages(String csv) {
-        if (csv == null || csv.trim().isEmpty()) return List.of("bn", "en", "auto");
+        if (csv == null || csv.trim().isEmpty()) return List.of("auto", "bn", "en");
         ArrayList<String> out = new ArrayList<>();
         for (String tok : csv.split(",")) {
             String t = tok.trim().toLowerCase(Locale.US);
             if (!t.isEmpty() && !out.contains(t) && out.size() < MAX_RECENT_LANGUAGES) out.add(t);
         }
-        return out.isEmpty() ? List.of("bn", "en", "auto") : out;
+        return out.isEmpty() ? List.of("auto", "bn", "en") : out;
     }
 
     private static String safeTrimmed(String raw, int maxLen) {

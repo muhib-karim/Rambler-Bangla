@@ -215,12 +215,21 @@ public final class RamblerOfflineHeaderBarHost {
         ViewGroup holder = headerHolderRef.get(), decor = decorRef.get();
         if (!attached || fallbackMode || overlayRow == null || holder == null || decor == null) return;
         View wrapper = overlayRootRef.get();
+        if (isCleanWaveformOnlyMode(holder.getContext())) {
+            if (wrapper != null && wrapper.getVisibility() != View.GONE) wrapper.setVisibility(View.GONE);
+            if (overlayRow.getVisibility() != View.GONE) overlayRow.setVisibility(View.GONE);
+            return;
+        }
         int desiredVis = (holder.getVisibility() == View.VISIBLE && (!holder.isAttachedToWindow() || holder.isShown())) ? View.VISIBLE : View.INVISIBLE;
         if (wrapper != null && wrapper.getVisibility() != desiredVis) wrapper.setVisibility(desiredVis);
         if (overlayRow.getLayoutParams() instanceof FrameLayout.LayoutParams lp
                 && applyAnchoredRowBounds(holder.getContext(), decor, holder, leftSlotRef.get(), rightSlotRef.get(), lp)) {
             overlayRow.setLayoutParams(lp);
         }
+    }
+
+    private boolean isCleanWaveformOnlyMode(Context ctx) {
+        return !bannerMode && !fallbackMode && ctx != null && HexOfflineSettings.snapshot(ctx).voiceOnlyBar;
     }
 
     private void attachWaveformDrawable(View host) {
@@ -284,6 +293,9 @@ public final class RamblerOfflineHeaderBarHost {
 
     private void applyBannerContent(String msg, String actionLabel, Runnable action) {
         bannerMode = true; pendingActionRunnable = action; if (overlayRow == null) return;
+        View wrapper = overlayRootRef.get();
+        if (wrapper != null) wrapper.setVisibility(View.VISIBLE);
+        overlayRow.setVisibility(View.VISIBLE);
         if (statusView != null) {
             statusView.setVisibility(View.VISIBLE); statusView.setEllipsize(TextUtils.TruncateAt.END);
             statusView.setText(msg != null && !msg.trim().isEmpty() ? msg.trim() : "Offline dictation unavailable"); statusView.setClickable(false);
@@ -299,6 +311,21 @@ public final class RamblerOfflineHeaderBarHost {
 
     private void applyThemeAndControls(Context ctx) {
         if (overlayRow == null || palette == null) return;
+        View wrapper = overlayRootRef.get();
+        if (isCleanWaveformOnlyMode(ctx)) {
+            if (wrapper != null) wrapper.setVisibility(View.GONE);
+            overlayRow.setVisibility(View.GONE);
+            overlayRow.setBackground(null); overlayRow.setClipToOutline(false);
+            if (translateChip != null) { translateChip.setVisibility(View.GONE); translateChip.setClipToOutline(false); }
+            return;
+        }
+        if (wrapper != null) {
+            ViewGroup holder = headerHolderRef.get();
+            int vis = fallbackMode || holder == null || (holder.getVisibility() == View.VISIBLE && (!holder.isAttachedToWindow() || holder.isShown()))
+                    ? View.VISIBLE : View.INVISIBLE;
+            wrapper.setVisibility(vis);
+        }
+        overlayRow.setVisibility(View.VISIBLE);
         if (fallbackMode || bannerMode) {
             int rad = fallbackMode ? 16 : 14;
             if (!fallbackMode || waveformDrawable == null) overlayRow.setBackground(RamblerUiFactory.roundedBg(ctx, palette.surface, rad, 1, palette.border));
@@ -323,14 +350,9 @@ public final class RamblerOfflineHeaderBarHost {
     }
 
     private void refreshTranslateBadge(Context ctx) {
-        if (translateChip == null || palette == null) return;
-        HexOfflineSettings.Snapshot hexCfg = HexOfflineSettings.snapshot(ctx); RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(ctx);
-        if (bannerMode || (hexCfg.voiceOnlyBar && !tCfg.enabled)) { translateChip.setVisibility(View.GONE); translateChip.setClipToOutline(false); return; }
-        translateChip.setVisibility(View.VISIBLE); String badge = RamblerVoiceTranslateSettings.formatCompactBadge(ctx);
-        translateChip.setText(tCfg.enabled ? ("\u21C4 " + badge) : badge); translateChip.setTextColor(tCfg.enabled ? palette.onAccent : palette.foreground);
-        translateChip.setBackground(RamblerUiFactory.roundedBg(ctx, tCfg.enabled ? palette.accent : RamblerWaveformPrimitives.withAlpha(palette.surfaceElevated, 0xE6),
-                999, 1, tCfg.enabled ? palette.accent : palette.border));
-        applyRoundedClip(translateChip, dp(ctx, 999));
+        if (translateChip == null) return;
+        translateChip.setVisibility(View.GONE);
+        translateChip.setClipToOutline(false);
     }
 
     private static void applyRoundedClip(View v, int radiusPx) {

@@ -162,7 +162,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         HexOfflineSettings.writeEngine(app, HexOfflineSettings.ENGINE_HEX_WHISPER_BASE);
         HexOfflineSettings.writeStyle(app, HexOfflineSettings.STYLE_NOTES);
         HexOfflineSettings.writeLanguage(app, "fr"); HexOfflineSettings.writeLanguage(app, "bn");
-        HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, true);
+        HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false);
         HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_SOUNDS_ENABLED, false);
         String longSig140 = "Best regards, Senior Staff Offline Dictation Signature Block Exceeding 128 Characters Safely With Margin. Extrapadding01234567890123456789012345";
         assertTrue(longSig140.length() > 128);
@@ -183,7 +183,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         HexOfflineSettings.Snapshot r = HexOfflineSettings.snapshot(app);
         assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_BASE, r.engine); assertEquals(HexOfflineSettings.STYLE_NOTES, r.style);
         assertEquals("bn", r.language); assertEquals("fr", r.recentLanguages.get(1));
-        assertTrue(r.voiceOnlyBar); assertFalse(r.soundsEnabled); assertEquals(longSig140, r.signature);
+        assertFalse(r.voiceOnlyBar); assertFalse(r.soundsEnabled); assertEquals(longSig140, r.signature);
         assertTrue(HexVocabularyStore.snapshot(app).words.contains("ShobdoEar")); assertEquals(1, HexLearnedFixesStore.readActivePromoted(app).size());
     }
 
@@ -252,13 +252,22 @@ public final class RamblerOfflineUxAndHexFormattingTest {
     }
 
     @Test public void headerBarHostStopButtonVoiceOnlyBarRtlInsetsAndCommitSweep() {
-        HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false);
+        assertTrue(HexOfflineSettings.Snapshot.defaults().voiceOnlyBar);
+        assertEquals(HexOfflineSettings.LANG_AUTO, HexOfflineSettings.Snapshot.defaults().language);
         ImeHarness h = harness(); AtomicInteger stopClicks = new AtomicInteger(0); RamblerOfflineHeaderBarHost host = new RamblerOfflineHeaderBarHost();
         assertTrue(host.attach(h.service, new RamblerOfflineHeaderBarHost.Listener() {
             @Override public void onCancelClicked() {} @Override public void onMenuClicked() {}
             @Override public void onTranslateChipClicked() {} @Override public void onStopClicked() { stopClicks.incrementAndGet(); }
         }));
-        TextView stopBtn = host.getStopButtonForTesting(), statusView = host.getStatusViewForTesting(); LinearLayout overlayRow = host.getOverlayRowForTesting();
+        LinearLayout overlayRow = host.getOverlayRowForTesting();
+        View defaultWrapper = h.decorView.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG);
+        assertTrue(host.isAttached());
+        assertNotNull(defaultWrapper); assertEquals(View.GONE, defaultWrapper.getVisibility());
+        assertEquals(View.GONE, overlayRow.getVisibility());
+
+        HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false); host.refreshFromSettings();
+        assertEquals(View.VISIBLE, defaultWrapper.getVisibility()); assertEquals(View.VISIBLE, overlayRow.getVisibility());
+        TextView stopBtn = host.getStopButtonForTesting(), statusView = host.getStatusViewForTesting();
         assertNotNull(stopBtn); assertEquals(View.VISIBLE, stopBtn.getVisibility()); assertEquals("Finish offline dictation", stopBtn.getContentDescription().toString());
         assertTrue(stopBtn.getMinimumWidth() >= Math.round(48 * app.getResources().getDisplayMetrics().density));
         assertTrue(stopBtn.getMinimumHeight() >= Math.round(48 * app.getResources().getDisplayMetrics().density));
@@ -266,9 +275,9 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         stopBtn.performClick(); assertEquals(1, stopClicks.get());
 
         HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, true); host.refreshFromSettings();
-        assertEquals(View.GONE, statusView.getVisibility()); assertEquals(View.VISIBLE, host.getSpacerViewForTesting().getVisibility());
-        assertEquals(View.VISIBLE, stopBtn.getVisibility());
+        assertEquals(View.GONE, defaultWrapper.getVisibility()); assertEquals(View.GONE, overlayRow.getVisibility());
         assertTrue(host.showBanner(h.service, "Mic muted", "Retry", () -> {}, null));
+        assertEquals(View.VISIBLE, defaultWrapper.getVisibility()); assertEquals(View.VISIBLE, overlayRow.getVisibility());
         assertEquals(View.GONE, stopBtn.getVisibility()); assertEquals(View.VISIBLE, statusView.getVisibility());
         host.triggerCommitAndDetach(); assertFalse(host.isAttached());
 
@@ -341,8 +350,8 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             ActivityController<RamblerEnhancementsActivity> studioCtrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
             RamblerEnhancementsActivity act = studioCtrl.get(); String studioText = collectVisibleText(act.findViewById(android.R.id.content));
             assertTrue(studioText.contains("Native runtime ready") && (studioText.contains("ONNX Runtime, Sherpa-ONNX & libhexspeech.so (arm64-v8a) ready.") || studioText.contains("Isolated worker error:")));
-            assertTrue(studioText.contains("Download Shobdo Ear, Zipformer-BN, Parakeet, or Hex Whisper below."));
-            assertEquals(7, HexOfflineStudioSection.pickerEngineIds().length); idle();
+            assertTrue(studioText.contains("Download Zipformer Bangla, Parakeet English, or Whisper Small below."));
+            assertEquals(4, HexOfflineStudioSection.pickerEngineIds().length); idle();
 
             Constructor<?> ctor = Class.forName("dev.abotmaker.ramblerenhancements.HexOfflineStudioSection$StudioDownloadCallback")
                     .getDeclaredConstructor(Context.class, HexOfflineStudioSection.SafHost.class, RamblerEnhancementsActivity.class);
@@ -397,11 +406,14 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertEquals(RamblerVoiceTranslateRuntime.UNDO_CONFIRMED_NOTICE, ShadowToast.getTextOfLatestToast());
 
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false); RamblerVoiceTranslateSettings.writeEnabled(app, false);
+        RamblerVoiceTranslateSettings.writeEngine(app, RamblerVoiceTranslateSettings.ENGINE_AUTO);
+        RamblerVoiceTranslateRuntime.clearLastStatusNotice();
         assertFalse(RamblerVoiceTranslateStripOverlay.shouldShowOverlayPill(app));
         assertTrue(RamblerVoiceTranslateSheet.show(h.service));
         View sheetOverlay = h.decorView.findViewWithTag(RamblerVoiceTranslateSheet.SHEET_OVERLAY_TAG); assertNotNull(sheetOverlay);
         String lockedSheet = collectVisibleText(sheetOverlay);
-        assertTrue(lockedSheet.contains("On-Device NMT (Coming soon)") && lockedSheet.contains("Offline (Coming soon)"));
+        assertTrue(lockedSheet.contains("Google Translate") && lockedSheet.contains("On-Device NMT (Coming soon)") && lockedSheet.contains("Offline (Coming soon)"));
+        assertTrue(lockedSheet.contains("Active: Google Translate"));
 
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true); RamblerVoiceTranslateSettings.writeEnabled(app, true);
         RamblerVoiceTranslateRuntime.notifySettingsChanged(); idle();
@@ -409,6 +421,18 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceTranslateSheet.dismiss(); assertFalse(RamblerVoiceTranslateSheet.isShowing());
         RamblerVoiceTranslateStripOverlay.onInputViewStarted(h.service); RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
         RamblerVoiceTranslateStripOverlay.sync(h.service); assertNull(h.decorView.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+
+        // Cross-language atomic swap permits wide length ratios while failing closed on caret move or selection.
+        RecInputConn swapIc = new RecInputConn(new View(app), "Thank you very much");
+        assertTrue(RamblerByokCleanupEngine.applyAtomicTextSwap(swapIc, "Thank you very much", "ধন্যবাদ"));
+        assertEquals("ধন্যবাদ", swapIc.committed.toString());
+        RecInputConn expandIc = new RecInputConn(new View(app), "Hi");
+        assertTrue(RamblerByokCleanupEngine.applyAtomicTextSwap(expandIc, "Hi", "হ্যালো কেমন আছেন"));
+        assertEquals("হ্যালো কেমন আছেন", expandIc.committed.toString());
+        RecInputConn movedIc = new RecInputConn(new View(app), "Different text");
+        assertFalse(RamblerByokCleanupEngine.applyAtomicTextSwap(movedIc, "Hi", "হ্যালো"));
+        RecInputConn selIc = new RecInputConn(new View(app), "Hi"); selIc.selected = "Hi";
+        assertFalse(RamblerByokCleanupEngine.applyAtomicTextSwap(selIc, "Hi", "হ্যালো"));
     }
 
     private static byte[] buildWav(int fmt, int channels, int sampleRate, int bps, short[] pcm, byte[] extraChunkId, byte[] extraPayload) throws IOException {
@@ -530,9 +554,13 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         }));
         View wrapper = decor.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG);
         assertNotNull(wrapper); assertSame(decor, wrapper.getParent()); assertFalse(wrapper.isClickable());
+        assertEquals(View.GONE, wrapper.getVisibility());
         assertNull(headerHolder.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG));
         assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
+        HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false);
+        host.refreshFromSettings();
+        assertEquals(View.VISIBLE, wrapper.getVisibility());
         LinearLayout row = host.getOverlayRowForTesting();
         FrameLayout.LayoutParams rlp = (FrameLayout.LayoutParams) row.getLayoutParams();
         assertEquals(120, rlp.topMargin); assertTrue(rlp.leftMargin > 120);

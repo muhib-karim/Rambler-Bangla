@@ -129,7 +129,10 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(ctx) && !RamblerEnhancementsSettings.isStandardVoiceMode(ctx) && RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
         assertEquals(-10042, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(-10042));
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
-        assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(ctx)); assertEquals(-10042, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(-10042));
+        assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(ctx)); assertFalse(RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
+        assertEquals(-10042, RamblerVoiceToolbarRuntime.resolveLaunchVoiceKeyCode(-10042));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
+        assertFalse(RamblerVoiceTranslateSettings.isOnlineEngineBlocked(ctx));
     }
 
     @Test public void offlineModeHardBlocksCloudTranslateNetworkCallsAndConsumesNextOnly() {

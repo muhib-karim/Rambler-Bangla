@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Coordinates dictation translation across Offline, Rambler+, and Standard Gboard modes. */
 public final class RamblerVoiceTranslateRuntime {
-    private static final long STANDARD_SETTLE_DELAY_MS = 45L;
+    private static final long STANDARD_SETTLE_DELAY_MS = 45L, RAMBLER_SETTLE_DELAY_MS = 60L;
     static final String UNDO_CONFIRMED_NOTICE = "Undid translation \u00B7 restored original";
 
     public static final class PendingTranslationUndo {
@@ -48,6 +48,7 @@ public final class RamblerVoiceTranslateRuntime {
     public static PendingTranslationUndo peekPendingUndo() { return pendingUndo; }
     public static void clearPendingUndo() { pendingUndo = null; }
     public static String readLastStatusNotice() { return lastStatusNotice; }
+    static void clearLastStatusNotice() { lastStatusNotice = ""; }
 
     public static void notifySettingsChanged() {
         Runnable r = stripBadgeRefreshListener.get();
@@ -60,7 +61,7 @@ public final class RamblerVoiceTranslateRuntime {
     public static boolean revertPendingUndo(InputMethodService service) {
         PendingTranslationUndo undo = pendingUndo;
         InputConnection ic = (undo != null && service != null) ? service.getCurrentInputConnection() : null;
-        if (ic == null || !RamblerByokCleanupEngine.applyAtomicPostCommitReplacement(ic, undo.translatedText, undo.originalText)) return false;
+        if (ic == null || !RamblerByokCleanupEngine.applyAtomicTextSwap(ic, undo.translatedText, undo.originalText)) return false;
         pendingUndo = null; lastStatusNotice = UNDO_CONFIRMED_NOTICE;
         RamblerAtMentionStripRuntime.clearTranslationUndoChip(service);
         if (RamblerVoiceOrbRuntime.isFloatingModeActive()) RamblerVoiceOrbRuntime.showCommandFeedbackPill(UNDO_CONFIRMED_NOTICE, null);
@@ -98,7 +99,7 @@ public final class RamblerVoiceTranslateRuntime {
         if (ctx == null || service == null || committedText == null || committedText.trim().isEmpty()
                 || RamblerTextPipeline.isSensitiveOrIncognitoField(startInfo)) return false;
         RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(ctx);
-        return tCfg.enabled && dispatchAsyncReplace(ctx, service, startInfo, committedText, tCfg, RamblerEnhancementsSettings.isOfflineVoiceMode(ctx), 0L);
+        return tCfg.enabled && dispatchAsyncReplace(ctx, service, startInfo, committedText, tCfg, RamblerEnhancementsSettings.isOfflineVoiceMode(ctx), RAMBLER_SETTLE_DELAY_MS);
     }
 
     /** Bytecode hook target called after {@code LatinIme.j(Laaru;Lsgm;Ljava/lang/String;)V}. */
@@ -130,6 +131,8 @@ public final class RamblerVoiceTranslateRuntime {
             RamblerVoiceTranslateEngine.TranslationResult res = RamblerVoiceTranslateEngine.translateSync(appCtx, startInfo, committedText, tCfg, offlineOnly);
             if (!res.ok || TRANSLATE_GEN.get() != gen) {
                 if (RamblerVoiceTranslateEngine.REASON_OFFLINE_PACK_MISSING.equals(res.reason)) lastStatusNotice = "Offline NMT pack missing (check Offline Studio)";
+                else if (RamblerVoiceTranslateEngine.REASON_BYOK_MISSING_KEY.equals(res.reason)) lastStatusNotice = "API key missing (set in Rambler Hub or switch to Auto)";
+                else if (RamblerVoiceTranslateEngine.REASON_HTTP_ERROR.equals(res.reason)) lastStatusNotice = "Translation unavailable (check internet connection)";
                 return;
             }
             String out = preserveEdgeSpaces(committedText, res.translatedText);
@@ -139,10 +142,20 @@ public final class RamblerVoiceTranslateRuntime {
                 EditorInfo liveInfo = service.getCurrentInputEditorInfo();
                 if (!RamblerByokCleanupEngine.isSameEditorField(startInfo, liveInfo) || RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) return;
                 InputConnection ic = service.getCurrentInputConnection();
-                if (RamblerByokCleanupEngine.applyAtomicPostCommitReplacement(ic, committedText, out)) recordUndoAndConsume(appCtx, service, committedText, out, tCfg);
-                else if (settleDelayMs > 0L && RamblerByokCleanupEngine.applyAtomicPostCommitReplacement(ic, committedText + " ", out + " ")) {
-                    recordUndoAndConsume(appCtx, service, committedText + " ", out + " ", tCfg);
+                String trimmedIn = committedText.trim(), trimmedOut = out.trim();
+                boolean swapped = RamblerByokCleanupEngine.applyAtomicTextSwap(ic, committedText, out);
+                String appliedOrig = committedText, appliedOut = out;
+                if (!swapped && RamblerByokCleanupEngine.applyAtomicTextSwap(ic, committedText + " ", out + " ")) {
+                    swapped = true; appliedOrig = committedText + " "; appliedOut = out + " ";
                 }
+                if (!swapped && !trimmedIn.equals(committedText)) {
+                    if (RamblerByokCleanupEngine.applyAtomicTextSwap(ic, trimmedIn, trimmedOut)) {
+                        swapped = true; appliedOrig = trimmedIn; appliedOut = trimmedOut;
+                    } else if (RamblerByokCleanupEngine.applyAtomicTextSwap(ic, trimmedIn + " ", trimmedOut + " ")) {
+                        swapped = true; appliedOrig = trimmedIn + " "; appliedOut = trimmedOut + " ";
+                    }
+                }
+                if (swapped) recordUndoAndConsume(appCtx, service, appliedOrig, appliedOut, tCfg);
             });
         });
         return true;

@@ -353,6 +353,7 @@ public final class RamblerTextPipeline {
             if (res.imeActionToTrigger != 0 && pcn != null) dispatchImeAction(pcn, res.imeActionToTrigger);
             else if (pcn != null && res.imeActionToTrigger == 0 && res.text != null) {
                 InputMethodService ims = RamblerVoiceOrbRuntime.getActiveInputMethodService();
+                if (ims == null) ims = RamblerAtMentionStripRuntime.getActiveService();
                 boolean translated = ims != null && RamblerVoiceTranslateSettings.snapshot(ctx).enabled
                         && RamblerVoiceTranslateRuntime.schedulePostCommitTranslate(ctx, ims, ed, res.text);
                 if (!translated && readByokCleanupEnabled(ctx) && res.text.length() >= 6 && ims != null) {

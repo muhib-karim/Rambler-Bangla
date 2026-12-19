@@ -188,11 +188,15 @@ public final class RamblerOfflineEnginesAndIpcTest {
     @Test
     public void catalogRoutingNestedTarExtractionAndVadSnapshotOrderingWorkCleanly() throws Exception {
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> visible = RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
-        assertEquals(6, visible.size());
-        String[] expIds = {RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN,
-                RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
-                RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL};
+        assertEquals(3, visible.size());
+        String[] expIds = {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN,
+                RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL};
         for (int i = 0; i < expIds.length; i++) assertEquals(expIds[i], visible.get(i).id);
+        assertTrue(RamblerOfflineModelCatalog.supportsStreamingPartials(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN)));
+        assertTrue(RamblerOfflineModelCatalog.supportsStreamingPartials(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST)));
+        assertTrue(RamblerOfflineModelCatalog.supportsStreamingPartials(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR)));
+        assertFalse(RamblerOfflineModelCatalog.supportsStreamingPartials(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL)));
+        assertFalse(RamblerOfflineModelCatalog.supportsStreamingPartials(RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY)));
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : RamblerOfflineModelCatalog.getAllOfflinePacks())
             assertTrue(RamblerDirectAsrModelManager.isAllowedDownloadUrl(p.downloadUrl) && p.hasValidSha256());
 
@@ -240,6 +244,8 @@ public final class RamblerOfflineEnginesAndIpcTest {
 
         RamblerDirectAsrModelManager.ModelPackDescriptor bnRes = RamblerOfflineModelCatalog.resolveInstalledPackFor(app, HexOfflineSettings.ENGINE_AUTO, "bn");
         assertNotNull(bnRes); assertEquals(RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN, bnRes.id);
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(app, HexOfflineSettings.ENGINE_AUTO, "en"));
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(app, HexOfflineSettings.ENGINE_AUTO, "es"));
 
         byte[] dummy = new byte[4096];
         RamblerDirectAsrModelManager.ModelPackDescriptor cancelPack = new RamblerDirectAsrModelManager.ModelPackDescriptor(

@@ -34,7 +34,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private final Runnable idleUnloadRunnable = this::unloadAllEngines;
     private final Object engineLock = new Object();
     private final AtomicInteger activeCalls = new AtomicInteger(0);
-    private final AtomicLong abortEpoch = new AtomicLong(0L);
+    private final AtomicLong abortEpoch = new AtomicLong(0L), partialEpoch = new AtomicLong(0L);
     private final ConcurrentHashMap<String, AudioSessionBuffer> audioBuffers = new ConcurrentHashMap<>();
 
     private String cachedPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "";
@@ -130,15 +130,17 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         try {
             RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerDirectAsrModelManager.findPackById(packId);
             if (pack == null || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, pack)) throw new IllegalStateException("Offline model pack not installed: " + packId);
+            if (partial && !RamblerOfflineModelCatalog.supportsStreamingPartials(pack)) return "";
+            long pEpoch = partial ? partialEpoch.get() : partialEpoch.incrementAndGet();
             File packDir = requirePackDir(safeCtx, pack.id, "Offline model directory missing: ");
             boolean isEar = RamblerOfflineModelCatalog.ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType),
                     isHex = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_WHISPER.equals(pack.engineType);
             if (isHex) {
                 if (!RamblerOfflineNativeLoader.ensureHexSpeechLoaded(safeCtx)) throw new IllegalStateException("HexSpeech native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
             } else ensureOrtLoaded(safeCtx);
-            if (abortEpoch.get() != startEpoch) return "";
+            if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
             synchronized (engineLock) {
-                if (abortEpoch.get() != startEpoch) return "";
+                if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
                 String langKey = lang == null ? "" : lang.trim();
                 File vadFile = isEar ? null : resolveInstalledSileroVad(safeCtx);
                 String vadStamp = isEar ? "" : computeVadStamp(vadFile);

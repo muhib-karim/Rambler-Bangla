@@ -221,7 +221,7 @@ public final class RamblerBackupManager {
         hxB("vadStreaming", HexOfflineSettings.PREF_KEY_VAD_STREAMING, true, s -> s.vadStreaming),
         iSlot("vadPauseMs", HexOfflineSettings.DEFAULT_VAD_PAUSE_MS, s -> s.vadPauseMs, (c, v) -> HexOfflineSettings.writeInt(c, HexOfflineSettings.PREF_KEY_VAD_PAUSE_MS, v)),
         iSlot("silenceAutoStopMs", HexOfflineSettings.DEFAULT_SILENCE_AUTO_STOP_MS, s -> s.silenceAutoStopMs, (c, v) -> HexOfflineSettings.writeInt(c, HexOfflineSettings.PREF_KEY_SILENCE_AUTO_STOP_MS, v)),
-        hxB("voiceOnlyBar", HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false, s -> s.voiceOnlyBar),
+        hxB("voiceOnlyBar", HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, true, s -> s.voiceOnlyBar),
         hxB("soundsEnabled", HexOfflineSettings.PREF_KEY_SOUNDS_ENABLED, true, s -> s.soundsEnabled),
         hxB("learnFromFixes", HexOfflineSettings.PREF_KEY_LEARN_FROM_FIXES, true, s -> s.learnFromFixes)
     );

@@ -10,7 +10,10 @@ import android.content.Context;
 import android.view.inputmethod.EditorInfo;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.*;
 
 /** Translates dictated text with zero-network isolation in Offline mode and fail-closed incognito checks. */
@@ -26,6 +29,10 @@ public final class RamblerVoiceTranslateEngine {
         String translate(Context ctx, String text, String sourceLang, String targetLang) throws Exception;
     }
 
+    public interface GoogleTranslateTransport {
+        RamblerByokCleanupEngine.HttpResponse get(String url, Map<String, String> headers, int connectMs, int readMs) throws IOException;
+    }
+
     public static final class TranslationResult {
         public final boolean ok;
         public final String translatedText, engineUsed, reason;
@@ -39,6 +46,7 @@ public final class RamblerVoiceTranslateEngine {
 
     private static volatile OfflineTranslatorBackend offlineBackend;
     private static volatile RamblerByokCleanupEngine.HttpTransport httpTransportForTesting;
+    private static volatile GoogleTranslateTransport googleTransportForTesting;
 
     private RamblerVoiceTranslateEngine() {}
 
@@ -47,6 +55,7 @@ public final class RamblerVoiceTranslateEngine {
         OfflineTranslatorBackend ov = offlineBackend; return ov != null ? ov : RamblerOfflineVoiceBackendClient.getInstance();
     }
     static void setHttpTransportForTesting(RamblerByokCleanupEngine.HttpTransport t) { httpTransportForTesting = t; }
+    static void setGoogleTranslateTransportForTesting(GoogleTranslateTransport t) { googleTransportForTesting = t; }
 
     public static TranslationResult translateSync(
             Context ctx, EditorInfo editorInfo, String inputText,
@@ -65,15 +74,75 @@ public final class RamblerVoiceTranslateEngine {
         String eng = RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineVoiceModeActive);
         if (strictOffline && !RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(eng)) return fail("", REASON_CLOUD_BLOCKED_IN_OFFLINE_MODE);
         if (RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(eng) || strictOffline) {
-            OfflineTranslatorBackend backend = getOfflineBackend();
-            String nmt = RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX;
-            if (backend == null || !backend.isPairSupported(ctx, src, dst)) return fail(nmt, REASON_OFFLINE_PACK_MISSING);
-            try {
-                String out = backend.translate(ctx, text, src, dst);
-                return (out == null || out.trim().isEmpty()) ? fail(nmt, REASON_OFFLINE_PACK_MISSING) : new TranslationResult(true, out.trim(), nmt, REASON_OK);
-            } catch (Throwable err) { return fail(nmt, REASON_OFFLINE_PACK_MISSING); }
+            return translateViaOfflineBackend(ctx, text, src, dst);
+        }
+        if (RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE.equals(eng)) {
+            TranslationResult res = translateViaGoogleTranslate(text, src, dst);
+            if (!res.ok && RamblerVoiceTranslateSettings.ENGINE_AUTO.equals(cfg.engine)) {
+                OfflineTranslatorBackend backend = getOfflineBackend();
+                if (backend != null && backend.isPairSupported(ctx, src, dst)) {
+                    TranslationResult fb = translateViaOfflineBackend(ctx, text, src, dst);
+                    if (fb.ok) return fb;
+                }
+            }
+            return res;
         }
         return translateViaCloudByok(ctx, text, src, dst, eng);
+    }
+
+    private static TranslationResult translateViaOfflineBackend(Context ctx, String text, String src, String dst) {
+        OfflineTranslatorBackend backend = getOfflineBackend();
+        String nmt = RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX;
+        if (backend == null || !backend.isPairSupported(ctx, src, dst)) return fail(nmt, REASON_OFFLINE_PACK_MISSING);
+        try {
+            String out = backend.translate(ctx, text, src, dst);
+            return (out == null || out.trim().isEmpty()) ? fail(nmt, REASON_OFFLINE_PACK_MISSING) : new TranslationResult(true, out.trim(), nmt, REASON_OK);
+        } catch (Throwable err) { return fail(nmt, REASON_OFFLINE_PACK_MISSING); }
+    }
+
+    static String mapGoogleLangCode(String code) {
+        if (code == null || code.trim().isEmpty()) return "auto";
+        String norm = code.trim().toLowerCase(Locale.US);
+        return switch (norm) { case "zh" -> "zh-CN"; case "fil" -> "tl"; default -> norm; };
+    }
+
+    static String parseGoogleTranslateResponse(String json) {
+        if (json == null || json.trim().isEmpty()) return null;
+        try {
+            JSONArray root = new JSONArray(json), segments = root.optJSONArray(0);
+            if (segments == null || segments.length() == 0) return null;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < segments.length(); i++) {
+                JSONArray seg = segments.optJSONArray(i);
+                if (seg != null && !seg.isNull(0)) sb.append(seg.optString(0, ""));
+            }
+            String out = Normalizer.normalize(sb.toString(), Normalizer.Form.NFC).trim();
+            return out.isEmpty() ? null : out;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private static TranslationResult translateViaGoogleTranslate(String text, String src, String dst) {
+        String eng = RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE;
+        String sl = mapGoogleLangCode(src), tl = mapGoogleLangCode(dst);
+        Map<String, String> headers = Collections.singletonMap("User-Agent", "Mozilla/5.0");
+        GoogleTranslateTransport tx = googleTransportForTesting;
+        try {
+            List<GboardTranslateRuntime.Chunk> chunks = GboardTranslateRuntime.splitIntoChunks(text, GboardTranslateRuntime.MAX_CHUNK_ENCODED_BYTES);
+            if (chunks.isEmpty()) return fail(eng, REASON_EMPTY);
+            StringBuilder combined = new StringBuilder();
+            for (GboardTranslateRuntime.Chunk chunk : chunks) {
+                String q = URLEncoder.encode(chunk.text, StandardCharsets.UTF_8.name());
+                String url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + sl + "&tl=" + tl + "&dt=t&q=" + q;
+                RamblerByokCleanupEngine.HttpResponse resp = tx != null
+                        ? tx.get(url, headers, 2500, 5000)
+                        : RamblerByokCleanupEngine.executeHttpGet(url, headers, 2500, 5000, "Blocked translation endpoint.");
+                if (resp == null || resp.statusCode < 200 || resp.statusCode >= 300) return fail(eng, REASON_HTTP_ERROR);
+                String part = parseGoogleTranslateResponse(resp.body);
+                if (part == null || part.isEmpty()) return fail(eng, REASON_HTTP_ERROR);
+                combined.append(part).append(chunk.trailingSeparator);
+            }
+            return finalizeCloudOutput(combined.toString(), eng, text, src, dst);
+        } catch (Throwable err) { return fail(eng, REASON_HTTP_ERROR); }
     }
 
     private static TranslationResult translateViaCloudByok(Context ctx, String text, String src, String dst, String engineId) {

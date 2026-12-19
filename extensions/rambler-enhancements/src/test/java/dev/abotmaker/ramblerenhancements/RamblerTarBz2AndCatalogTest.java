@@ -90,10 +90,9 @@ public final class RamblerTarBz2AndCatalogTest {
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> packs = RamblerOfflineModelCatalog.getOfflineVoicePacks();
         assertEquals(8, packs.size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> visible = RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
-        assertEquals(6, visible.size());
-        String[] visIds = {RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN,
-                RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
-                RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL};
+        assertEquals(3, visible.size());
+        String[] visIds = {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN,
+                RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL};
         for (int i = 0; i < visIds.length; i++) assertEquals(visIds[i], visible.get(i).id);
 
         assertTrue(RamblerOfflineModelCatalog.isAutoManagedPack(RamblerOfflineModelCatalog.PACK_SILERO_VAD));
@@ -112,10 +111,11 @@ public final class RamblerTarBz2AndCatalogTest {
         }
 
         for (String[] r : new String[][]{
-                {HexOfflineSettings.ENGINE_AUTO, "bn", RamblerOfflineModelCatalog.PACK_SHOBDO_EAR},
+                {HexOfflineSettings.ENGINE_AUTO, "bn", RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN},
                 {HexOfflineSettings.ENGINE_AUTO, "en", RamblerOfflineModelCatalog.PACK_PARAKEET_FAST},
-                {HexOfflineSettings.ENGINE_AUTO, "ja", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY},
-                {HexOfflineSettings.ENGINE_AUTO, "ar", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY},
+                {HexOfflineSettings.ENGINE_AUTO, "auto", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL},
+                {HexOfflineSettings.ENGINE_AUTO, "ja", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL},
+                {HexOfflineSettings.ENGINE_AUTO, "ar", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL},
                 {HexOfflineSettings.ENGINE_WHISPER_TINY, "bn", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY},
                 {HexOfflineSettings.ENGINE_WHISPER_BASE, "bn", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE},
                 {HexOfflineSettings.ENGINE_PARAKEET_TDT, "en", RamblerOfflineModelCatalog.PACK_PARAKEET_FAST}
@@ -139,6 +139,16 @@ public final class RamblerTarBz2AndCatalogTest {
         for (String rel : shobdo.requiredFiles) RamblerTestFixtures.writeUtf8(new File(shobdoDir, rel), "stub");
         RamblerDirectAsrModelManager.ModelPackDescriptor res = RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn");
         assertNotNull(res); assertEquals(RamblerOfflineModelCatalog.PACK_SHOBDO_EAR, res.id);
+        // Strict no-cross-language fallback: Bangla-only pack must never run for English/Spanish dictation.
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en"));
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "es"));
+        RamblerDirectAsrModelManager.ModelPackDescriptor parakeet = RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
+        File pDir = RamblerDirectAsrModelManager.getPackDir(ctx, parakeet.id); assertTrue(pDir.exists() || pDir.mkdirs());
+        for (String rel : parakeet.requiredFiles) RamblerTestFixtures.writeUtf8(new File(pDir, rel), "stub");
+        RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_SHOBDO_EAR);
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
+        assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en").id);
+        RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
     }
 
     private static void writeTarBz2(File out, Map<String, byte[]> entries) throws IOException {
