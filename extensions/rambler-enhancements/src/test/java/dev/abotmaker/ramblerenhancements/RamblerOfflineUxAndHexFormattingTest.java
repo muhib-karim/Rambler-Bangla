@@ -508,9 +508,16 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerOfflineVoiceController.onInputViewStarted(svc);
         RamblerVoiceTranslateSettings.writeBoolean(app, RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, true);
         RamblerVoiceTranslateStripOverlay.onInputViewStarted(svc); idle(120L);
+        assertFalse(RamblerVoiceTranslateStripOverlay.shouldShowOverlayPill(app));
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
+        RamblerVoiceTranslateSettings.writeEnabled(app, true);
+        RamblerVoiceTranslateStripOverlay.sync(svc);
         View stripBefore = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripBefore); assertSame(decor, stripBefore.getParent());
+        assertNotNull(stripBefore); assertTrue(stripBefore.getParent() instanceof View);
+        View stripRow = (View) stripBefore.getParent();
+        assertSame(col, stripRow.getParent());
+        assertEquals(col.indexOfChild(headerHolder) + 1, col.indexOfChild(stripRow));
         assertNull(headerHolder.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         AtomicInteger menuClicks = new AtomicInteger(), cancelClicks = new AtomicInteger(), stopClicks = new AtomicInteger();
@@ -535,7 +542,11 @@ public final class RamblerOfflineUxAndHexFormattingTest {
 
         host.detach();
         View stripAfter = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripAfter); assertSame(decor, stripAfter.getParent());
+        assertNotNull(stripAfter); assertSame(col, ((View) stripAfter.getParent()).getParent());
+        RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+        RamblerVoiceOrbRuntime.exitFloatingMode(); idle();
+        assertNotNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         assertTrue(HexInlineMenuView.show(svc, null));
         InputMethodService.Insets shownInsets = new InputMethodService.Insets();

@@ -114,7 +114,7 @@ final class HexOfflineStudioSection {
                 + " and output in " + RamblerVoiceTranslateSettings.displayName(tCfg.targetLang) + " across Offline, Rambler+, and Standard modes.", tCfg.enabled,
                 v -> { RamblerVoiceTranslateSettings.writeEnabled(act, v); RamblerVoiceTranslateRuntime.notifySettingsChanged(); safHost.refreshUi(); });
         addTranslateBool(act, root, safHost, "Show Translate button under strip", "Exposes Voice Translate in toolbar catalog, Second Toolbar row, and strip pill.", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, tCfg.showButtonUnderStrip, true, true);
-        addTranslateBool(act, root, safHost, "Always show Translate pill under strip", "Keep the Translate pill visible under the toolbar even in Standard & Rambler+ modes.", RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, tCfg.alwaysShowUnderStrip, false, true);
+        addTranslateBool(act, root, safHost, "Always show Translate pill under strip", "Keep the Translate pill visible under the toolbar even when Translation is off.", RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, tCfg.alwaysShowUnderStrip, false, true);
         addTranslateBool(act, root, safHost, "Show 1-tap Undo original chip after translation", "Offers an Undo chip on the suggestion strip to revert translated text to raw dictation.", RamblerVoiceTranslateSettings.PREF_KEY_UNDO_CHIP, tCfg.showUndoOriginalChip, false, false);
 
         RamblerUiFactory.addSectionHeader(act, root, "Vocabulary & replacements (.hexwords)", pal);

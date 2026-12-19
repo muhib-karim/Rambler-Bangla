@@ -612,11 +612,15 @@ class OfflineVoiceAiDriver:
         if common.count_qwerty_keys(restored_nodes, pkg=self.pkg) < 15:
             _, restored_nodes, _ = self.inflate_normal_keyboard("offline-spacebar-ready")
         space_node = find_spacebar_node(restored_nodes, self.screen_w, self.screen_h, self.pkg) or self.fail("Could not find Spacebar node for long-press test")
-        self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 850")
-        time.sleep(0.8); sp_nodes = self.snap("offline-spacebar-longpress")[1]
+        self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 500")
+        time.sleep(0.45); sp_nodes = self.snap("offline-spacebar-longpress")[1]
         if not (common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg)
                 or common.find_node(sp_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)):
-            self.fail("Spacebar long-press (850ms) in Offline mode did not start Offline dictation overlay")
+            self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 620")
+            time.sleep(0.45); sp_nodes = self.snap("offline-spacebar-longpress-retry")[1]
+        if not (common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg)
+                or common.find_node(sp_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)):
+            self.fail("Spacebar long-press in Offline mode did not start Offline dictation overlay")
         sp_cancel = common.find_node(sp_nodes, r"Cancel offline dictation", ("desc",), self.pkg) or self.fail("Cancel offline dictation button missing after Spacebar long-press")
         self.tap_node(sp_cancel, wait=0.9)
         sp_after = self.snap("offline-spacebar-cancelled")[1]

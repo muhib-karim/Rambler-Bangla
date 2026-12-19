@@ -376,6 +376,7 @@ public final class RamblerVoiceOrbRuntime {
             overlayContainerRef = new WeakReference<>(overlay); toolbarViewRef = new WeakReference<>(tb); radialWheelRef = new WeakReference<>(wheel);
             backspaceChipRef = new WeakReference<>(bs); sendChipRef = new WeakReference<>(sc); edgeHandleRef = new WeakReference<>(eh);
             floatingModeActive = true; shrunkOrbMode = shrunk; radialWheelOpen = orbDragging = backspaceChipAutoActive = false;
+            RamblerVoiceTranslateStripOverlay.syncIfStarted();
             WINGS[WING_LEFT].reset(false); WINGS[WING_RIGHT].reset(false); edgeDockedSide = EDGE_DOCK_NONE; edgeDockedCenterYFrac = -1f;
             syncBackspaceChipOnFocusOrTransitionOnMain(uiCtx); attachDecorLayoutListener(decor); attachInputViewGuard(decor);
             wakeOrbFromIdleDimOnMain(uiCtx); requestInsetsRelayout(svc, overlay); scheduleAutoStartIfEnabled(uiCtx);
@@ -422,6 +423,7 @@ public final class RamblerVoiceOrbRuntime {
             clearEditorTracking(); edgeDockedSide = EDGE_DOCK_NONE; edgeDockedCenterYFrac = -1f; activeKeyboardPalette = null;
             LAST_TOUCHABLE_BOUNDS.setEmpty(); touchableRectCount = 0; resetTransientOverlayViewsOnMain(true, true); clearOverlayRefs();
             InputMethodService svc = activeService.get(); View restored = restorePrimaryInputViews(svc); hiddenGboardInputView = new WeakReference<>(null);
+            RamblerVoiceTranslateStripOverlay.syncIfStarted();
             requestInsetsRelayout(svc, restored); if (RamblerOfflineVoiceController.isSessionActive()) RamblerOfflineVoiceController.onFloatingModeExitedMidSession();
         } catch (Throwable err) { logWarningSafely("exitFloatingMode failed", err); }
     }
