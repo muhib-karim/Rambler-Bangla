@@ -92,7 +92,7 @@ private val SHOULD_SUPPRESS_ENGLISH_RETARGET_BODY by lazy { """
     const/4 v0, 0x0
     return v0
     :try_end_0
-    .catch Ljava/lang/Throwable; {:try_start_0 .. :catch_0}
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
     :catch_0
     const/4 v0, 0x0
     return v0

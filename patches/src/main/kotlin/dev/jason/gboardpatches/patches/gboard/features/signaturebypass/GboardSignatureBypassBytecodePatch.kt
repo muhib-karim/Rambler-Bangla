@@ -50,7 +50,7 @@ private fun MutableMethod.classifyGboardSignatureBypass(): VerifiedTransformatio
     val completed = returnIndices.count { idx ->
         insns.getOrNull(idx - 1).let { it?.isOpcode("CONST_4") == true && it.isLiteralWrite((insns[idx] as OneRegisterInstruction).registerA, 1) }
     }
-    val oneCount = insns.count { it.opcode.name.startsWith("CONST") && (it as? NarrowLiteralInstruction)?.narrowLiteral == 1 }
+    val oneCount = insns.count { it.opcode.name.startsWith("const") && (it as? NarrowLiteralInstruction)?.narrowLiteral == 1 }
     return when {
         completed == returnIndices.size && oneCount == 4 -> VerifiedTransformationState.PATCHED
         completed == 0 && oneCount == 1 -> VerifiedTransformationState.STOCK
