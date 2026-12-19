@@ -117,6 +117,7 @@ Qwen/Qwen2.5-1.5B-Instruct-GGUF packs;
 MIT notices for Hex by Anomaly, QuickJS-NG, microsoft/onnxruntime v1.28.2,
 ggml-org/llama.cpp b13510, org.itadaki:bzip2:0.9.1 jbzip2, and Silero VAD;
 Apache-2.0 build-time calibration credit for csebuetnlp/banglabert_generator;
-MPL-2.0 for Avro Keyboard; CC-BY-4.0 / CC-BY-SA-4.0 linguistic corpus credits;
+MPL-2.0 for Avro Keyboard; CC-BY-4.0 / CC-BY-SA-4.0 linguistic corpus & on-demand
+SayedShaun/bangla-zipformer-onnx (icefall/k2 Zipformer2) model credits;
 and BSD for CMUdict and smali/baksmali) are preserved in THIRD-PARTY-NOTICES.md,
 ATTRIBUTION.md, docs/LICENSING-AUDIT.md, and NOTICE-cmudict.txt.

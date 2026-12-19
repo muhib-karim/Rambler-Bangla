@@ -170,6 +170,25 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertEqual(notif_cmd, "su 2000 cmd notification post -t 'Bangla Chat' rambler_e2e_bn 'আজকে কখন মিটিং হবে?'")
         self.assertTrue(callable(getattr(self.e2e.OfflineVoiceAiDriver, "_post_test_notification", None)))
         e2e_src = ts.read_text("scripts/offline_voice_ai_e2e.py")
+        self.e2e.validate_selftest_result(
+            "zipformer_bn",
+            {
+                "ok": True, "packId": "zipformer-bn-v2-int8",
+                "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা",
+                "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "ortVersion": "1.28.2", "process": ":offline_voice"},
+            },
+            "bn",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result(
+                "zipformer_bn",
+                {
+                    "ok": True, "packId": "zipformer-bn-vosk-int8",
+                    "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা",
+                    "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "ortVersion": "1.28.2", "process": ":offline_voice"},
+                },
+                "bn",
+            )
         self.assertIn("open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1]", e2e_src)
 
         lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"

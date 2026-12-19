@@ -309,7 +309,8 @@ public final class RamblerDirectAsrModelManager {
     }
 
     private static boolean shouldAutoFetchSileroVad(String id) {
-        return RamblerOfflineModelCatalog.PACK_SHOBDO_EAR.equals(id) || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(id)
+        return RamblerOfflineModelCatalog.PACK_SHOBDO_EAR.equals(id) || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(id)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(id)
                 || RamblerOfflineModelCatalog.PACK_PARAKEET_FAST.equals(id) || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY.equals(id)
                 || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE.equals(id) || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL.equals(id)
                 || RamblerOfflineModelCatalog.PACK_WHISPER_TINY.equals(id);

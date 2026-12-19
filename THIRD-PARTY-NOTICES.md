@@ -280,7 +280,10 @@ limitations under the License.
 > (Apache-2.0), `k2-fsa/sherpa-onnx` (`v1.13.8`, Apache-2.0), `microsoft/onnxruntime` (`v1.28.2`
 > C/C++ runtime + `rambler_ort_abi.h` ABI v26 subset, MIT), `ggml-org/llama.cpp` (`b13510`, MIT),
 > `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), user-downloaded speech model packs (`snakers4/silero-vad` MIT;
-> NVIDIA Parakeet TDT CC-BY-4.0; FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT), INT8 ONNX
+> NVIDIA Parakeet TDT CC-BY-4.0; FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT;
+`SayedShaun/bangla-zipformer-onnx` CC-BY-SA-4.0, icefall/k2 Zipformer2 trained on IndicVoices,
+OpenSLR-53, OpenSLR-37, Vaani, Kathbath, Common Voice, Shrutilipi, and FLEURS — on-demand download only,
+not bundled), INT8 ONNX
 > offline translation packs exported from Helsinki-NLP OPUS-MT (`opus-mt-bn-en`, `opus-mt-mul-en`,
 > `opus-mt-en-mul`) and `shhossain/opus-mt-en-to-bn` (Apache-2.0), and optional user-downloaded GGUF
 > packs (`Qwen/Qwen2.5-0.5B-Instruct-GGUF` and `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, Apache-2.0 — not

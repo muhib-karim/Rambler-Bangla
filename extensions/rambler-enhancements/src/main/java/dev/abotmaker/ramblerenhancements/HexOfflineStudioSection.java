@@ -70,7 +70,12 @@ final class HexOfflineStudioSection {
         for (RamblerDirectAsrModelManager.ModelPackDescriptor p : asrPacks) addPackCatalogRow(act, root, appCtx, safHost, p, devRamMb);
 
         RamblerUiFactory.addSectionHeader(act, root, "Essentials", pal);
-        addRowWithA11y(act, root, "Active model", HexOfflineSettings.displayEngineName(hex.engine),
+        String activeModelSum = HexOfflineSettings.ENGINE_AUTO.equals(hex.engine)
+                ? "Auto (Follows keyboard) \u00B7 English \u2192 Parakeet \u00B7 Bangla \u2192 Zipformer Bangla"
+                : (HexOfflineSettings.LANG_AUTO.equals(hex.language)
+                        ? HexOfflineSettings.displayEngineName(hex.engine) + " (switches automatically when keyboard language changes)"
+                        : HexOfflineSettings.displayEngineName(hex.engine));
+        addRowWithA11y(act, root, "Active model", activeModelSum,
                 "Select", true, "Active model: " + HexOfflineSettings.displayEngineName(hex.engine), () -> showEnginePicker(act, safHost));
         addRowWithA11y(act, root, "Dictation language", displayDictationLanguage(hex.language),
                 "Select", true, "Dictation language: " + displayDictationLanguage(hex.language), () -> showLanguagePicker(act, safHost));

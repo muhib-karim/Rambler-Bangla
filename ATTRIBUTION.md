@@ -71,6 +71,11 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   pure-Java BZip2 decompressor for streaming `.tar.bz2` sherpa-onnx model pack installation.
 - **NVIDIA Parakeet, Alibaba SenseVoice & OpenAI Whisper** (`CC-BY-4.0` / `Apache-2.0` / `MIT`) —
   user-initiated downloadable on-device speech model weights verified by SHA-256 checksum.
+- **Bangla Zipformer2 ONNX** (`SayedShaun/bangla-zipformer-onnx`, pinned `d3698b7410692c27d99592235fca2bfa824d0940` —
+  **CC BY-SA 4.0**) — https://huggingface.co/SayedShaun/bangla-zipformer-onnx — optional user-downloaded
+  INT8 non-streaming icefall/k2 Zipformer2 Bangla ASR pack verified by SHA-256 checksum (not bundled in this
+  repository or APK; trained on IndicVoices, OpenSLR-53, OpenSLR-37, Vaani, Kathbath, Common Voice,
+  Shrutilipi, and FLEURS).
 - **Helsinki-NLP OPUS-MT & `shhossain/opus-mt-en-to-bn`** (`Helsinki-NLP/opus-mt-bn-en`,
   `Helsinki-NLP/opus-mt-mul-en`, `Helsinki-NLP/opus-mt-en-mul`, `shhossain/opus-mt-en-to-bn` —
   **Apache License 2.0**) — user-initiated downloadable INT8 ONNX offline translation packs verified

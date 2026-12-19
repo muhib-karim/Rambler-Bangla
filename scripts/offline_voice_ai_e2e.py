@@ -195,6 +195,8 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
         if len(hits) < 2:
             raise AssertionError(f"[{label}] Spanish accuracy too low (hits={hits}): {transcript!r}")
     elif mode == "bn":
+        if label == "zipformer_bn" and data.get("packId") not in (None, "", "zipformer-bn-v2-int8"):
+            raise AssertionError(f"[{label}] expected zipformer-bn-v2-int8 pack, got {data.get('packId')!r}")
         bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
         hits = [w for w in BN_KEYWORDS if w in transcript]
         if len(bn_chars) < 6 or not hits:
