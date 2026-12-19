@@ -39,7 +39,7 @@ public final class RamblerOfflineDevUnlockTest {
         RamblerOfflineDevUnlockHelper.setClockForTesting(fakeClockMs::get);
         RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD = false;
         RamblerOfflineDevUnlockHelper.resetTapStateForTesting();
-        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false);
         RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(null);
         RamblerFlagRuntime.seedApplicationContext(app);
         RamblerOfflineVoiceSelectorRuntime.resetVoiceIconStateForTesting();

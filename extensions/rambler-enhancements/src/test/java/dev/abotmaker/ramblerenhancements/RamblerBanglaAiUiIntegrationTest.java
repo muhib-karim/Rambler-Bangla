@@ -46,7 +46,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false);
         assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()); assertTrue(RamblerEnhancementsActivity.isSectionAvailable(RamblerEnhancementsActivity.SECTION_BANGLA_AI));
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
-        assertFalse(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()); assertTrue(RamblerEnhancementsActivity.isSectionAvailable(RamblerEnhancementsActivity.SECTION_BANGLA_AI));
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable()); assertTrue(RamblerEnhancementsActivity.isSectionAvailable(RamblerEnhancementsActivity.SECTION_BANGLA_AI));
         assertEquals(RamblerEnhancementsActivity.SECTION_BANGLA_AI, RamblerEnhancementsActivity.normalizeSection("bangla_ai"));
         assertEquals("On-Device Bangla AI", RamblerEnhancementsActivity.titleForSection(RamblerEnhancementsActivity.SECTION_BANGLA_AI));
 

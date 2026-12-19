@@ -82,9 +82,9 @@ public final class RamblerEnhancementsSettings {
     public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
-    /** Public availability gate for Offline Voice mode; kept false while dev preview uses 15-tap unlock. */
+    /** Public availability gate for Offline Voice mode; enabled in v42.0.0 after full Android 15 KVM & real-device verification. */
     public static final String PREF_KEY_OFFLINE_VOICE_DEV_UNLOCKED = "pref_rambler_offline_voice_dev_unlocked";
-    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = false;
+    public static final boolean OFFLINE_VOICE_MODE_PUBLIC = true;
     private static volatile Boolean offlineVoiceEnabledOverrideForTesting, developerOptionsEnabledOverrideForTesting;
     public static boolean isOfflineVoicePubliclyAvailable() { return offlineVoiceEnabledOverrideForTesting != null ? offlineVoiceEnabledOverrideForTesting : OFFLINE_VOICE_MODE_PUBLIC; }
     static void setOfflineVoiceEnabledForTesting(Boolean enabled) { offlineVoiceEnabledOverrideForTesting = enabled; }
@@ -109,7 +109,7 @@ public final class RamblerEnhancementsSettings {
     public static boolean isOfflineVoiceDevBuild() { return RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD; }
     public static boolean isOfflineVoiceAvailable(Context ctx) {
         return isOfflineVoicePubliclyAvailable()
-                || (offlineVoiceEnabledOverrideForTesting == null && isOfflineVoiceDevBuild())
+                || isOfflineVoiceDevBuild()
                 || isOfflineVoiceDevUnlocked(ctx);
     }
 

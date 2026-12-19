@@ -333,7 +333,8 @@ public final class RamblerOfflineUxAndHexFormattingTest {
     }
 
     @Test public void offlineGateStudioDownloadPreservationAndInlineMenuEngineSelectorWork() throws Exception {
-        assertFalse(RamblerEnhancementsSettings.OFFLINE_VOICE_MODE_PUBLIC); assertFalse(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
+        assertTrue(RamblerEnhancementsSettings.OFFLINE_VOICE_MODE_PUBLIC); assertTrue(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(false); assertFalse(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
         ImeHarness h = harness(); assertFalse(HexInlineMenuView.show(h.service, null));
         Intent intent = new Intent(app, RamblerEnhancementsActivity.class).putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE);
         ActivityController<RamblerEnhancementsActivity> lockedCtrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
