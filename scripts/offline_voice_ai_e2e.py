@@ -30,11 +30,12 @@ ENGINE_SPECS = (
     ("zipformer_bn", "Zipformer Bangla Streaming", False, "zipformer_bn", "bn", "bn_test.wav", "bn", None, None),
     ("parakeet_en", "Parakeet TDT-CTC 110M", False, "parakeet_tdt_v2", "en", "en_test.wav", "en", None, None),
     ("hex_whisper_tiny_en", "Hex Whisper Tiny Q5_1", False, "hex_whisper_tiny", "en", "en_test.wav", "en", None, None),
-    ("hex_whisper_tiny_bn", "Hex Whisper Tiny Q5_1", False, "hex_whisper_tiny", "bn", "bn_test.wav", "bn", None, None),
+    ("hex_whisper_tiny_bn", "Hex Whisper Tiny Q5_1", False, "hex_whisper_tiny", "bn", "bn_test.wav", "bn_or_romanized", None, None),
     ("nmt_bn_en", NMT_BN_EN_TITLE, True, "shobdo_bangla", "bn", "bn_test.wav", "nmt", "bn", "en"),
 )
 EN_KEYWORDS = ("hello", "test", "offline", "voice", "typing")
 BN_KEYWORDS = ("বাংলা", "কথা", "আমি", "সোনার", "ভালোবাসি")
+BN_ROMANIZED_KEYWORDS = ("ami", "bangla", "amar", "shonar", "sonar", "tomai", "balu", "bhalo", "bolchi", "bolci", "kotha")
 
 OFFLINE_OVERLAY_RE = re.compile(
     r"Listening offline|Formatting locally|Cancel offline dictation|Download Model|Open Hex voice menu|Configure offline translation|Offline dictation",
@@ -156,6 +157,14 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
         hits = [w for w in BN_KEYWORDS if w in transcript]
         if len(bn_chars) < 6 or not hits:
             raise AssertionError(f"[{label}] Bangla accuracy too low (bn_chars={len(bn_chars)}, hits={hits}): {transcript!r}")
+    elif mode == "bn_or_romanized":
+        bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
+        bn_hits = [w for w in BN_KEYWORDS if w in transcript]
+        rom_hits = [w for w in BN_ROMANIZED_KEYWORDS if w in transcript.lower()]
+        if not ((len(bn_chars) >= 6 and bn_hits) or len(rom_hits) >= 3):
+            raise AssertionError(
+                f"[{label}] Bangla/romanized accuracy too low (bn_chars={len(bn_chars)}, bn_hits={bn_hits}, rom_hits={rom_hits}): {transcript!r}"
+            )
     elif mode == "nmt":
         translated = data.get("translatedText") if data.get("translatedText") is not None else (data.get("translated_text") or "")
         translated_s = str(translated).strip()

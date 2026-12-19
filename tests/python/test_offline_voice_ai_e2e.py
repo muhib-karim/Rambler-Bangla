@@ -64,6 +64,14 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         ram_r = self.e2e.find_selector_radio(nodes, r"^Rambler(?:\+)?$", "com.aidev2024.ramblerbangla.dev")
         self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
         self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
+        base = {"ok": True, "error": "", "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "process": ":offline_voice", "ortVersion": "1.28.2"}}
+        self.e2e.validate_selftest_result("en", {**base, "formattedTranscript": "Hello, this is a test of offline voice typing."}, "en")
+        self.e2e.validate_selftest_result("bn", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn")
+        self.e2e.validate_selftest_result("tiny_bn_uni", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn_or_romanized")
+        self.e2e.validate_selftest_result("tiny_bn_rom", {**base, "formattedTranscript": "Ami banglaik atabolchi Amar shonar bangla Ami tomai balubashi."}, "bn_or_romanized")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
+        self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
 
     def test_scan_offline_logcat_ignores_stock_dictation_jni_only(self):
         pkg = "com.aidev2024.ramblerbangla.dev"
