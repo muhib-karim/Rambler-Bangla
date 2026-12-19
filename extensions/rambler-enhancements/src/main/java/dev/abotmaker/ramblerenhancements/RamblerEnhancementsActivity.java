@@ -21,6 +21,8 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.*;
 
+import org.json.JSONObject;
+
 /** Unified standalone DayNight settings activity launched from Gboard Settings. */
 public final class RamblerEnhancementsActivity extends Activity {
     private static final int REQ_IMPORT_WORDS = 4101, REQ_EXPORT_WORDS = 4102, REQ_CONTACTS_PERMISSION = 4103,
@@ -38,6 +40,12 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager",
             EXTRA_REQUEST_MIC_PERMISSION = "dev.abotmaker.ramblerenhancements.REQUEST_MIC_PERMISSION",
+            EXTRA_OFFLINE_SELFTEST_WAV = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_WAV",
+            EXTRA_OFFLINE_SELFTEST_ENGINE = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_ENGINE",
+            EXTRA_OFFLINE_SELFTEST_LANG = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_LANG",
+            EXTRA_OFFLINE_SELFTEST_TRANSLATE_SRC = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_TRANSLATE_SRC",
+            EXTRA_OFFLINE_SELFTEST_TRANSLATE_DST = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_TRANSLATE_DST",
+            EXTRA_OFFLINE_SELFTEST_OUT = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_OUT",
             SECTION_BANGLA = "bangla", SECTION_BANGLA_AI = "bangla_ai", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
             SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
             SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions", SECTION_BEHAVIOR = "behavior", SECTION_PRODUCTIVITY = "productivity",
@@ -218,7 +226,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         scroll.setFitsSystemWindows(true); scroll.setBackgroundColor(pal.background); scroll.setFillViewport(true); setContentView(rootScrollView = scroll);
         activeActivityRef = new WeakReference<>(this); registerInstallResultReceiver(this); handleUpdateInstallIntent(launch);
         if (launch != null && RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(launch.getAction())) launch.setAction(null);
-        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch);
+        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch); maybeRunOfflineSelfTest(launch);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -239,6 +247,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (openManager) { pendingAutoOpenStripManager = true; finishOnStripManagerDismiss = SECTION_PERSONALIZED_STRIP.equals(activeSection); intent.removeExtra(EXTRA_OPEN_MANAGER); maybeAutoOpenStripManager(); }
         else finishOnStripManagerDismiss = false;
         maybeHandleMicPermissionIntent(intent);
+        maybeRunOfflineSelfTest(intent);
     }
 
     @Override protected void onResume() {
@@ -356,7 +365,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void maybeRunAutoUpdateCheck() {
-        if (autoUpdateCheckedThisSession || (activeSection != null && !SECTION_UPDATES.equals(activeSection))) return;
+        if (RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD || autoUpdateCheckedThisSession || (activeSection != null && !SECTION_UPDATES.equals(activeSection))) return;
         autoUpdateCheckedThisSession = true;
         RamblerAutoUpdater.checkForUpdateAsync(this, false, (latest, newer, err) -> { if (RamblerUiFactory.isUsable(this) && latest != null && newer) { availableUpdateInfo = latest; refreshUi(); } });
     }
@@ -532,7 +541,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         boolean granted = grants != null && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED;
         if (reqCode == REQ_CONTACTS_PERMISSION) { if (granted) syncContactsNow(); else { showToast("Contacts permission not granted."); refreshUi(); } }
         else if (reqCode == REQ_MIC_PERMISSION) {
-            if (granted) showToast("Microphone permission granted.");
+            if (granted) { showToast("Microphone permission granted."); RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon(); }
             else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
                 showTrackedDialog(this, new AlertDialog.Builder(this).setTitle("Microphone permission required")
                         .setMessage("Microphone access is currently blocked. Open App Settings to allow Microphone permission for offline dictation.")
@@ -1065,6 +1074,159 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
     private BoundedReadResult readTextFromUri(Uri uri) { try (InputStream in = getContentResolver().openInputStream(uri)) { return readBoundedUtf8(in, MAX_SAF_READ_BYTES); } catch (Throwable err) { Log.w(TAG, "Failed to read imported file", err); return new BoundedReadResult("", false, true); } }
     private boolean writeTextToUri(Uri uri, String content) { try (OutputStream out = getContentResolver().openOutputStream(uri)) { if (out == null) return false; out.write(content.getBytes(StandardCharsets.UTF_8)); out.flush(); return true; } catch (Throwable err) { Log.w(TAG, "Failed to export file", err); return false; } }
+    private void maybeRunOfflineSelfTest(Intent intent) {
+        if (intent == null || !RamblerEnhancementsSettings.isOfflineVoiceAvailable(this)) return;
+        if (!intent.hasExtra(EXTRA_OFFLINE_SELFTEST_OUT) && !intent.hasExtra(EXTRA_OFFLINE_SELFTEST_WAV)) return;
+        String wavRel = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_WAV), engine = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_ENGINE),
+                lang = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_LANG), trSrc = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_TRANSLATE_SRC),
+                trDst = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_TRANSLATE_DST), outRel = intent.getStringExtra(EXTRA_OFFLINE_SELFTEST_OUT);
+        intent.removeExtra(EXTRA_OFFLINE_SELFTEST_WAV); intent.removeExtra(EXTRA_OFFLINE_SELFTEST_ENGINE);
+        intent.removeExtra(EXTRA_OFFLINE_SELFTEST_LANG); intent.removeExtra(EXTRA_OFFLINE_SELFTEST_TRANSLATE_SRC);
+        intent.removeExtra(EXTRA_OFFLINE_SELFTEST_TRANSLATE_DST); intent.removeExtra(EXTRA_OFFLINE_SELFTEST_OUT);
+        Context appCtx = appContext();
+        Thread t = new Thread(() -> runOfflineSelfTestSync(appCtx, wavRel, engine, lang, trSrc, trDst, outRel), "rambler-offline-selftest");
+        t.setDaemon(true); t.start();
+    }
+
+    static File resolveConfinedFile(File rootDir, String relPath) throws IOException {
+        if (rootDir == null || relPath == null || relPath.indexOf('\0') >= 0) throw new IOException("Invalid path.");
+        String rel = relPath.trim();
+        if (rel.isEmpty() || rel.startsWith("/") || rel.startsWith("\\") || new File(rel).isAbsolute()) throw new IOException("Path must be relative to filesDir.");
+        for (String seg : rel.split("[/\\\\]")) if ("..".equals(seg)) throw new IOException("Parent traversal is not allowed.");
+        String rootCanon = rootDir.getCanonicalPath();
+        String prefix = rootCanon.endsWith(File.separator) ? rootCanon : (rootCanon + File.separator);
+        File targetCanon = new File(rootDir, rel).getCanonicalFile();
+        if (!targetCanon.getPath().startsWith(prefix)) throw new IOException("Path escapes filesDir.");
+        return targetCanon;
+    }
+
+    static short[] parseWavPcm16(byte[] wavBytes) throws IOException {
+        if (wavBytes == null || wavBytes.length < 12) throw new IOException("WAV too short.");
+        if (!matchAscii(wavBytes, 0, "RIFF") || !matchAscii(wavBytes, 8, "WAVE")) throw new IOException("Invalid RIFF/WAVE header.");
+        boolean sawFmt = false, sawData = false;
+        int pcmStart = 0, pcmLen = 0;
+        long offset = 12L;
+        while (offset + 8L <= wavBytes.length) {
+            int hdr = (int) offset;
+            String id = new String(wavBytes, hdr, 4, StandardCharsets.US_ASCII);
+            long chunkSize = readLeInt(wavBytes, hdr + 4) & 0xFFFFFFFFL;
+            long dataStart = offset + 8L;
+            if (dataStart + chunkSize > wavBytes.length) throw new IOException("Truncated WAV chunk: " + id);
+            if ("fmt ".equals(id)) {
+                if (chunkSize < 16L) throw new IOException("WAV fmt chunk too small.");
+                int p = (int) dataStart;
+                int audioFormat = readLeShort(wavBytes, p) & 0xFFFF;
+                int channels = readLeShort(wavBytes, p + 2) & 0xFFFF;
+                int sampleRate = readLeInt(wavBytes, p + 4);
+                int bitsPerSample = readLeShort(wavBytes, p + 14) & 0xFFFF;
+                if (audioFormat != 1 || channels != 1 || sampleRate != 16000 || bitsPerSample != 16)
+                    throw new IOException("Unsupported WAV format: fmt=" + audioFormat + " ch=" + channels + " sr=" + sampleRate + " bps=" + bitsPerSample);
+                sawFmt = true;
+            } else if ("data".equals(id) && !sawData) {
+                if ((chunkSize & 1L) != 0L) throw new IOException("Odd PCM16 data chunk size.");
+                pcmStart = (int) dataStart; pcmLen = (int) chunkSize; sawData = true;
+            }
+            if (sawFmt && sawData) break;
+            offset = dataStart + chunkSize + (chunkSize & 1L);
+        }
+        if (!sawFmt) throw new IOException("Missing WAV fmt chunk.");
+        if (!sawData) throw new IOException("Missing WAV data chunk.");
+        short[] samples = new short[pcmLen / 2];
+        for (int i = 0; i < samples.length; i++) samples[i] = readLeShort(wavBytes, pcmStart + (i << 1));
+        return samples;
+    }
+
+    static JSONObject runOfflineSelfTestSync(Context ctx, String wavRel, String engine, String lang, String trSrc, String trDst, String outRel) {
+        Context appCtx = ctx == null ? null : (ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx);
+        HexOfflineSettings.Snapshot cfg = HexOfflineSettings.snapshot(appCtx);
+        String effEngine = (engine != null && !engine.trim().isEmpty()) ? engine.trim() : cfg.engine;
+        String effLang = (lang != null && !lang.trim().isEmpty()) ? HexOfflineSettings.normalizeLanguage(lang) : cfg.language;
+        JSONObject ping = new JSONObject();
+        String packId = "", rawTranscript = "", formattedTranscript = "", translatedText = "", errMsg = "";
+        int sampleCount = 0; long asrMs = 0L, translateMs = 0L; boolean ok = false;
+        File outFile = null;
+        try {
+            if (appCtx == null) throw new IllegalStateException("Context is null.");
+            File filesDir = appCtx.getFilesDir();
+            String safeOut = (outRel == null || outRel.trim().isEmpty()) ? "offline-selftest-result.json" : outRel;
+            outFile = resolveConfinedFile(filesDir, safeOut);
+            try {
+                String pingRaw = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(appCtx);
+                ping = (pingRaw != null && pingRaw.trim().startsWith("{")) ? new JSONObject(pingRaw) : new JSONObject().put("raw", pingRaw == null ? "" : pingRaw);
+            } catch (Throwable pt) {
+                errMsg = safeSelfTestError(pt);
+                try { ping.put("ok", false).put("error", errMsg); } catch (Throwable ignored) {}
+            }
+            if (wavRel != null && !wavRel.trim().isEmpty()) {
+                File wavFile = resolveConfinedFile(filesDir, wavRel);
+                if (!wavFile.isFile()) throw new FileNotFoundException("WAV not found in filesDir: " + wavFile.getName());
+                short[] pcm = parseWavPcm16(readFileBytesBounded(wavFile, 16 * 1024 * 1024));
+                sampleCount = pcm.length;
+                RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(appCtx, effEngine, effLang);
+                if (pack != null) packId = pack.id;
+                long t0 = SystemClock.uptimeMillis();
+                String raw = RamblerOfflineVoiceBackendClient.getInstance().transcribeFinal(appCtx, pcm, pcm.length, effEngine, effLang);
+                asrMs = Math.max(0L, SystemClock.uptimeMillis() - t0);
+                rawTranscript = raw == null ? "" : raw;
+                boolean explicitTranslate = trDst != null && !trDst.trim().isEmpty();
+                HexOfflineSettings.Snapshot effCfg = effLang.equals(cfg.language) ? cfg : new HexOfflineSettings.Snapshot(
+                        cfg.style, effLang, cfg.recentLanguages, cfg.engine, cfg.removeFillers, cfg.hedgeMode,
+                        cfg.smartLists, cfg.spokenNumbers, cfg.punctuationCommands, cfg.voiceEditCommands,
+                        cfg.sentenceEnds, cfg.letterCase, cfg.frenchSpacing, cfg.signature, cfg.vadStreaming,
+                        cfg.vadPauseMs, cfg.silenceAutoStopMs, cfg.voiceOnlyBar, cfg.soundsEnabled, cfg.learnFromFixes);
+                formattedTranscript = rawTranscript.isEmpty() ? "" : RamblerOfflineVoiceController
+                        .formatOfflineTranscript(appCtx, null, effCfg, effLang, rawTranscript, !explicitTranslate).formattedText;
+                if (explicitTranslate) {
+                    String src = (trSrc != null && !trSrc.trim().isEmpty()) ? trSrc.trim() : effLang;
+                    String trIn = !formattedTranscript.isEmpty() ? formattedTranscript : rawTranscript;
+                    if (!trIn.isEmpty()) {
+                        long tr0 = SystemClock.uptimeMillis();
+                        String tr = RamblerOfflineVoiceBackendClient.getInstance().translate(appCtx, trIn, src, trDst.trim());
+                        translateMs = Math.max(0L, SystemClock.uptimeMillis() - tr0);
+                        translatedText = tr == null ? "" : tr;
+                    }
+                }
+            }
+            ok = errMsg.isEmpty() && ping.optBoolean("ok", false);
+        } catch (Throwable err) {
+            errMsg = errMsg.isEmpty() ? safeSelfTestError(err) : (errMsg + "; " + safeSelfTestError(err));
+            ok = false;
+        }
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", ok).put("ping", ping).put("packId", packId).put("engine", effEngine)
+                    .put("language", effLang).put("sampleCount", sampleCount).put("asrMs", asrMs)
+                    .put("rawTranscript", rawTranscript).put("formattedTranscript", formattedTranscript)
+                    .put("translatedText", translatedText).put("translateMs", translateMs).put("error", errMsg);
+        } catch (Throwable ignored) {}
+        if (outFile != null) RamblerIo.writeAtomicUtf8(outFile, result.toString());
+        Log.i(TAG, "Offline self-test finished: ok=" + ok + " pack=" + packId + " error=" + errMsg);
+        return result;
+    }
+
+    private static byte[] readFileBytesBounded(File file, int maxBytes) throws IOException {
+        long len = file.length();
+        if (len > maxBytes) throw new IOException("WAV exceeds max size (" + maxBytes + " bytes).");
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.max(64L, Math.min(len, maxBytes)));
+            byte[] buf = new byte[8192];
+            for (int total = 0, n; (n = in.read(buf)) != -1; ) {
+                if ((total += n) > maxBytes) throw new IOException("WAV exceeds max size (" + maxBytes + " bytes).");
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private static boolean matchAscii(byte[] b, int off, String s) {
+        if (off + s.length() > b.length) return false;
+        for (int i = 0; i < s.length(); i++) if ((b[off + i] & 0xFF) != s.charAt(i)) return false;
+        return true;
+    }
+    private static short readLeShort(byte[] b, int off) { return (short) ((b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8)); }
+    private static int readLeInt(byte[] b, int off) { return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8) | ((b[off + 2] & 0xFF) << 16) | ((b[off + 3] & 0xFF) << 24); }
+    private static String safeSelfTestError(Throwable t) { String m = t == null ? null : t.getMessage(); return (m != null && !m.trim().isEmpty()) ? m.trim() : (t == null ? "Unknown error" : t.getClass().getSimpleName()); }
+
     private void runAsync(Runnable r) { Thread w = new Thread(r, "rambler-enhancements-ui-io"); w.setDaemon(true); w.start(); }
     private void toastOnMain(String msg) { postUi(() -> showToast(msg)); }
     private void showToast(String msg) { RamblerUiFactory.toast(this, msg); }

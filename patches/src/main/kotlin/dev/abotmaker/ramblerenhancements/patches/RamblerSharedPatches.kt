@@ -79,7 +79,7 @@ internal class RamblerPatchRunState {
     var nativeAtMentionTargets: NativeAtMentionTargets? = null; var voiceOrbTargets: VoiceOrbTargets? = null; var nativeVoiceToolbarRamblerFixTargets: NativeVoiceToolbarRamblerFixTargets? = null
     var voiceToolbarParityTargets: VoiceToolbarParityTargets? = null; var undoExtensionTargets: UndoExtensionTargets? = null; var bluetoothAudioTargets: BluetoothAudioTargets? = null
     var perAppAutocorrectTargets: PerAppAutocorrectTargets? = null; var perAppAutocorrectHookInstalled = false; var offlineVoiceTargets: OfflineVoiceTargets? = null
-    var rowSwipeTouchHookInstalled = false; var agenticCtorHooked = false
+    var rowSwipeTouchHookInstalled = false; var agenticCtorHooked = false; var offlineVoiceDevUnlock = false
 }
 
 internal data class NativeAtMentionTargets(
@@ -530,6 +530,7 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
     fun putBool(field: String, v: Boolean) { sb.appendLine("const/4 v0, ${if (v) "0x1" else "0x0"}\nsput-boolean v0, $DYNAMIC_CONFIG_TYPE->$field:Z") }
     for (feature in RamblerFeature.entries) putBool("FEATURE_${feature.name}", feature in state.selectedFeatures && (feature != ROW_SWIPE_UNDO || state.rowSwipeTouchHookInstalled))
     putBool("FEATURE_PER_APP_AUTOCORRECT", state.perAppAutocorrectHookInstalled)
+    putBool("OFFLINE_VOICE_DEV_BUILD", state.offlineVoiceDevUnlock)
 
     val fl = state.flagTargets; val hf = state.hiddenFlagOverrideTargets; val hfFb = !state.hiddenFlagOverrideResolutionAttempted
     val wf = state.waveformTargets; val ms = state.museStatsTargets; val pr = state.prefsTargets; val pl = state.prefLaunchTargets

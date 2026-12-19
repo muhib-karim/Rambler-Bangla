@@ -69,16 +69,37 @@ public final class RamblerDirectAsrEngine {
         public boolean start(int sampleRateHz) throws IOException {
             int minBuf = AudioRecord.getMinBufferSize(sampleRateHz, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minBuf <= 0) minBuf = sampleRateHz * 2 / 5;
+            int bufBytes = computeRecorderBufferBytes(minBuf, sampleRateHz);
+            AudioRecord cand = tryOpenAndStart(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRateHz, bufBytes);
+            if (cand == null) cand = tryOpenAndStart(MediaRecorder.AudioSource.MIC, sampleRateHz, bufBytes);
+            if (cand == null) return false;
+            record = cand; return true;
+        }
+        @SuppressLint("MissingPermission")
+        private static AudioRecord tryOpenAndStart(int audioSource, int sampleRateHz, int bufBytes) throws IOException {
             AudioRecord cand;
             try {
-                cand = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRateHz, AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT, computeRecorderBufferBytes(minBuf, sampleRateHz));
+                cand = new AudioRecord(audioSource, sampleRateHz, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes);
             } catch (SecurityException s) { throw new IOException("RECORD_AUDIO permission denied.", s); }
-            catch (IllegalArgumentException e) { throw new IOException("Unable to initialize AudioRecord.", e); }
-            if (cand.getState() != AudioRecord.STATE_INITIALIZED) { releaseQuietly(cand); return false; }
+            catch (IllegalArgumentException e) {
+                if (audioSource == MediaRecorder.AudioSource.MIC) throw new IOException("Unable to initialize AudioRecord.", e);
+                Log.w(TAG, "AudioRecord init failed for source " + audioSource + "; retrying MIC", e);
+                return null;
+            }
+            if (cand.getState() != AudioRecord.STATE_INITIALIZED) {
+                Log.w(TAG, "AudioRecord uninitialized for source " + audioSource);
+                releaseQuietly(cand);
+                return null;
+            }
             RamblerBluetoothAudioRuntime.configureAudioRecordBeforeStart(cand);
-            try { cand.startRecording(); } catch (IllegalStateException e) { releaseQuietly(cand); throw new IOException("AudioRecord failed to start recording.", e); }
-            record = cand; return true;
+            try { cand.startRecording(); }
+            catch (IllegalStateException e) {
+                releaseQuietly(cand);
+                if (audioSource == MediaRecorder.AudioSource.MIC) throw new IOException("AudioRecord failed to start recording.", e);
+                Log.w(TAG, "AudioRecord start failed for source " + audioSource + "; retrying MIC", e);
+                return null;
+            }
+            return cand;
         }
         @Override public int read(short[] buf, int off, int max) { AudioRecord r = record; return (r == null || buf == null || max <= 0) ? -1 : r.read(buf, off, max); }
         @Override public void stopAndRelease() {

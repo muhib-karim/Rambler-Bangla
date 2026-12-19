@@ -10,6 +10,7 @@ import android.widget.*;
 import dev.abotmaker.ramblerenhancements.RamblerTestFixtures.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -65,6 +66,8 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
     public static final class FakeVoiceIconModule { public Context b; public int d; public final AtomicInteger refreshCalls = new AtomicInteger(); FakeVoiceIconModule(Context c, int m) { b = c; d = m; } public void a() { refreshCalls.incrementAndGet(); } }
     public static final class FakeVoiceKeyData { public final int c; FakeVoiceKeyData(int c) { this.c = c; } }
     public static final class FakeVoiceEvent { public final FakeVoiceKeyData[] b; FakeVoiceEvent(int c) { b = new FakeVoiceKeyData[]{new FakeVoiceKeyData(c)}; } }
+    public static final class FakePrivateVoiceKeyData { private final int c; FakePrivateVoiceKeyData(int c) { this.c = c; } }
+    public static final class FakePrivateVoiceEvent { private final FakePrivateVoiceKeyData[] b; FakePrivateVoiceEvent(int c) { b = new FakePrivateVoiceKeyData[]{new FakePrivateVoiceKeyData(c)}; } }
 
     @SuppressWarnings("deprecation")
     private static Context wrapWithDrawableIds(Context base, Map<String, Integer> ids) {
@@ -286,5 +289,48 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
         for (int kc : new int[]{-10042, -10217, -10224, -10225}) assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(kc) && RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(kc)));
         assertFalse(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(65) || RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakeVoiceEvent(65)));
+    }
+
+    @Test public void offlineVoiceKeyDownAndUpDoNotToggleAndStartAgenticDebounceWithin180Ms() {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
+        assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        FakeImeService ims = Robolectric.setupService(FakeImeService.class);
+        ims.initBuffer(""); ims.editorInfo = RamblerTestFixtures.textEditor("com.example.chat");
+        RamblerOfflineVoiceController.onInputViewStarted(ims);
+        RamblerOfflineVoiceController.setRecordAudioPermissionForTesting(true);
+        AtomicInteger toggleCalls = new AtomicInteger(0);
+        RamblerOfflineVoiceController.setSpeechBackend(new RamblerOfflineVoiceController.OfflineSpeechBackend() {
+            @Override public boolean isReady(Context c, String e, String l) { toggleCalls.incrementAndGet(); return false; }
+            @Override public String getMissingModelMessage(Context c, String e, String l) { return "Model missing"; }
+            @Override public String transcribePartial(Context c, short[] p, int n, String e, String l) { return ""; }
+            @Override public String transcribeFinal(Context c, short[] p, int n, String e, String l) { return ""; }
+        });
+        AtomicLong nowMs = new AtomicLong(0L);
+        RamblerOfflineVoiceSelectorRuntime.setUptimeClockForTesting(nowMs::get);
+
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_DOWN));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_UP));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakePrivateVoiceEvent(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_DOWN)));
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakePrivateVoiceEvent(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_UP)));
+        assertEquals(0, toggleCalls.get());
+
+        // Starts cleanly even when monotonic uptime begins at 0ms.
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakePrivateVoiceEvent(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START)));
+        assertEquals(1, toggleCalls.get());
+
+        // Duplicate START / AGENTIC dispatches within 180ms are intercepted without re-toggling.
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START));
+        nowMs.set(RamblerOfflineVoiceSelectorRuntime.VOICE_KEY_DEBOUNCE_MS - 1L);
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_AGENTIC));
+        assertEquals(1, toggleCalls.get());
+
+        // At >=180ms, AGENTIC triggers cleanly again and restarts the debounce window.
+        nowMs.set(RamblerOfflineVoiceSelectorRuntime.VOICE_KEY_DEBOUNCE_MS);
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceKeyCode(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_AGENTIC));
+        assertEquals(2, toggleCalls.get());
+
+        nowMs.set(RamblerOfflineVoiceSelectorRuntime.VOICE_KEY_DEBOUNCE_MS + 100L);
+        assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakePrivateVoiceEvent(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START)));
+        assertEquals(2, toggleCalls.get());
     }
 }

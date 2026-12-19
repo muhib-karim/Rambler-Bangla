@@ -37,6 +37,7 @@ public final class RamblerOfflineDevUnlockTest {
         app = RuntimeEnvironment.getApplication();
         fakeClockMs = new AtomicLong(1_000L);
         RamblerOfflineDevUnlockHelper.setClockForTesting(fakeClockMs::get);
+        RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD = false;
         RamblerOfflineDevUnlockHelper.resetTapStateForTesting();
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
         RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(null);
@@ -47,6 +48,7 @@ public final class RamblerOfflineDevUnlockTest {
 
     @After
     public void tearDown() {
+        RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD = false;
         RamblerOfflineDevUnlockHelper.resetTapStateForTesting();
         RamblerOfflineDevUnlockHelper.setClockForTesting(null);
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(null);
@@ -263,5 +265,25 @@ public final class RamblerOfflineDevUnlockTest {
                 });
         ShadowLooper.idleMainLooper();
         assertFalse(started); assertEquals("Offline on-device voice is coming soon.", err.get());
+    }
+
+    @Test
+    public void devBuildFlagUnlocksOfflineVoiceWithoutDeveloperOptionsOrTaps() {
+        RamblerEnhancementsSettings.setDeveloperOptionsEnabledForTesting(false);
+        RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD = false;
+        assertFalse(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
+
+        RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD = true;
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceAvailable(app));
+
+        Intent in = new Intent(app, RamblerEnhancementsActivity.class).putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE);
+        ActivityController<RamblerEnhancementsActivity> ctrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, in).setup();
+        try {
+            String text = RamblerTestFixtures.collectVisibleText(ctrl.get().findViewById(android.R.id.content));
+            assertTrue(text.contains("Dev Preview \u00B7 Offline Unlocked"));
+            assertTrue(text.contains("Dictation language"));
+            assertTrue(text.contains("Run Offline Self-Check"));
+            assertFalse(text.contains("Lock Offline Voice preview"));
+        } finally { ctrl.pause().stop().destroy(); }
     }
 }

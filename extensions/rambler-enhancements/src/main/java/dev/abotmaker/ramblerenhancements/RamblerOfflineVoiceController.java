@@ -225,6 +225,7 @@ public final class RamblerOfflineVoiceController {
     public static boolean toggleOrStartFromMic(Context ctx) {
         InputMethodService live = RamblerVoiceOrbRuntime.getActiveInputMethodService();
         if (live == null) live = serviceRef.get();
+        if (live == null) live = RamblerAtMentionStripRuntime.getActiveService();
         if (live == null && ctx instanceof InputMethodService ims) live = ims;
         return toggleOrStart(ctx, live) || (ctx != null && RamblerEnhancementsSettings.isOfflineVoiceMode(ctx));
     }
@@ -334,8 +335,9 @@ public final class RamblerOfflineVoiceController {
         long asrStart = SystemClock.uptimeMillis(); String raw;
         try { raw = backend.transcribeFinal(s.appCtx, audio, audio.length, s.hexCfg.engine, s.effectiveLanguage); }
         catch (Throwable err) {
-            Log.w(TAG, "Offline final transcription failed", err);
+            Log.w(TAG, "Offline final transcription failed: " + err.getMessage(), err);
             if (isMissingModelFailure(err)) finishWithBanner(s, compactMissingModelPrompt(err.getMessage()), "Download Model", () -> launchOfflineStudio(s.appCtx, false));
+            else if (isNativeRuntimeFailure(err)) finishWithBanner(s, "Native runtime error", "Retry", () -> startSession(s.appCtx, s.service));
             else finishWithBanner(s, "Transcription failed", "Retry", () -> startSession(s.appCtx, s.service));
             return;
         }
@@ -355,29 +357,51 @@ public final class RamblerOfflineVoiceController {
         finally { s.partialInFlight.set(false); }
     }
 
-    private static void formatAndCommitOnMain(ActiveSession s, String raw, long capMs, long asrMs, int sampleLen) {
-        long postNs = System.nanoTime(); boolean verbatim = HexOfflineSettings.STYLE_VERBATIM.equals(s.hexCfg.style);
-        String work = raw, postBn = raw;
-        if (!verbatim && shouldRunBanglaScriptFix(s.appCtx, s.effectiveLanguage, raw)) {
-            try { String fx = GboardRamblerScriptFix.processVoice(s.appCtx, work); if (fx != null && !fx.isEmpty()) work = postBn = fx; }
+    static final class FormattedOfflineResult {
+        final String rawText, postBnText, formattedText;
+        final boolean clearedAll;
+        final int deletePrecedingWords, imeAction;
+        FormattedOfflineResult(String rawText, String postBnText, String formattedText, boolean clearedAll, int deletePrecedingWords, int imeAction) {
+            this.rawText = rawText; this.postBnText = postBnText; this.formattedText = formattedText;
+            this.clearedAll = clearedAll; this.deletePrecedingWords = deletePrecedingWords; this.imeAction = imeAction;
+        }
+    }
+
+    static FormattedOfflineResult formatOfflineTranscript(Context appCtx, EditorInfo info, HexOfflineSettings.Snapshot cfg, String effLang, String raw) {
+        return formatOfflineTranscript(appCtx, info, cfg, effLang, raw, true);
+    }
+
+    static FormattedOfflineResult formatOfflineTranscript(Context appCtx, EditorInfo info, HexOfflineSettings.Snapshot cfg, String effLang, String raw, boolean applyTranslation) {
+        String safeRaw = raw == null ? "" : raw;
+        HexOfflineSettings.Snapshot effCfg = cfg != null ? cfg : HexOfflineSettings.Snapshot.defaults();
+        String lang = (effLang == null || effLang.trim().isEmpty()) ? HexOfflineSettings.LANG_AUTO : effLang.trim();
+        boolean verbatim = HexOfflineSettings.STYLE_VERBATIM.equals(effCfg.style);
+        String work = safeRaw, postBn = safeRaw;
+        if (!verbatim && shouldRunBanglaScriptFix(appCtx, lang, safeRaw)) {
+            try { String fx = GboardRamblerScriptFix.processVoice(appCtx, work); if (fx != null && !fx.isEmpty()) work = postBn = fx; }
             catch (Throwable err) { Log.w(TAG, "Offline Bangla script processing failed; continuing raw", err); }
         }
-        HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(s.appCtx);
-        List<HexLearnedFixesStore.FixRule> fixes = verbatim ? Collections.emptyList() : HexLearnedFixesStore.readActivePromoted(s.appCtx);
-        HexSpokenText.FormattedOutput fmt = HexSpokenText.format(work, s.hexCfg, vocab, fixes,
-                GboardRamblerScriptFixSettings.isBanglaDigitsEnabled(s.appCtx) && HexSpokenText.containsBengali(raw));
+        HexVocabularyStore.VocabSnapshot vocab = HexVocabularyStore.snapshot(appCtx);
+        List<HexLearnedFixesStore.FixRule> fixes = verbatim ? Collections.emptyList() : HexLearnedFixesStore.readActivePromoted(appCtx);
+        HexSpokenText.FormattedOutput fmt = HexSpokenText.format(work, effCfg, vocab, fixes,
+                GboardRamblerScriptFixSettings.isBanglaDigitsEnabled(appCtx) && HexSpokenText.containsBengali(safeRaw));
         String fin = fmt.text; int imeAct = 0;
-        String pkg = (s.startInfo != null && s.startInfo.packageName != null) ? s.startInfo.packageName : "";
+        String pkg = (info != null && info.packageName != null) ? info.packageName : "";
         if (!verbatim && !fmt.clearedAll && !fin.isEmpty()) {
-            try { RamblerTextPipeline.ProcessedCommit out = RamblerTextPipeline.transformText(s.appCtx, fin, s.startInfo, pkg); if (out != null) { fin = out.text; imeAct = out.imeActionToTrigger; } }
+            try { RamblerTextPipeline.ProcessedCommit out = RamblerTextPipeline.transformText(appCtx, fin, info, pkg); if (out != null) { fin = out.text; imeAct = out.imeActionToTrigger; } }
             catch (Throwable err) { Log.w(TAG, "Offline text pipeline failed; continuing", err); }
         }
-        if (!fmt.clearedAll && !fin.isEmpty()) fin = RamblerVoiceTranslateRuntime.translateForOfflineCommit(s.appCtx, s.startInfo, fin, s.hexCfg);
+        if (applyTranslation && !fmt.clearedAll && !fin.isEmpty()) fin = RamblerVoiceTranslateRuntime.translateForOfflineCommit(appCtx, info, fin, effCfg);
+        return new FormattedOfflineResult(safeRaw, postBn, fin, fmt.clearedAll, fmt.deletePrecedingWords, imeAct);
+    }
+
+    private static void formatAndCommitOnMain(ActiveSession s, String raw, long capMs, long asrMs, int sampleLen) {
+        long postNs = System.nanoTime();
+        FormattedOfflineResult res = formatOfflineTranscript(s.appCtx, s.startInfo, s.hexCfg, s.effectiveLanguage, raw);
         long postMs = Math.max(0L, (System.nanoTime() - postNs) / 1_000_000L);
         double rtf = (asrMs / 1000.0) / Math.max(0.1, sampleLen / (double) SAMPLE_RATE_HZ);
-        HexOfflineSettings.recordLastSessionMetrics(s.appCtx, capMs, asrMs, postMs, rtf, HexOfflineSettings.displayEngineName(s.hexCfg.engine), fin);
-        final String comm = fin, pbn = postBn; final int act = imeAct;
-        MAIN.post(() -> commitFinalOnMain(s, raw, pbn, comm, fmt.clearedAll, fmt.deletePrecedingWords, act));
+        HexOfflineSettings.recordLastSessionMetrics(s.appCtx, capMs, asrMs, postMs, rtf, HexOfflineSettings.displayEngineName(s.hexCfg.engine), res.formattedText);
+        MAIN.post(() -> commitFinalOnMain(s, raw, res.postBnText, res.formattedText, res.clearedAll, res.deletePrecedingWords, res.imeAction));
     }
 
     private static void applyStreamingPartialOnMain(ActiveSession s, String partial) {
@@ -637,6 +661,19 @@ public final class RamblerOfflineVoiceController {
     private static boolean isPermissionFailure(Throwable err) { return hasThrowableMessageMatch(err, true, "record_audio", "permission", false); }
     private static boolean isMissingModelFailure(Throwable err) {
         return hasThrowableMessageMatch(err, false, "not installed", null, false) || hasThrowableMessageMatch(err, false, "model", "download", true);
+    }
+    private static boolean isNativeRuntimeFailure(Throwable err) {
+        for (Throwable c = err; c != null; c = c.getCause()) {
+            if (c instanceof UnsatisfiedLinkError) return true;
+            if (c.getClass().getName().toLowerCase(Locale.US).contains("unsatisfiedlinkerror")) return true;
+            String m = c.getMessage();
+            if (m != null) {
+                String l = m.toLowerCase(Locale.US);
+                if (l.contains("native runtime") || l.contains("unsatisfiedlinkerror") || l.contains("hexspeech")
+                        || l.contains("dlopen") || l.contains("libonnxruntime") || l.contains("libsherpa")) return true;
+            }
+        }
+        return false;
     }
 
     private static void runOnMain(Runnable action) {

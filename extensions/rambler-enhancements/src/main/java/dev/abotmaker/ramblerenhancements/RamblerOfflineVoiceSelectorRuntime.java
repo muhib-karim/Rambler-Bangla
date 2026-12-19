@@ -36,6 +36,11 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     private static final WeakHashMap<View, String> BASE_CONTENT_DESCS = new WeakHashMap<>();
     private static final WeakHashMap<Object, RewrittenDefEntry> REWRITTEN_VOICE_DEFS = new WeakHashMap<>();
     private static final AtomicBoolean REFRESH_MIC_POSTED = new AtomicBoolean(false);
+    static final long VOICE_KEY_DEBOUNCE_MS = 180L;
+    private static final Object VOICE_KEY_LOCK = new Object();
+    private static boolean hasLastVoiceToggle;
+    private static long lastVoiceToggleUptimeMs;
+    private static volatile java.util.function.LongSupplier uptimeClockForTesting;
     private static volatile WeakReference<Object> voiceIconModuleRef = new WeakReference<>(null);
     private static volatile Class<?> cachedEventClass, cachedKeyDataClass;
     private static volatile Field cachedKeyDataArrayField, cachedKeyCodeField;
@@ -87,8 +92,14 @@ public final class RamblerOfflineVoiceSelectorRuntime {
     }
 
     static int getRewrittenVoiceDefCacheSizeForTesting() { synchronized (REWRITTEN_VOICE_DEFS) { return REWRITTEN_VOICE_DEFS.size(); } }
+    static void resetVoiceInterceptStateForTesting() {
+        synchronized (VOICE_KEY_LOCK) { hasLastVoiceToggle = false; lastVoiceToggleUptimeMs = 0L; }
+        uptimeClockForTesting = null;
+    }
+    static void setUptimeClockForTesting(java.util.function.LongSupplier clock) { uptimeClockForTesting = clock; }
     static void resetVoiceIconStateForTesting() {
         REFRESH_MIC_POSTED.set(false); voiceIconModuleRef = new WeakReference<>(null);
+        resetVoiceInterceptStateForTesting();
         synchronized (REWRITTEN_VOICE_DEFS) { REWRITTEN_VOICE_DEFS.clear(); }
     }
 
@@ -202,12 +213,25 @@ public final class RamblerOfflineVoiceSelectorRuntime {
 
     private static int extractFirstKeyCode(Object event) throws Throwable {
         Class<?> evCls = event.getClass(); Field arrF = cachedEventClass == evCls ? cachedKeyDataArrayField : null;
-        if (arrF == null) { cachedEventClass = evCls; cachedKeyDataArrayField = arrF = evCls.getField(RamblerDynamicConfig.OFFLINE_EVENT_KEYDATA_FIELD); }
+        if (arrF == null) {
+            arrF = RamblerReflect.findField(evCls, RamblerDynamicConfig.OFFLINE_EVENT_KEYDATA_FIELD);
+            if (arrF == null) return 0;
+            cachedKeyDataArrayField = arrF; cachedEventClass = evCls;
+        }
         Object arr = arrF.get(event); if (arr == null || !arr.getClass().isArray() || Array.getLength(arr) == 0) return 0;
         Object first = Array.get(arr, 0); if (first == null) return 0;
         Class<?> kdCls = first.getClass(); Field codeF = cachedKeyDataClass == kdCls ? cachedKeyCodeField : null;
-        if (codeF == null) { cachedKeyDataClass = kdCls; cachedKeyCodeField = codeF = kdCls.getField(RamblerDynamicConfig.OFFLINE_KEYDATA_CODE_FIELD); }
+        if (codeF == null) {
+            codeF = RamblerReflect.findField(kdCls, RamblerDynamicConfig.OFFLINE_KEYDATA_CODE_FIELD);
+            if (codeF == null) return 0;
+            cachedKeyCodeField = codeF; cachedKeyDataClass = kdCls;
+        }
         return codeF.getInt(first);
+    }
+
+    private static long currentUptimeMs() {
+        java.util.function.LongSupplier clock = uptimeClockForTesting;
+        return clock != null ? clock.getAsLong() : SystemClock.uptimeMillis();
     }
 
     public static boolean maybeInterceptVoiceKeyCode(int keyCode) {
@@ -220,7 +244,16 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         if (!isInterceptedVoiceKeyCode(keyCode)) return false; boolean off = false;
         try {
             if (ctx == null || !RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) return false;
-            off = true; if (keyCode != VOICE_KEYCODE_UP) RamblerOfflineVoiceController.toggleOrStartFromMic(ctx); return true;
+            off = true;
+            if (keyCode == VOICE_KEYCODE_START || keyCode == VOICE_KEYCODE_AGENTIC) {
+                long nowMs = currentUptimeMs();
+                synchronized (VOICE_KEY_LOCK) {
+                    if (hasLastVoiceToggle && nowMs >= lastVoiceToggleUptimeMs && (nowMs - lastVoiceToggleUptimeMs) < VOICE_KEY_DEBOUNCE_MS) return true;
+                    hasLastVoiceToggle = true; lastVoiceToggleUptimeMs = nowMs;
+                }
+                RamblerOfflineVoiceController.toggleOrStartFromMic(ctx);
+            }
+            return true;
         } catch (Throwable err) { Log.w(TAG, "Offline voice keycode intercept failed", err); return off; }
     }
 

@@ -106,7 +106,12 @@ public final class RamblerEnhancementsSettings {
         }
         return ok;
     }
-    public static boolean isOfflineVoiceAvailable(Context ctx) { return isOfflineVoicePubliclyAvailable() || isOfflineVoiceDevUnlocked(ctx); }
+    public static boolean isOfflineVoiceDevBuild() { return RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD; }
+    public static boolean isOfflineVoiceAvailable(Context ctx) {
+        return isOfflineVoicePubliclyAvailable()
+                || (offlineVoiceEnabledOverrideForTesting == null && isOfflineVoiceDevBuild())
+                || isOfflineVoiceDevUnlocked(ctx);
+    }
 
     public static final String PREF_KEY_UPDATE_CACHED_JSON = "pref_rambler_update_cached_json";
     public static final String PREF_KEY_UPDATE_RATE_LIMIT_RESET_MS = "pref_rambler_update_rate_limit_reset_ms";

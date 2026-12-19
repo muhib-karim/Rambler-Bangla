@@ -82,7 +82,7 @@ public final class RamblerOfflineNativeLoader {
 
     private static boolean recordLoadFailure(String label, Throwable err) {
         lastError = err.getClass().getSimpleName() + ": " + err.getMessage();
-        Log.w(TAG, label + " load deferred/failed: " + lastError);
+        Log.w(TAG, label + " load deferred/failed: " + lastError, err);
         return false;
     }
 

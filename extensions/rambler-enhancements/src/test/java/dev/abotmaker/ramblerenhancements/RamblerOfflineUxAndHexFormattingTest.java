@@ -13,11 +13,15 @@ import android.widget.*;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings;
 import java.io.*;
 import java.lang.reflect.Constructor;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONObject;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -402,6 +406,65 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceTranslateSheet.dismiss(); assertFalse(RamblerVoiceTranslateSheet.isShowing());
         RamblerVoiceTranslateStripOverlay.onInputViewStarted(h.service); RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
         RamblerVoiceTranslateStripOverlay.sync(h.service); assertNull(h.decorView.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+    }
+
+    private static byte[] buildWav(int fmt, int channels, int sampleRate, int bps, short[] pcm, byte[] extraChunkId, byte[] extraPayload) throws IOException {
+        int extraLen = (extraChunkId != null && extraPayload != null) ? (8 + extraPayload.length + (extraPayload.length & 1)) : 0;
+        int dataBytes = pcm.length * 2;
+        int riffSize = 4 + 24 + extraLen + 8 + dataBytes;
+        ByteBuffer bb = ByteBuffer.allocate(8 + riffSize).order(ByteOrder.LITTLE_ENDIAN);
+        bb.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(riffSize).put("WAVE".getBytes(StandardCharsets.US_ASCII));
+        bb.put("fmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16).putShort((short) fmt).putShort((short) channels)
+                .putInt(sampleRate).putInt(sampleRate * channels * (bps / 8)).putShort((short) (channels * (bps / 8))).putShort((short) bps);
+        if (extraLen > 0) {
+            bb.put(extraChunkId).putInt(extraPayload.length).put(extraPayload);
+            if ((extraPayload.length & 1) != 0) bb.put((byte) 0);
+        }
+        bb.put("data".getBytes(StandardCharsets.US_ASCII)).putInt(dataBytes);
+        for (short s : pcm) bb.putShort(s);
+        return bb.array();
+    }
+
+    @Test public void offlineSelfTestWavParserConfinementAndJsonOutput() throws Exception {
+        short[] expected = {0, 1234, -5678, 32767, -32768};
+        assertArrayEquals(expected, RamblerEnhancementsActivity.parseWavPcm16(buildWav(1, 1, 16000, 16, expected, null, null)));
+        assertArrayEquals(expected, RamblerEnhancementsActivity.parseWavPcm16(
+                buildWav(1, 1, 16000, 16, expected, "JUNK".getBytes(StandardCharsets.US_ASCII), new byte[]{1, 2, 3})));
+        assertArrayEquals(expected, RamblerEnhancementsActivity.parseWavPcm16(
+                buildWav(1, 1, 16000, 16, expected, "LIST".getBytes(StandardCharsets.US_ASCII), "INFOtest".getBytes(StandardCharsets.US_ASCII))));
+
+        int[][] badHeaders = {{3, 1, 16000, 16}, {1, 2, 16000, 16}, {1, 1, 44100, 16}, {1, 1, 16000, 8}};
+        for (int[] bh : badHeaders) {
+            try { RamblerEnhancementsActivity.parseWavPcm16(buildWav(bh[0], bh[1], bh[2], bh[3], expected, null, null)); fail("Expected IOException for bad header"); }
+            catch (IOException ignored) {}
+        }
+        try { RamblerEnhancementsActivity.parseWavPcm16(new byte[]{1, 2, 3}); fail("Expected IOException for short header"); }
+        catch (IOException ignored) {}
+
+        File filesDir = app.getFilesDir();
+        File okFile = RamblerEnhancementsActivity.resolveConfinedFile(filesDir, "sub/selftest.json");
+        assertTrue(okFile.getCanonicalPath().startsWith(filesDir.getCanonicalPath() + File.separator));
+        for (String badPath : new String[]{"", "../escape.json", "sub/../../escape.json", "/etc/passwd"}) {
+            try { RamblerEnhancementsActivity.resolveConfinedFile(filesDir, badPath); fail("Expected confinement rejection for: " + badPath); }
+            catch (IOException ignored) {}
+        }
+
+        String outRel = "offline-selftest-unit.json";
+        File outFile = new File(filesDir, outRel);
+        if (outFile.exists()) outFile.delete();
+        try {
+            JSONObject res = RamblerEnhancementsActivity.runOfflineSelfTestSync(app, null, "auto", "en", null, null, outRel);
+            assertTrue(outFile.isFile());
+            JSONObject disk = new JSONObject(RamblerIo.readUtf8(outFile, 64 * 1024));
+            for (String key : new String[]{"ok", "ping", "packId", "engine", "language", "sampleCount", "asrMs", "rawTranscript", "formattedTranscript", "translatedText", "translateMs", "error"}) {
+                assertTrue("Missing key: " + key, res.has(key) && disk.has(key));
+            }
+            assertEquals("en", disk.getString("language"));
+            assertEquals(0, disk.getInt("sampleCount"));
+            JSONObject escaped = RamblerEnhancementsActivity.runOfflineSelfTestSync(app, null, "auto", "en", null, null, "../escape-selftest.json");
+            assertFalse(escaped.getBoolean("ok"));
+            assertFalse(new File(filesDir.getParentFile(), "escape-selftest.json").exists());
+        } finally { if (outFile.exists()) outFile.delete(); }
     }
 
     @SuppressWarnings("unused") static final class PackagePrivateLaaryToken {

@@ -992,6 +992,33 @@ class RamblerEnhancementsPatchTest {
         assertEquals(1, countMethodCalls(getImeMutable("Lalt/TestIme;").methods.single { it.name == "onFinishInputView" }, name = "onInputViewFinished"))
     }
 
+    @Test
+    fun offlineVoiceDevUnlockOptionDefaultsFalseAndRewritesDynamicConfigClinit() {
+        assertEquals(21, PatchCatalog.morpheRegistrations.size)
+        assertEquals(false, ramblerWaveformAnimationPatch.options["offline_voice_dev_unlock"]?.default)
+
+        fun assertOfflineVoiceDevBuildInsn(state: RamblerPatchRunState, expectedLiteral: Int) {
+            val configClass = dexConfigClass()
+            rewriteDynamicConfigClinitOnClass(configClass, state)
+            val insns = configClass.methods.single { it.name == "<clinit>" }.insns
+            val sputIdx = insns.indexOfFirst {
+                it.opcode == Opcode.SPUT_BOOLEAN && it.fieldRefOrNull?.name == "OFFLINE_VOICE_DEV_BUILD"
+            }
+            assertTrue("Expected sput-boolean for OFFLINE_VOICE_DEV_BUILD in <clinit>", sputIdx > 0)
+            val sput = insns[sputIdx]
+            assertEquals(DYNAMIC_CONFIG_TYPE, sput.fieldRefOrNull?.definingClass)
+            assertEquals("Z", sput.fieldRefOrNull?.type)
+            assertEquals(0, (sput as OneRegisterInstruction).registerA)
+            val constInsn = insns[sputIdx - 1]
+            assertEquals(Opcode.CONST_4, constInsn.opcode)
+            assertEquals(0, (constInsn as OneRegisterInstruction).registerA)
+            assertEquals(expectedLiteral, (constInsn as NarrowLiteralInstruction).narrowLiteral)
+        }
+
+        assertOfflineVoiceDevBuildInsn(RamblerPatchRunState(), 0)
+        assertOfflineVoiceDevBuildInsn(RamblerPatchRunState().apply { offlineVoiceDevUnlock = true }, 1)
+    }
+
     private fun Document.allKeys(): List<String> =
         getElementsByTagName("*").let { nodes -> (0 until nodes.length).mapNotNull { (nodes.item(it) as? Element)?.androidAttr("key") } }
 }

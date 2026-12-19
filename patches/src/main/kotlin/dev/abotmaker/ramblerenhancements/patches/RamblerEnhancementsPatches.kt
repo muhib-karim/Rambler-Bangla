@@ -3,6 +3,7 @@ package dev.abotmaker.ramblerenhancements.patches
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -18,8 +19,15 @@ val ramblerWaveformAnimationPatch = bytecodePatch(
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
     dependsOn(ramblerSharedExtensionPatch, ramblerSharedSettingsResourcePatch, ramblerWaveformResourcePatch)
+    val offlineVoiceDevUnlock = booleanOption(
+        key = "offline_voice_dev_unlock",
+        default = false,
+        title = "Unlock Offline Voice (Dev Preview)",
+        description = "Unlock Offline Voice Mode out-of-the-box for separate dev test APKs (kept false in main release builds).",
+    )
     execute {
         val state = RamblerPatchStateStore.state(this); state.selectedFeatures.add(RamblerFeature.WAVEFORM)
+        if (offlineVoiceDevUnlock.value == true) state.offlineVoiceDevUnlock = true
         val targets = RamblerDynamicResolver.resolveWaveformTargets(this).also { state.waveformTargets = it }
         targets.attachMethod.requireRegs("Rambler attach method", 3, 16)
         targets.speechLevelMethod.requireRegs("Rambler speech-level method", 3, 16)

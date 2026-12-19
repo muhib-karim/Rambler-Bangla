@@ -28,6 +28,8 @@ final class HexOfflineStudioSection {
 
     private static final String[] STYLES = { HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.STYLE_CASUAL,
             HexOfflineSettings.STYLE_FORMAL, HexOfflineSettings.STYLE_NOTES, HexOfflineSettings.STYLE_VERBATIM };
+    private static final String[] DICTATION_LANG_CODES = { "auto", "bn", "en", "hi", "ar", "es", "fr", "de", "ja", "zh", "ur" };
+    private static final String[] DICTATION_LANG_LABELS = { "Auto (Keyboard)", "Bangla", "English", "Hindi", "Arabic", "Spanish", "French", "German", "Japanese", "Chinese", "Urdu" };
     private static final WeakHashMap<Context, Boolean> TRANSLATE_PACKS_EXPANDED = new WeakHashMap<>();
     private static final WeakHashMap<LinearLayout, StudioProgressController> ATTACHED_PROGRESS_CONTROLLERS = new WeakHashMap<>();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -62,6 +64,8 @@ final class HexOfflineStudioSection {
         RamblerUiFactory.addSectionHeader(act, root, "On-device ASR & translation packs", pal);
         addRowWithA11y(act, root, "Preferred ASR engine", HexOfflineSettings.displayEngineName(hex.engine),
                 "Select", true, "Preferred ASR engine: " + HexOfflineSettings.displayEngineName(hex.engine), () -> showEnginePicker(act, safHost));
+        addRowWithA11y(act, root, "Dictation language", displayDictationLanguage(hex.language),
+                "Select", true, "Dictation language: " + displayDictationLanguage(hex.language), () -> showLanguagePicker(act, safHost));
 
         StudioProgressController pc = new StudioProgressController(act, safHost, buildProgressCard(act, root, pal, safHost));
         attachProgressController(container, root, pc); pc.bindSnapshot(RamblerDirectAsrModelManager.getProgressSnapshot());
@@ -133,8 +137,10 @@ final class HexOfflineStudioSection {
         String diagBody = diag.hasData() ? String.format(Locale.US, "Engine: %s\nCapture: %d ms \u00B7 ASR: %d ms \u00B7 Hex post: %d ms \u00B7 RTF: %.2fx\nOutput: %s",
                 diag.engineUsed, diag.captureMs, diag.asrMs, diag.postMs, diag.rtf, diag.preview) : "No Offline dictation session recorded yet.";
         RamblerUiFactory.addSettingsRow(act, root, "Last Offline session telemetry", diagBody, diag.hasData() ? String.format(Locale.US, "%.2fx RTF", diag.rtf) : "Idle", false, null);
+        addRowWithA11y(act, root, "Run Offline Self-Check", "Ping :offline_voice worker and inspect loaded runtimes & installed pack counts.",
+                "Run", true, "Run Offline Self-Check", () -> runOfflineSelfCheck(act));
 
-        if (!RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable() && RamblerEnhancementsSettings.isOfflineVoiceDevUnlocked(act)) {
+        if (!RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD && !RamblerEnhancementsSettings.isOfflineVoicePubliclyAvailable() && RamblerEnhancementsSettings.isOfflineVoiceDevUnlocked(act)) {
             addRowWithA11y(act, root, "Lock Offline Voice preview", "Re-locks Offline Voice as Coming soon and restores Rambler+ voice typing.",
                     "Developer Preview", true, "Lock Offline Voice preview", () -> {
                         RamblerEnhancementsSettings.writeOfflineVoiceDevUnlocked(act, false); RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon();
@@ -154,6 +160,12 @@ final class HexOfflineStudioSection {
     private static void buildReadinessCard(RamblerEnhancementsActivity act, LinearLayout container, RamblerWaveformDialogs.Palette pal, List<RamblerDirectAsrModelManager.ModelPackDescriptor> asrPacks) {
         RamblerUiFactory.addSectionHeader(act, container, "Offline readiness", pal);
         LinearLayout card = RamblerUiFactory.card(act, 16, 13, false); card.setTag(TAG_READINESS_CARD);
+        if (RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD) {
+            LinearLayout devRow = RamblerUiFactory.rowCenter(act);
+            addReadinessText(act, devRow, pal, "Dev Preview \u00B7 Offline Unlocked", "Dedicated offline dev build \u2014 automatic updates skipped.");
+            devRow.addView(RamblerUiFactory.text(act, "DEV BUILD", 12f, pal.accent, true));
+            card.addView(devRow, RamblerUiFactory.matchWrap(act, 0, 10));
+        }
         boolean micOk = RamblerEnhancementsActivity.hasRecordAudioPermission(act);
         LinearLayout micRow = RamblerUiFactory.rowCenter(act); micRow.setMinimumHeight(RamblerUiFactory.dp(act, 48));
         addReadinessText(act, micRow, pal, "Microphone permission", micOk ? "Granted for offline voice capture." : "Required before starting offline dictation.");
@@ -291,6 +303,57 @@ final class HexOfflineStudioSection {
         String[] ids = pickerEngineIds(), labels = new String[ids.length]; for (int i = 0; i < ids.length; i++) labels[i] = HexOfflineSettings.displayEngineName(ids[i]);
         RamblerEnhancementsActivity.showTrackedDialog(act, new AlertDialog.Builder(act).setTitle("Preferred offline ASR engine")
                 .setItems(labels, (d, w) -> { HexOfflineSettings.writeEngine(act, ids[w]); host.refreshUi(); }).setNegativeButton("Cancel", null));
+    }
+
+    static String displayDictationLanguage(String code) {
+        String norm = HexOfflineSettings.normalizeLanguage(code);
+        for (int i = 0; i < DICTATION_LANG_CODES.length; i++) if (DICTATION_LANG_CODES[i].equals(norm)) return DICTATION_LANG_LABELS[i];
+        return norm.toUpperCase(Locale.ROOT);
+    }
+
+    private static void showLanguagePicker(RamblerEnhancementsActivity act, SafHost host) {
+        RamblerEnhancementsActivity.showTrackedDialog(act, new AlertDialog.Builder(act).setTitle("Dictation language")
+                .setItems(DICTATION_LANG_LABELS, (d, w) -> { HexOfflineSettings.writeLanguage(act, DICTATION_LANG_CODES[w]); host.refreshUi(); }).setNegativeButton("Cancel", null));
+    }
+
+    private static void runOfflineSelfCheck(RamblerEnhancementsActivity act) {
+        Context app = act.getApplicationContext() != null ? act.getApplicationContext() : act;
+        WeakReference<RamblerEnhancementsActivity> aR = new WeakReference<>(act);
+        Toast.makeText(act, "Running offline self-check...", Toast.LENGTH_SHORT).show();
+        PING_EXECUTOR.execute(() -> {
+            String proc = "unknown", ortVer = "unknown", err = ""; boolean nativeOk = false, hexOk = false, pingOk = false;
+            try {
+                String raw = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(app);
+                if (raw != null && raw.trim().startsWith("{")) {
+                    JSONObject o = new JSONObject(raw);
+                    pingOk = o.optBoolean("ok", false);
+                    proc = o.optString("process", "unknown");
+                    ortVer = o.optString("ortVersion", "unknown");
+                    nativeOk = o.optBoolean("nativeLoaded", false);
+                    hexOk = o.optBoolean("hexSpeechLoaded", false);
+                    err = o.optString("error", "").trim();
+                } else err = raw == null ? "Empty ping response." : raw.trim();
+            } catch (Throwable t) {
+                err = (t.getMessage() != null && !t.getMessage().trim().isEmpty()) ? t.getMessage().trim() : t.getClass().getSimpleName();
+            }
+            int asrCount = 0; for (RamblerDirectAsrModelManager.ModelPackDescriptor p : RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks()) if (RamblerDirectAsrModelManager.isPackInstalled(app, p)) asrCount++;
+            int vadCount = RamblerDirectAsrModelManager.isPackInstalled(app, RamblerOfflineModelCatalog.PACK_SILERO_VAD) ? 1 : 0;
+            int nmtCount = 0; for (RamblerDirectAsrModelManager.ModelPackDescriptor p : RamblerOfflineModelCatalog.getOfflineTranslatePacks()) if (RamblerDirectAsrModelManager.isPackInstalled(app, p)) nmtCount++;
+            String msg = "Status: " + (pingOk ? "OK" : "Check required")
+                    + "\nProcess: " + proc
+                    + "\nORT version: " + ortVer
+                    + "\nnativeLoaded: " + nativeOk
+                    + "\nhexSpeechLoaded: " + hexOk
+                    + "\nInstalled ASR packs: " + asrCount + " / " + RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size()
+                    + "\nInstalled VAD packs: " + vadCount + " / 1"
+                    + "\nInstalled NMT packs: " + nmtCount + " / " + RamblerOfflineModelCatalog.getOfflineTranslatePacks().size()
+                    + (err.isEmpty() ? "" : "\nError: " + sanitizePingError(err));
+            MAIN_HANDLER.post(() -> {
+                RamblerEnhancementsActivity a = aR.get();
+                if (!RamblerUiFactory.isUsable(a)) return;
+                RamblerEnhancementsActivity.showTrackedDialog(a, new AlertDialog.Builder(a).setTitle("Offline Self-Check").setMessage(msg).setPositiveButton("OK", null));
+            });
+        });
     }
 
     private static void showVocabDialog(RamblerEnhancementsActivity act, HexVocabularyStore.VocabSnapshot vocab, SafHost host) {
