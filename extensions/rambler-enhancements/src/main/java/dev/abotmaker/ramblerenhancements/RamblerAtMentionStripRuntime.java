@@ -1430,9 +1430,12 @@ public final class RamblerAtMentionStripRuntime {
         RamblerBanglaAiSettings.Snapshot ai = RamblerBanglaAiSettings.snapshot(context);
         int cap = Math.min(3, limit);
         if (ai.smartRepliesEnabled && isEmptyOrQuotedPrompt(beforeCursor)) {
-            String quoted = RamblerBanglaSmartReplyEngine.extractSafeQuotedContext(beforeCursor);
-            if (RamblerEnhancementsSettings.isBlank(quoted) && ai.clipboardReplyContextEnabled) quoted = RamblerBanglaContextSuggester.readSafeClipboardSnippetCached(context);
-            List<RamblerBanglaSmartReplyEngine.ReplySuggestion> replies = RamblerBanglaSmartReplyEngine.generateReplies(context, quoted == null ? "" : quoted);
+            EditorInfo info = null;
+            if (context instanceof InputMethodService ims) try { info = ims.getCurrentInputEditorInfo(); } catch (Throwable ignored) {}
+            RamblerBanglaSmartReplyEngine.ContextSource ctxSource = RamblerBanglaSmartReplyEngine.resolveBestIncomingContext(
+                    context, info, beforeCursor == null ? "" : beforeCursor.toString());
+            String quoted = (ctxSource != null && ctxSource.text != null) ? ctxSource.text : "";
+            List<RamblerBanglaSmartReplyEngine.ReplySuggestion> replies = RamblerBanglaSmartReplyEngine.generateReplies(context, quoted);
             if (replies != null && !replies.isEmpty()) {
                 List<CandidateSpec> specs = new ArrayList<>(cap); StringBuilder key = new StringBuilder("bnai-reply");
                 for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : replies) {

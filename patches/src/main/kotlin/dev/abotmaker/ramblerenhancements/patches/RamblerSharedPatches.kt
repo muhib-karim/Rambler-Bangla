@@ -629,10 +629,11 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         val installBrandIcon = BANGLA_LITE_SCRIPT in selected || BANGLA_PHONETIC in selected
         if (installBrandIcon) copyBundledAssets("rambler-bangla/icon", "res", RAMBLER_BANGLA_ICON_ASSET_PATHS, "Rambler Bangla launcher icon")
         copyBundledAssets("rambler-bangla/voice/drawable", "res/drawable", RAMBLER_VOICE_DRAWABLE_NAMES, "Rambler voice drawable")
+        copyBundledAssets("rambler-bangla/xml", "res/xml", RAMBLER_BANGLA_XML_ASSET_NAMES, "Rambler Bangla XML")
         copyBundledAssets(OFFLINE_NATIVE_RESOURCE_ROOT, "assets/rambler-offline-native/arm64-v8a", OFFLINE_NATIVE_ASSET_NAMES, "Offline Voice native payload")
         copyBundledAssets(RAMBLER_ML_RESOURCE_ROOT, "assets/$RAMBLER_ML_RESOURCE_ROOT", RAMBLER_ML_ASSET_NAMES, "Rambler ML asset")
         document("AndroidManifest.xml").use { m ->
-            registerSettingsActivity(m); registerOfflineInferenceService(m)
+            registerSettingsActivity(m); registerOfflineInferenceService(m); registerBanglaAiContextServices(m)
             if (installBrandIcon) applyRamblerBanglaLauncherIconManifest(m)
             if (CUSTOM_INSTRUCTIONS in selected || PRODUCTIVITY_TOOLS in selected) ensureLauncherQueries(m)
         }
@@ -643,6 +644,9 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             Triple("rambler_custom_instructions_entry_summary", "Default prompt, quick presets, per-app rules & per-language rules for Rambler", "Rambler 預設提示詞、快捷範本、依應用程式與依語言規則"),
             Triple("rambler_voice_offline_title", "Offline", "離線"),
             Triple("rambler_voice_offline_summary", "100% on-device voice typing", "100% 裝置端離線語音輸入"),
+            Triple("rambler_bangla_ai_notif_service_label", "Rambler Bangla Smart Reply Context", "Rambler 孟加拉語智慧回覆內容"),
+            Triple("rambler_bangla_ai_a11y_service_label", "Rambler Bangla Screen Context", "Rambler 孟加拉語螢幕內容"),
+            Triple("rambler_bangla_ai_a11y_service_desc", "Optional read-only context for on-device Bangla smart replies and suggestions. Stays strictly in RAM and skips passwords, OTPs, and banking apps.", "選用的唯讀螢幕內容，用於裝置端孟加拉語智慧回覆與建議。僅保留在記憶體中，並略過密碼、驗證碼與銀行應用程式。"),
         )
         for ((folder, isZh) in listOf("values" to false, "values-zh-rTW" to true, "values-b+zh+Hant" to true)) {
             val path = "res/$folder/strings.xml"; if (folder == "values" || get(path).isFile) document(path).use { doc -> localized.forEach { (k, en, zh) -> ensureString(doc, k, if (isZh) zh else en) } }
@@ -719,9 +723,12 @@ internal const val RAMBLER_BANGLA_LAUNCHER_ICON_REF = "@mipmap/ic_rambler_bangla
 private const val RAMBLER_ML_RESOURCE_ROOT = "rambler_ml"
 private val RAMBLER_ML_ASSET_NAMES = listOf("rblm_v5.bin.gz", "lexicon_spoken.bin.gz", "lexicon_valid.bin.gz", "loan_table.bin.gz", "banglish.bin.gz", "rblr_v2.bin.gz", "rbpn_v2.bin.gz", "english_words.bin.gz", "rbcs_v2.bin.gz")
 private const val OFFLINE_NATIVE_RESOURCE_ROOT = "offline-voice-native/arm64-v8a"
-internal val OFFLINE_NATIVE_ASSET_NAMES = listOf("libonnxruntime.so.gz", "libsherpa-onnx-jni.so.gz", "librambler_shobdo_ort.so.gz", "libhexspeech.so.gz")
+internal val OFFLINE_NATIVE_ASSET_NAMES = listOf("libonnxruntime.so.gz", "libsherpa-onnx-jni.so.gz", "librambler_shobdo_ort.so.gz", "libhexspeech.so.gz", "libhexllm.so.gz")
 internal const val OFFLINE_INFERENCE_SERVICE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerOfflineInferenceService"
 internal const val OFFLINE_INFERENCE_PROCESS = ":offline_voice"
+internal const val BANGLA_AI_NOTIF_LISTENER_CLASS = "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService"
+internal const val BANGLA_AI_ACCESSIBILITY_SERVICE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService"
+private val RAMBLER_BANGLA_XML_ASSET_NAMES = listOf("rambler_context_a11y_config.xml")
 private val RAMBLER_VOICE_DRAWABLE_NAMES = listOf("ic_voice_offline_hex.xml", "ic_voice_offline_hex_key_vector.xml", "ic_voice_offline_hex_key.xml")
 
 private fun ResourcePatchContext.copyBundledAssets(srcPrefix: String, dstPrefix: String, names: List<String>, label: String) {
@@ -748,6 +755,22 @@ internal fun registerOfflineInferenceService(manifestDoc: Document) {
     val application = manifestDoc.requireAppElement()
     val service = application.childElements("service").firstOrNull { it.androidAttr("name") == OFFLINE_INFERENCE_SERVICE_CLASS } ?: application.appendElement("service")
     service.setAndroidAttr("name", OFFLINE_INFERENCE_SERVICE_CLASS); service.setAndroidAttr("exported", "false"); service.setAndroidAttr("process", OFFLINE_INFERENCE_PROCESS)
+}
+internal fun registerBanglaAiContextServices(manifestDoc: Document) {
+    val application = manifestDoc.requireAppElement()
+    val notifAction = "android.service.notification.NotificationListenerService"
+    val notifService = application.childElements("service").firstOrNull { it.androidAttr("name") == BANGLA_AI_NOTIF_LISTENER_CLASS } ?: application.appendElement("service")
+    listOf("name" to BANGLA_AI_NOTIF_LISTENER_CLASS, "label" to "@string/rambler_bangla_ai_notif_service_label", "permission" to "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", "exported" to "true").forEach { (k, v) -> notifService.setAndroidAttr(k, v) }
+    val notifFilter = notifService.childElements("intent-filter").firstOrNull { f -> f.childElements("action").any { it.androidAttr("name") == notifAction } } ?: notifService.appendElement("intent-filter")
+    if (notifFilter.childElements("action").none { it.androidAttr("name") == notifAction }) notifFilter.appendElement("action", "name" to notifAction)
+
+    val a11yAction = "android.accessibilityservice.AccessibilityService"
+    val a11yService = application.childElements("service").firstOrNull { it.androidAttr("name") == BANGLA_AI_ACCESSIBILITY_SERVICE_CLASS } ?: application.appendElement("service")
+    listOf("name" to BANGLA_AI_ACCESSIBILITY_SERVICE_CLASS, "label" to "@string/rambler_bangla_ai_a11y_service_label", "permission" to "android.permission.BIND_ACCESSIBILITY_SERVICE", "exported" to "true").forEach { (k, v) -> a11yService.setAndroidAttr(k, v) }
+    val a11yFilter = a11yService.childElements("intent-filter").firstOrNull { f -> f.childElements("action").any { it.androidAttr("name") == a11yAction } } ?: a11yService.appendElement("intent-filter")
+    if (a11yFilter.childElements("action").none { it.androidAttr("name") == a11yAction }) a11yFilter.appendElement("action", "name" to a11yAction)
+    val a11yMeta = a11yService.childElements("meta-data").firstOrNull { it.androidAttr("name") == "android.accessibilityservice" } ?: a11yService.appendElement("meta-data")
+    a11yMeta.setAndroidAttr("name", "android.accessibilityservice"); a11yMeta.setAndroidAttr("resource", "@xml/rambler_context_a11y_config")
 }
 internal fun ensureLauncherQueries(manifestDoc: Document) {
     val manifest = manifestDoc.documentElement

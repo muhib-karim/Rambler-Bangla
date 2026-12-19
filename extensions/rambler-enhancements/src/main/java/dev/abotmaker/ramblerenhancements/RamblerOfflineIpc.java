@@ -16,7 +16,7 @@ public final class RamblerOfflineIpc {
             TX_BEGIN_AUDIO = IBinder.FIRST_CALL_TRANSACTION + 1, TX_APPEND_AUDIO = IBinder.FIRST_CALL_TRANSACTION + 2,
             TX_TRANSCRIBE = IBinder.FIRST_CALL_TRANSACTION + 3, TX_END_AUDIO = IBinder.FIRST_CALL_TRANSACTION + 4,
             TX_UNLOAD_IDLE = IBinder.FIRST_CALL_TRANSACTION + 5, TX_TRANSLATE_OFFLINE = IBinder.FIRST_CALL_TRANSACTION + 6,
-            TX_ABORT = IBinder.FIRST_CALL_TRANSACTION + 7;
+            TX_ABORT = IBinder.FIRST_CALL_TRANSACTION + 7, TX_LLM_GENERATE = IBinder.FIRST_CALL_TRANSACTION + 8;
 
     public interface ServiceHandler {
         String onPing();
@@ -30,6 +30,9 @@ public final class RamblerOfflineIpc {
         void onUnloadIdle();
         String onTranslateOffline(String packId, String text, String sourceLang, String targetLang);
         default void onAbort() {}
+        default String onLlmGenerate(String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) {
+            throw new IllegalStateException("LLM engine unavailable");
+        }
     }
 
     private interface ParcelWriter { void write(Parcel p); }
@@ -42,7 +45,7 @@ public final class RamblerOfflineIpc {
         return new Binder() {
             @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
                 if (code == INTERFACE_TRANSACTION) { if (reply != null) reply.writeString(DESCRIPTOR); return true; }
-                if (code < TX_PING || code > TX_ABORT) return super.onTransact(code, data, reply, flags);
+                if (code < TX_PING || code > TX_LLM_GENERATE) return super.onTransact(code, data, reply, flags);
                 data.enforceInterface(DESCRIPTOR);
                 switch (code) {
                     case TX_PING -> { reply.writeNoException(); reply.writeString(h.onPing()); }
@@ -61,6 +64,12 @@ public final class RamblerOfflineIpc {
                         writeSafeStringReply(reply, () -> h.onTranslateOffline(pid, txt, src, dst));
                     }
                     case TX_ABORT -> { h.onAbort(); if (reply != null) reply.writeNoException(); }
+                    case TX_LLM_GENERATE -> {
+                        String pid = data.readString(), sys = data.readString(), usr = data.readString();
+                        int maxTok = data.readInt();
+                        float temp = data.readFloat();
+                        writeSafeStringReply(reply, () -> h.onLlmGenerate(pid, sys, usr, maxTok, temp));
+                    }
                     default -> { return super.onTransact(code, data, reply, flags); }
                 }
                 return true;
@@ -106,6 +115,15 @@ public final class RamblerOfflineIpc {
         return call(remote, TX_TRANSLATE_OFFLINE, p -> { p.writeString(pid); p.writeString(txt); p.writeString(src); p.writeString(dst); }, Parcel::readString);
     }
     public static void abort(IBinder remote) throws RemoteException { if (remote != null) call(remote, TX_ABORT, null, null); }
+    public static String generateLlm(IBinder remote, String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) throws RemoteException {
+        return call(remote, TX_LLM_GENERATE, p -> {
+            p.writeString(packId);
+            p.writeString(systemPrompt == null ? "" : systemPrompt);
+            p.writeString(userPrompt == null ? "" : userPrompt);
+            p.writeInt(maxTokens);
+            p.writeFloat(temperature);
+        }, Parcel::readString);
+    }
 
     public static byte[] shortsToLittleEndianBytes(short[] pcm, int off, int cnt) {
         byte[] bytes = new byte[cnt * 2]; ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm, off, cnt); return bytes;

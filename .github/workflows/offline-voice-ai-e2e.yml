@@ -23,6 +23,11 @@ on:
         required: false
         type: boolean
         default: true
+      verify_bangla_llm:
+        description: "Verify optional Bangla LLM (llama.cpp + Qwen2.5 0.5B GGUF) and NLS/A11y context services"
+        required: false
+        type: boolean
+        default: false
       main_release_tag:
         description: "Optional main app release tag to verify side-by-side coexistence (Offline stays Coming soon on main)"
         required: false
@@ -187,6 +192,8 @@ jobs:
           ls -lh "$MAIN_APK_PATH"
 
       - name: Verify offline inference service in manifest
+        env:
+          VERIFY_BANGLA_LLM: ${{ inputs.verify_bangla_llm }}
         shell: bash
         run: |
           set -euo pipefail
@@ -195,10 +202,12 @@ jobs:
           bt="$sdk/build-tools/$(ls "$sdk/build-tools" | sort -V | tail -1)"
           "$bt/aapt2" dump xmltree "$APK_PATH" --file AndroidManifest.xml > offline-voice-ai-artifacts/manifest-xmltree.txt
           python3 - << 'PY'
-          import re
+          import os, re, zipfile
           txt = open("offline-voice-ai-artifacts/manifest-xmltree.txt", encoding="utf-8", errors="replace").read()
           blocks = re.split(r'(?m)^(\s*E:\s+\S+)', txt)
           found = False
+          found_nls = False
+          found_a11y = False
           for i in range(1, len(blocks), 2):
               if not re.match(r'^\s*E:\s+service\b', blocks[i]):
                   continue
@@ -209,9 +218,18 @@ jobs:
                       f"Expected exported=false:\n{body}"
                   )
                   found = True
-                  break
+              if "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService" in body:
+                  found_nls = True
+              if "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService" in body:
+                  found_a11y = True
           assert found, "RamblerOfflineInferenceService <service> entry missing from AndroidManifest.xml"
           print("Verified RamblerOfflineInferenceService (:offline_voice, exported=false) in AndroidManifest.xml")
+          if os.environ.get("VERIFY_BANGLA_LLM") == "true":
+              assert found_nls, "RamblerBanglaNotificationListenerService missing from AndroidManifest.xml"
+              assert found_a11y, "RamblerBanglaContextAccessibilityService missing from AndroidManifest.xml"
+              with zipfile.ZipFile(os.environ["APK_PATH"]) as zf:
+                  assert any(n.endswith("libhexllm.so.gz") for n in zf.namelist()), "libhexllm.so.gz missing from APK"
+              print("Verified libhexllm.so.gz, NLS, and A11y context services in APK/manifest")
           PY
 
       - name: Synthesize real spoken English, Bangla, and Spanish 16 kHz WAV fixtures
@@ -299,6 +317,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           VERIFY_ALL_ENGINES: ${{ inputs.verify_all_engines }}
+          VERIFY_BANGLA_LLM: ${{ inputs.verify_bangla_llm }}
           MAIN_RELEASE_TAG: ${{ inputs.main_release_tag }}
         with:
           api-level: 35
@@ -316,7 +335,7 @@ jobs:
             grep -F -q "Success" offline-voice-ai-artifacts/install.txt
             adb shell cmd package compile -m verify -f "$PACKAGE_NAME" | tee offline-voice-ai-artifacts/art-verify.txt
             grep -F -q "Success" offline-voice-ai-artifacts/art-verify.txt
-            python3 -c 'import os, subprocess, sys; cmd = [sys.executable, "scripts/offline_voice_ai_e2e.py", "--out-dir", "offline-voice-ai-artifacts", "--package", os.environ["PACKAGE_NAME"], "--audio-dir", "e2e-audio"]; os.environ.get("VERIFY_ALL_ENGINES") == "true" and cmd.append("--verify-all-engines"); os.environ.get("MAIN_RELEASE_TAG") and os.path.isfile(os.environ.get("MAIN_APK_PATH", "")) and cmd.extend(["--coexist-main-apk", os.environ["MAIN_APK_PATH"]]); raise SystemExit(subprocess.call(cmd))'
+            python3 -c 'import os, subprocess, sys; cmd = [sys.executable, "scripts/offline_voice_ai_e2e.py", "--out-dir", "offline-voice-ai-artifacts", "--package", os.environ["PACKAGE_NAME"], "--audio-dir", "e2e-audio"]; os.environ.get("VERIFY_ALL_ENGINES") == "true" and cmd.append("--verify-all-engines"); os.environ.get("VERIFY_BANGLA_LLM") == "true" and cmd.extend(["--verify-bangla-llm", "--apk-path", os.environ["APK_PATH"]]); os.environ.get("MAIN_RELEASE_TAG") and os.path.isfile(os.environ.get("MAIN_APK_PATH", "")) and cmd.extend(["--coexist-main-apk", os.environ["MAIN_APK_PATH"]]); raise SystemExit(subprocess.call(cmd))'
 
       - name: Host diagnostics on failure
         if: failure()

@@ -89,7 +89,7 @@ public final class RamblerOfflineNmtTest {
         assertEquals(8, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
         assertEquals(3, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmt = RamblerOfflineModelCatalog.getOfflineTranslatePacks();
-        assertEquals(4, nmt.size()); assertEquals(12, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
+        assertEquals(4, nmt.size()); assertEquals(14, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
 
         for (String latin : new String[]{"Bonjour comment allez-vous?", "Hola amigo, estoy bien", "Hello world"})
             assertNull(RamblerVoiceTranslateEngine.detectScriptHeuristic(latin));

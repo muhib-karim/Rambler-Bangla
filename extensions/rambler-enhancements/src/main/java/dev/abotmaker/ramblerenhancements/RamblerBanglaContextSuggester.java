@@ -7,8 +7,10 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.content.*;
+import android.inputmethodservice.InputMethodService;
 import android.os.*;
 import android.text.TextUtils;
+import android.view.inputmethod.EditorInfo;
 import com.akshaykadam.pixelboard.extension.rambler.*;
 import java.lang.ref.WeakReference;
 import java.text.Normalizer;
@@ -136,17 +138,18 @@ public final class RamblerBanglaContextSuggester {
         ParsedContext parsed = parseContext(beforeCursor);
         if (parsed == null) return Collections.emptyList();
         RamblerWritingStyleStore.StyleSnapshot style = RamblerWritingStyleStore.snapshot(ctx);
-        String reg = style.dominantRegister;
+        String styleReg = style.dominantRegister, ctxReg = resolveIncomingContextRegister(ctx);
+        String reg = (!styleReg.isEmpty() && !"balanced".equals(styleReg)) ? styleReg : (!ctxReg.isEmpty() ? ctxReg : styleReg);
         LinkedHashMap<String, ScoredCandidate> pool = new LinkedHashMap<>();
 
-        addStylePhraseCandidates(pool, style, parsed, reg);
+        addStylePhraseCandidates(pool, style, parsed, reg, styleReg, ctxReg);
         List<String> lm = GboardRamblerBanglaLM.predictNextWords(parsed.prev2, parsed.prev1, parsed.partialPrefix, Math.max(limit * 3, 12));
         for (int i = 0; i < lm.size(); i++) {
             String w = Normalizer.normalize(lm.get(i), Normalizer.Form.NFC);
-            if (!w.isEmpty()) addOrMaxScore(pool, w, 3.2 - (i * 0.14) + registerAdjustment(w, reg));
+            if (!w.isEmpty()) addOrMaxScore(pool, w, 3.2 - (i * 0.14) + registerScore(w, styleReg, ctxReg));
         }
-        addRegisterCompanionIfAppropriate(pool, parsed, reg);
-        if (pool.size() < limit) addColdStartFallback(pool, parsed, reg);
+        addRegisterCompanionIfAppropriate(pool, parsed, reg, styleReg, ctxReg);
+        if (pool.size() < limit) addColdStartFallback(pool, parsed, reg, styleReg, ctxReg);
         if (pool.isEmpty()) return Collections.emptyList();
 
         ArrayList<ScoredCandidate> ranked = new ArrayList<>(pool.values());
@@ -159,7 +162,8 @@ public final class RamblerBanglaContextSuggester {
         return out.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(out);
     }
 
-    private static void addStylePhraseCandidates(Map<String, ScoredCandidate> pool, RamblerWritingStyleStore.StyleSnapshot style, ParsedContext parsed, String reg) {
+    private static void addStylePhraseCandidates(Map<String, ScoredCandidate> pool, RamblerWritingStyleStore.StyleSnapshot style,
+            ParsedContext parsed, String reg, String styleReg, String ctxReg) {
         if (style == null || style.promotedPhrases.isEmpty()) return;
         for (RamblerWritingStyleStore.PhraseEntry entry : style.promotedPhrases) {
             if (entry == null || entry.phrase.isEmpty()) continue;
@@ -168,26 +172,27 @@ public final class RamblerBanglaContextSuggester {
             double score = 5.0 + Math.min(2.0, entry.count * 0.25);
             if (parsed.deleteCount == 0 && parsed.prev1 != null) {
                 if (words.length >= 3 && words[0].equals(parsed.prev2) && words[1].equals(parsed.prev1)) {
-                    addOrMaxScore(pool, words[2], score + 1.0 + registerAdjustment(words[2], reg));
+                    addOrMaxScore(pool, words[2], score + 1.0 + registerScore(words[2], styleReg, ctxReg));
                 } else if (words[0].equals(parsed.prev1)) {
                     String cont = joinFrom(words, 1);
-                    if (!cont.isEmpty()) addOrMaxScore(pool, cont, score + registerAdjustment(words[1], reg));
-                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.3 + registerAdjustment(words[1], reg));
+                    if (!cont.isEmpty()) addOrMaxScore(pool, cont, score + registerScore(words[1], styleReg, ctxReg));
+                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.3 + registerScore(words[1], styleReg, ctxReg));
                 }
             } else if (parsed.deleteCount > 0 && parsed.partialPrefix != null) {
                 String prefix = parsed.partialPrefix;
                 if (parsed.prev1 != null && words[0].equals(parsed.prev1) && matchesPrefix(words[1], prefix)) {
-                    addOrMaxScore(pool, joinFrom(words, 1), score + registerAdjustment(words[1], reg));
-                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.2 + registerAdjustment(words[1], reg));
+                    addOrMaxScore(pool, joinFrom(words, 1), score + registerScore(words[1], styleReg, ctxReg));
+                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.2 + registerScore(words[1], styleReg, ctxReg));
                 } else if (parsed.prev1 == null && matchesPrefix(words[0], prefix)) {
-                    addOrMaxScore(pool, entry.phrase, score + registerAdjustment(words[0], reg));
-                    addOrMaxScore(pool, words[0], score - 0.2 + registerAdjustment(words[0], reg));
+                    addOrMaxScore(pool, entry.phrase, score + registerScore(words[0], styleReg, ctxReg));
+                    addOrMaxScore(pool, words[0], score - 0.2 + registerScore(words[0], styleReg, ctxReg));
                 }
             }
         }
     }
 
-    private static void addRegisterCompanionIfAppropriate(Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
+    private static void addRegisterCompanionIfAppropriate(Map<String, ScoredCandidate> pool, ParsedContext parsed,
+            String reg, String styleReg, String ctxReg) {
         if (parsed.prev1 == null) return;
         String cand = switch (parsed.prev1) {
             case "কেমন" -> "formal".equals(reg) ? "আছেন" : ("casual_tumi".equals(reg) ? "আছো" : ("casual_tui".equals(reg) ? "আছিস" : null));
@@ -195,23 +200,67 @@ public final class RamblerBanglaContextSuggester {
             case "আপনি", "তুমি" -> "কেমন";
             default -> null;
         };
-        if (cand != null && matchesPrefix(cand, parsed.partialPrefix)) addOrMaxScore(pool, cand, 3.6 + registerAdjustment(cand, reg));
+        if (cand != null && matchesPrefix(cand, parsed.partialPrefix)) addOrMaxScore(pool, cand, 3.6 + registerScore(cand, styleReg, ctxReg));
     }
 
-    private static void addColdStartFallback(Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
+    private static void addColdStartFallback(Map<String, ScoredCandidate> pool, ParsedContext parsed,
+            String reg, String styleReg, String ctxReg) {
         String[] fb = "কেমন".equals(parsed.prev1)
-                ? ("casual_tumi".equals(reg) ? new String[]{"আছো", "আছেন", "লাগছে"} : new String[]{"আছেন", "আছো", "লাগছে"})
+                ? ("casual_tumi".equals(reg) ? new String[]{"আছো", "আছেন", "লাগছে"} : ("casual_tui".equals(reg) ? new String[]{"আছিস", "আছো", "আছেন"} : new String[]{"আছেন", "আছো", "লাগছে"}))
                 : (parsed.prev1 != null ? COLD_START_BY_PREV.get(parsed.prev1) : null);
         if (fb == null && parsed.partialPrefix != null && !parsed.partialPrefix.isEmpty()) fb = COLD_START_PREFIX;
-        if (fb != null) for (int i = 0; i < fb.length; i++) if (matchesPrefix(fb[i], parsed.partialPrefix)) addOrMaxScore(pool, fb[i], 1.8 - i * 0.1 + registerAdjustment(fb[i], reg));
+        if (fb != null) for (int i = 0; i < fb.length; i++) if (matchesPrefix(fb[i], parsed.partialPrefix)) addOrMaxScore(pool, fb[i], 1.8 - i * 0.1 + registerScore(fb[i], styleReg, ctxReg));
     }
 
     private static boolean matchesPrefix(String cand, String prefix) { return prefix == null || prefix.isEmpty() || (cand.startsWith(prefix) && !cand.equals(prefix)); }
 
+    private static double registerScore(String w, String styleReg, String ctxReg) {
+        boolean explicitStyle = styleReg != null && !styleReg.isEmpty() && !"balanced".equals(styleReg);
+        if (!explicitStyle) return ctxReg.isEmpty() ? 0.0 : registerAdjustment(w, ctxReg);
+        double base = registerAdjustment(w, styleReg);
+        return (!ctxReg.isEmpty() && !ctxReg.equals(styleReg)) ? (base + 0.25 * registerAdjustment(w, ctxReg)) : base;
+    }
+
+    /** Reads conservative register cues strictly from opt-in RAM-only screen/notification context. */
+    static String resolveIncomingContextRegister(Context ctx) {
+        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive()) return "";
+        if (!(ctx instanceof InputMethodService ims)) return "";
+        EditorInfo info;
+        try { info = ims.getCurrentInputEditorInfo(); } catch (Throwable ignored) { return ""; }
+        if (info == null || RamblerTextPipeline.isSensitiveOrIncognitoField(info)) return "";
+        String pkg = info.packageName;
+        if (pkg == null || pkg.trim().isEmpty() || RamblerBanglaNotificationListenerService.isSensitivePackage(pkg)) return "";
+        RamblerBanglaAiSettings.Snapshot ai = RamblerBanglaAiSettings.snapshot(ctx);
+        if (!ai.contextSuggestionsEnabled || (!ai.screenContextEnabled && !ai.notificationContextEnabled)) return "";
+        String text = ai.screenContextEnabled ? RamblerBanglaContextAccessibilityService.getVisibleAppContext(ctx, pkg) : "";
+        if ((text == null || text.isEmpty()) && ai.notificationContextEnabled) text = RamblerBanglaNotificationListenerService.getRecentIncomingMessage(ctx, pkg);
+        return inferRegisterFromText(text);
+    }
+
+    static String inferRegisterFromText(String text) {
+        if (text == null || text.trim().isEmpty()) return "";
+        String nfc = Normalizer.normalize(text, Normalizer.Form.NFC);
+        int formal = 0, tumi = 0, tui = 0;
+        for (String raw : nfc.split("[\\s\\u0964\\u0965.,!?;:\"'()\\[\\]{}@#/]+")) {
+            if (raw.isEmpty()) continue;
+            if (isFormalWord(raw)) formal++;
+            else if (isCasualTumiWord(raw)) tumi++;
+            else if (isCasualTuiWord(raw)) tui++;
+        }
+        if (formal > tumi && formal > tui) return "formal";
+        if (tumi > formal && tumi > tui) return "casual_tumi";
+        if (tui > formal && tui > tumi) return "casual_tui";
+        return "";
+    }
+
+    private static boolean isFormalWord(String w) {
+        return FORMAL_WORDS.contains(w) || w.endsWith("ছেন") || w.endsWith("ছিলেন") || (w.length() >= 4 && (w.endsWith("বেন") || (w.endsWith("ুন") && !NON_VERB_UN_WORDS.contains(w))));
+    }
+    private static boolean isCasualTumiWord(String w) { return CASUAL_TUMI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছো") || w.endsWith("ছিলে"))); }
+    private static boolean isCasualTuiWord(String w) { return CASUAL_TUI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছিস") || w.endsWith("ছিলি"))); }
+
     private static double registerAdjustment(String w, String reg) {
-        boolean f = FORMAL_WORDS.contains(w) || w.endsWith("ছেন") || w.endsWith("ছিলেন") || (w.length() >= 4 && (w.endsWith("বেন") || (w.endsWith("ুন") && !NON_VERB_UN_WORDS.contains(w))));
-        boolean tm = CASUAL_TUMI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছো") || w.endsWith("ছিলে")));
-        boolean tu = CASUAL_TUI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছিস") || w.endsWith("ছিলি")));
+        boolean f = isFormalWord(w), tm = isCasualTumiWord(w), tu = isCasualTuiWord(w);
         return switch (reg) {
             case "formal" -> f ? 1.35 : ((tm || tu) ? -0.95 : 0.0);
             case "casual_tumi" -> tm ? 1.35 : ((f || tu) ? -0.95 : 0.0);

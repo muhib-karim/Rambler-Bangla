@@ -18,10 +18,11 @@ import java.io.*;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.*;
 
-import org.json.JSONObject;
+import org.json.*;
 
 /** Unified standalone DayNight settings activity launched from Gboard Settings. */
 public final class RamblerEnhancementsActivity extends Activity {
@@ -46,6 +47,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             EXTRA_OFFLINE_SELFTEST_TRANSLATE_SRC = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_TRANSLATE_SRC",
             EXTRA_OFFLINE_SELFTEST_TRANSLATE_DST = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_TRANSLATE_DST",
             EXTRA_OFFLINE_SELFTEST_OUT = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_OUT",
+            EXTRA_SELFTEST_LLM_PACK = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_PACK",
+            EXTRA_SELFTEST_LLM_MODE = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_MODE",
+            EXTRA_SELFTEST_LLM_TEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_TEXT",
+            EXTRA_SELFTEST_LLM_CONTEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_CONTEXT",
+            EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES = "dev.abotmaker.ramblerenhancements.SELFTEST_CHECK_CONTEXT_SERVICES",
             SECTION_BANGLA = "bangla", SECTION_BANGLA_AI = "bangla_ai", SECTION_AI_ENGINE = "ai_engine", SECTION_PLAYGROUND = "playground",
             SECTION_WAVEFORM = "waveform", SECTION_VOICE_ORB = "voice_orb", SECTION_OFFLINE_VOICE = "offline_voice",
             SECTION_VOICE_TRANSLATE = "voice_translate",
@@ -228,7 +234,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         scroll.setFitsSystemWindows(true); scroll.setBackgroundColor(pal.background); scroll.setFillViewport(true); setContentView(rootScrollView = scroll);
         activeActivityRef = new WeakReference<>(this); registerInstallResultReceiver(this); handleUpdateInstallIntent(launch);
         if (launch != null && RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(launch.getAction())) launch.setAction(null);
-        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch); maybeRunOfflineSelfTest(launch);
+        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch); maybeRunOfflineSelfTest(launch); maybeRunLlmSelfTest(launch);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -250,6 +256,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         else finishOnStripManagerDismiss = false;
         maybeHandleMicPermissionIntent(intent);
         maybeRunOfflineSelfTest(intent);
+        maybeRunLlmSelfTest(intent);
     }
 
     @Override protected void onResume() {
@@ -1211,6 +1218,115 @@ public final class RamblerEnhancementsActivity extends Activity {
         } catch (Throwable ignored) {}
         if (outFile != null) RamblerIo.writeAtomicUtf8(outFile, result.toString());
         Log.i(TAG, "Offline self-test finished: ok=" + ok + " pack=" + packId + " error=" + errMsg);
+        return result;
+    }
+
+    private void maybeRunLlmSelfTest(Intent intent) {
+        if (intent == null) return;
+        if (!intent.hasExtra(EXTRA_SELFTEST_LLM_PACK) && !intent.hasExtra(EXTRA_SELFTEST_LLM_MODE)
+                && !intent.hasExtra(EXTRA_SELFTEST_LLM_TEXT) && !intent.hasExtra(EXTRA_SELFTEST_LLM_CONTEXT)
+                && !intent.hasExtra(EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES)) return;
+        String packId = intent.getStringExtra(EXTRA_SELFTEST_LLM_PACK), mode = intent.getStringExtra(EXTRA_SELFTEST_LLM_MODE),
+                text = intent.getStringExtra(EXTRA_SELFTEST_LLM_TEXT), ctxText = intent.getStringExtra(EXTRA_SELFTEST_LLM_CONTEXT);
+        Bundle extras = intent.getExtras();
+        Object rawTarget = extras != null ? extras.get(EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES) : null;
+        String targetPkg = (rawTarget instanceof String s) ? s.trim() : "";
+        intent.removeExtra(EXTRA_SELFTEST_LLM_PACK); intent.removeExtra(EXTRA_SELFTEST_LLM_MODE);
+        intent.removeExtra(EXTRA_SELFTEST_LLM_TEXT); intent.removeExtra(EXTRA_SELFTEST_LLM_CONTEXT);
+        intent.removeExtra(EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES);
+        Context appCtx = appContext();
+        Thread t = new Thread(() -> runLlmSelfTestSync(appCtx, packId, mode, text, ctxText, targetPkg), "rambler-llm-selftest");
+        t.setDaemon(true); t.start();
+    }
+
+    static JSONObject runLlmSelfTestSync(Context ctx, String packId, String mode, String text, String contextText, String targetPkg) {
+        Context appCtx = ctx == null ? null : (ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx);
+        String effPack = packId == null ? "" : packId.trim(), effMode = mode == null ? "" : mode.trim(),
+                effText = text == null ? "" : text, effCtx = contextText == null ? "" : contextText,
+                effPkg = targetPkg == null ? "" : targetPkg.trim();
+        boolean ok = false, usedLlm = false, hexLlmAvailable = false, hexLlmLoaded = false, notifGranted = false, a11yGranted = false;
+        String output = "", errMsg = "", notifContext = "", screenContext = "";
+        long t0 = SystemClock.uptimeMillis(), elapsedMs = 0L;
+        try {
+            if (appCtx == null) throw new IllegalStateException("Context is null.");
+            hexLlmAvailable = RamblerOfflineNativeLoader.hasHexLlmAsset(appCtx);
+            hexLlmLoaded = RamblerOfflineNativeLoader.isHexLlmLoaded();
+            notifGranted = RamblerBanglaNotificationListenerService.isSystemPermissionGranted(appCtx);
+            a11yGranted = RamblerBanglaContextAccessibilityService.isSystemPermissionGranted(appCtx);
+            if (!effPkg.isEmpty()) {
+                notifContext = RamblerBanglaNotificationListenerService.getRecentIncomingMessage(appCtx, effPkg);
+                screenContext = RamblerBanglaContextAccessibilityService.getVisibleAppContext(appCtx, effPkg);
+            }
+            if (!effPack.isEmpty() || !effMode.isEmpty() || !effText.isEmpty()) {
+                if (!effPack.isEmpty() && (effMode.isEmpty() || "raw".equalsIgnoreCase(effMode))) {
+                    RamblerDirectAsrModelManager.ModelPackDescriptor resolved = RamblerOfflineModelCatalog.resolveInstalledLlmPack(appCtx, effPack);
+                    String useId = resolved != null ? resolved.id : effPack;
+                    String prompt = !effCtx.isEmpty() ? ("Context: " + effCtx + "\n" + effText) : effText;
+                    String gen = RamblerOfflineVoiceBackendClient.generateLlm(appCtx, useId, "You are a concise Bangla writing assistant.", prompt, 128, 0.3f);
+                    output = gen == null ? "" : gen.trim();
+                    usedLlm = !output.isEmpty();
+                    ok = usedLlm;
+                    if (!ok) errMsg = "Empty LLM output.";
+                } else if ("reply".equalsIgnoreCase(effMode) || "smart_reply".equalsIgnoreCase(effMode)) {
+                    String incoming = !effCtx.isEmpty() ? effCtx : effText;
+                    CountDownLatch latch = new CountDownLatch(1);
+                    String[] outHolder = {""};
+                    RamblerBanglaSmartReplyEngine.generateRepliesWithOptionalLlm(appCtx, incoming, list -> {
+                        JSONArray arr = new JSONArray();
+                        if (list != null) for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : list) if (r != null && r.replyText != null) arr.put(r.replyText);
+                        outHolder[0] = arr.toString();
+                        latch.countDown();
+                    });
+                    boolean done = latch.await(60L, TimeUnit.SECONDS);
+                    output = outHolder[0];
+                    hexLlmLoaded = RamblerOfflineNativeLoader.isHexLlmLoaded();
+                    ok = done && !output.isEmpty();
+                    if (!done) errMsg = "Timed out waiting for smart reply result.";
+                } else {
+                    String rwMode = effMode.isEmpty() ? RamblerBanglaRewriteEngine.MODE_PROOFREAD : effMode;
+                    if (!effPack.isEmpty() && hexLlmAvailable) {
+                        RamblerDirectAsrModelManager.ModelPackDescriptor resolved = RamblerOfflineModelCatalog.resolveInstalledLlmPack(appCtx, effPack);
+                        if (resolved != null) {
+                            String sys = "Rewrite or draft in natural Bangla for mode '" + rwMode + "'. Return only the result.";
+                            String prompt = !effCtx.isEmpty() ? ("Context: " + effCtx + "\nInput: " + effText) : effText;
+                            try {
+                                String gen = RamblerOfflineVoiceBackendClient.generateLlm(appCtx, resolved.id, sys, prompt, 128, 0.3f);
+                                if (gen != null && !gen.trim().isEmpty()) { output = gen.trim(); usedLlm = true; ok = true; }
+                            } catch (Throwable llmErr) { errMsg = safeSelfTestError(llmErr); }
+                        }
+                    }
+                    if (!usedLlm) {
+                        CountDownLatch latch = new CountDownLatch(1);
+                        RamblerBanglaRewriteEngine.RewriteResult[] resHolder = new RamblerBanglaRewriteEngine.RewriteResult[1];
+                        RamblerBanglaRewriteEngine.rewriteWithOptionalLlm(appCtx, effText, effCtx, rwMode, r -> { resHolder[0] = r; latch.countDown(); });
+                        boolean done = latch.await(60L, TimeUnit.SECONDS);
+                        if (done && resHolder[0] != null) {
+                            output = resHolder[0].rewritten;
+                            usedLlm = resHolder[0].usedLlm;
+                            ok = true;
+                        } else if (errMsg.isEmpty()) errMsg = done ? "Null rewrite result." : "Timed out waiting for rewrite result.";
+                    }
+                }
+                hexLlmLoaded = RamblerOfflineNativeLoader.isHexLlmLoaded();
+            } else {
+                ok = true;
+            }
+        } catch (Throwable err) {
+            errMsg = errMsg.isEmpty() ? safeSelfTestError(err) : (errMsg + "; " + safeSelfTestError(err));
+            ok = false;
+        }
+        elapsedMs = Math.max(0L, SystemClock.uptimeMillis() - t0);
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", ok).put("usedLlm", usedLlm).put("output", output).put("elapsedMs", elapsedMs)
+                    .put("error", errMsg).put("hexLlmAvailable", hexLlmAvailable).put("hexLlmLoaded", hexLlmLoaded)
+                    .put("notifGranted", notifGranted).put("a11yGranted", a11yGranted)
+                    .put("notifContext", notifContext).put("screenContext", screenContext);
+        } catch (Throwable ignored) {}
+        if (appCtx != null && appCtx.getFilesDir() != null) {
+            RamblerIo.writeAtomicUtf8(new File(appCtx.getFilesDir(), "selftest_llm_result.json"), result.toString());
+        }
+        Log.i(TAG, "LLM self-test finished: ok=" + ok + " usedLlm=" + usedLlm + " error=" + errMsg);
         return result;
     }
 

@@ -17,6 +17,7 @@ import android.view.inputmethod.*;
 import android.widget.*;
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Theme-synced in-IME sheet for local on-device Bangla Rewrite/Summarize and Smart Replies. */
 public final class RamblerBanglaAiSheet {
@@ -24,13 +25,33 @@ public final class RamblerBanglaAiSheet {
     static final String TAG_REPLACE_BTN = "bangla_ai_replace_btn", TAG_ORIGINAL_TEXT = "bangla_ai_original_text",
             TAG_PREVIEW_TEXT = "bangla_ai_preview_text", TAG_REPLY_CONTEXT_INPUT = "bangla_ai_reply_context_input",
             TAG_REPLY_PASTE_BTN = "bangla_ai_reply_paste_btn", TAG_REPLY_CLEAR_BTN = "bangla_ai_reply_clear_btn",
-            TAG_REPLY_CHIPS_ROW = "bangla_ai_reply_chips_row", TAG_SETTINGS_BTN = "bangla_ai_settings_btn", TAG_DONE_BTN = "bangla_ai_done_btn";
+            TAG_REPLY_CHIPS_ROW = "bangla_ai_reply_chips_row", TAG_SETTINGS_BTN = "bangla_ai_settings_btn", TAG_DONE_BTN = "bangla_ai_done_btn",
+            TAG_CONTEXT_SOURCE_BADGE = "bangla_ai_context_source_badge", TAG_LLM_STATUS_TEXT = "bangla_ai_llm_status_text";
 
     private static final String[] REWRITE_MODES = {
             RamblerBanglaRewriteEngine.MODE_PROOFREAD, RamblerBanglaRewriteEngine.MODE_FORMAL,
-            RamblerBanglaRewriteEngine.MODE_CASUAL, RamblerBanglaRewriteEngine.MODE_SHORTER, RamblerBanglaRewriteEngine.MODE_SUMMARIZE
+            RamblerBanglaRewriteEngine.MODE_CASUAL, RamblerBanglaRewriteEngine.MODE_SHORTER,
+            RamblerBanglaRewriteEngine.MODE_SUMMARIZE, RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY
     };
     private static final int BEFORE_LOOKBACK_CHARS = 512, AFTER_LOOKBACK_CHARS = 128;
+
+    private static final class SheetAsyncState {
+        final int sheetGen; final View overlay; final TextView llmStatusTv;
+        boolean rewriteLlmPending, replyLlmPending;
+        SheetAsyncState(int sheetGen, View overlay, TextView llmStatusTv) {
+            this.sheetGen = sheetGen; this.overlay = overlay; this.llmStatusTv = llmStatusTv;
+        }
+        boolean isCurrent() { return sheetGen == SHEET_GEN.get() && isShowing() && activeOverlayRef.get() == overlay; }
+        void updateLlmStatus() {
+            if (llmStatusTv == null) return;
+            if (rewriteLlmPending || replyLlmPending) {
+                llmStatusTv.setText("Refining with On-Device LLM\u2026");
+                llmStatusTv.setVisibility(View.VISIBLE);
+            } else {
+                llmStatusTv.setVisibility(View.GONE);
+            }
+        }
+    }
 
     static final class TargetTextSnapshot {
         final String originalRaw, cleanText, leadingContextBefore; final boolean fromSelection, trailingSpace; final int deleteBefore, deleteAfter;
@@ -43,8 +64,10 @@ public final class RamblerBanglaAiSheet {
         boolean hasTargetText() { return !cleanText.isEmpty(); }
     }
 
+    private static final AtomicInteger SHEET_GEN = new AtomicInteger(0),
+            REWRITE_GEN = new AtomicInteger(0), REPLY_GEN = new AtomicInteger(0);
     private static WeakReference<View> activeOverlayRef = new WeakReference<>(null);
-    private static String activeMode = RamblerBanglaRewriteEngine.MODE_PROOFREAD, activeReplyContext = "";
+    private static String activeMode = RamblerBanglaRewriteEngine.MODE_PROOFREAD, activeReplyContext = "", activeReplyContextSource = "";
 
     private RamblerBanglaAiSheet() {}
 
@@ -53,6 +76,7 @@ public final class RamblerBanglaAiSheet {
         return v != null && v.getParent() != null && (isRobolectric() || Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || v.isAttachedToWindow());
     }
     public static void dismiss() {
+        SHEET_GEN.incrementAndGet();
         View v = activeOverlayRef.get(); activeOverlayRef = new WeakReference<>(null);
         if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
     }
@@ -79,7 +103,10 @@ public final class RamblerBanglaAiSheet {
             TargetTextSnapshot target = resolveTargetText(service);
             String preferred = RamblerBanglaAiSettings.readPreferredRewriteMode(service);
             activeMode = isValidMode(preferred) ? preferred : RamblerBanglaRewriteEngine.MODE_PROOFREAD;
-            activeReplyContext = resolveInitialReplyContext(service, liveInfo, target.leadingContextBefore);
+            RamblerBanglaSmartReplyEngine.ContextSource ctxSource =
+                    RamblerBanglaSmartReplyEngine.resolveBestIncomingContext(service, liveInfo, target.leadingContextBefore);
+            activeReplyContext = ctxSource.hasContext() ? ctxSource.text : "";
+            activeReplyContextSource = ctxSource.hasContext() ? ctxSource.source : "";
 
             Dialog d = service.getWindow();
             RamblerKeyboardThemeSampler.KeyboardPalette kbPal = RamblerKeyboardThemeSampler.sampleFromInputView(
@@ -97,9 +124,10 @@ public final class RamblerBanglaAiSheet {
                 if (card.getLayoutParams() instanceof FrameLayout.LayoutParams lp) { applySafeSheetMargins(service, decor, lp, wi); card.setLayoutParams(lp); }
                 return wi;
             });
-            renderCardContents(service, card, kbPal, liveInfo, target);
-            decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            int mySheetGen = SHEET_GEN.get();
             activeOverlayRef = new WeakReference<>(scrim);
+            decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            renderCardContents(service, scrim, mySheetGen, card, kbPal, liveInfo, target);
             decor.requestLayout();
             return true;
         } catch (Throwable err) { return false; }
@@ -187,12 +215,16 @@ public final class RamblerBanglaAiSheet {
         finally { ic.endBatchEdit(); }
     }
 
-    private static void renderCardContents(InputMethodService service, LinearLayout card, RamblerKeyboardThemeSampler.KeyboardPalette pal,
-            EditorInfo startInfo, TargetTextSnapshot target) {
+    private static void renderCardContents(InputMethodService service, View overlay, int sheetGen, LinearLayout card,
+            RamblerKeyboardThemeSampler.KeyboardPalette pal, EditorInfo startInfo, TargetTextSnapshot target) {
         card.removeAllViews(); Context ctx = service;
         LinearLayout header = RamblerUiFactory.rowCenter(ctx), titleCol = RamblerUiFactory.col(ctx);
         titleCol.addView(RamblerUiFactory.text(ctx, "On-Device Bangla AI", 15.5f, ensureMinContrast(pal.foreground, pal.surface), true));
         titleCol.addView(RamblerUiFactory.text(ctx, "100% local \u00B7 Offline rewrite & smart replies", 11.5f, pal.foregroundMuted, false));
+        TextView llmStatusTv = RamblerUiFactory.text(ctx, "", 11f, ensureMinContrast(pal.accent, pal.surface), true);
+        llmStatusTv.setTag(TAG_LLM_STATUS_TEXT); llmStatusTv.setVisibility(View.GONE);
+        titleCol.addView(llmStatusTv, RamblerUiFactory.matchWrap(ctx, 2, 0));
+        SheetAsyncState asyncState = new SheetAsyncState(sheetGen, overlay, llmStatusTv);
         header.addView(titleCol, RamblerUiFactory.weight1());
         TextView settingsBtn = taggedBtn(ctx, "\u2699", false, true, pal, TAG_SETTINGS_BTN, "Open On-Device Bangla AI settings");
         settingsBtn.setOnClickListener(v -> {
@@ -216,16 +248,33 @@ public final class RamblerBanglaAiSheet {
         previewCard.addView(originalTv, RamblerUiFactory.matchWrap(ctx, 0, 4)); previewCard.addView(previewTv, RamblerUiFactory.matchWrap(ctx, 0, 8)); previewCard.addView(replaceBtn, RamblerUiFactory.matchWrap());
 
         RamblerBanglaRewriteEngine.RewriteResult[] latest = {null};
-        renderRewriteState(ctx, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
+        renderRewriteState(ctx, asyncState, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
         modeScroll.addView(modeRow); body.addView(modeScroll, RamblerUiFactory.matchWrap(ctx, 0, 8)); body.addView(previewCard, RamblerUiFactory.matchWrap(ctx, 0, 12));
         replaceBtn.setOnClickListener(v -> {
             RamblerBanglaRewriteEngine.RewriteResult r = latest[0];
-            if (!target.hasTargetText() || r == null || r.rewritten == null || r.rewritten.isEmpty()) return;
+            if (r == null || r.rewritten == null || r.rewritten.isEmpty()) return;
+            if (!target.hasTargetText()) {
+                if (!RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(r.mode)) return;
+                EditorInfo live = service.getCurrentInputEditorInfo();
+                if (RamblerTextPipeline.isSensitiveOrIncognitoField(live) || !RamblerByokCleanupEngine.isSameEditorField(startInfo, live)) { dismiss(); return; }
+                InputConnection ic = service.getCurrentInputConnection();
+                if (ic != null && commitBatch(ic, 0, 0, r.rewritten)) dismiss();
+                return;
+            }
             String repl = (target.trailingSpace && !endsWithHSp(r.rewritten)) ? (r.rewritten + " ") : r.rewritten;
             if (replaceTargetText(service, target.deleteBefore, target.deleteAfter, repl, target.originalRaw, startInfo)) dismiss();
         });
 
-        body.addView(sectionLabel(ctx, "Smart Replies (1-tap insert)", pal));
+        LinearLayout replyHeaderRow = RamblerUiFactory.rowCenter(ctx);
+        replyHeaderRow.addView(sectionLabel(ctx, "Smart Replies (1-tap insert)", pal), RamblerUiFactory.weight1(ctx, 0, 6));
+        TextView sourceBadge = RamblerUiFactory.text(ctx, "", 10.5f, ensureMinContrast(pal.badgeFg, pal.badgeBg), true);
+        sourceBadge.setTag(TAG_CONTEXT_SOURCE_BADGE);
+        sourceBadge.setPadding(RamblerUiFactory.dp(ctx, 7), RamblerUiFactory.dp(ctx, 2), RamblerUiFactory.dp(ctx, 7), RamblerUiFactory.dp(ctx, 2));
+        sourceBadge.setBackground(RamblerUiFactory.roundedBg(ctx, pal.badgeBg, 999, 1, pal.border));
+        updateSourceBadge(sourceBadge, activeReplyContextSource);
+        replyHeaderRow.addView(sourceBadge, RamblerUiFactory.wrap());
+        body.addView(replyHeaderRow, RamblerUiFactory.matchWrap(ctx, 0, 2));
+
         LinearLayout replyRow = RamblerUiFactory.rowCenter(ctx);
         EditText replyInput = new EditText(ctx);
         replyInput.setTag(TAG_REPLY_CONTEXT_INPUT); replyInput.setHint("Incoming message context (optional)..."); replyInput.setSingleLine(true);
@@ -248,45 +297,97 @@ public final class RamblerBanglaAiSheet {
         LinearLayout repliesRow = RamblerUiFactory.rowCenter(ctx); repliesRow.setTag(TAG_REPLY_CHIPS_ROW); repliesScroll.addView(repliesRow);
         body.addView(repliesScroll, RamblerUiFactory.matchWrap(ctx, 0, 2));
 
-        Runnable populateReplies = () -> renderSmartReplyChips(service, repliesRow, activeReplyContext, startInfo, pal);
+        Runnable populateReplies = () -> renderSmartReplyChips(service, asyncState, repliesRow, activeReplyContext, startInfo, pal);
         RamblerUiFactory.onTextChanged(replyInput, t -> {
             activeReplyContext = t == null ? "" : t; boolean ne = !activeReplyContext.isEmpty();
-            clearBtn.setEnabled(ne); clearBtn.setAlpha(ne ? 1f : 0.45f); populateReplies.run();
+            if (!ne) activeReplyContextSource = "";
+            updateSourceBadge(sourceBadge, activeReplyContextSource);
+            clearBtn.setEnabled(ne); clearBtn.setAlpha(ne ? 1f : 0.45f);
+            populateReplies.run();
+            if (!target.hasTargetText() && RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(activeMode)) {
+                renderRewriteState(ctx, asyncState, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
+            }
         });
         pasteBtn.setOnClickListener(v -> {
             if (RamblerTextPipeline.isManualIncognitoActive() || RamblerTextPipeline.isSensitiveOrIncognitoField(service.getCurrentInputEditorInfo())) { dismiss(); return; }
-            String s = readSafeClipboardSnippet(service); if (!s.isEmpty()) { replyInput.setText(s); replyInput.setSelection(s.length()); }
+            String s = readSafeClipboardSnippet(service);
+            if (!s.isEmpty()) { activeReplyContextSource = "clipboard"; replyInput.setText(s); replyInput.setSelection(s.length()); }
         });
-        clearBtn.setOnClickListener(v -> replyInput.setText("")); populateReplies.run();
+        clearBtn.setOnClickListener(v -> { activeReplyContextSource = ""; replyInput.setText(""); });
+        populateReplies.run();
     }
 
-    private static void renderRewriteState(Context ctx, TargetTextSnapshot target, TextView origTv, TextView prevTv, TextView replBtn,
-            RamblerBanglaRewriteEngine.RewriteResult[] latest, LinearLayout modeRow, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
+    private static void renderRewriteState(Context ctx, SheetAsyncState asyncState, TargetTextSnapshot target, TextView origTv, TextView prevTv,
+            TextView replBtn, RamblerBanglaRewriteEngine.RewriteResult[] latest, LinearLayout modeRow, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
         modeRow.removeAllViews();
+        int myRewriteGen = REWRITE_GEN.incrementAndGet();
+        asyncState.rewriteLlmPending = false;
+        asyncState.updateLlmStatus();
         for (String id : REWRITE_MODES) {
             boolean sel = id.equals(activeMode);
             String label = RamblerBanglaRewriteEngine.MODE_FORMAL.equals(id) ? "Formal (\u0986\u09AA\u09A8\u09BF)"
                     : (RamblerBanglaRewriteEngine.MODE_CASUAL.equals(id) ? "Casual (\u09A4\u09C1\u09AE\u09BF)" : RamblerBanglaRewriteEngine.displayModeLabel(id));
             TextView chip = taggedBtn(ctx, label, sel, false, pal, "bangla_ai_mode_" + id, "Rewrite mode: " + label + (sel ? ", selected" : ""));
-            chip.setOnClickListener(v -> { activeMode = id; RamblerBanglaAiSettings.writePreferredRewriteMode(ctx, id); renderRewriteState(ctx, target, origTv, prevTv, replBtn, latest, modeRow, pal); });
+            chip.setOnClickListener(v -> { activeMode = id; RamblerBanglaAiSettings.writePreferredRewriteMode(ctx, id); renderRewriteState(ctx, asyncState, target, origTv, prevTv, replBtn, latest, modeRow, pal); });
             modeRow.addView(chip, RamblerUiFactory.wrap(ctx, 0, 6));
         }
-        if (!target.hasTargetText()) {
-            latest[0] = null; origTv.setText("Original: (empty)"); prevTv.setText("Select text or place the cursor in a sentence to rewrite or summarize.");
+        boolean isDraft = RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(activeMode);
+        String effectiveInput = isDraft && !target.hasTargetText() ? activeReplyContext : target.cleanText;
+        replBtn.setText(isDraft && !target.hasTargetText() ? "Insert" : "Replace");
+        if (effectiveInput == null || effectiveInput.trim().isEmpty()) {
+            latest[0] = null; origTv.setText("Original: (empty)");
+            prevTv.setText(isDraft
+                    ? "Add incoming message context below or select a message to draft a reply."
+                    : "Select text or place the cursor in a sentence to rewrite or summarize.");
             replBtn.setEnabled(false); replBtn.setAlpha(0.42f); return;
         }
-        RamblerBanglaRewriteEngine.RewriteResult res = RamblerBanglaRewriteEngine.rewrite(ctx, target.cleanText, activeMode);
-        latest[0] = res; origTv.setText("Original: " + target.cleanText);
+        RamblerBanglaRewriteEngine.RewriteResult res = RamblerBanglaRewriteEngine.rewrite(ctx, effectiveInput, activeMode);
+        latest[0] = res; origTv.setText((isDraft && !target.hasTargetText() ? "Context: " : "Original: ") + effectiveInput);
         if (res == null || res.rewritten == null || res.rewritten.isEmpty()) { prevTv.setText("Preview unavailable."); replBtn.setEnabled(false); replBtn.setAlpha(0.42f); }
         else {
             prevTv.setText(res.rewritten + (res.changed ? (" (" + res.elapsedMs + " ms)") : " (no changes needed)"));
-            boolean can = !res.rewritten.equals(target.cleanText) || res.changed; replBtn.setEnabled(can); replBtn.setAlpha(can ? 1f : 0.45f);
+            boolean can = (isDraft && !target.hasTargetText()) || !res.rewritten.equals(target.cleanText) || res.changed;
+            replBtn.setEnabled(can); replBtn.setAlpha(can ? 1f : 0.45f);
+        }
+        if (isNeuralLlmReady(ctx)) {
+            asyncState.rewriteLlmPending = true;
+            asyncState.updateLlmStatus();
+            String draftCtx = isDraft ? activeReplyContext : "";
+            RamblerBanglaRewriteEngine.rewriteWithOptionalLlm(ctx, target.cleanText, draftCtx, activeMode, llmRes -> {
+                if (!asyncState.isCurrent() || myRewriteGen != REWRITE_GEN.get()) return;
+                asyncState.rewriteLlmPending = false;
+                asyncState.updateLlmStatus();
+                if (llmRes != null && llmRes.usedLlm && llmRes.rewritten != null && !llmRes.rewritten.isEmpty()) {
+                    latest[0] = llmRes;
+                    prevTv.setText(llmRes.rewritten + " (LLM \u00B7 " + llmRes.elapsedMs + " ms)");
+                    boolean can = (isDraft && !target.hasTargetText()) || !llmRes.rewritten.equals(target.cleanText) || llmRes.changed;
+                    replBtn.setEnabled(can); replBtn.setAlpha(can ? 1f : 0.45f);
+                }
+            });
         }
     }
 
-    private static void renderSmartReplyChips(InputMethodService service, LinearLayout row, String ctxText, EditorInfo startInfo, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
+    private static void renderSmartReplyChips(InputMethodService service, SheetAsyncState asyncState, LinearLayout row,
+            String ctxText, EditorInfo startInfo, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
+        int myReplyGen = REPLY_GEN.incrementAndGet();
+        asyncState.replyLlmPending = false;
+        asyncState.updateLlmStatus();
+        populateReplyChipViews(service, row, RamblerBanglaSmartReplyEngine.generateReplies(service, ctxText), startInfo, pal);
+        if (ctxText != null && !ctxText.trim().isEmpty() && isNeuralLlmReady(service)) {
+            asyncState.replyLlmPending = true;
+            asyncState.updateLlmStatus();
+            RamblerBanglaSmartReplyEngine.generateRepliesWithOptionalLlm(service, ctxText, list -> {
+                if (!asyncState.isCurrent() || myReplyGen != REPLY_GEN.get()) return;
+                asyncState.replyLlmPending = false;
+                asyncState.updateLlmStatus();
+                if (list != null && !list.isEmpty()) populateReplyChipViews(service, row, list, startInfo, pal);
+            });
+        }
+    }
+
+    private static void populateReplyChipViews(InputMethodService service, LinearLayout row,
+            List<RamblerBanglaSmartReplyEngine.ReplySuggestion> list, EditorInfo startInfo, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
         row.removeAllViews();
-        List<RamblerBanglaSmartReplyEngine.ReplySuggestion> list = RamblerBanglaSmartReplyEngine.generateReplies(service, ctxText);
         if (list == null || list.isEmpty()) { row.addView(RamblerUiFactory.text(service, "No reply suggestions for this context.", 11.5f, pal.foregroundMuted, false)); return; }
         int cnt = 0;
         for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : list) {
@@ -305,11 +406,27 @@ public final class RamblerBanglaAiSheet {
         }
     }
 
-    private static String resolveInitialReplyContext(Context ctx, EditorInfo liveInfo, String before) {
-        if (RamblerTextPipeline.isSensitiveOrIncognitoField(liveInfo)) return "";
-        String q = RamblerBanglaSmartReplyEngine.extractSafeQuotedContext(before);
-        if (q != null && !q.trim().isEmpty()) return q.trim();
-        return RamblerBanglaAiSettings.readClipboardReplyContextEnabled(ctx) ? readSafeClipboardSnippet(ctx) : "";
+    private static boolean isNeuralLlmReady(Context ctx) {
+        if (ctx == null || !RamblerBanglaAiSettings.readNeuralLlmEnabled(ctx)) return false;
+        return RamblerOfflineModelCatalog.resolveInstalledLlmPack(ctx, RamblerBanglaAiSettings.readPreferredLlmPackId(ctx)) != null;
+    }
+
+    private static void updateSourceBadge(TextView badge, String source) {
+        if (badge == null) return;
+        String label = sourceBadgeLabel(source);
+        if (label.isEmpty()) { badge.setVisibility(View.GONE); badge.setText(""); }
+        else { badge.setText(label); badge.setContentDescription("Reply context source: " + label); badge.setVisibility(View.VISIBLE); }
+    }
+
+    static String sourceBadgeLabel(String source) {
+        if (source == null) return "";
+        return switch (source.trim().toLowerCase(java.util.Locale.US)) {
+            case "quote" -> "Quote";
+            case "screen" -> "Screen";
+            case "notification" -> "Notification";
+            case "clipboard" -> "Clipboard";
+            default -> "";
+        };
     }
 
     static String readSafeClipboardSnippet(Context ctx) { return RamblerBanglaContextSuggester.readSafeClipboardSnippetCached(ctx); }

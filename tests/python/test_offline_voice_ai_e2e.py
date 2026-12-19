@@ -102,10 +102,56 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         scan_bad = self.e2e.scan_offline_logcat_errors(lc_bad, pkg)
         self.assertEqual(len(scan_bad["art_errors"]), 1)
 
+    def test_verify_bangla_llm_args_and_helpers(self):
+        defaults = self.e2e.parse_args([])
+        self.assertFalse(defaults.verify_bangla_llm)
+        self.assertEqual(defaults.apk_path, "")
+        parsed = self.e2e.parse_args(["--verify-bangla-llm", "--apk-path", "/tmp/test.apk"])
+        self.assertTrue(parsed.verify_bangla_llm)
+        self.assertEqual(parsed.apk_path, "/tmp/test.apk")
+
+        self.assertTrue(self.e2e.has_bangla_unicode("আজকে কেমন আছেন?"))
+        self.assertFalse(self.e2e.has_bangla_unicode("Hello world 123"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("Your OTP is 482910"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("আপনার ওটিপি কোড ১২৩৪৫৬"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("482910"))
+        self.assertFalse(self.e2e.is_otp_or_sensitive_text("আজকে কখন মিটিং হবে?"))
+
+        ok_llm = {
+            "ok": True,
+            "usedLlm": True,
+            "output": "আপনি কেমন আছেন? আগামীকাল অনুগ্রহ করে আসবেন।",
+            "ping": {"hexLlmAvailable": True, "process": ":offline_voice"},
+        }
+        self.assertIn("আপনি", self.e2e.validate_llm_selftest_result("formal", ok_llm))
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_llm", {**ok_llm, "usedLlm": False})
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_bn", {**ok_llm, "output": "How are you?"})
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_hex", {**ok_llm, "ping": {"hexLlmAvailable": False}})
+
+        self.e2e.validate_context_services_result(
+            {"ok": True, "recentNotification": "আজকে কখন মিটিং হবে?", "a11yGranted": True},
+            expect_a11y_granted=True,
+            expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            reject_otp_token="482910",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result(
+                {"ok": True, "recentNotification": "Your OTP is 482910"},
+                reject_otp_token="482910",
+            )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result({"ok": True, "a11yGranted": False}, expect_a11y_granted=True)
+
+        lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"
+        self.assertEqual(len(self.e2e.scan_offline_logcat_errors(lc_llm, "com.aidev2024.ramblerbangla.dev")["art_errors"]), 1)
+
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")
-        for tok in ("release_tag:", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
+        for tok in ("release_tag:", "verify_bangla_llm:", "--verify-bangla-llm", "libhexllm.so.gz", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
             self.assertIn(tok, wf)
         for target in re.findall(r"uses:\s*([^\s#]+)", wf):
             self.assertRegex(target, r"@[0-9a-f]{40}$")

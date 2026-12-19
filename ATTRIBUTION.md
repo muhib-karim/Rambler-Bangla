@@ -60,6 +60,13 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
 - **ONNX Runtime** (`microsoft/onnxruntime` **MIT License**) —
   C-API runtime (`libonnxruntime.so` v1.28.2 / `ORT_API_VERSION = 26`) powering `sherpa-onnx`, Shobdo Ear,
   Shobdo Sense, and offline INT8 NMT models via our custom C11 JNI shim (`librambler_shobdo_ort.so`).
+- **llama.cpp** (`ggml-org/llama.cpp`, `b13510`, **MIT License**) —
+  https://github.com/ggml-org/llama.cpp — on-device LLM inference runtime (`libhexllm.so`) bundled as a
+  16 KiB-aligned `.so.gz` payload for optional local Bangla rewrite/summarize/smart-reply inference inside
+  `:offline_voice`. Full MIT notice in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- **Qwen2.5-Instruct GGUF** (`Qwen/Qwen2.5-0.5B-Instruct-GGUF`, `Qwen/Qwen2.5-1.5B-Instruct-GGUF` —
+  **Apache License 2.0**) — optional user-downloaded quantized GGUF model packs verified by SHA-256 checksum
+  (not bundled in this repository or APK).
 - **Itadaki `jbzip2`** (`org.itadaki:bzip2:0.9.1` **MIT License**) —
   pure-Java BZip2 decompressor for streaming `.tar.bz2` sherpa-onnx model pack installation.
 - **NVIDIA Parakeet, Alibaba SenseVoice & OpenAI Whisper** (`CC-BY-4.0` / `Apache-2.0` / `MIT`) —

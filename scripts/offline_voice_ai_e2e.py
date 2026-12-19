@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cloud Android 15 KVM E2E verification for Offline Voice v2, real-audio ASR/NMT & Bangla AI (#191)."""
-import argparse, json, os, pathlib, re, shlex, sys, time
+import argparse, json, os, pathlib, re, shlex, sys, time, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adb_e2e_common as common  # noqa: E402
@@ -22,6 +22,32 @@ ADVANCED_SECTION_TITLE = "Advanced options"
 PRIMARY_PACK_TITLE = "Zipformer Bangla"
 SELFTEST_OUT_NAME = "offline-selftest-result.json"
 SELFTEST_PREFIX = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_"
+LLM_SELFTEST_OUT_NAME = "selftest_llm_result.json"
+EXTRA_SELFTEST_LLM_PACK = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_PACK"
+EXTRA_SELFTEST_LLM_MODE = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_MODE"
+EXTRA_SELFTEST_LLM_TEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_TEXT"
+EXTRA_SELFTEST_LLM_CONTEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_CONTEXT"
+EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES = "dev.abotmaker.ramblerenhancements.SELFTEST_CHECK_CONTEXT_SERVICES"
+LLM_PACK_QWEN25_05B_ID = "bangla-llm-qwen25-0.5b-q4km"
+LLM_PACK_QWEN25_15B_ID = "bangla-llm-qwen25-1.5b-q4km"
+LLM_PACK_05B_LABEL = "Qwen2.5 0.5B"
+LLM_PACK_15B_LABEL = "Qwen2.5 1.5B"
+NLS_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService"
+A11Y_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService"
+HEX_LLM_ASSET_NAME = "libhexllm.so.gz"
+BANGLA_CHAR_RE = re.compile(r"[\u0980-\u09FF]")
+OTP_SENSITIVE_RE = re.compile(
+    r"(?:\b(?:otp|one[-\s]?time|verification|verify|passcode|password|passwd|pin|cvv|cvc|2fa|mfa)\b|"
+    r"ওটিপি|ভেরিফিকেশন|পাসওয়ার্ড).{0,24}[0-9\u09E6-\u09EF]{4,8}|^\s*[0-9\u09E6-\u09EF]{4,8}\s*$",
+    re.I,
+)
+LLM_SELFTEST_SPECS = (
+    ("formal", "তুমি কেমন আছো? কালকে একটু আসো।", ""),
+    ("summarize", "আজকে আমাদের অফিসে নতুন প্রজেক্ট নিয়ে দীর্ঘ আলোচনা হয়েছে। সবাই সময়মতো কাজ শেষ করার সিদ্ধান্ত নিয়েছে। আগামী সপ্তাহে চূড়ান্ত উপস্থাপনা হবে।", ""),
+    ("draft_reply", "", "আজকে কখন মিটিং হবে?"),
+)
+TEST_BN_NOTIF_TEXT = "আজকে কখন মিটিং হবে?"
+TEST_OTP_NOTIF_TEXT = "Your OTP is 482910"
 ENGINE_SPECS = (
     # (label, pack_title, is_nmt, engine_id, lang, wav_name, accuracy_mode, translate_src, translate_dst, timeout_s)
     ("zipformer_bn", PRIMARY_PACK_TITLE, False, "zipformer_bn", "bn", "bn_test.wav", "bn", None, None, 180.0),
@@ -48,7 +74,7 @@ HEX_MENU_RE = re.compile(r"^Hex menu$", re.I)
 HEX_MENU_DONE_RE = re.compile(r"^Done$", re.I)
 SPACEBAR_DESC_RE = re.compile(r"^(space|space\s*bar|spacebar)$", re.I)
 SPACEBAR_RES_RE = re.compile(r"(key_pos_space|space_bar)", re.I)
-OFFLINE_NATIVE_LIB_RE = re.compile(r"(libonnxruntime|libsherpa|libhexspeech|rambler_shobdo|offline_voice)", re.I)
+OFFLINE_NATIVE_LIB_RE = re.compile(r"(libonnxruntime|libsherpa|libhexspeech|libhexllm|rambler_shobdo|offline_voice)", re.I)
 UNSATISFIED_LINK_RE = re.compile(r"\bUnsatisfiedLinkError\b")
 BENIGN_STOCK_UNSATISFIED_RE = re.compile(r"NativeLibHelper\b.*\b(?:lib)?dictation_jni(?:\.so)?\b", re.I)
 NATIVE_CRASH_RE = re.compile(r"\b(SIGSEGV|SIGILL|SIGABRT|Fatal signal)\b")
@@ -183,6 +209,76 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
             raise AssertionError(f"[{label}] Offline NMT did not produce ASCII English output: {translated_s!r}")
 
 
+def has_bangla_unicode(text: str, min_chars: int = 2) -> bool:
+    return len(BANGLA_CHAR_RE.findall(str(text or ""))) >= min_chars
+
+
+def is_otp_or_sensitive_text(text: str) -> bool:
+    return bool(OTP_SENSITIVE_RE.search(str(text or "").strip()))
+
+
+def validate_llm_selftest_result(label: str, data: dict) -> str:
+    if not isinstance(data, dict):
+        raise ValueError(f"[{label}] LLM selftest payload is not a JSON object: {type(data).__name__}")
+    ping = data.get("ping") if isinstance(data.get("ping"), dict) else {}
+    if ping.get("hexLlmAvailable") is not True:
+        raise AssertionError(f"[{label}] ping.hexLlmAvailable must be true, got {ping!r}")
+    if ping.get("process") not in (None, "", ":offline_voice"):
+        raise AssertionError(f"[{label}] expected ':offline_voice' process, got {ping.get('process')!r}")
+    if data.get("ok") is not True or data.get("error"):
+        raise AssertionError(f"[{label}] LLM selftest failed: ok={data.get('ok')!r} error={data.get('error')!r}")
+    if data.get("usedLlm") is not True:
+        raise AssertionError(f"[{label}] expected usedLlm=true, got {data.get('usedLlm')!r}")
+    output = str(
+        data.get("output") or data.get("rewritten") or data.get("text") or data.get("result") or ""
+    ).strip()
+    if not has_bangla_unicode(output, min_chars=2):
+        raise AssertionError(f"[{label}] LLM output lacks genuine Bengali Unicode text: {output!r}")
+    return output
+
+
+def validate_context_services_result(
+    data: dict,
+    *,
+    expect_a11y_granted: bool = False,
+    expect_bn_snippet: str = "",
+    reject_otp_token: str = "482910",
+) -> None:
+    if not isinstance(data, dict):
+        raise ValueError(f"context services payload is not a JSON object: {type(data).__name__}")
+    if data.get("ok") is False or data.get("error"):
+        raise AssertionError(f"context services check failed: ok={data.get('ok')!r} error={data.get('error')!r}")
+    captured = str(
+        data.get("recentNotification") or data.get("notificationContext") or data.get("capturedNotification") or ""
+    ).strip()
+    if expect_bn_snippet:
+        if not has_bangla_unicode(captured, min_chars=2) or expect_bn_snippet not in captured:
+            raise AssertionError(f"Expected Bangla notification {expect_bn_snippet!r} to be captured, got {captured!r}")
+    if reject_otp_token and (reject_otp_token in captured or is_otp_or_sensitive_text(captured)):
+        raise AssertionError(f"Sensitive/OTP notification leaked into captured context: {captured!r}")
+    if expect_a11y_granted and data.get("a11yGranted") is not True:
+        raise AssertionError(f"Expected a11yGranted=true, got {data!r}")
+
+
+def apk_contains_asset(apk_path: str, asset_suffix: str = HEX_LLM_ASSET_NAME) -> bool:
+    if not apk_path or not os.path.isfile(apk_path):
+        return False
+    with zipfile.ZipFile(apk_path) as zf:
+        return any(name.endswith(asset_suffix) for name in zf.namelist())
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
+    ap.add_argument("--out-dir", default="offline-voice-ai-artifacts")
+    ap.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
+    ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav, bn_test.wav, and es_test.wav")
+    ap.add_argument("--verify-all-engines", action="store_true", help="Download and run real-audio selftest across all offline ASR/NMT engines")
+    ap.add_argument("--verify-bangla-llm", action="store_true", help="Verify optional Bangla LLM (llama.cpp + Qwen2.5 0.5B GGUF) and NLS/A11y context services")
+    ap.add_argument("--apk-path", default="", help="Optional local APK path for static asset checks (e.g. libhexllm.so.gz)")
+    ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
+    return ap.parse_args(argv)
+
+
 def scan_offline_logcat_errors(logcat_text: str, pkg: str = PKG) -> dict:
     scan = common.scan_logcat_errors(logcat_text, pkg)
     lines = (logcat_text or "").splitlines()
@@ -229,11 +325,15 @@ class OfflineVoiceAiDriver:
         *,
         audio_dir: str = "",
         verify_all_engines: bool = False,
+        verify_bangla_llm: bool = False,
+        apk_path: str = "",
         coexist_main_apk: str = "",
     ) -> None:
         self.out_dir, self.pkg, self.step = os.path.abspath(out_dir), pkg, 0
         self.audio_dir = os.path.abspath(audio_dir) if audio_dir else ""
         self.verify_all_engines = verify_all_engines
+        self.verify_bangla_llm = verify_bangla_llm
+        self.apk_path = os.path.abspath(apk_path) if apk_path else ""
         self.coexist_main_apk = os.path.abspath(coexist_main_apk) if coexist_main_apk else ""
         self._installed_non_shobdo: list[tuple[str, bool]] = []
         self.screens_dir = os.path.join(self.out_dir, "screenshots")
@@ -733,6 +833,170 @@ class OfflineVoiceAiDriver:
                 self.tap_node(confirm, wait=0.9)
         self.results["checks"]["bangla_ai_default_off_and_inspector_ok"] = True
 
+    def _poll_json_file(self, out_path: str, timeout_s: float, label: str) -> dict:
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            rc, out, _ = common.sh_raw(f"adb shell test -s {shlex.quote(out_path)} && adb shell cat {shlex.quote(out_path)}", timeout=20)
+            raw = out.strip()
+            if rc == 0 and raw.startswith("{"):
+                try:
+                    return json.loads(raw)
+                except json.JSONDecodeError:
+                    pass
+            time.sleep(2.0)
+        self.fail(f"[{label}] result not written to {out_path} within {int(timeout_s)}s")
+        raise RuntimeError("unreachable")
+
+    def _verify_hex_llm_asset_present(self) -> None:
+        if self.apk_path:
+            if not apk_contains_asset(self.apk_path, HEX_LLM_ASSET_NAME):
+                self.fail(f"{HEX_LLM_ASSET_NAME} missing from APK {self.apk_path}")
+        else:
+            pm_line = self.adb(f"shell pm path {self.pkg}").strip()
+            remote_apk = pm_line.splitlines()[0].removeprefix("package:").strip() if pm_line else ""
+            if not remote_apk:
+                self.fail(f"Could not locate installed APK path for {self.pkg}")
+            listing = self.adb(f"shell unzip -l {shlex.quote(remote_apk)}")
+            if HEX_LLM_ASSET_NAME not in listing:
+                self.fail(f"{HEX_LLM_ASSET_NAME} missing from installed APK {remote_apk}")
+        self.results["checks"]["hex_llm_asset_present"] = True
+
+    def _run_llm_selftest(self, mode: str, text: str, context: str, timeout_s: float = 240.0) -> dict:
+        out_path = f"/data/data/{self.pkg}/files/{LLM_SELFTEST_OUT_NAME}"
+        self.adb(f"shell rm -f {shlex.quote(out_path)}")
+        cmd = (
+            f"shell am start -W -n {self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
+            f" --es {EXTRA_SELFTEST_LLM_PACK} {shlex.quote(LLM_PACK_QWEN25_05B_ID)}"
+            f" --es {EXTRA_SELFTEST_LLM_MODE} {shlex.quote(mode)}"
+            f" --es {EXTRA_SELFTEST_LLM_TEXT} {shlex.quote(text)}"
+            f" --es {EXTRA_SELFTEST_LLM_CONTEXT} {shlex.quote(context)}"
+        )
+        self.log(f"Launching Bangla LLM selftest (mode={mode}, pack={LLM_PACK_QWEN25_05B_ID})...")
+        self.adb(cmd, timeout=60)
+        parsed = self._poll_json_file(out_path, timeout_s, f"llm_{mode}")
+        self.results["checks"].setdefault("bangla_llm_selftests", {})[mode] = parsed
+        output = validate_llm_selftest_result(f"llm_{mode}", parsed)
+        self.log(f"Bangla LLM selftest '{mode}' PASSED: {output[:80]!r}")
+        return parsed
+
+    def _run_context_services_selftest(self, label: str, target_pkg: str = "com.android.shell", timeout_s: float = 45.0) -> dict:
+        out_path = f"/data/data/{self.pkg}/files/{LLM_SELFTEST_OUT_NAME}"
+        self.adb(f"shell rm -f {shlex.quote(out_path)}")
+        cmd = (
+            f"shell am start -W -n {self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
+            f" --es {EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES} {shlex.quote(target_pkg)}"
+        )
+        self.log(f"Checking context services ({label}, pkg={target_pkg})...")
+        self.adb(cmd, timeout=45)
+        return self._poll_json_file(out_path, timeout_s, label)
+
+    def _expand_bangla_ai_section_if_collapsed(self, header_regex: str, label: str) -> None:
+        row, _ = self.scroll_find(header_regex, f"expand-{label}", max_scrolls=10, pkg=self.pkg)
+        if row and re.search(r"Tap to configure|Optional Qwen2\.5|Show\b", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
+            self.tap_node(row, wait=0.9)
+
+    def _download_llm_pack_05b(self, timeout_s: float = 420.0) -> None:
+        self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-dl-open", wait=1.6)
+        self._expand_bangla_ai_section_if_collapsed(r"^Configure optional Bangla LLM$", "llm-dl")
+        row, nodes = self.scroll_find(re.escape(LLM_PACK_05B_LABEL), "bangla-ai-find-qwen-05b", max_scrolls=10, pkg=self.pkg)
+        if not row:
+            self.fail(f"Download card for '{LLM_PACK_05B_LABEL}' missing in On-Device Bangla AI")
+        if re.search(r"installed|manage|delete", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
+            self.log(f"LLM pack already installed: {LLM_PACK_05B_LABEL}")
+            return
+        self.log(f"Downloading optional LLM pack: {LLM_PACK_05B_LABEL} ({LLM_PACK_QWEN25_05B_ID})...")
+        self.tap_node(row, wait=2.0)
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            cur = self.snap("bangla-ai-llm-dl-poll")[1]
+            if common.find_node(cur, re.escape(LLM_PACK_05B_LABEL) + r".*(?:installed|delete)", ("text", "desc"), pkg=self.pkg):
+                self.snap("bangla-ai-llm-installed")
+                return
+            if (err := common.find_node(cur, r"Download failed", ("text", "desc"), pkg=self.pkg)):
+                self.fail(f"LLM download failed: {err.get('text') or err.get('desc')}")
+            time.sleep(5.0)
+        self.fail(f"LLM pack '{LLM_PACK_05B_LABEL}' did not finish downloading within {int(timeout_s)}s")
+
+    def _set_bangla_ai_toggle(self, row_regex: str, label: str, target_state: bool) -> None:
+        self.open_hub_section(r"^On-Device Bangla AI$", f"bangla-ai-open-{label}", wait=1.4)
+        self._expand_bangla_ai_section_if_collapsed(r"^Configure automatic incoming context$", f"ctx-{label}")
+        row, nodes = self.scroll_find(row_regex, f"find-{label}", max_scrolls=10, pkg=self.pkg)
+        if not row:
+            self.fail(f"Toggle row matching {row_regex!r} missing in On-Device Bangla AI")
+        sw_list = [n for n in nodes if n.get("pkg") == self.pkg and (n.get("cls") or "").endswith("Switch")
+                   and abs(int(n.get("cy") or 0) - int(row.get("cy") or 0)) <= max(140, int(row.get("h") or 0) * 2)]
+        sw = min(sw_list, key=lambda n: abs(int(n.get("cy") or 0) - int(row.get("cy") or 0))) if sw_list else None
+        cur_state = bool(sw.get("checked")) if sw else bool(row.get("checked"))
+        if cur_state != target_state:
+            self.tap_node(row, wait=1.0)
+            self.snap(f"bangla-ai-toggle-{label}-{'on' if target_state else 'off'}")
+
+    def verify_bangla_llm_and_context_services(self) -> None:
+        if not self.verify_bangla_llm:
+            return
+        self._verify_hex_llm_asset_present()
+        _, top_nodes = self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-top", wait=1.6)
+        self._expand_bangla_ai_section_if_collapsed(r"^Configure optional Bangla LLM$", "llm-ui")
+        self._expand_bangla_ai_section_if_collapsed(r"^Configure automatic incoming context$", "ctx-ui")
+        _, top_nodes = self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-expanded", wait=1.0)
+        texts: list[str] = []
+        checked_switches: list[dict] = []
+        for idx in range(12):
+            cur = top_nodes if idx == 0 else self.snap(f"bangla-ai-llm-scroll-{idx}")[1]
+            checked_switches.extend(n for n in cur if n["pkg"] == self.pkg and n["cls"].endswith("Switch") and n.get("checked"))
+            texts.extend(t for n in cur if n["pkg"] == self.pkg and (t := (n["text"] or n["desc"] or "").strip()))
+            if idx >= 4 and LLM_PACK_15B_LABEL in "\n".join(texts) and re.search(r"restricted\s+settings", "\n".join(texts), re.I):
+                break
+            self.swipe(self.screen_w // 2, int(self.screen_h * 0.78), self.screen_w // 2, int(self.screen_h * 0.30))
+        if checked_switches:
+            self.fail(f"Expected all Bangla AI/LLM toggles OFF by default, found {len(checked_switches)} checked")
+        joined = "\n".join(texts)
+        for req, msg in (
+            (LLM_PACK_05B_LABEL, f"Missing download card for {LLM_PACK_05B_LABEL}"),
+            (LLM_PACK_15B_LABEL, f"Missing download card for {LLM_PACK_15B_LABEL}"),
+        ):
+            if req not in joined:
+                self.fail(msg)
+        if not re.search(r"restricted\s+settings", joined, re.I):
+            self.fail("Missing Restricted Settings tip in On-Device Bangla AI")
+        if not re.search(r"bank(?:ing)?|bkash|nagad|financial", joined, re.I):
+            self.fail("Missing banking/sensitive-app warning in On-Device Bangla AI")
+        self.results["checks"]["bangla_llm_ui_verified"] = True
+
+        self._download_llm_pack_05b()
+        for mode, text, context in LLM_SELFTEST_SPECS:
+            self._run_llm_selftest(mode, text, context)
+        self.results["checks"]["bangla_llm_selftests_passed"] = True
+
+        nls_comp = f"{self.pkg}/{NLS_COMPONENT_SUFFIX}"
+        self.adb(f"shell cmd notification allow_listener {shlex.quote(nls_comp)}")
+        self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context", True)
+        self.adb(f"shell cmd notification post -t {shlex.quote('Bangla Chat')} rambler_e2e_bn {shlex.quote(TEST_BN_NOTIF_TEXT)}")
+        time.sleep(2.0)
+        bn_ctx = self._run_context_services_selftest("ctx_notif_bangla")
+        self.results["checks"]["ctx_notif_bangla"] = bn_ctx
+        validate_context_services_result(bn_ctx, expect_bn_snippet=TEST_BN_NOTIF_TEXT)
+        self.adb(f"shell cmd notification post -t {shlex.quote('Bank Alert')} rambler_e2e_otp {shlex.quote(TEST_OTP_NOTIF_TEXT)}")
+        time.sleep(2.0)
+        otp_ctx = self._run_context_services_selftest("ctx_notif_otp")
+        self.results["checks"]["ctx_notif_otp"] = otp_ctx
+        validate_context_services_result(otp_ctx, expect_bn_snippet=TEST_BN_NOTIF_TEXT, reject_otp_token="482910")
+        self.results["checks"]["bangla_nls_context_verified"] = True
+
+        a11y_comp = f"{self.pkg}/{A11Y_COMPONENT_SUFFIX}"
+        self.adb(f"shell settings put secure enabled_accessibility_services {shlex.quote(a11y_comp)}")
+        self.adb("shell settings put secure accessibility_enabled 1")
+        self._set_bangla_ai_toggle(r"Read visible chat text", "screen-context", True)
+        time.sleep(2.0)
+        a11y_ctx = self._run_context_services_selftest("ctx_a11y")
+        self.results["checks"]["ctx_a11y"] = a11y_ctx
+        validate_context_services_result(a11y_ctx, expect_a11y_granted=True)
+        self.results["checks"]["bangla_a11y_context_verified"] = True
+
+        # Restore opt-in toggles OFF so subsequent default-OFF checks stay clean.
+        self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context-restore", False)
+        self._set_bangla_ai_toggle(r"Read visible chat text", "screen-context-restore", False)
+
     def verify_coexistence_with_main_app(self) -> None:
         if not self.coexist_main_apk:
             return
@@ -783,6 +1047,7 @@ class OfflineVoiceAiDriver:
             self.verify_offline_studio_and_download_primary()
             self.verify_all_real_audio_engines()
             self.verify_offline_normal_and_floating_ui()
+            self.verify_bangla_llm_and_context_services()
             self.verify_bangla_ai_section()
             self.select_voice_mode(r"^Rambler(?:\+)?$", "rambler-plus")
             rp_png, rp_nodes, rp_mic = self.inflate_normal_keyboard("ime-rambler-plus-mic-icon")
@@ -825,18 +1090,14 @@ class OfflineVoiceAiDriver:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
-    ap.add_argument("--out-dir", default="offline-voice-ai-artifacts")
-    ap.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
-    ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav, bn_test.wav, and es_test.wav")
-    ap.add_argument("--verify-all-engines", action="store_true", help="Download and run real-audio selftest across all offline ASR/NMT engines")
-    ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
-    args = ap.parse_args()
+    args = parse_args()
     return OfflineVoiceAiDriver(
         args.out_dir,
         pkg=args.package,
         audio_dir=args.audio_dir,
         verify_all_engines=args.verify_all_engines,
+        verify_bangla_llm=args.verify_bangla_llm,
+        apk_path=args.apk_path,
         coexist_main_apk=args.coexist_main_apk,
     ).run()
 

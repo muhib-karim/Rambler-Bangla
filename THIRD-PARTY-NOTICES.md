@@ -278,8 +278,46 @@ limitations under the License.
 > distribution. Additional Apache-2.0 / MIT runtime components and inspirations incorporated in
 > `Offline Voice Studio` include `muhib-karim/humming-keyboard` (Apache-2.0), `muhib-karim/shobdo`
 > (Apache-2.0), `k2-fsa/sherpa-onnx` (`v1.13.8`, Apache-2.0), `microsoft/onnxruntime` (`v1.28.2`
-> C/C++ runtime + `rambler_ort_abi.h` ABI v26 subset, MIT), `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT),
-> user-downloaded speech model packs (`snakers4/silero-vad` MIT; NVIDIA Parakeet TDT CC-BY-4.0;
-> FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT), and INT8 ONNX offline translation packs
-> exported from Helsinki-NLP OPUS-MT (`opus-mt-bn-en`, `opus-mt-mul-en`, `opus-mt-en-mul`) and
-> `shhossain/opus-mt-en-to-bn` (Apache-2.0); ZERO code is copied from non-GPL-compatible sources.
+> C/C++ runtime + `rambler_ort_abi.h` ABI v26 subset, MIT), `ggml-org/llama.cpp` (`b13510`, MIT),
+> `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), user-downloaded speech model packs (`snakers4/silero-vad` MIT;
+> NVIDIA Parakeet TDT CC-BY-4.0; FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT), INT8 ONNX
+> offline translation packs exported from Helsinki-NLP OPUS-MT (`opus-mt-bn-en`, `opus-mt-mul-en`,
+> `opus-mt-en-mul`) and `shhossain/opus-mt-en-to-bn` (Apache-2.0), and optional user-downloaded GGUF
+> packs (`Qwen/Qwen2.5-0.5B-Instruct-GGUF` and `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, Apache-2.0 — not
+> bundled in repo or APK); ZERO code is copied from non-GPL-compatible sources.
+
+---
+
+## 11. llama.cpp (`ggml-org/llama.cpp`) & Optional Qwen2.5 GGUF Packs
+
+- **llama.cpp:** https://github.com/ggml-org/llama.cpp — release tag `b13510` — **MIT License**.
+  Provides the native on-device GGUF LLM runtime (`libhexllm.so.gz`, running inside `:offline_voice`).
+- **Qwen2.5-0.5B-Instruct-GGUF & Qwen2.5-1.5B-Instruct-GGUF:**
+  https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF and
+  https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF — **Apache License 2.0**.
+  Optional user-downloaded quantized GGUF packs verified by SHA-256 checksum; not bundled in this
+  repository or APK.
+
+```text
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
