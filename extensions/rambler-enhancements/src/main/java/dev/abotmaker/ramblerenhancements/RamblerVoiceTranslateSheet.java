@@ -93,12 +93,15 @@ public final class RamblerVoiceTranslateSheet {
                 () -> showLanguagePickerDialog(act, true, refreshUi));
         RamblerUiFactory.addSettingsRow(act, root, "Translate to", RamblerVoiceTranslateSettings.displayName(s.targetLang), "Select", true,
                 () -> showLanguagePickerDialog(act, false, refreshUi));
+        RamblerUiFactory.addToggleRow(act, root, "Bidirectional (A \u21C4 B)", null,
+                "Auto-flips direction by spoken script (e.g. Bangla \u2192 English and English \u2192 Bangla).", s.bidirectional,
+                v -> { RamblerVoiceTranslateRuntime.clearLastStatusNotice(); RamblerVoiceTranslateSettings.writeBidirectional(act, v); RamblerVoiceTranslateRuntime.notifySettingsChanged(); refreshUi.run(); });
         RamblerUiFactory.addSettingsRow(act, root, "Translation engine", RamblerVoiceTranslateSettings.displayEngineName(s.engine, offMode), "Select", true,
                 () -> showEnginePickerDialog(act, offAvail, refreshUi));
 
         RamblerUiFactory.addSectionHeader(act, root, "Display & behavior", pal);
-        RamblerUiFactory.addToggleRow(act, root, "Show badge beside mic when ON", null,
-                "Shows a compact \u21C4 LANG pill inside the header bar beside the microphone.", s.showButtonUnderStrip,
+        RamblerUiFactory.addToggleRow(act, root, "Show Translate shortcut in toolbar", null,
+                "Adds Translate to the expanded toolbar grid. Long-press the mic button or use the Floating Orb to toggle directly with zero overlap.", s.showButtonUnderStrip,
                 v -> { RamblerVoiceTranslateSettings.writeBoolean(act, RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, v); RamblerToolbarAccessPoint.refreshRegisteredControllers(act); RamblerVoiceTranslateRuntime.notifySettingsChanged(); refreshUi.run(); });
         RamblerUiFactory.addToggleRow(act, root, "Show 1-tap Undo chip after translation", null,
                 "Offers an Undo chip on the suggestion strip to revert translated text to raw dictation.", s.showUndoOriginalChip,
@@ -205,12 +208,14 @@ public final class RamblerVoiceTranslateSheet {
         RamblerUiFactory.onTextChanged(searchBox, t -> { filterQuery = t; populate.run(); }); populate.run();
 
         LinearLayout optsRow = HexInlineMenuView.hScrollRow(ctx, card, 8);
+        HexInlineMenuView.addToggleChip(ctx, optsRow, "Bidirectional (A \u21C4 B)", s.bidirectional, pal,
+                () -> { RamblerVoiceTranslateSettings.writeBidirectional(ctx, !s.bidirectional); RamblerVoiceTranslateRuntime.notifySettingsChanged(); renderCardContents(svc, card, pal); });
         HexInlineMenuView.addToggleChip(ctx, optsRow, "Next dictation only", s.nextDictationOnly, pal,
                 () -> { RamblerVoiceTranslateSettings.writeNextDictationOnly(ctx, !s.nextDictationOnly); renderCardContents(svc, card, pal); });
         Object[][] bools = {
                 {"Keep style", RamblerVoiceTranslateSettings.PREF_KEY_KEEP_STYLE, s.applyStyleAfterTranslate, false},
                 {"Undo chip", RamblerVoiceTranslateSettings.PREF_KEY_UNDO_CHIP, s.showUndoOriginalChip, false},
-                {"Mic badge", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, s.showButtonUnderStrip, true}};
+                {"Toolbar btn", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, s.showButtonUnderStrip, true}};
         for (Object[] b : bools) {
             String lbl = (String) b[0], key = (String) b[1]; boolean cur = (Boolean) b[2], ntf = (Boolean) b[3];
             HexInlineMenuView.addToggleChip(ctx, optsRow, lbl, cur, pal, () -> {
@@ -238,8 +243,10 @@ public final class RamblerVoiceTranslateSheet {
         RamblerVoiceTranslateEngine.OfflineTranslatorBackend backend = RamblerVoiceTranslateEngine.getOfflineBackend();
         boolean missingExplicitNmt = RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(s.engine)
                 && (!offAvail || backend == null || !backend.isPairSupported(ctx, s.sourceLang, s.targetLang));
+        String arrow = s.bidirectional ? "\u21C4" : "\u2192";
+        String pairSrc = s.bidirectional ? RamblerVoiceTranslateSettings.resolveBidirectionalPartner(s.sourceLang, s.targetLang) : s.sourceLang;
         String footerText = missingExplicitNmt
-                ? ("Missing NMT pack for " + RamblerVoiceTranslateSettings.badgeForCode(s.sourceLang) + "\u2192" + RamblerVoiceTranslateSettings.badgeForCode(s.targetLang) + " \u00B7 Tap Settings")
+                ? ("Missing NMT pack for " + RamblerVoiceTranslateSettings.badgeForCode(pairSrc) + arrow + RamblerVoiceTranslateSettings.badgeForCode(s.targetLang) + " \u00B7 Tap Settings")
                 : (!notice.isEmpty() ? notice : ("Active: " + RamblerVoiceTranslateSettings.displayEngineName(RamblerVoiceTranslateSettings.effectiveEngine(ctx, offlineMode), offlineMode)));
         TextView infoTv = RamblerUiFactory.text(ctx, footerText, 11f, pal.foregroundMuted, false);
         infoTv.setEllipsize(TextUtils.TruncateAt.END); infoTv.setSingleLine(true); footer.addView(infoTv, RamblerUiFactory.weight1());

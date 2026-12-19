@@ -15,8 +15,29 @@ import java.util.*;
 /** Wraps Sherpa-ONNX offline/online recognizers and optional Silero VAD. */
 public final class RamblerSherpaAsrEngine implements Closeable {
     public static final int SAMPLE_RATE = 16_000;
-    static final int VAD_WINDOW_SIZE = 512, MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES = SAMPLE_RATE * 18;
+    static final int VAD_WINDOW_SIZE = 512, MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES = SAMPLE_RATE * 18,
+            VAD_SEGMENT_PAD_SAMPLES = 1_600, VAD_MERGE_GAP_SAMPLES = 3_840;
     private static final float VAD_MIN_SILENCE_S = 0.4f;
+
+    public static final class TimedWord {
+        public final String text;
+        public final float startSec, endSec;
+        public TimedWord(String text, float startSec, float endSec) {
+            this.text = text == null ? "" : text;
+            this.startSec = Math.max(0f, startSec);
+            this.endSec = Math.max(this.startSec, endSec);
+        }
+    }
+
+    public static final class TimedTranscript {
+        public static final TimedTranscript EMPTY = new TimedTranscript("", Collections.emptyList());
+        public final String text;
+        public final List<TimedWord> words;
+        public TimedTranscript(String text, List<TimedWord> words) {
+            this.text = text == null ? "" : text;
+            this.words = words == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(words));
+        }
+    }
 
     private final OfflineRecognizer recognizer;
     private final OnlineRecognizer onlineRecognizer;
@@ -54,15 +75,76 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         return f;
     }
 
-    static List<float[]> extractVadSpeechSegments(Vad vad, float[] floats) {
+    static List<int[]> extractVadSpeechRanges(Vad vad, float[] floats) {
+        if (vad == null || floats == null || floats.length == 0) return Collections.emptyList();
         vad.reset();
         float[] win = new float[VAD_WINDOW_SIZE]; int off = 0;
         while (off + VAD_WINDOW_SIZE <= floats.length) { System.arraycopy(floats, off, win, 0, VAD_WINDOW_SIZE); vad.acceptWaveform(win); off += VAD_WINDOW_SIZE; }
         if (off < floats.length) { float[] tail = new float[VAD_WINDOW_SIZE]; System.arraycopy(floats, off, tail, 0, floats.length - off); vad.acceptWaveform(tail); }
         vad.flush();
-        ArrayList<float[]> segs = new ArrayList<>();
-        while (!vad.empty()) { SpeechSegment s = vad.front(); vad.pop(); if (s != null && s.getSamples().length >= 800) segs.add(s.getSamples()); }
+        ArrayList<int[]> raw = new ArrayList<>();
+        while (!vad.empty()) {
+            SpeechSegment s = vad.front(); vad.pop();
+            if (s == null || s.getSamples().length < 800) continue;
+            int st = Math.max(0, s.getStart()), en = Math.min(floats.length, st + s.getSamples().length);
+            if (en <= st) continue;
+            raw.add(new int[] {Math.max(0, st - VAD_SEGMENT_PAD_SAMPLES), Math.min(floats.length, en + VAD_SEGMENT_PAD_SAMPLES)});
+        }
+        if (raw.isEmpty()) return Collections.emptyList();
+        raw.sort(Comparator.comparingInt(a -> a[0]));
+        ArrayList<int[]> merged = new ArrayList<>(raw.size());
+        for (int[] r : raw) {
+            if (!merged.isEmpty()) {
+                int[] prev = merged.get(merged.size() - 1);
+                if (r[0] - prev[1] <= VAD_MERGE_GAP_SAMPLES && r[1] - prev[0] <= MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES) {
+                    prev[1] = Math.max(prev[1], r[1]);
+                    continue;
+                }
+            }
+            merged.add(new int[] {r[0], r[1]});
+        }
+        return merged;
+    }
+
+    static List<float[]> extractVadSpeechSegments(Vad vad, float[] floats) {
+        List<int[]> ranges = extractVadSpeechRanges(vad, floats);
+        ArrayList<float[]> segs = new ArrayList<>(ranges.size());
+        for (int[] r : ranges) segs.add(Arrays.copyOfRange(floats, r[0], r[1]));
         return segs;
+    }
+
+    static List<TimedWord> groupTokensToWords(String[] tokens, float[] timestamps, float baseOffsetSec) {
+        if (tokens == null || tokens.length == 0) return Collections.emptyList();
+        ArrayList<TimedWord> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        float tStart = baseOffsetSec, tEnd = baseOffsetSec;
+        for (int i = 0; i < tokens.length; i++) {
+            String tok = tokens[i];
+            if (tok == null || tok.isEmpty()) continue;
+            float ts = (timestamps != null && i < timestamps.length && Float.isFinite(timestamps[i]))
+                    ? (baseOffsetSec + Math.max(0f, timestamps[i])) : tEnd;
+            boolean isNew = tok.charAt(0) == ' ' || tok.charAt(0) == '\u2581';
+            int startIdx = 0;
+            while (startIdx < tok.length() && (tok.charAt(startIdx) == ' ' || tok.charAt(startIdx) == '\u2581')) startIdx++;
+            String clean = startIdx > 0 ? tok.substring(startIdx) : tok;
+            if (clean.isEmpty()) continue;
+            if (isNew && cur.length() > 0) {
+                String w = normalizeText(cur.toString());
+                if (!w.isEmpty()) out.add(new TimedWord(w, tStart, tEnd));
+                cur.setLength(0);
+                cur.append(clean);
+                tStart = tEnd = ts;
+            } else {
+                if (cur.length() == 0) tStart = ts;
+                cur.append(clean);
+                tEnd = Math.max(tStart, ts);
+            }
+        }
+        if (cur.length() > 0) {
+            String w = normalizeText(cur.toString());
+            if (!w.isEmpty()) out.add(new TimedWord(w, tStart, tEnd));
+        }
+        return out;
     }
 
     public static RamblerSherpaAsrEngine open(Context ctx, RamblerDirectAsrModelManager.ModelPackDescriptor pack, File dir, File vadFile, String lang) {
@@ -145,51 +227,103 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         return transcribeFloatPcm(pcm16ToFloats(pcm16, count), useVad);
     }
 
-    public synchronized String transcribeFloatPcm(float[] samples, boolean useVad) {
-        if (samples == null || samples.length < 1600) return "";
-        float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(samples); float rms = stats[0], peak = stats[1];
-        if (rms < RamblerHexWhisperEngine.MIN_SPEECH_RMS || peak < RamblerHexWhisperEngine.MIN_SPEECH_PEAK) return "";
-        if (useVad && vad != null && samples.length >= VAD_WINDOW_SIZE) {
-            List<float[]> segs = extractVadSpeechSegments(vad, samples);
-            if (segs.isEmpty()) return rms < 0.025f ? "" : RamblerHexWhisperEngine.filterHallucinations(decodeSingleSegment(samples), rms, false);
-            StringBuilder joined = new StringBuilder();
-            for (float[] seg : segs) { String p = decodeSingleSegment(seg); if (!p.isEmpty()) { if (joined.length() > 0) joined.append(' '); joined.append(p); } }
-            return RamblerHexWhisperEngine.filterHallucinations(normalizeText(joined.toString()), rms, true);
-        }
-        return RamblerHexWhisperEngine.filterHallucinations(decodeSingleSegment(samples), rms, rms >= 0.012f);
+    public synchronized TimedTranscript transcribePcm16Timed(short[] pcm16, int count, boolean useVad) {
+        return transcribeFloatPcmTimed(pcm16ToFloats(pcm16, count), useVad);
     }
 
-    private String decodeSingleSegment(float[] samples) {
+    public synchronized String transcribeFloatPcm(float[] samples, boolean useVad) {
+        return transcribeFloatPcmTimed(samples, useVad).text;
+    }
+
+    public synchronized TimedTranscript transcribeFloatPcmTimed(float[] samples, boolean useVad) {
+        if (samples == null || samples.length < 1600) return TimedTranscript.EMPTY;
+        float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(samples); float rms = stats[0], peak = stats[1];
+        if (rms < RamblerHexWhisperEngine.MIN_SPEECH_RMS || peak < RamblerHexWhisperEngine.MIN_SPEECH_PEAK) return TimedTranscript.EMPTY;
+        if (useVad && vad != null && samples.length >= VAD_WINDOW_SIZE) {
+            List<int[]> ranges = extractVadSpeechRanges(vad, samples);
+            if (ranges.isEmpty()) {
+                if (rms < 0.025f) return TimedTranscript.EMPTY;
+                TimedTranscript raw = decodeSingleSegmentTimed(samples, 0f);
+                String filt = RamblerHexWhisperEngine.filterHallucinations(raw.text, rms, false);
+                return filt.isEmpty() ? TimedTranscript.EMPTY : new TimedTranscript(filt, raw.words);
+            }
+            StringBuilder joined = new StringBuilder();
+            ArrayList<TimedWord> words = new ArrayList<>();
+            for (int[] r : ranges) {
+                float[] seg = Arrays.copyOfRange(samples, r[0], r[1]);
+                TimedTranscript part = decodeSingleSegmentTimed(seg, r[0] / (float) SAMPLE_RATE);
+                if (!part.text.isEmpty()) {
+                    if (joined.length() > 0) joined.append(' ');
+                    joined.append(part.text);
+                    words.addAll(part.words);
+                }
+            }
+            String filt = RamblerHexWhisperEngine.filterHallucinations(normalizeText(joined.toString()), rms, true);
+            return filt.isEmpty() ? TimedTranscript.EMPTY : new TimedTranscript(filt, words);
+        }
+        TimedTranscript raw = decodeSingleSegmentTimed(samples, 0f);
+        String filt = RamblerHexWhisperEngine.filterHallucinations(raw.text, rms, rms >= 0.012f);
+        return filt.isEmpty() ? TimedTranscript.EMPTY : new TimedTranscript(filt, raw.words);
+    }
+
+    private TimedTranscript decodeSingleSegmentTimed(float[] samples, float baseOffsetSec) {
         if (onlineRecognizer != null) {
             OnlineStream s = onlineRecognizer.createStream();
             try {
                 if (s.getPtr() == 0L) throw new IllegalStateException("Sherpa OnlineStream pointer is 0");
                 s.acceptWaveform(samples, SAMPLE_RATE); s.acceptWaveform(new float[(SAMPLE_RATE * 2) / 3], SAMPLE_RATE); s.inputFinished();
                 while (onlineRecognizer.isReady(s)) onlineRecognizer.decode(s);
-                OnlineRecognizerResult r = onlineRecognizer.getResult(s); return r == null ? "" : normalizeText(r.getText());
+                OnlineRecognizerResult r = onlineRecognizer.getResult(s);
+                if (r == null) return TimedTranscript.EMPTY;
+                String txt = normalizeText(r.getText());
+                if (txt.isEmpty()) return TimedTranscript.EMPTY;
+                List<TimedWord> words = groupTokensToWords(r.getTokens(), r.getTimestamps(), baseOffsetSec);
+                return new TimedTranscript(txt, words.isEmpty() ? fallbackWords(txt, baseOffsetSec, samples.length) : words);
             } finally { s.release(); }
         }
         if (recognizer == null) throw new IllegalStateException("Sherpa recognizer is not initialized");
         if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_OFFLINE_TRANSDUCER.equals(engineType) && samples.length > MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES) {
             StringBuilder joined = new StringBuilder();
+            ArrayList<TimedWord> words = new ArrayList<>();
             for (int off = 0; off < samples.length; off += MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES) {
                 int end = Math.min(samples.length, off + MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES);
                 if (end - off < 1600) continue;
-                String part = decodeOfflineChunk(Arrays.copyOfRange(samples, off, end));
-                if (!part.isEmpty()) { if (joined.length() > 0) joined.append(' '); joined.append(part); }
+                TimedTranscript part = decodeOfflineChunkTimed(Arrays.copyOfRange(samples, off, end), baseOffsetSec + off / (float) SAMPLE_RATE);
+                if (!part.text.isEmpty()) {
+                    if (joined.length() > 0) joined.append(' ');
+                    joined.append(part.text);
+                    words.addAll(part.words);
+                }
             }
-            return normalizeText(joined.toString());
+            return new TimedTranscript(normalizeText(joined.toString()), words);
         }
-        return decodeOfflineChunk(samples);
+        return decodeOfflineChunkTimed(samples, baseOffsetSec);
     }
 
-    private String decodeOfflineChunk(float[] samples) {
+    private TimedTranscript decodeOfflineChunkTimed(float[] samples, float baseOffsetSec) {
         OfflineStream s = recognizer.createStream();
         try {
             if (s.getPtr() == 0L) throw new IllegalStateException("Sherpa OfflineStream pointer is 0");
             s.acceptWaveform(samples, SAMPLE_RATE); recognizer.decode(s);
-            OfflineRecognizerResult r = recognizer.getResult(s); return r == null ? "" : normalizeText(r.getText());
+            OfflineRecognizerResult r = recognizer.getResult(s);
+            if (r == null) return TimedTranscript.EMPTY;
+            String txt = normalizeText(r.getText());
+            if (txt.isEmpty()) return TimedTranscript.EMPTY;
+            List<TimedWord> words = groupTokensToWords(r.getTokens(), r.getTimestamps(), baseOffsetSec);
+            return new TimedTranscript(txt, words.isEmpty() ? fallbackWords(txt, baseOffsetSec, samples.length) : words);
         } finally { s.release(); }
+    }
+
+    private static List<TimedWord> fallbackWords(String text, float baseOffsetSec, int sampleCount) {
+        String[] parts = text.split("\\s+");
+        if (parts.length == 0) return Collections.emptyList();
+        float dur = Math.max(0.05f, sampleCount / (float) SAMPLE_RATE), step = dur / parts.length;
+        ArrayList<TimedWord> out = new ArrayList<>(parts.length);
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i].trim();
+            if (!p.isEmpty()) out.add(new TimedWord(p, baseOffsetSec + i * step, baseOffsetSec + (i + 1) * step));
+        }
+        return out;
     }
 
     private static String normalizeText(String raw) { String t = raw == null ? "" : raw.trim(); return t.isEmpty() ? "" : Normalizer.normalize(t, Normalizer.Form.NFC); }

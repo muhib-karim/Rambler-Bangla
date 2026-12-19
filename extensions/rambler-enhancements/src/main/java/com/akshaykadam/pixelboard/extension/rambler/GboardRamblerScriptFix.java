@@ -520,6 +520,20 @@ public final class GboardRamblerScriptFix {
         finally { synchronized (GboardRamblerScriptFix.class) { englishLoading = false; } }
     }
 
+    public static boolean isEnglishWord(String lo) {
+        if (lo == null || lo.isEmpty()) return false;
+        ensureDictionary();
+        return GboardRamblerEnglishG2P.isEnglishOrInflected(lo, ENGLISH);
+    }
+
+    public static String englishToPhoneticBangla(String lo) {
+        if (lo == null || lo.isEmpty()) return null;
+        ensureDictionary();
+        String hit = GboardRamblerLoanSpell.loanTableDirect(lo);
+        if (hit != null && !hit.isEmpty()) return hit;
+        return GboardRamblerEnglishG2P.transliterate(lo, ENGLISH);
+    }
+
     static int ensureDictionary() { int s = ensureEnglishDictionaryOnly(); GboardRamblerLoanSpell.preload(); GboardRamblerCodeSwitchModel.preload(); return s; }
     static String convertTokenOrig(String str, String str2) { return convertTokenOrig(str, str2, null, null); }
     static String convertTokenOrig(String str, String str2, String prevBn, String nextBn) {

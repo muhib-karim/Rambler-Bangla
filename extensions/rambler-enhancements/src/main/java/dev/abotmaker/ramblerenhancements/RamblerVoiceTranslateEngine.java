@@ -35,12 +35,16 @@ public final class RamblerVoiceTranslateEngine {
 
     public static final class TranslationResult {
         public final boolean ok;
-        public final String translatedText, engineUsed, reason;
+        public final String translatedText, engineUsed, reason, effectiveTargetLang;
         public TranslationResult(boolean ok, String translatedText, String engineUsed, String reason) {
+            this(ok, translatedText, engineUsed, reason, "");
+        }
+        public TranslationResult(boolean ok, String translatedText, String engineUsed, String reason, String effectiveTargetLang) {
             this.ok = ok;
             this.translatedText = translatedText == null ? "" : translatedText;
             this.engineUsed = engineUsed == null ? "" : engineUsed;
             this.reason = reason == null ? "" : reason;
+            this.effectiveTargetLang = effectiveTargetLang == null ? "" : effectiveTargetLang;
         }
     }
 
@@ -65,28 +69,55 @@ public final class RamblerVoiceTranslateEngine {
         if (text.isEmpty()) return fail("", REASON_EMPTY);
         RamblerVoiceTranslateSettings.Snapshot cfg =
                 translateCfg != null ? translateCfg : RamblerVoiceTranslateSettings.Snapshot.defaults();
-        String src = cfg.sourceLang, dst = cfg.targetLang;
+        String[] dir = resolveDirection(text, cfg);
+        String src = dir[0], dst = dir[1];
         if ((!"auto".equals(src) && src.equalsIgnoreCase(dst))
                 || ("auto".equals(src) && dst.equalsIgnoreCase(detectScriptHeuristic(text)))) {
-            return new TranslationResult(true, text, "identity", REASON_SAME_LANGUAGE);
+            return new TranslationResult(true, text, "identity", REASON_SAME_LANGUAGE, dst);
         }
         boolean explicitOffline = RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX.equals(cfg.engine);
-        if (explicitOffline) return translateViaOfflineBackend(ctx, text, src, dst);
+        if (explicitOffline) return withEffectiveTarget(translateViaOfflineBackend(ctx, text, src, dst), dst);
         if (RamblerVoiceTranslateSettings.ENGINE_AUTO.equals(cfg.engine)) {
             OfflineTranslatorBackend backend = getOfflineBackend();
             if (offlineVoiceModeActive && backend != null && backend.isPairSupported(ctx, src, dst)) {
                 TranslationResult offRes = translateViaOfflineBackend(ctx, text, src, dst);
-                if (offRes.ok) return offRes;
+                if (offRes.ok) return withEffectiveTarget(offRes, dst);
             }
             TranslationResult googleRes = translateViaGoogleTranslate(text, src, dst);
             if (!googleRes.ok && !offlineVoiceModeActive && backend != null && backend.isPairSupported(ctx, src, dst)) {
                 TranslationResult fb = translateViaOfflineBackend(ctx, text, src, dst);
-                if (fb.ok) return fb;
+                if (fb.ok) return withEffectiveTarget(fb, dst);
             }
-            return googleRes;
+            return withEffectiveTarget(googleRes, dst);
         }
-        if (RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE.equals(cfg.engine)) return translateViaGoogleTranslate(text, src, dst);
-        return translateViaCloudByok(ctx, text, src, dst, cfg.engine);
+        if (RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE.equals(cfg.engine)) return withEffectiveTarget(translateViaGoogleTranslate(text, src, dst), dst);
+        return withEffectiveTarget(translateViaCloudByok(ctx, text, src, dst, cfg.engine), dst);
+    }
+
+    private static TranslationResult withEffectiveTarget(TranslationResult r, String dst) {
+        return new TranslationResult(r.ok, r.translatedText, r.engineUsed, r.reason, dst);
+    }
+
+    static String[] resolveDirection(String text, RamblerVoiceTranslateSettings.Snapshot cfg) {
+        if (cfg == null) return new String[] {"auto", "en"};
+        if (!cfg.bidirectional) return new String[] {cfg.sourceLang, cfg.targetLang};
+        String langA = RamblerVoiceTranslateSettings.resolveBidirectionalPartner(cfg.sourceLang, cfg.targetLang);
+        String langB = cfg.targetLang;
+        if (langA.equalsIgnoreCase(langB)) return new String[] {cfg.sourceLang, cfg.targetLang};
+        String det = detectScriptOrLatin(text);
+        if (det != null) {
+            boolean bMatches = det.equalsIgnoreCase(langB) || ("latin".equals(det) && isLatinScriptLang(langB) && !isLatinScriptLang(langA));
+            if (bMatches) return new String[] {langB, langA};
+            boolean aMatches = det.equalsIgnoreCase(langA) || ("latin".equals(det) && isLatinScriptLang(langA) && !isLatinScriptLang(langB));
+            if (aMatches) return new String[] {langA, langB};
+        }
+        return new String[] {cfg.sourceLang, cfg.targetLang};
+    }
+
+    private static final Set<String> NON_LATIN_LANGS = Set.of(
+            "bn", "ar", "hi", "ur", "fa", "he", "ja", "ko", "zh", "ta", "te", "mr", "gu", "pa", "ne", "si", "ru", "uk", "el", "th");
+    private static boolean isLatinScriptLang(String code) {
+        return code != null && !NON_LATIN_LANGS.contains(code.trim().toLowerCase(Locale.US));
     }
 
     private static TranslationResult translateViaOfflineBackend(Context ctx, String text, String src, String dst) {
@@ -211,6 +242,11 @@ public final class RamblerVoiceTranslateEngine {
     }
 
     static String detectScriptHeuristic(String text) {
+        String s = detectScriptOrLatin(text);
+        return "latin".equals(s) ? null : s;
+    }
+
+    static String detectScriptOrLatin(String text) {
         if (text == null || text.isEmpty()) return null;
         int bn = 0, ar = 0, hi = 0, cjk = 0, ja = 0, ko = 0, latin = 0;
         for (int i = 0; i < text.length(); i++) {
@@ -224,6 +260,6 @@ public final class RamblerVoiceTranslateEngine {
         if (total == 0) return null;
         if (bn * 2 >= total) return "bn"; if (ar * 2 >= total) return "ar"; if (hi * 2 >= total) return "hi";
         if (ja > 0 && (ja + cjk) * 2 >= total) return "ja"; if (ko * 2 >= total) return "ko"; if (cjk * 2 >= total) return "zh";
-        return null;
+        return latin * 2 >= total ? "latin" : null;
     }
 }

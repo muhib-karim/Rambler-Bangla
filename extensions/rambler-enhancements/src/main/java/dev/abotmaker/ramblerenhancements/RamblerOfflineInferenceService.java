@@ -12,7 +12,7 @@ import android.os.*;
 import org.json.JSONObject;
 import java.io.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 /** Bound Service running in {@code :offline_voice} so native ASR/NMT memory stays isolated from the IME. */
@@ -30,6 +30,9 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     }
 
     private static volatile OfflineTranslateDelegate translateDelegate;
+    private static final ExecutorService DUAL_ASR_POOL = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "rambler-dual-asr"); t.setDaemon(true); return t;
+    });
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable idleUnloadRunnable = this::unloadAllEngines;
     private final Object engineLock = new Object();
@@ -37,9 +40,9 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private final AtomicLong abortEpoch = new AtomicLong(0L), partialEpoch = new AtomicLong(0L);
     private final ConcurrentHashMap<String, AudioSessionBuffer> audioBuffers = new ConcurrentHashMap<>();
 
-    private String cachedPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
+    private String cachedPackId = "", cachedSecondaryPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
     private RamblerShobdoEarEngine earEngine;
-    private RamblerSherpaAsrEngine sherpaEngine;
+    private RamblerSherpaAsrEngine sherpaEngine, secondarySherpaEngine;
     private volatile RamblerHexWhisperEngine hexWhisperEngine;
     private RamblerOnnxNmtEngine nmtEngine;
     private volatile RamblerBanglaLlmEngine llmEngine;
@@ -200,7 +203,37 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                 if (abortEpoch.get() != startEpoch) return "";
                 if (earEngine != null) return earEngine.transcribePcm16(pcm16, count);
                 if (hexWhisperEngine != null) return hexWhisperEngine.transcribePcm16(pcm16, count, langKey, false, prompt, useVad && !partial);
-                return sherpaEngine != null ? sherpaEngine.transcribePcm16(pcm16, count, useVad && !partial) : "";
+                if (sherpaEngine != null) {
+                    boolean dualMode = !partial && (RamblerBilingualFusionEngine.IPC_LANG_BN_MIX.equals(langKey)
+                            || RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL.equals(langKey));
+                    if (dualMode) {
+                        RamblerDirectAsrModelManager.ModelPackDescriptor enPack =
+                                RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
+                        if (enPack != null && RamblerDirectAsrModelManager.isPackInstalled(safeCtx, enPack)) {
+                            File enDir = requirePackDir(safeCtx, enPack.id, "Offline secondary model directory missing: ");
+                            if (secondarySherpaEngine == null || !enPack.id.equals(cachedSecondaryPackId) || !vadStamp.equals(loadedVadStamp)) {
+                                RamblerIo.closeQuietly(secondarySherpaEngine); secondarySherpaEngine = null;
+                                secondarySherpaEngine = RamblerSherpaAsrEngine.open(safeCtx, enPack, enDir, vadFile, "en");
+                                cachedSecondaryPackId = enPack.id;
+                            }
+                            if (abortEpoch.get() != startEpoch) return "";
+                            boolean doVad = useVad && !partial;
+                            RamblerSherpaAsrEngine bnEng = sherpaEngine, enEng = secondarySherpaEngine;
+                            RamblerSherpaAsrEngine.TimedTranscript bnRes, enRes;
+                            if (Runtime.getRuntime().availableProcessors() >= 4) {
+                                Future<RamblerSherpaAsrEngine.TimedTranscript> fBn = DUAL_ASR_POOL.submit(() -> bnEng.transcribePcm16Timed(pcm16, count, doVad));
+                                Future<RamblerSherpaAsrEngine.TimedTranscript> fEn = DUAL_ASR_POOL.submit(() -> enEng.transcribePcm16Timed(pcm16, count, doVad));
+                                bnRes = fBn.get(); enRes = fEn.get();
+                            } else {
+                                bnRes = bnEng.transcribePcm16Timed(pcm16, count, doVad);
+                                enRes = enEng.transcribePcm16Timed(pcm16, count, doVad);
+                            }
+                            return abortEpoch.get() != startEpoch ? "" : RamblerBilingualFusionEngine.serializeDualPayload(bnRes, enRes);
+                        }
+                    }
+                    return sherpaEngine.transcribePcm16(pcm16, count, useVad && !partial);
+                }
+                return "";
             }
         } catch (RuntimeException re) { throw re; } catch (Exception err) { throw new IllegalStateException(err.getMessage(), err); }
         finally { endActiveCall(); }
@@ -251,8 +284,9 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         closeLlmLocked();
     }
     private void closeAsrAndNmtLocked() {
-        cachedPackId = cachedLanguage = loadedVadStamp = "";
+        cachedPackId = cachedSecondaryPackId = cachedLanguage = loadedVadStamp = "";
         RamblerIo.closeQuietly(earEngine); earEngine = null; RamblerIo.closeQuietly(hexWhisperEngine); hexWhisperEngine = null;
+        RamblerIo.closeQuietly(secondarySherpaEngine); secondarySherpaEngine = null;
         RamblerIo.closeQuietly(sherpaEngine); sherpaEngine = null; closeNmtLocked();
     }
     private void closeNmtLocked() { cachedNmtPackId = ""; RamblerIo.closeQuietly(nmtEngine); nmtEngine = null; }

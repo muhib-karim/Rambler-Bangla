@@ -23,6 +23,7 @@ public final class RamblerVoiceTranslateSettings {
             PREF_KEY_UNDO_CHIP = "pref_rambler_voice_translate_undo_chip",
             PREF_KEY_UNDER_STRIP_BUTTON = "pref_rambler_voice_translate_under_strip",
             PREF_KEY_ALWAYS_SHOW_UNDER_STRIP = "pref_rambler_voice_translate_always_under_strip",
+            PREF_KEY_BIDIRECTIONAL = "pref_rambler_voice_translate_bidirectional",
             PREF_KEY_RECENT_TARGETS = "pref_rambler_voice_translate_recent_targets";
     private static final int MAX_RECENT_TARGETS = 6;
 
@@ -35,20 +36,28 @@ public final class RamblerVoiceTranslateSettings {
     }
 
     public static final class Snapshot {
-        public final boolean enabled, nextDictationOnly, applyStyleAfterTranslate, showUndoOriginalChip, showButtonUnderStrip, alwaysShowUnderStrip;
+        public final boolean enabled, nextDictationOnly, applyStyleAfterTranslate, showUndoOriginalChip,
+                showButtonUnderStrip, alwaysShowUnderStrip, bidirectional;
         public final String sourceLang, targetLang, engine;
         public final List<String> recentTargets;
         public Snapshot(boolean enabled, String sourceLang, String targetLang, boolean nextDictationOnly, String engine,
                 boolean applyStyleAfterTranslate, boolean showUndoOriginalChip, boolean showButtonUnderStrip,
                 boolean alwaysShowUnderStrip, List<String> recentTargets) {
+            this(enabled, sourceLang, targetLang, nextDictationOnly, engine, applyStyleAfterTranslate,
+                    showUndoOriginalChip, showButtonUnderStrip, alwaysShowUnderStrip, recentTargets, false);
+        }
+        public Snapshot(boolean enabled, String sourceLang, String targetLang, boolean nextDictationOnly, String engine,
+                boolean applyStyleAfterTranslate, boolean showUndoOriginalChip, boolean showButtonUnderStrip,
+                boolean alwaysShowUnderStrip, List<String> recentTargets, boolean bidirectional) {
             this.enabled = enabled; this.sourceLang = sourceLang; this.targetLang = targetLang;
             this.nextDictationOnly = nextDictationOnly; this.engine = engine;
             this.applyStyleAfterTranslate = applyStyleAfterTranslate; this.showUndoOriginalChip = showUndoOriginalChip;
             this.showButtonUnderStrip = showButtonUnderStrip; this.alwaysShowUnderStrip = alwaysShowUnderStrip;
+            this.bidirectional = bidirectional;
             this.recentTargets = recentTargets == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(recentTargets));
         }
         public static Snapshot defaults() {
-            return new Snapshot(false, "auto", "en", false, ENGINE_AUTO, true, true, true, false, List.of("en", "bn", "es", "ar", "hi", "ja"));
+            return new Snapshot(false, "auto", "en", false, ENGINE_AUTO, true, true, false, false, List.of("en", "bn", "es", "ar", "hi", "ja"), false);
         }
     }
 
@@ -65,12 +74,18 @@ public final class RamblerVoiceTranslateSettings {
         if (!"auto".equals(src) && src.equalsIgnoreCase(dst)) src = "auto";
         return new Snapshot(p.getBoolean(PREF_KEY_ENABLED, false), src, dst, p.getBoolean(PREF_KEY_NEXT_ONLY, false),
                 normalizeEngine(p.getString(PREF_KEY_ENGINE, ENGINE_AUTO)), p.getBoolean(PREF_KEY_KEEP_STYLE, true),
-                p.getBoolean(PREF_KEY_UNDO_CHIP, true), p.getBoolean(PREF_KEY_UNDER_STRIP_BUTTON, true),
+                p.getBoolean(PREF_KEY_UNDO_CHIP, true), p.getBoolean(PREF_KEY_UNDER_STRIP_BUTTON, false),
                 p.getBoolean(PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, false),
-                parseRecentTargets(p.getString(PREF_KEY_RECENT_TARGETS, "en,bn,es,ar,hi,ja")));
+                parseRecentTargets(p.getString(PREF_KEY_RECENT_TARGETS, "en,bn,es,ar,hi,ja")),
+                p.getBoolean(PREF_KEY_BIDIRECTIONAL, false));
     }
 
     public static boolean writeEnabled(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_ENABLED, v); }
+    public static boolean writeBidirectional(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_BIDIRECTIONAL, v); }
+    public static String resolveBidirectionalPartner(String sourceLang, String targetLang) {
+        String src = normalizeSourceCode(sourceLang), dst = normalizeTargetCode(targetLang);
+        return !"auto".equals(src) ? src : ("en".equals(dst) ? "bn" : "en");
+    }
     public static boolean writeSourceLang(Context ctx, String code) {
         SharedPreferences p = RamblerEnhancementsSettings.preferencesOrNull(ctx);
         if (p == null) return false;
@@ -139,7 +154,9 @@ public final class RamblerVoiceTranslateSettings {
 
     public static String formatCompactBadge(Context ctx) {
         Snapshot s = snapshot(ctx);
-        return !s.enabled ? "Translate" : badgeForCode(s.sourceLang) + "\u2192" + badgeForCode(s.targetLang);
+        if (!s.enabled) return "Translate";
+        if (s.bidirectional) return badgeForCode(resolveBidirectionalPartner(s.sourceLang, s.targetLang)) + "\u21C4" + badgeForCode(s.targetLang);
+        return badgeForCode(s.sourceLang) + "\u2192" + badgeForCode(s.targetLang);
     }
 
     public static String badgeForCode(String code) {

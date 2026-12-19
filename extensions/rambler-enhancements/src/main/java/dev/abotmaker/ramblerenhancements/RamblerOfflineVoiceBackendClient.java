@@ -167,10 +167,29 @@ public final class RamblerOfflineVoiceBackendClient
         if (pack == null) throw new IllegalStateException(getMissingModelMessage(app, eng, lang));
         if (partial && !RamblerOfflineModelCatalog.supportsStreamingPartials(pack)) return "";
         String safePrompt = RamblerHexWhisperEngine.sanitizePrompt(prompt);
+        String rawEng = HexOfflineSettings.normalizeEngine(eng), normLang = HexOfflineSettings.normalizeLanguage(lang);
+        int layout3 = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3();
+        boolean isBnPack = RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(pack.id);
+        RamblerDirectAsrModelManager.ModelPackDescriptor enPack =
+                RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
+        boolean dualEnabled = !partial && isBnPack
+                && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng) || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
+                && ("bn".equals(normLang) || ("auto".equals(normLang) && (layout3 == 1 || layout3 == 2)))
+                && enPack != null && RamblerDirectAsrModelManager.isPackInstalled(app, enPack);
+        boolean mixMode = layout3 == 2;
+        String ipcLang = dualEnabled
+                ? (mixMode ? RamblerBilingualFusionEngine.IPC_LANG_BN_MIX : RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL)
+                : lang;
         inFlightCalls.incrementAndGet();
         try {
-            return callWithBinderRetry(app, b -> transcribeViaBinder(b, pack.id, lang, pcm16, cnt, partial, safePrompt),
-                    () -> getFallbackService().transcribeBufferedShorts(app, pack.id, lang, pcm16, cnt, partial, !partial, safePrompt));
+            String raw = callWithBinderRetry(app, b -> transcribeViaBinder(b, pack.id, ipcLang, pcm16, cnt, partial, safePrompt),
+                    () -> getFallbackService().transcribeBufferedShorts(app, pack.id, ipcLang, pcm16, cnt, partial, !partial, safePrompt));
+            if (raw != null && raw.startsWith(RamblerBilingualFusionEngine.DUAL_PAYLOAD_PREFIX)) {
+                RamblerBilingualFusionEngine.TimedPair pair = RamblerBilingualFusionEngine.parseDualPayload(raw);
+                return pair == null ? "" : RamblerBilingualFusionEngine.fuse(pair.bn, pair.en, mixMode);
+            }
+            return raw;
         } finally { inFlightCalls.decrementAndGet(); }
     }
 

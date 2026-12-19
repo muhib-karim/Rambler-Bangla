@@ -67,13 +67,17 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         try {
             Context ctx = findTypedFieldVal(module, RamblerDynamicConfig.VOICE_ICON_CONTEXT_FIELD, Context.class, true) instanceof Context c ? c : null;
             int mask = findTypedFieldVal(module, RamblerDynamicConfig.VOICE_ICON_STATE_FIELD, int.class, false) instanceof Integer m ? m : 0;
-            if (ctx == null || (mask & 0x01) == 0 || (mask & 0x1E) != 0 || !RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) return stockDef;
-            int iconId = resolveOfflineVoiceIconResId(ctx); if (iconId == 0) return stockDef;
+            if (ctx == null || (mask & 0x01) == 0 || (mask & 0x1E) != 0) return stockDef;
+            boolean offline = RamblerEnhancementsSettings.isOfflineVoiceMode(ctx);
+            int iconId = offline ? resolveOfflineVoiceIconResId(ctx) : 0;
+            if (offline && iconId == 0) return stockDef;
             synchronized (REWRITTEN_VOICE_DEFS) {
                 RewrittenDefEntry cached = REWRITTEN_VOICE_DEFS.get(stockDef);
                 if (cached != null && cached.iconResId == iconId && cached.rewrittenDef != null) return cached.rewrittenDef;
             }
-            Object rewritten = buildRewrittenVoiceAccessPoint(stockDef, iconId);
+            Object rewritten = offline
+                    ? buildRewrittenVoiceAccessPoint(stockDef, iconId)
+                    : buildClearedDownUpAccessPoint(stockDef);
             if (rewritten != null) { synchronized (REWRITTEN_VOICE_DEFS) { REWRITTEN_VOICE_DEFS.put(stockDef, new RewrittenDefEntry(iconId, rewritten)); } return rewritten; }
         } catch (Throwable err) { Log.w(TAG, "Failed to rewrite voice icon access point", err); }
         return stockDef;
@@ -152,6 +156,16 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             return false;
         });
         clearDownAndUpActions(builder); setPress.invoke(builder, VOICE_KEYCODE_START, null);
+        return build.invoke(builder);
+    }
+
+    private static Object buildClearedDownUpAccessPoint(Object stockDef) throws Throwable {
+        Method toBuilder = RamblerReflect.findMethod(stockDef.getClass(), RamblerDynamicConfig.AP_TO_BUILDER_METHOD);
+        if (toBuilder == null || Modifier.isStatic(toBuilder.getModifiers()) || toBuilder.getReturnType() == void.class || toBuilder.getReturnType().isPrimitive()) return null;
+        Object builder = toBuilder.invoke(stockDef); if (builder == null) return null;
+        Method build = RamblerReflect.findMethod(builder.getClass(), RamblerDynamicConfig.AP_BUILDER_BUILD_METHOD);
+        if (build == null || Modifier.isStatic(build.getModifiers()) || build.getReturnType() == void.class || build.getReturnType().isPrimitive()) return null;
+        clearDownAndUpActions(builder);
         return build.invoke(builder);
     }
 

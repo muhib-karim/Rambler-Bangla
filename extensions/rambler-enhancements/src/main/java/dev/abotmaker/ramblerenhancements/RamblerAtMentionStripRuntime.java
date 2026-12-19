@@ -401,7 +401,7 @@ public final class RamblerAtMentionStripRuntime {
 
             if (!stripRender && transUndo != null) {
                 String orig = transUndo.originalText == null ? "" : transUndo.originalText.trim();
-                int maxPreview = RamblerVoiceTranslateStripOverlay.shouldShowOverlayPill(service) ? 16 : 24;
+                int maxPreview = 16;
                 String label;
                 if (orig.isEmpty()) label = "\u21BA Undo";
                 else {

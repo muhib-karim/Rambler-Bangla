@@ -164,7 +164,7 @@ public final class RamblerTestFixtures {
             RamblerSwiftKeyStripCase::resetForTesting, RamblerSwiftKeyStripRecase::resetForTesting, RamblerStripMacroResolver::resetClockForTesting,
             RamblerLearnedFixesTracker::clearForTesting, RamblerRowSwipeRuntime::resetForTesting, RamblerDictationSounds::clearForTesting,
             RamblerEnhancementsActivity::resetOtaStateForTesting, RamblerOfflineVoiceSelectorRuntime::resetVoiceIconStateForTesting,
-            RamblerOfflineVoiceController::resetForTesting, RamblerVoiceTranslateSheet::dismiss, RamblerVoiceTranslateStripOverlay::onInputViewFinished,
+            RamblerOfflineVoiceController::resetForTesting, RamblerVoiceTranslateSheet::dismiss, RamblerVoiceTranslateStripOverlay::onInputViewFinished, RamblerMicWheelRuntime::resetForTesting,
             RamblerVoiceTranslateRuntime::clearPendingUndo, () -> RamblerVoiceTranslateEngine.setOfflineBackend(null),
             () -> RamblerVoiceTranslateEngine.setHttpTransportForTesting(null), RamblerByokCleanupEngine::resetForTesting,
             RamblerDirectAsrModelManager::resetForTesting, RamblerDirectAsrEngine::resetForTesting, RamblerDirectAsrController::resetForTesting,

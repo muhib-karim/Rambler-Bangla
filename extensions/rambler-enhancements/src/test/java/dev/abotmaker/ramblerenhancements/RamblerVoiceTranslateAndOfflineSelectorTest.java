@@ -246,8 +246,12 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         Map<String, Integer> drawables = new HashMap<>(); drawables.put("ic_voice_offline_hex_key", 0x7f088801); drawables.put("ic_voice_offline_hex", 0x7f088802);
         Context resCtx = wrapWithDrawableIds(ctx, drawables); FakeVoiceIconModule mod = new FakeVoiceIconModule(resCtx, 0x41);
         Icon stockIcon = Icon.createWithResource(resCtx, 0x7f0805ec); FakeAccessPointDef stockDef = new FakeAccessPointDef(0x7f0805ec, stockIcon, -10217, "extra");
-        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef));
-        assertEquals(0, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
+        Object nonOffObj = RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef);
+        assertNotSame(stockDef, nonOffObj);
+        FakeAccessPointDef nonOff = (FakeAccessPointDef) nonOffObj;
+        assertEquals(0x7f0805ec, nonOff.iconRes); assertSame(stockIcon, nonOff.iconField); assertEquals(-10217, nonOff.pressKeyCode);
+        assertTrue(nonOff.hasAction(FakeActionType.PRESS)); assertFalse(nonOff.hasAction(FakeActionType.DOWN) || nonOff.hasAction(FakeActionType.UP));
+        assertEquals(1, RamblerOfflineVoiceSelectorRuntime.getRewrittenVoiceDefCacheSizeForTesting());
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(resCtx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
         for (int mask : new int[]{0x00, 0x02, 0x04, 0x08, 0x10, 0x40, 0x42, 0x44, 0x48, 0x50}) { mod.d = mask; assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef)); }
         mod.b = null; mod.d = 0x41; assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef));
@@ -270,9 +274,13 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         mod.d = 0x01; assertSame(rw, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef));
 
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(resCtx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
-        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef));
+        FakeAccessPointDef rpBack = (FakeAccessPointDef) RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef);
+        assertEquals(0x7f0805ec, rpBack.iconRes); assertSame(stockIcon, rpBack.iconField); assertEquals(-10217, rpBack.pressKeyCode);
+        assertFalse(rpBack.hasAction(FakeActionType.DOWN) || rpBack.hasAction(FakeActionType.UP));
         assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(resCtx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
-        assertSame(stockDef, RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef));
+        FakeAccessPointDef stdBack = (FakeAccessPointDef) RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef);
+        assertEquals(0x7f0805ec, stdBack.iconRes); assertSame(stockIcon, stdBack.iconField); assertEquals(-10217, stdBack.pressKeyCode);
+        assertFalse(stdBack.hasAction(FakeActionType.DOWN) || stdBack.hasAction(FakeActionType.UP));
         drawables.put("ic_voice_offline_hex_key", 0); assertTrue(RamblerEnhancementsSettings.writeVoiceTypingMode(resCtx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
         FakeAccessPointDef fb = (FakeAccessPointDef) RamblerOfflineVoiceSelectorRuntime.maybeRewriteVoiceAccessPoint(mod, stockDef);
         assertNotSame(rw, fb); assertEquals(0x7f088802, fb.iconRes);
@@ -340,5 +348,81 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         nowMs.set(RamblerOfflineVoiceSelectorRuntime.VOICE_KEY_DEBOUNCE_MS + 100L);
         assertTrue(RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent(new FakePrivateVoiceEvent(RamblerOfflineVoiceSelectorRuntime.VOICE_KEYCODE_START)));
         assertEquals(2, toggleCalls.get());
+    }
+
+    @Test public void bidirectionalTranslationAutoFlipsDirectionOnlineAndOfflineAndRoundTripsBackup() throws Exception {
+        RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
+        RamblerVoiceTranslateSettings.writeEnabled(ctx, true);
+        RamblerVoiceTranslateSettings.writeSourceLang(ctx, "bn");
+        RamblerVoiceTranslateSettings.writeTargetLang(ctx, "en");
+        RamblerVoiceTranslateSettings.writeEngine(ctx, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX);
+
+        RamblerVoiceTranslateEngine.setOfflineBackend(new RamblerVoiceTranslateEngine.OfflineTranslatorBackend() {
+            @Override public boolean isPairSupported(Context c, String s, String t) {
+                return ("bn".equals(s) && "en".equals(t)) || ("en".equals(s) && "bn".equals(t));
+            }
+            @Override public String translate(Context c, String text, String s, String t) {
+                return "[" + s + "->" + t + "]" + text;
+            }
+        });
+
+        RamblerVoiceTranslateSettings.writeBidirectional(ctx, false);
+        RamblerVoiceTranslateSettings.Snapshot uniAuto = new RamblerVoiceTranslateSettings.Snapshot(
+                true, "auto", "bn", false, RamblerVoiceTranslateSettings.ENGINE_OFFLINE_ONNX, true, true, false, false, List.of("bn", "en"), false);
+        RamblerVoiceTranslateEngine.TranslationResult sameRes = RamblerVoiceTranslateEngine.translateSync(
+                ctx, RamblerTestFixtures.textEditor(null), "আমি ভালো আছি", uniAuto, true);
+        assertEquals(RamblerVoiceTranslateEngine.REASON_SAME_LANGUAGE, sameRes.reason);
+
+        RamblerVoiceTranslateSettings.writeBidirectional(ctx, true);
+        RamblerVoiceTranslateSettings.Snapshot bi = RamblerVoiceTranslateSettings.snapshot(ctx);
+        assertTrue(bi.bidirectional);
+        assertEquals("BN\u21C4EN", RamblerVoiceTranslateSettings.formatCompactBadge(ctx));
+        assertEquals("BN\u21C4EN", RamblerMicWheelRuntime.formatWheelTranslateBadge(bi));
+        List<RamblerRadialWheelView.Sector> wheelSectors = RamblerRadialWheelView.buildMicVoiceSectors(
+                RamblerEnhancementsSettings.VOICE_MODE_OFFLINE, true, RamblerMicWheelRuntime.formatWheelTranslateBadge(bi));
+        assertEquals("BN\u21C4EN", wheelSectors.get(3).shortLabel);
+
+        RamblerVoiceTranslateEngine.TranslationResult bnToEn = RamblerVoiceTranslateEngine.translateSync(
+                ctx, RamblerTestFixtures.textEditor(null), "আমি ভালো আছি", bi, true);
+        assertTrue(bnToEn.ok);
+        assertEquals("en", bnToEn.effectiveTargetLang);
+        assertEquals("[bn->en]আমি ভালো আছি", bnToEn.translatedText);
+
+        RamblerVoiceTranslateEngine.TranslationResult enToBn = RamblerVoiceTranslateEngine.translateSync(
+                ctx, RamblerTestFixtures.textEditor(null), "How are you today", bi, true);
+        assertTrue(enToBn.ok);
+        assertEquals("bn", enToBn.effectiveTargetLang);
+        assertEquals("[en->bn]How are you today", enToBn.translatedText);
+
+        List<String> requestedUrls = new ArrayList<>();
+        RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting((url, headers, ct, rt) -> {
+            requestedUrls.add(url);
+            return new RamblerByokCleanupEngine.HttpResponse(200, "[[[\"translated\"]]]");
+        });
+        try {
+            RamblerVoiceTranslateSettings.Snapshot biAutoGoogle = new RamblerVoiceTranslateSettings.Snapshot(
+                    true, "auto", "en", false, RamblerVoiceTranslateSettings.ENGINE_GOOGLE_TRANSLATE, true, true, false, false, List.of("en", "bn"), true);
+            RamblerVoiceTranslateEngine.TranslationResult gBn = RamblerVoiceTranslateEngine.translateSync(
+                    ctx, RamblerTestFixtures.textEditor(null), "কেমন আছেন", biAutoGoogle, false);
+            assertTrue(gBn.ok);
+            assertEquals("en", gBn.effectiveTargetLang);
+            assertTrue(requestedUrls.get(0).contains("sl=bn&tl=en"));
+
+            RamblerVoiceTranslateEngine.TranslationResult gEn = RamblerVoiceTranslateEngine.translateSync(
+                    ctx, RamblerTestFixtures.textEditor(null), "Good morning", biAutoGoogle, false);
+            assertTrue(gEn.ok);
+            assertEquals("bn", gEn.effectiveTargetLang);
+            assertTrue(requestedUrls.get(1).contains("sl=en&tl=bn"));
+        } finally {
+            RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting(null);
+        }
+
+        String exported = RamblerBackupManager.exportJson(ctx, true);
+        assertTrue(exported.contains("\"bidirectional\":true") || exported.contains("\"bidirectional\": true"));
+        RamblerVoiceTranslateSettings.writeBidirectional(ctx, false);
+        assertFalse(RamblerVoiceTranslateSettings.snapshot(ctx).bidirectional);
+        RamblerBackupManager.ImportResult imp = RamblerBackupManager.importJson(ctx, exported);
+        assertTrue(imp.ok);
+        assertTrue(RamblerVoiceTranslateSettings.snapshot(ctx).bidirectional);
     }
 }

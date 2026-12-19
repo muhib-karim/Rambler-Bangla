@@ -234,8 +234,9 @@ public final class RamblerBackupManager {
         sSlot("engine", MAX_SHORT_LEN, s -> s.engine, RamblerVoiceTranslateSettings::writeEngine),
         vtB("applyStyleAfterTranslate", RamblerVoiceTranslateSettings.PREF_KEY_KEEP_STYLE, true, s -> s.applyStyleAfterTranslate),
         vtB("showUndoOriginalChip", RamblerVoiceTranslateSettings.PREF_KEY_UNDO_CHIP, true, s -> s.showUndoOriginalChip),
-        vtB("showButtonUnderStrip", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, true, s -> s.showButtonUnderStrip),
-        vtB("alwaysShowUnderStrip", RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, false, s -> s.alwaysShowUnderStrip)
+        vtB("showButtonUnderStrip", RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, false, s -> s.showButtonUnderStrip),
+        vtB("alwaysShowUnderStrip", RamblerVoiceTranslateSettings.PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, false, s -> s.alwaysShowUnderStrip),
+        vtB("bidirectional", RamblerVoiceTranslateSettings.PREF_KEY_BIDIRECTIONAL, false, s -> s.bidirectional)
     );
 
     private static final Slot<RamblerBanglaAiSettings.Snapshot>[] BANGLA_AI_FIELDS = slots(
