@@ -33,7 +33,10 @@ public final class HexInlineMenuView {
 
     public static void dismiss() {
         View v = overlayRef.get(); overlayRef = new WeakReference<>(null);
-        if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
+        if (v != null) {
+            if (v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
+            RamblerVoiceTranslateStripOverlay.scheduleSyncIfStarted(null);
+        }
     }
 
     public static boolean show(InputMethodService service, Runnable onConfigUpdated) {

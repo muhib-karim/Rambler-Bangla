@@ -52,7 +52,7 @@ public final class RamblerVoiceTranslateRuntime {
 
     public static void notifySettingsChanged() {
         Runnable r = stripBadgeRefreshListener.get();
-        if (r != null) MAIN.post(r);
+        MAIN.post(r != null ? r : RamblerVoiceTranslateStripOverlay::syncIfStarted);
         MAIN.post(RamblerVoiceTranslateSheet::refreshIfShowing);
         try { Class.forName("dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime").getMethod("requestLiveRefresh").invoke(null); }
         catch (Throwable ignored) {}

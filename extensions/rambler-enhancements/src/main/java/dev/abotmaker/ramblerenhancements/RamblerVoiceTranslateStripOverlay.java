@@ -19,6 +19,8 @@ import java.lang.ref.WeakReference;
 public final class RamblerVoiceTranslateStripOverlay {
     public static final String PILL_TAG = "rambler_voice_translate_under_strip_pill";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile boolean inputViewActive;
+    private static final Runnable REFRESH_LISTENER = RamblerVoiceTranslateStripOverlay::syncIfStarted;
     private static WeakReference<InputMethodService> serviceRef = new WeakReference<>(null);
     private static WeakReference<View> pillRef = new WeakReference<>(null), observedHeaderRef = new WeakReference<>(null);
     private static View.OnLayoutChangeListener headerLayoutListener;
@@ -26,15 +28,43 @@ public final class RamblerVoiceTranslateStripOverlay {
 
     private RamblerVoiceTranslateStripOverlay() {}
 
-    static void syncIfStarted() { InputMethodService s = serviceRef.get(); if (s != null) sync(s); }
+    private static InputMethodService resolveActiveService(InputMethodService hint) {
+        InputMethodService resolved = hint != null ? hint : serviceRef.get();
+        if (resolved == null) resolved = RamblerVoiceOrbRuntime.getActiveInputMethodService();
+        if (resolved == null) resolved = RamblerAtMentionStripRuntime.getActiveService();
+        if (resolved != null) serviceRef = new WeakReference<>(resolved);
+        return resolved;
+    }
+
+    static void syncIfStarted() {
+        if (!inputViewActive) return;
+        InputMethodService s = resolveActiveService(null);
+        if (s == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) sync(s);
+        else MAIN.post(() -> sync(s));
+    }
+
+    static void scheduleSyncIfStarted(InputMethodService hint) {
+        if (!inputViewActive) return;
+        InputMethodService s = resolveActiveService(hint);
+        if (s == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) sync(s);
+        else MAIN.post(() -> sync(s));
+        MAIN.removeCallbacks(REFRESH_LISTENER);
+        MAIN.postDelayed(REFRESH_LISTENER, 150L);
+    }
 
     public static void onInputViewStarted(InputMethodService service) {
+        inputViewActive = true;
         serviceRef = new WeakReference<>(service);
-        RamblerVoiceTranslateRuntime.setStripBadgeRefreshListener(() -> sync(serviceRef.get()));
-        MAIN.postDelayed(() -> sync(serviceRef.get()), 60L);
+        RamblerVoiceTranslateRuntime.setStripBadgeRefreshListener(REFRESH_LISTENER);
+        MAIN.removeCallbacks(REFRESH_LISTENER);
+        MAIN.postDelayed(REFRESH_LISTENER, 60L);
     }
 
     public static void onInputViewFinished() {
+        inputViewActive = false;
+        MAIN.removeCallbacks(REFRESH_LISTENER);
         RamblerVoiceTranslateRuntime.setStripBadgeRefreshListener(null);
         removeExisting();
         serviceRef = new WeakReference<>(null);
@@ -46,10 +76,16 @@ public final class RamblerVoiceTranslateStripOverlay {
             Dialog d = service.getWindow();
             Window w = d == null ? null : d.getWindow();
             if (!(w != null && w.getDecorView() instanceof ViewGroup decorGroup)) return;
+            View secondToolbarTranslateBtn = decorGroup.findViewWithTag(RamblerToolbarAccessPoint.VOICE_TRANSLATE_TOKEN);
+            boolean secondToolbarTranslateVisible = secondToolbarTranslateBtn != null
+                    && secondToolbarTranslateBtn.getVisibility() == View.VISIBLE
+                    && (!secondToolbarTranslateBtn.isAttachedToWindow() || secondToolbarTranslateBtn.isShown());
             if (!shouldShowOverlayPill(service) || RamblerOfflineVoiceController.isSessionActive()
                     || RamblerVoiceOrbRuntime.isFloatingModeActive()
+                    || RamblerVoiceTranslateSheet.isShowing()
+                    || HexInlineMenuView.isShowing()
                     || decorGroup.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG) != null
-                    || decorGroup.findViewWithTag(RamblerToolbarAccessPoint.VOICE_TRANSLATE_TOKEN) != null) {
+                    || secondToolbarTranslateVisible) {
                 removeExisting(); return;
             }
             ViewGroup headerHolder = RamblerOfflineHeaderBarHost.findHeaderHolder(service, decorGroup);
@@ -67,6 +103,8 @@ public final class RamblerVoiceTranslateStripOverlay {
             pill.setContentDescription("Voice Translate active: " + RamblerVoiceTranslateSettings.formatCompactBadge(service) + ", tap to configure");
             pill.setTextColor(pal.onAccent);
             pill.setBackground(RamblerUiFactory.roundedBg(service, pal.accent, 999, 1, pal.accent));
+            pill.setVisibility(View.VISIBLE);
+            pill.setElevation(HexInlineMenuView.dp(service, 4));
             pill.setOnClickListener(v -> RamblerVoiceTranslateSheet.show(service));
 
             if (pill.getParent() instanceof ViewGroup ep && ep != decorGroup) ep.removeView(pill);
@@ -75,9 +113,13 @@ public final class RamblerVoiceTranslateStripOverlay {
             boolean changed = updatePillMargins(service, decorGroup, headerHolder, pill, lp);
             if (pill.getParent() == null) decorGroup.addView(pill, lp);
             else if (changed) pill.setLayoutParams(lp);
+            pill.bringToFront();
+            decorGroup.requestLayout();
             observeHeader(decorGroup, headerHolder, pill);
             pillRef = new WeakReference<>(pill);
-        } catch (Throwable ignored) {}
+        } catch (Throwable err) {
+            android.util.Log.w("RamblerVoiceTranslate", "Strip overlay sync failed", err);
+        }
     }
 
     static boolean shouldShowOverlayPill(Context ctx) {
@@ -95,7 +137,16 @@ public final class RamblerVoiceTranslateStripOverlay {
         int rightSlotId = (decorGroup != null ? decorGroup.getResources() : headerHolder.getResources())
                 .getIdentifier("key_pos_header_power_key", "id", ctx.getPackageName());
         View rightSlot = rightSlotId != 0 ? headerHolder.findViewById(rightSlotId) : null;
-        int rightSlotW = (rightSlot != null && rightSlot.getWidth() > 0) ? rightSlot.getWidth() : HexInlineMenuView.dp(ctx, 48);
+        int rightEdgeInset = HexInlineMenuView.dp(ctx, 48);
+        if (rightSlot != null && rightSlot.getWidth() > 0) {
+            rightEdgeInset = rightSlot.getWidth();
+            if (headerHolder instanceof ViewGroup hg && holderW > 0) {
+                int[] slotOffset = new int[2];
+                if (RamblerOfflineHeaderBarHost.computeOffsetInAncestor(rightSlot, hg, slotOffset)) {
+                    rightEdgeInset = Math.max(rightEdgeInset, holderW - slotOffset[0]);
+                }
+            }
+        }
         int pillH = pill.getMeasuredHeight();
         if (pillH <= 0) {
             try { pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED); pillH = pill.getMeasuredHeight(); } catch (Throwable ignored) {}
@@ -103,7 +154,7 @@ public final class RamblerVoiceTranslateStripOverlay {
         }
         int topM = Math.max(0, TMP_OFFSET[1] + Math.max(0, (headerH - pillH) / 2));
         int holderTrailing = (decorW > 0 && holderW > 0) ? Math.max(0, decorW - (TMP_OFFSET[0] + holderW)) : 0;
-        int rightM = Math.max(HexInlineMenuView.dp(ctx, 4), holderTrailing + rightSlotW + HexInlineMenuView.dp(ctx, 4));
+        int rightM = Math.max(HexInlineMenuView.dp(ctx, 4), holderTrailing + rightEdgeInset + HexInlineMenuView.dp(ctx, 4));
         if (lp.gravity == (Gravity.TOP | Gravity.END) && lp.topMargin == topM && lp.rightMargin == rightM) return false;
         lp.gravity = Gravity.TOP | Gravity.END; lp.topMargin = topM; lp.rightMargin = rightM;
         return true;

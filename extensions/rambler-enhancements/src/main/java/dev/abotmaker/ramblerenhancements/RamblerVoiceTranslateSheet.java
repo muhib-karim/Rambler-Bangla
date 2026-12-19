@@ -32,9 +32,13 @@ public final class RamblerVoiceTranslateSheet {
 
     public static void dismiss() {
         View v = activeOverlayRef.get();
+        InputMethodService svc = activeServiceRef.get();
         activeOverlayRef = new WeakReference<>(null); activeServiceRef = new WeakReference<>(null);
         activeCardRef = new WeakReference<>(null); activePalette = null;
-        if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
+        if (v != null) {
+            if (v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
+            RamblerVoiceTranslateStripOverlay.scheduleSyncIfStarted(svc);
+        }
     }
 
     public static void refreshIfShowing() {

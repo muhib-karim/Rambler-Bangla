@@ -583,6 +583,19 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceOrbRuntime.exitFloatingMode(); idle();
         assertNotNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
+        assertTrue(RamblerVoiceTranslateSheet.show(svc));
+        RamblerVoiceTranslateSettings.writeEnabled(app, false);
+        RamblerVoiceTranslateSettings.writeEnabled(app, true);
+        RamblerVoiceTranslateRuntime.notifySettingsChanged(); idle();
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+        RamblerVoiceTranslateSheet.dismiss(); idle(200L);
+        View stripAfterSheet = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
+        assertNotNull(stripAfterSheet); assertEquals(View.VISIBLE, stripAfterSheet.getVisibility());
+        FrameLayout.LayoutParams sheetLp = (FrameLayout.LayoutParams) stripAfterSheet.getLayoutParams();
+        assertTrue("Expected pill inside headerHolder Y bounds, got " + sheetLp.topMargin, sheetLp.topMargin >= 120 && sheetLp.topMargin < 240);
+        assertTrue("Expected pill left of rightSlot, got rightMargin=" + sheetLp.rightMargin, sheetLp.rightMargin >= 120);
+        assertTrue(((TextView) stripAfterSheet).getText().toString().startsWith("\u21C4 "));
+
         assertTrue(HexInlineMenuView.show(svc, null));
         InputMethodService.Insets shownInsets = new InputMethodService.Insets();
         shownInsets.contentTopInsets = 1500; shownInsets.visibleTopInsets = 1500;
