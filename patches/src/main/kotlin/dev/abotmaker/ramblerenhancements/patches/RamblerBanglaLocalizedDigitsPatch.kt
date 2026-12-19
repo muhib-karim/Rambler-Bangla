@@ -151,10 +151,10 @@ internal val ramblerBanglaLocalizedDigitsResourcePatch = resourcePatch(
             val txt = file.readText(Charsets.UTF_8)
             if ("ctg-BD" !in txt && "bn-BD" !in txt) continue
             document(path).use { doc ->
-                val nr = appendLanguagesToMatchingElements(doc, setOf("ctg-BD", "bpy-IN"), BN_LOCALIZED_DIGIT_LANGS, childTagRequired = "mapping")
-                if (nr > 0) numRowSymCount++
                 val ps = appendLanguagesToMatchingElements(doc, setOf("bn-BD", "bn-IN", "ctg-BD", "as-IN"), listOf("bn-XU"), childTagRequired = "mapping")
                 if (ps > 0) phoneSymTopRowCount++
+                val nr = appendLanguagesToMatchingElements(doc, setOf("ctg-BD", "bpy-IN"), BN_LOCALIZED_DIGIT_LANGS, childTagRequired = "mapping")
+                if (nr > 0) numRowSymCount++
                 val dh = appendLanguagesToMatchingElements(doc, setOf("ctg-BD"), BN_LOCALIZED_DIGIT_LANGS, ancestorAttr = "show_secondary_digits" to "true", childTagRequired = "merge")
                 if (dh > 0) digitHintCount++
                 if ("ctg-BD" in txt && "bn-BD" in txt && "bn-IN" in txt) {
