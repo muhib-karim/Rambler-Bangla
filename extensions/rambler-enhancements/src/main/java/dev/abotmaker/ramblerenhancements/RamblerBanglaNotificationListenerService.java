@@ -37,6 +37,13 @@ public final class RamblerBanglaNotificationListenerService extends Notification
             "scb", "hsbc", "citi", "amex", "chase", "wise", "dbbl", "ibbl", "brac", "ebl", "astha",
             "rocket", "zelle", "settings"
     );
+    private static final Set<String> REDACTED_PLACEHOLDERS = Set.of(
+            "sensitive notification content hidden",
+            "sensitive content hidden",
+            "contents hidden",
+            "content hidden",
+            "notification content hidden"
+    );
 
     private static final class CachedMessage {
         final String text;
@@ -145,7 +152,7 @@ public final class RamblerBanglaNotificationListenerService extends Notification
         if (normPkg.isEmpty() || isOwnPackage(ctx, normPkg) || isSensitivePackage(normPkg)) return false;
         if (rawText == null) return false;
         String trimmed = Normalizer.normalize(rawText.toString().trim(), Normalizer.Form.NFC);
-        if (trimmed.isEmpty() || !RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(trimmed)) return false;
+        if (trimmed.isEmpty() || isRedactedPlaceholder(trimmed) || !RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(trimmed)) return false;
         synchronized (CACHE_LOCK) {
             CACHE.put(normPkg, new CachedMessage(trimmed, nowMs));
             while (CACHE.size() > MAX_PACKAGES) {
@@ -156,6 +163,13 @@ public final class RamblerBanglaNotificationListenerService extends Notification
             }
         }
         return true;
+    }
+
+    static boolean isRedactedPlaceholder(String text) {
+        if (text == null) return false;
+        String norm = text.trim().toLowerCase(Locale.US);
+        while (norm.endsWith(".")) norm = norm.substring(0, norm.length() - 1).trim();
+        return REDACTED_PLACEHOLDERS.contains(norm);
     }
 
     /** Denylist covering banking, MFS, payment wallets, authenticators, password managers, and system/security apps. */

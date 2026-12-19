@@ -173,6 +173,18 @@ public final class RamblerBanglaLlmAndContextTest {
         RamblerBanglaNotificationListenerService.handleNotificationRecord(app, CHAT_PKG, false, false, "আজকে কখন মিটিং হবে?", now);
         assertEquals("আজকে কখন মিটিং হবে?", RamblerBanglaNotificationListenerService.getRecentIncomingMessage(app, CHAT_PKG));
 
+        // Android 15 OS-redacted placeholders and raw OTPs must be ignored without overwriting safe cached chat text.
+        for (String ignored : Arrays.asList(
+                "Sensitive notification content hidden",
+                "Sensitive notification content hidden.",
+                "Contents hidden",
+                "Your OTP is 482910")) {
+            assertFalse("Should ignore redacted/OTP text: " + ignored,
+                    RamblerBanglaNotificationListenerService.handleNotificationRecord(app, CHAT_PKG, false, false, ignored, now + 1000L));
+            assertEquals("Should preserve prior Bangla chat text after: " + ignored,
+                    "আজকে কখন মিটিং হবে?", RamblerBanglaNotificationListenerService.getRecentIncomingMessage(app, CHAT_PKG));
+        }
+
         // Ongoing, group summary, own package, banking apps, OTP/password/card rejected.
         RamblerBanglaNotificationListenerService.clearAll();
         RamblerBanglaNotificationListenerService.handleNotificationRecord(app, CHAT_PKG, true, false, "চলমান নোটিফিকেশন", now);
