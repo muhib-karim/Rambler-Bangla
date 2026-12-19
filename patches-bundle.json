@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-12-19T12:35:00",
-  "description": "Rambler Bangla v42.0.0 — Publicly unlocks Offline Voice Mode v2 (clean waveform UI, 3-model ASR catalog with Zipformer Bangla, Parakeet English & Whisper Small, isolated :offline_voice worker, live preview off by default + Flutter composing fix, auto keyboard-language routing), decouples Universal Auto Translation (top-level section, zero-key Google Translate + optional On-Device NMT packs, compact inline mic badge, Bengali Unicode retry), adds strictly opt-in On-Device Bangla AI v1 (#191: 5-mode rewrite/summarize, 14-intent smart replies, RBLM v5 context suggestions, CE writing-style learning), and ships the 53% codebase compaction overhaul (70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4).",
+  "created_at": "2026-12-19T13:15:48",
+  "description": "Rambler Bangla v42.0.0 \u2014 Publicly unlocks Offline Voice Mode v2 (clean waveform UI, 3-model ASR catalog with Zipformer Bangla, Parakeet English & Whisper Small, isolated :offline_voice worker, live preview off by default + Flutter composing fix, auto keyboard-language routing), decouples Universal Auto Translation (top-level section, zero-key Google Translate + optional On-Device NMT packs, compact inline mic badge, Bengali Unicode retry), adds strictly opt-in On-Device Bangla AI v1 (#191: 5-mode rewrite/summarize, 14-intent smart replies, RBLM v5 context suggestions, CE writing-style learning), and ships the 53% codebase compaction overhaul (70-Patch Morphe 2.6.0 Suite for Gboard 18.5.4).",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v42.0.0/patches-42.0.0.mpp",
   "signature_download_url": "",
   "version": "42.0.0"
