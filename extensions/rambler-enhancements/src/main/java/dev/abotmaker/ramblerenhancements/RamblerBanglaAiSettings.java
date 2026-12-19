@@ -21,12 +21,18 @@ public final class RamblerBanglaAiSettings {
     public static final String PREF_KEY_CLIPBOARD_REPLY_CONTEXT_ENABLED = "pref_rambler_bangla_ai_clipboard_reply_context_enabled";
     public static final String PREF_KEY_PRIORITIZE_CONTEXT_CHIPS = "pref_rambler_bangla_ai_prioritize_context_chips";
     public static final String PREF_KEY_PREFERRED_REWRITE_MODE = "pref_rambler_bangla_ai_preferred_rewrite_mode";
+    public static final String PREF_KEY_NEURAL_LLM_ENABLED = "pref_rambler_bangla_ai_neural_llm_enabled";
+    public static final String PREF_KEY_LLM_PACK_ID = "pref_rambler_bangla_ai_llm_pack_id";
+    public static final String PREF_KEY_NOTIFICATION_CONTEXT_ENABLED = "pref_rambler_bangla_ai_notif_context_enabled";
+    public static final String PREF_KEY_SCREEN_CONTEXT_ENABLED = "pref_rambler_bangla_ai_screen_context_enabled";
 
     public static final boolean DEFAULT_REWRITE_ENABLED = false, DEFAULT_SMART_REPLIES_ENABLED = false,
             DEFAULT_CONTEXT_SUGGESTIONS_ENABLED = false, DEFAULT_STYLE_LEARNING_ENABLED = false,
             DEFAULT_SHOW_TOOLBAR_BUTTON = true, DEFAULT_CLIPBOARD_REPLY_CONTEXT_ENABLED = false,
-            DEFAULT_PRIORITIZE_CONTEXT_CHIPS = false;
+            DEFAULT_PRIORITIZE_CONTEXT_CHIPS = false, DEFAULT_NEURAL_LLM_ENABLED = false,
+            DEFAULT_NOTIFICATION_CONTEXT_ENABLED = false, DEFAULT_SCREEN_CONTEXT_ENABLED = false;
     public static final String DEFAULT_PREFERRED_REWRITE_MODE = RamblerBanglaRewriteEngine.MODE_PROOFREAD;
+    public static final String DEFAULT_LLM_PACK_ID = RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B;
 
     static final Pattern EMAIL_PATTERN = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
     static final Pattern URL_SCHEME_PATTERN = Pattern.compile("(?i)(?:https?://|ftp://|www\\.|[a-z0-9\\-]+://)");
@@ -39,21 +45,41 @@ public final class RamblerBanglaAiSettings {
         public final boolean rewriteEnabled, smartRepliesEnabled, contextSuggestionsEnabled, styleLearningEnabled;
         public final boolean showToolbarButton, clipboardReplyContextEnabled, prioritizeContextChips;
         public final String preferredRewriteMode;
+        public final boolean neuralLlmEnabled, notificationContextEnabled, screenContextEnabled;
+        public final String preferredLlmPackId;
 
         public Snapshot(boolean rewriteEnabled, boolean smartRepliesEnabled, boolean contextSuggestionsEnabled,
                 boolean styleLearningEnabled, boolean showToolbarButton, boolean clipboardReplyContextEnabled,
                 boolean prioritizeContextChips, String preferredRewriteMode) {
+            this(rewriteEnabled, smartRepliesEnabled, contextSuggestionsEnabled, styleLearningEnabled,
+                    showToolbarButton, clipboardReplyContextEnabled, prioritizeContextChips, preferredRewriteMode,
+                    DEFAULT_NEURAL_LLM_ENABLED, DEFAULT_LLM_PACK_ID,
+                    DEFAULT_NOTIFICATION_CONTEXT_ENABLED, DEFAULT_SCREEN_CONTEXT_ENABLED);
+        }
+        public Snapshot(boolean rewriteEnabled, boolean smartRepliesEnabled, boolean contextSuggestionsEnabled,
+                boolean styleLearningEnabled, boolean showToolbarButton, boolean clipboardReplyContextEnabled,
+                boolean prioritizeContextChips, String preferredRewriteMode,
+                boolean neuralLlmEnabled, String preferredLlmPackId,
+                boolean notificationContextEnabled, boolean screenContextEnabled) {
             this.rewriteEnabled = rewriteEnabled; this.smartRepliesEnabled = smartRepliesEnabled;
             this.contextSuggestionsEnabled = contextSuggestionsEnabled; this.styleLearningEnabled = styleLearningEnabled;
             this.showToolbarButton = showToolbarButton; this.clipboardReplyContextEnabled = clipboardReplyContextEnabled;
             this.prioritizeContextChips = prioritizeContextChips;
             this.preferredRewriteMode = normalizeRewriteMode(preferredRewriteMode);
+            this.neuralLlmEnabled = neuralLlmEnabled;
+            this.preferredLlmPackId = normalizeLlmPackId(preferredLlmPackId);
+            this.notificationContextEnabled = notificationContextEnabled;
+            this.screenContextEnabled = screenContextEnabled;
         }
-        public boolean anyEnabled() { return rewriteEnabled || smartRepliesEnabled || contextSuggestionsEnabled || styleLearningEnabled; }
+        public boolean anyEnabled() {
+            return rewriteEnabled || smartRepliesEnabled || contextSuggestionsEnabled || styleLearningEnabled || neuralLlmEnabled;
+        }
         public static Snapshot defaults() {
             return new Snapshot(DEFAULT_REWRITE_ENABLED, DEFAULT_SMART_REPLIES_ENABLED, DEFAULT_CONTEXT_SUGGESTIONS_ENABLED,
                     DEFAULT_STYLE_LEARNING_ENABLED, DEFAULT_SHOW_TOOLBAR_BUTTON, DEFAULT_CLIPBOARD_REPLY_CONTEXT_ENABLED,
-                    DEFAULT_PRIORITIZE_CONTEXT_CHIPS, DEFAULT_PREFERRED_REWRITE_MODE);
+                    DEFAULT_PRIORITIZE_CONTEXT_CHIPS, DEFAULT_PREFERRED_REWRITE_MODE,
+                    DEFAULT_NEURAL_LLM_ENABLED, DEFAULT_LLM_PACK_ID,
+                    DEFAULT_NOTIFICATION_CONTEXT_ENABLED, DEFAULT_SCREEN_CONTEXT_ENABLED);
         }
     }
 
@@ -69,7 +95,11 @@ public final class RamblerBanglaAiSettings {
                 rb(p, PREF_KEY_SHOW_TOOLBAR_BUTTON, DEFAULT_SHOW_TOOLBAR_BUTTON),
                 rb(p, PREF_KEY_CLIPBOARD_REPLY_CONTEXT_ENABLED, DEFAULT_CLIPBOARD_REPLY_CONTEXT_ENABLED),
                 rb(p, PREF_KEY_PRIORITIZE_CONTEXT_CHIPS, DEFAULT_PRIORITIZE_CONTEXT_CHIPS),
-                normalizeRewriteMode(rs(p, PREF_KEY_PREFERRED_REWRITE_MODE, DEFAULT_PREFERRED_REWRITE_MODE)));
+                normalizeRewriteMode(rs(p, PREF_KEY_PREFERRED_REWRITE_MODE, DEFAULT_PREFERRED_REWRITE_MODE)),
+                rb(p, PREF_KEY_NEURAL_LLM_ENABLED, DEFAULT_NEURAL_LLM_ENABLED),
+                normalizeLlmPackId(rs(p, PREF_KEY_LLM_PACK_ID, DEFAULT_LLM_PACK_ID)),
+                rb(p, PREF_KEY_NOTIFICATION_CONTEXT_ENABLED, DEFAULT_NOTIFICATION_CONTEXT_ENABLED),
+                rb(p, PREF_KEY_SCREEN_CONTEXT_ENABLED, DEFAULT_SCREEN_CONTEXT_ENABLED));
     }
 
     public static boolean readRewriteEnabled(Context ctx) { return rb(ctx, PREF_KEY_REWRITE_ENABLED, DEFAULT_REWRITE_ENABLED); }
@@ -86,6 +116,32 @@ public final class RamblerBanglaAiSettings {
     public static boolean writeClipboardReplyContextEnabled(Context ctx, boolean v) { return wb(ctx, PREF_KEY_CLIPBOARD_REPLY_CONTEXT_ENABLED, v); }
     public static boolean readPrioritizeContextChips(Context ctx) { return rb(ctx, PREF_KEY_PRIORITIZE_CONTEXT_CHIPS, DEFAULT_PRIORITIZE_CONTEXT_CHIPS); }
     public static boolean writePrioritizeContextChips(Context ctx, boolean v) { return wb(ctx, PREF_KEY_PRIORITIZE_CONTEXT_CHIPS, v); }
+    public static boolean readNeuralLlmEnabled(Context ctx) { return rb(ctx, PREF_KEY_NEURAL_LLM_ENABLED, DEFAULT_NEURAL_LLM_ENABLED); }
+    public static boolean writeNeuralLlmEnabled(Context ctx, boolean v) { return wb(ctx, PREF_KEY_NEURAL_LLM_ENABLED, v); }
+    public static boolean readNotificationContextEnabled(Context ctx) { return rb(ctx, PREF_KEY_NOTIFICATION_CONTEXT_ENABLED, DEFAULT_NOTIFICATION_CONTEXT_ENABLED); }
+    public static boolean writeNotificationContextEnabled(Context ctx, boolean v) { return wb(ctx, PREF_KEY_NOTIFICATION_CONTEXT_ENABLED, v); }
+    public static boolean readScreenContextEnabled(Context ctx) { return rb(ctx, PREF_KEY_SCREEN_CONTEXT_ENABLED, DEFAULT_SCREEN_CONTEXT_ENABLED); }
+    public static boolean writeScreenContextEnabled(Context ctx, boolean v) { return wb(ctx, PREF_KEY_SCREEN_CONTEXT_ENABLED, v); }
+
+    public static String readPreferredLlmPackId(Context ctx) {
+        return normalizeLlmPackId(rs(RamblerEnhancementsSettings.preferencesOrNull(ctx), PREF_KEY_LLM_PACK_ID, DEFAULT_LLM_PACK_ID));
+    }
+    public static boolean writePreferredLlmPackId(Context ctx, String packId) {
+        SharedPreferences p = RamblerEnhancementsSettings.preferencesOrNull(ctx);
+        if (p == null) return false;
+        try { return p.edit().putString(PREF_KEY_LLM_PACK_ID, normalizeLlmPackId(packId)).commit(); }
+        catch (Throwable ignored) { return false; }
+    }
+    public static String normalizeLlmPackId(String packId) {
+        if (packId != null) {
+            String trimmed = packId.trim();
+            if (RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B.equals(trimmed)
+                    || "bangla-llm-qwen25-1.5b-q4km".equals(trimmed)) {
+                return RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B;
+            }
+        }
+        return DEFAULT_LLM_PACK_ID;
+    }
 
     public static String readPreferredRewriteMode(Context ctx) {
         return normalizeRewriteMode(rs(RamblerEnhancementsSettings.preferencesOrNull(ctx), PREF_KEY_PREFERRED_REWRITE_MODE, DEFAULT_PREFERRED_REWRITE_MODE));
@@ -104,6 +160,7 @@ public final class RamblerBanglaAiSettings {
             case RamblerBanglaRewriteEngine.MODE_CASUAL, "tumi", "informal" -> RamblerBanglaRewriteEngine.MODE_CASUAL;
             case RamblerBanglaRewriteEngine.MODE_SHORTER, "short", "concise" -> RamblerBanglaRewriteEngine.MODE_SHORTER;
             case RamblerBanglaRewriteEngine.MODE_SUMMARIZE, "summary", "bullets" -> RamblerBanglaRewriteEngine.MODE_SUMMARIZE;
+            case RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY, "draft", "reply" -> RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY;
             default -> DEFAULT_PREFERRED_REWRITE_MODE;
         };
     }

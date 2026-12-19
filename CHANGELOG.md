@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [43.0.0] - 2026-12-19
+
+### Added, Changed & Fixed
+- **Offline Voice Mode Marked Beta:** Clearly labels Offline Voice Mode as **Beta** across Gboard **Settings → Voice typing** (`Offline (Beta)`), plus a `BETA` badge and notice in **Offline Voice Studio**, **Rambler Hub**, and the **Hex inline menu**.
+- **Upgraded Bangla Offline ASR & Auto Keyboard-Language Engine Sync:** Upgrades the Bangla Offline ASR pack to `SayedShaun/bangla-zipformer-onnx` INT8 (`zipformer-bn-v2-int8`, `CC BY-SA 4.0`) and adds automatic keyboard-language engine sync (**`Auto (Follows keyboard)`**: English → Parakeet, Bangla → Zipformer Bangla).
+- **Translation & AI Rewrite Undo Chip Fixes:** Fixes Undo chips to auto-dismiss cleanly on typing, edits, and cursor moves, fixes trailing-space Undo revert, and adds compact `↺ Undo:` clearance beside the inline `⇄ <LANG>` mic badge.
+- **Localized Bengali Digits Keypad:** Renders localized Bengali digits (`১–৯, ০`) on Bangla symbol/digit pads (`?১২৩` → `১২৩৪`) while keeping ASCII digits on phone/PIN `LatinNumberKeyboard` fields.
+- **Full Issue [#191](https://github.com/muhib-karim/Rambler-Bangla/issues/191) On-Device Bangla AI (Opt-In, OFF by Default):** Adds `llama.cpp b13510` + Apache-2.0 **Qwen3 0.6B** (`378 MB`) and **Qwen3 1.7B** (`1.03 GB`) user-downloaded GGUF packs with Bangladeshi Bangla few-shot prompts, opt-in RAM-only `NotificationListenerService` (OTP + Android 15 redacted-placeholder filtering), opt-in read-only `AccessibilityService` (UI chrome + incognito browser filtering), context-aware Bangla suggestions grounded in visible messages, full personal writing-style injection, and expanded banking/MFS + OTP/PIN `EditorInfo` privacy guards.
+
 ## [42.0.0] - 2026-12-19
 
 ### Added & Unlocked

@@ -94,6 +94,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             {HexOfflineSettings.ENGINE_SENSEVOICE, HexOfflineSettings.ENGINE_AUTO},
             {HexOfflineSettings.ENGINE_SHOBDO_BANGLA, HexOfflineSettings.ENGINE_SHOBDO_BANGLA},
             {HexOfflineSettings.ENGINE_ZIPFORMER_BN, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
+            {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
             {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
             {HexOfflineSettings.ENGINE_PARAKEET_TDT, HexOfflineSettings.ENGINE_PARAKEET_TDT},
             {"parakeet_fast", HexOfflineSettings.ENGINE_PARAKEET_TDT},
@@ -612,6 +613,65 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         closedInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT;
         RamblerVoiceOrbRuntime.adjustComputeInsets(svc, closedInsets);
         assertEquals(InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT, closedInsets.touchableInsets);
+    }
+
+    @Test public void keyboardAlignedEffectiveLanguageAndEngineSwitchDynamically() {
+        HexOfflineSettings.Snapshot autoCfg = new HexOfflineSettings.Snapshot(
+                HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.LANG_AUTO, List.of("auto", "bn", "en"),
+                HexOfflineSettings.ENGINE_AUTO, true, HexOfflineSettings.HEDGE_CONSERVATIVE, true, true, true, true, true,
+                HexOfflineSettings.CASE_SENTENCE, false, "", false, 400, 2500, true, true, true);
+        HexOfflineSettings.Snapshot parakeetAutoCfg = new HexOfflineSettings.Snapshot(
+                HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.LANG_AUTO, List.of("auto", "bn", "en"),
+                HexOfflineSettings.ENGINE_PARAKEET_TDT, true, HexOfflineSettings.HEDGE_CONSERVATIVE, true, true, true, true, true,
+                HexOfflineSettings.CASE_SENTENCE, false, "", false, 400, 2500, true, true, true);
+        HexOfflineSettings.Snapshot zipAutoCfg = new HexOfflineSettings.Snapshot(
+                HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.LANG_AUTO, List.of("auto", "bn", "en"),
+                HexOfflineSettings.ENGINE_ZIPFORMER_BN, true, HexOfflineSettings.HEDGE_CONSERVATIVE, true, true, true, true, true,
+                HexOfflineSettings.CASE_SENTENCE, false, "", false, 400, 2500, true, true, true);
+        HexOfflineSettings.Snapshot whisperAutoCfg = new HexOfflineSettings.Snapshot(
+                HexOfflineSettings.STYLE_POLISHED, HexOfflineSettings.LANG_AUTO, List.of("auto", "bn", "en"),
+                HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL, true, HexOfflineSettings.HEDGE_CONSERVATIVE, true, true, true, true, true,
+                HexOfflineSettings.CASE_SENTENCE, false, "", false, 400, 2500, true, true, true);
+        HexOfflineSettings.Snapshot lockedBnZipCfg = new HexOfflineSettings.Snapshot(
+                HexOfflineSettings.STYLE_POLISHED, "bn", List.of("bn", "en"),
+                HexOfflineSettings.ENGINE_ZIPFORMER_BN, true, HexOfflineSettings.HEDGE_CONSERVATIVE, true, true, true, true, true,
+                HexOfflineSettings.CASE_SENTENCE, false, "", false, 400, 2500, true, true, true);
+
+        final RamblerVoiceOrbLanguageBridge.LanguageOption[] active = new RamblerVoiceOrbLanguageBridge.LanguageOption[1];
+        RamblerVoiceOrbLanguageBridge.setBackendForTesting(new RamblerVoiceOrbLanguageBridge.Backend() {
+            @Override public List<RamblerVoiceOrbLanguageBridge.LanguageOption> getEnabledLanguages(Context c) { return Collections.emptyList(); }
+            @Override public RamblerVoiceOrbLanguageBridge.LanguageOption getActiveLanguage(Context c) { return active[0]; }
+            @Override public boolean switchTo(Context c, RamblerVoiceOrbLanguageBridge.LanguageOption o) { return false; }
+            @Override public boolean openNativeVoiceToolbar(Context c) { return false; }
+            @Override public boolean exitNativeVoiceToolbar(Context c) { return false; }
+        });
+        try {
+            active[0] = new RamblerVoiceOrbLanguageBridge.LanguageOption(null, "EN", "English", "en-US", "qwerty", true);
+            assertEquals("en", RamblerOfflineVoiceController.resolveEffectiveLanguage(app, autoCfg));
+            assertEquals(3, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3());
+
+            active[0] = new RamblerVoiceOrbLanguageBridge.LanguageOption(null, "বাংলা", "Bangla", "bn-BD", "bengali_bangladesh", true);
+            assertEquals("bn", RamblerOfflineVoiceController.resolveEffectiveLanguage(app, autoCfg));
+            assertEquals(1, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3());
+
+            active[0] = new RamblerVoiceOrbLanguageBridge.LanguageOption(null, "abc→বাং", "Bangla (abc)", "bn-XU", "bengali_transliteration", true);
+            assertEquals("bn", RamblerOfflineVoiceController.resolveEffectiveLanguage(app, autoCfg));
+            assertEquals(2, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3());
+
+            active[0] = new RamblerVoiceOrbLanguageBridge.LanguageOption(null, "ES", "Spanish", "es-ES", "qwerty", true);
+            assertEquals("es", RamblerOfflineVoiceController.resolveEffectiveLanguage(app, autoCfg));
+            assertEquals(3, com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3());
+        } finally {
+            RamblerVoiceOrbLanguageBridge.setBackendForTesting(null);
+            com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        }
+
+        assertEquals(HexOfflineSettings.ENGINE_AUTO, RamblerOfflineVoiceController.resolveEffectiveEngine(parakeetAutoCfg, "bn"));
+        assertEquals(HexOfflineSettings.ENGINE_PARAKEET_TDT, RamblerOfflineVoiceController.resolveEffectiveEngine(parakeetAutoCfg, "en"));
+        assertEquals(HexOfflineSettings.ENGINE_AUTO, RamblerOfflineVoiceController.resolveEffectiveEngine(zipAutoCfg, "en"));
+        assertEquals(HexOfflineSettings.ENGINE_ZIPFORMER_BN, RamblerOfflineVoiceController.resolveEffectiveEngine(zipAutoCfg, "bn"));
+        assertEquals(HexOfflineSettings.ENGINE_HEX_WHISPER_SMALL, RamblerOfflineVoiceController.resolveEffectiveEngine(whisperAutoCfg, "bn"));
+        assertEquals(HexOfflineSettings.ENGINE_ZIPFORMER_BN, RamblerOfflineVoiceController.resolveEffectiveEngine(lockedBnZipCfg, "en"));
     }
 
     @SuppressWarnings("unused") static final class PackagePrivateLaaryToken {

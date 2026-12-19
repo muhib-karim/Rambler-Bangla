@@ -6,22 +6,75 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
+import android.app.ActivityManager;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import com.akshaykadam.pixelboard.extension.rambler.*;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.*;
 
 /**
- * Deterministic 100%-offline Bangla/mixed-script rewriting across five modes:
- * {@link #MODE_PROOFREAD}, {@link #MODE_FORMAL}, {@link #MODE_CASUAL},
- * {@link #MODE_SHORTER}, and {@link #MODE_SUMMARIZE}.
+ * Deterministic 100%-offline Bangla/mixed-script rewriting (with optional opt-in on-device GGUF LLM refinement)
+ * across six modes: {@link #MODE_PROOFREAD}, {@link #MODE_FORMAL}, {@link #MODE_CASUAL},
+ * {@link #MODE_SHORTER}, {@link #MODE_SUMMARIZE}, and {@link #MODE_DRAFT_REPLY}.
  * Protects {@code @handles}, {@code #tags}, URLs, emails, numeric codes, and user
  * dictionary words from mutation.
  */
 public final class RamblerBanglaRewriteEngine {
-    public static final String MODE_PROOFREAD = "proofread", MODE_FORMAL = "formal", MODE_CASUAL = "casual", MODE_SHORTER = "shorter", MODE_SUMMARIZE = "summarize";
+    public static final String MODE_PROOFREAD = "proofread", MODE_FORMAL = "formal", MODE_CASUAL = "casual",
+            MODE_SHORTER = "shorter", MODE_SUMMARIZE = "summarize", MODE_DRAFT_REPLY = "draft_reply";
+    private static final Pattern LLM_CODE_FENCE = Pattern.compile("(?s)^```(?:[a-zA-Z0-9_-]+)?\\s*(.*?)\\s*```$"),
+            LLM_PREAMBLE = Pattern.compile("(?i)^(?:rewritten(?:\\s+text)?|output|result|draft(?:\\s+reply)?|reply|summary|here\\s+is\\s+the\\s+[^:\\n]+|আউটপুট|উত্তর)\\s*:\\s*"),
+            LLM_PLACEHOLDER_TOKEN = Pattern.compile("__\\s*ENT_(\\d+)\\s*__"),
+            LLM_PARAGRAPH_SPLIT = Pattern.compile("\\n[ \\t]*\\n"),
+            LLM_INLINE_NOTE_RE = Pattern.compile("(?is)\\n(?:\\*{2}\\s*ব্যাখ্যা|ব্যাখ্যা\\s*:|\\*{2}\\s*বাংলা|note\\s*:|explanation\\s*:).*$");
+    private static final AtomicInteger LLM_THREAD_SEQ = new AtomicInteger(1);
+    private static final ThreadPoolExecutor LLM_EXECUTOR = createLlmExecutor();
+    private static volatile LlmRunner llmRunnerForTesting;
+
+    /** Testable delegate for on-device GGUF LLM generation. */
+    interface LlmRunner {
+        String generate(Context ctx, String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) throws Exception;
+    }
+
+    static final class MaskedText {
+        final String masked; final List<String> entities;
+        MaskedText(String masked, List<String> entities) { this.masked = masked; this.entities = entities; }
+        boolean allPlaceholdersPreserved(String candidate) {
+            if (candidate == null) return false;
+            if (entities.isEmpty()) return true;
+            boolean[] seen = new boolean[entities.size()];
+            Matcher m = LLM_PLACEHOLDER_TOKEN.matcher(candidate);
+            while (m.find()) {
+                int idx;
+                try { idx = Integer.parseInt(m.group(1)); } catch (NumberFormatException bad) { return false; }
+                if (idx >= 0 && idx < seen.length) seen[idx] = true;
+            }
+            for (boolean s : seen) if (!s) return false;
+            return true;
+        }
+        String unmaskStrict(String candidate) {
+            if (candidate == null) return null;
+            Matcher m = LLM_PLACEHOLDER_TOKEN.matcher(candidate);
+            if (!m.find()) return candidate;
+            StringBuilder sb = new StringBuilder(candidate.length() + entities.size() * 12);
+            int last = 0;
+            do {
+                int idx;
+                try { idx = Integer.parseInt(m.group(1)); } catch (NumberFormatException bad) { return null; }
+                if (idx < 0 || idx >= entities.size()) return null;
+                sb.append(candidate, last, m.start()).append(entities.get(idx));
+                last = m.end();
+            } while (m.find());
+            return sb.append(candidate, last, candidate.length()).toString();
+        }
+    }
     private static final char SENTINEL_START = '\uE000', SENTINEL_END = '\uE001', LOCAL_SENTINEL_START = '\uE002', LOCAL_SENTINEL_END = '\uE003',
             REDUP_SENTINEL_START = '\uE004', REDUP_SENTINEL_END = '\uE005', PROT_SENTINEL_START = '\uE006', PROT_SENTINEL_END = '\uE007';
 
@@ -126,24 +179,35 @@ public final class RamblerBanglaRewriteEngine {
 
     /** Result of an on-device rewrite invocation. */
     public static final class RewriteResult {
-        public final String original, rewritten, mode; public final boolean changed; public final long elapsedMs;
+        public final String original, rewritten, mode; public final boolean changed, usedLlm; public final long elapsedMs;
         public RewriteResult(String o, String rw, String m, boolean ch, long ms) {
-            original = o == null ? "" : o; rewritten = rw == null ? "" : rw; mode = m == null ? MODE_PROOFREAD : m; changed = ch; elapsedMs = Math.max(0L, ms);
+            this(o, rw, m, ch, ms, false);
+        }
+        public RewriteResult(String o, String rw, String m, boolean ch, long ms, boolean usedLlm) {
+            original = o == null ? "" : o; rewritten = rw == null ? "" : rw; mode = m == null ? MODE_PROOFREAD : m;
+            changed = ch; elapsedMs = Math.max(0L, ms); this.usedLlm = usedLlm;
         }
     }
 
     private RamblerBanglaRewriteEngine() {}
 
+    static void setLlmRunnerForTesting(LlmRunner r) { llmRunnerForTesting = r; }
+
     public static String displayModeLabel(String mode) {
         return switch (RamblerBanglaAiSettings.normalizeRewriteMode(mode)) {
-            case MODE_FORMAL -> "Formal"; case MODE_CASUAL -> "Casual"; case MODE_SHORTER -> "Shorter"; case MODE_SUMMARIZE -> "Summarize"; default -> "Proofread";
+            case MODE_FORMAL -> "Formal"; case MODE_CASUAL -> "Casual"; case MODE_SHORTER -> "Shorter";
+            case MODE_SUMMARIZE -> "Summarize"; case MODE_DRAFT_REPLY -> "Draft reply"; default -> "Proofread";
         };
     }
 
     public static RewriteResult rewrite(Context ctx, String text, String mode) {
         long t0 = System.nanoTime(); String normMode = RamblerBanglaAiSettings.normalizeRewriteMode(mode);
         if (text == null || text.trim().isEmpty()) { String orig = text == null ? "" : text; return new RewriteResult(orig, orig, normMode, false, (System.nanoTime() - t0) / 1_000_000L); }
+        if (MODE_DRAFT_REPLY.equals(normMode)) {
+            return draftReplyDeterministic(ctx, text, text, t0);
+        }
         String originalNfc = Normalizer.normalize(text, Normalizer.Form.NFC); Set<String> protectedWords = loadProtectedUserWords(ctx);
+        RamblerWritingStyleStore.StyleSnapshot style = RamblerWritingStyleStore.snapshot(ctx);
         ArrayList<String> entities = new ArrayList<>(); String masked = originalNfc;
         for (Pattern p : ENTITY_PATTERNS) masked = maskPatternWithDelims(masked, p, entities, SENTINEL_START, SENTINEL_END);
         String out = switch (normMode) {
@@ -151,9 +215,413 @@ public final class RamblerBanglaRewriteEngine {
             case MODE_SHORTER -> rewriteShorter(masked, protectedWords); case MODE_SUMMARIZE -> rewriteSummarize(masked, protectedWords);
             default -> proofreadMasked(masked, protectedWords, true);
         };
+        out = applyStyleToDeterministicRewrite(out, normMode, style, protectedWords);
         String finalText = Normalizer.normalize(unmaskWithDelims(out, entities, SENTINEL_START, SENTINEL_END), Normalizer.Form.NFC).trim();
         if (finalText.isEmpty() && !originalNfc.trim().isEmpty()) finalText = originalNfc.trim();
         return new RewriteResult(text, finalText, normMode, !finalText.equals(text), (System.nanoTime() - t0) / 1_000_000L);
+    }
+
+    /**
+     * Rewrites or drafts a reply off the main thread using the opt-in on-device GGUF LLM when enabled
+     * and installed, falling back seamlessly to deterministic {@link #rewrite(Context, String, String)}
+     * (or {@link RamblerBanglaSmartReplyEngine#generateReplies(Context, String)} for {@link #MODE_DRAFT_REPLY}).
+     */
+    public static void rewriteWithOptionalLlm(Context ctx, String text, String incomingContext, String mode, Consumer<RewriteResult> onResult) {
+        if (onResult == null) return;
+        long t0 = System.nanoTime();
+        String normMode = RamblerBanglaAiSettings.normalizeRewriteMode(mode);
+        String safeText = text == null ? "" : text, safeIncoming = incomingContext == null ? "" : incomingContext;
+        boolean isDraft = MODE_DRAFT_REPLY.equals(normMode);
+        String primaryInput = isDraft ? (safeIncoming.trim().isEmpty() ? safeText : safeIncoming) : safeText;
+        if (ctx == null || primaryInput.trim().isEmpty()
+                || RamblerTextPipeline.isManualIncognitoActive()
+                || RamblerTextPipeline.isActiveEditorSensitiveOrIncognito()) {
+            postToMain(onResult, fallbackResult(ctx, safeText, safeIncoming, normMode, t0));
+            return;
+        }
+        RamblerBanglaAiSettings.Snapshot ai = RamblerBanglaAiSettings.snapshot(ctx);
+        if (!ai.neuralLlmEnabled) {
+            postToMain(onResult, fallbackResult(ctx, safeText, safeIncoming, normMode, t0));
+            return;
+        }
+        RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledLlmPack(ctx, ai.preferredLlmPackId);
+        if (pack == null || !hasSufficientMemoryForLlm(ctx, pack)) {
+            postToMain(onResult, fallbackResult(ctx, safeText, safeIncoming, normMode, t0));
+            return;
+        }
+        Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        runOnLlmExecutor(() -> {
+            RewriteResult result;
+            try {
+                String nfcPrimary = Normalizer.normalize(primaryInput, Normalizer.Form.NFC);
+                String nfcNotes = (isDraft && !safeText.trim().isEmpty() && !safeIncoming.trim().isEmpty())
+                        ? Normalizer.normalize(safeText, Normalizer.Form.NFC) : "";
+                ArrayList<String> sharedEntities = new ArrayList<>();
+                String maskedPrimaryStr = maskEntitiesInto(nfcPrimary, sharedEntities);
+                String maskedNotesStr = nfcNotes.isEmpty() ? "" : maskEntitiesInto(nfcNotes, sharedEntities);
+                MaskedText masked = new MaskedText(maskedPrimaryStr, Collections.unmodifiableList(sharedEntities));
+                String systemPrompt = buildLlmSystemPrompt(appCtx, normMode);
+                String userPrompt = isDraft
+                        ? (!maskedNotesStr.isEmpty()
+                                ? "Incoming message: " + maskedPrimaryStr + "\nDraft intent/notes: " + maskedNotesStr
+                                : "Incoming message: " + maskedPrimaryStr)
+                        : maskedPrimaryStr;
+                int maxTokens = MODE_SUMMARIZE.equals(normMode) ? 192
+                        : (isDraft ? 96 : (MODE_SHORTER.equals(normMode)
+                                ? Math.min(128, Math.max(48, nfcPrimary.length()))
+                                : Math.min(256, Math.max(64, nfcPrimary.length() * 2))));
+                float temperature = (MODE_PROOFREAD.equals(normMode) || MODE_SHORTER.equals(normMode)) ? 0.15f
+                        : (MODE_SUMMARIZE.equals(normMode) ? 0.2f : 0.35f);
+                String raw = invokeLlm(appCtx, pack.id, systemPrompt, userPrompt, maxTokens, temperature);
+                boolean requireBn = isDraft || GboardRamblerPayloadCodec.containsBengali(nfcPrimary);
+                boolean requireAllEntities = !isDraft && !MODE_SUMMARIZE.equals(normMode);
+                boolean singleParagraph = !MODE_SUMMARIZE.equals(normMode);
+                int maxOutLen = (MODE_SUMMARIZE.equals(normMode) || isDraft)
+                        ? 800 : Math.max(400, nfcPrimary.length() * 4);
+                String cleaned = sanitizeLlmOutput(raw, masked, requireBn, requireAllEntities, maxOutLen, singleParagraph);
+                if (cleaned == null || cleaned.isEmpty()) {
+                    result = fallbackResult(appCtx, safeText, safeIncoming, normMode, t0);
+                } else {
+                    if (MODE_FORMAL.equals(normMode) || MODE_CASUAL.equals(normMode)) {
+                        cleaned = polishLlmRegister(appCtx, cleaned, MODE_FORMAL.equals(normMode));
+                    }
+                    result = new RewriteResult(safeText, cleaned, normMode, !cleaned.equals(safeText),
+                            (System.nanoTime() - t0) / 1_000_000L, true);
+                }
+            } catch (Throwable ignored) {
+                result = fallbackResult(appCtx, safeText, safeIncoming, normMode, t0);
+            }
+            postToMain(onResult, result);
+        });
+    }
+
+    private static RewriteResult fallbackResult(Context ctx, String text, String incomingContext, String normMode, long t0) {
+        if (MODE_DRAFT_REPLY.equals(normMode)) {
+            String src = (incomingContext != null && !incomingContext.trim().isEmpty()) ? incomingContext : text;
+            return draftReplyDeterministic(ctx, text, src, t0);
+        }
+        return rewrite(ctx, text, normMode);
+    }
+
+    private static RewriteResult draftReplyDeterministic(Context ctx, String originalText, String contextSource, long t0) {
+        String orig = originalText == null ? "" : originalText;
+        String src = contextSource == null ? "" : contextSource;
+        if (src.trim().isEmpty()) {
+            return new RewriteResult(orig, orig, MODE_DRAFT_REPLY, false, (System.nanoTime() - t0) / 1_000_000L, false);
+        }
+        List<RamblerBanglaSmartReplyEngine.ReplySuggestion> replies = RamblerBanglaSmartReplyEngine.generateReplies(ctx, src);
+        String draft = "";
+        if (replies != null) {
+            for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : replies) {
+                if (r != null && RamblerBanglaSmartReplyEngine.TONE_POLITE.equals(r.tone) && !r.replyText.trim().isEmpty()) {
+                    draft = r.replyText.trim();
+                    break;
+                }
+            }
+            if (draft.isEmpty()) {
+                for (RamblerBanglaSmartReplyEngine.ReplySuggestion r : replies) {
+                    if (r != null && !r.replyText.trim().isEmpty()) {
+                        draft = r.replyText.trim();
+                        break;
+                    }
+                }
+            }
+        }
+        draft = draft.isEmpty() ? orig.trim() : Normalizer.normalize(draft, Normalizer.Form.NFC).trim();
+        return new RewriteResult(orig, draft, MODE_DRAFT_REPLY, !draft.equals(orig), (System.nanoTime() - t0) / 1_000_000L, false);
+    }
+
+    static MaskedText maskEntitiesForLlm(String input) {
+        ArrayList<String> entities = new ArrayList<>();
+        String masked = maskEntitiesInto(input, entities);
+        return new MaskedText(masked, Collections.unmodifiableList(entities));
+    }
+
+    private static String maskEntitiesInto(String input, List<String> entities) {
+        String nfc = input == null ? "" : Normalizer.normalize(input, Normalizer.Form.NFC);
+        int baseIdx = entities.size();
+        ArrayList<String> local = new ArrayList<>();
+        String masked = nfc;
+        for (Pattern p : ENTITY_PATTERNS) masked = maskPatternWithDelims(masked, p, local, SENTINEL_START, SENTINEL_END);
+        if (local.isEmpty()) return masked;
+        entities.addAll(local);
+        StringBuilder sb = new StringBuilder(masked.length() + local.size() * 8);
+        for (int n = masked.length(), i = 0; i < n; i++) {
+            char c = masked.charAt(i);
+            if (c == SENTINEL_START) {
+                int end = masked.indexOf(SENTINEL_END, i + 1);
+                if (end > i + 1) {
+                    int localIdx = Integer.parseInt(masked.substring(i + 1, end));
+                    sb.append("__ENT_").append(baseIdx + localIdx).append("__");
+                    i = end;
+                    continue;
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    static String buildLlmSystemPrompt(Context ctx, String normMode) {
+        String mode = RamblerBanglaAiSettings.normalizeRewriteMode(normMode);
+        boolean includeRegister = !MODE_FORMAL.equals(mode) && !MODE_CASUAL.equals(mode);
+        String styleHint = describeStyleHint(RamblerWritingStyleStore.snapshot(ctx), includeRegister);
+        String task = switch (mode) {
+            case MODE_FORMAL -> "Rewrite in polite, formal Bangladeshi Bangla using আপনি register. Expand informal English contractions.\n"
+                    + "Example:\nInput: তুমি কালকে আসো।\nOutput: আপনি আগামীকাল আসবেন।";
+            case MODE_CASUAL -> "Rewrite in natural, friendly casual Bangladeshi Bangla using তুমি register.\n"
+                    + "Example:\nInput: আপনি কখন আসবেন?\nOutput: তুমি কখন আসবে?";
+            case MODE_SHORTER -> "Make the message shorter and clearer while keeping all facts.\n"
+                    + "Example:\nInput: আসলে একটা কথা বলার ছিল যে আমি এই মুহূর্তে দ্রুত আসছি।\nOutput: আমি এখন দ্রুত আসছি।";
+            case MODE_SUMMARIZE -> "Summarize concisely in Bangladeshi Bangla (use '• ' bullets if 4+ sentences).\n"
+                    + "Example:\nInput: আজ সকালে অফিসে মিটিং আছে। বাজেট ও সময়সূচি ঠিক করা হবে।\nOutput: আজ সকালে অফিসের মিটিংয়ে বাজেট ও সময়সূচি ঠিক হবে।";
+            case MODE_DRAFT_REPLY -> "Write one natural, polite Bangladeshi Bangla reply ready to send.\n"
+                    + "Example:\nInput: Incoming message: আজকে কখন মিটিং হবে?\nOutput: আজ বিকেলে মিটিং হবে, সময় নিশ্চিত করে জানাচ্ছি।";
+            default -> "Proofread spelling, spacing, and punctuation in Bangladeshi Bangla without changing meaning.\n"
+                    + "Example:\nInput: আমি আমি ভালো আছি .\nOutput: আমি ভালো আছি।";
+        };
+        return "You are an offline Bangladeshi Bangla writing assistant. " + task
+                + (styleHint.isEmpty() ? "" : (" " + styleHint))
+                + " Preserve every placeholder token like __ENT_0__ verbatim. Output ONLY the final text with no preamble, quotes, or markdown fences.";
+    }
+
+    static String describeStyleHint(RamblerWritingStyleStore.StyleSnapshot st) {
+        return describeStyleHint(st, true);
+    }
+
+    static String describeStyleHint(RamblerWritingStyleStore.StyleSnapshot st, boolean includeRegister) {
+        if (st == null || !st.hasData()) {
+            return includeRegister
+                    ? "Use natural balanced register and Bangla dari (।) punctuation."
+                    : "Prefer Bangla dari (।) punctuation.";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (includeRegister) {
+            sb.append(switch (st.dominantRegister) {
+                case "formal" -> "User style prefers formal আপনি register.";
+                case "casual_tumi" -> "User style prefers casual তুমি register.";
+                case "casual_tui" -> "User style prefers casual তুই register.";
+                default -> "User style uses balanced register.";
+            });
+        }
+        if (sb.length() > 0) sb.append(' ');
+        sb.append((st.periodCount > st.dariCount && st.periodCount > st.bareCount)
+                ? "Prefer period (.) sentence endings."
+                : ((st.bareCount > st.dariCount && st.bareCount > st.periodCount)
+                        ? "Prefer minimal trailing punctuation."
+                        : "Prefer Bangla dari (।) sentence endings."));
+        if (st.avgWordsPerSentence > 0f) {
+            if (st.avgWordsPerSentence <= 6.0f) {
+                sb.append(String.format(Locale.US, " Keep phrasing brief (~%.1f words/sentence).", st.avgWordsPerSentence));
+            } else if (st.avgWordsPerSentence >= 12.0f) {
+                sb.append(String.format(Locale.US, " Detailed sentences are fine (~%.1f words/sentence).", st.avgWordsPerSentence));
+            } else {
+                sb.append(String.format(Locale.US, " Match medium sentence length (~%.1f words/sentence).", st.avgWordsPerSentence));
+            }
+        }
+        if (st.bnDigitCount > 0L || st.asciiDigitCount > 0L) {
+            if (st.bnDigitCount > st.asciiDigitCount) sb.append(" Prefer Bengali digits (০-৯).");
+            else if (st.asciiDigitCount > st.bnDigitCount) sb.append(" Prefer ASCII digits (0-9).");
+        }
+        if (st.pureBnCount > 0L || st.mixedCount > 0L) {
+            if (st.mixedCount > st.pureBnCount) sb.append(" Bangla-English mixed phrasing is natural.");
+            else if (st.pureBnCount > st.mixedCount) sb.append(" Prefer pure Bangla wording.");
+        }
+        if (st.promotedPhrases != null && !st.promotedPhrases.isEmpty()) {
+            ArrayList<String> top = new ArrayList<>(3);
+            for (RamblerWritingStyleStore.PhraseEntry e : st.promotedPhrases) {
+                if (e == null || e.phrase == null) continue;
+                String clean = sanitizePromptPhrase(e.phrase);
+                if (!clean.isEmpty()) top.add(clean);
+                if (top.size() >= 3) break;
+            }
+            if (!top.isEmpty()) sb.append(" Favorite phrases: ").append(String.join(", ", top)).append('.');
+        }
+        return sb.toString().trim();
+    }
+
+    private static String sanitizePromptPhrase(String raw) {
+        String s = Normalizer.normalize(raw, Normalizer.Form.NFC)
+                .replaceAll("<\\|[^|>]{0,48}\\|>", "")
+                .replaceAll("[\\r\\n\\t`\"'<>]+", " ")
+                .replace("__", "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        if (s.length() > 32) s = s.substring(0, 32).trim();
+        return s;
+    }
+
+    static String sanitizeLlmOutput(String raw, MaskedText masked, boolean requireBengali, boolean requireAllEntities, int maxLen) {
+        return sanitizeLlmOutput(raw, masked, requireBengali, requireAllEntities, maxLen, false);
+    }
+
+    static String sanitizeLlmOutput(String raw, MaskedText masked, boolean requireBengali, boolean requireAllEntities, int maxLen, boolean singleParagraph) {
+        if (raw == null) return null;
+        String s = raw.replace("\r\n", "\n").replace('\r', '\n').trim();
+        if (s.isEmpty()) return null;
+        Matcher fence = LLM_CODE_FENCE.matcher(s);
+        if (fence.matches()) s = fence.group(1).trim();
+        s = LLM_PREAMBLE.matcher(s).replaceFirst("").trim();
+        if (singleParagraph) {
+            s = LLM_INLINE_NOTE_RE.matcher(s).replaceFirst("").trim();
+            String first = "";
+            for (String p : LLM_PARAGRAPH_SPLIT.split(s)) {
+                String t = p.trim();
+                if (!t.isEmpty()) { first = t; break; }
+            }
+            s = first;
+        }
+        if (s.length() >= 2) {
+            char f = s.charAt(0), l = s.charAt(s.length() - 1);
+            if ((f == '"' && l == '"') || (f == '\u201C' && l == '\u201D')) s = s.substring(1, s.length() - 1).trim();
+        }
+        if (s.isEmpty() || s.length() > maxLen) return null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 && c != '\n' && c != '\t' && c != '\r') return null;
+        }
+        if (masked != null) {
+            if (requireAllEntities && !masked.allPlaceholdersPreserved(s)) return null;
+            s = masked.unmaskStrict(s);
+            if (s == null) return null;
+        }
+        s = Normalizer.normalize(s, Normalizer.Form.NFC).trim();
+        if (s.isEmpty()) return null;
+        if (requireBengali && !GboardRamblerPayloadCodec.containsBengali(s)) return null;
+        return s;
+    }
+
+    private static String polishLlmRegister(Context ctx, String text, boolean toFormal) {
+        if (text == null || text.isEmpty() || !GboardRamblerPayloadCodec.containsBengali(text)) return text;
+        Set<String> safe = loadProtectedUserWords(ctx);
+        ArrayList<String> entities = new ArrayList<>();
+        String masked = text;
+        for (Pattern p : ENTITY_PATTERNS) masked = maskPatternWithDelims(masked, p, entities, SENTINEL_START, SENTINEL_END);
+        String polished = transformBanglaRegister(masked, toFormal, safe);
+        String out = Normalizer.normalize(unmaskWithDelims(polished, entities, SENTINEL_START, SENTINEL_END), Normalizer.Form.NFC).trim();
+        return out.isEmpty() ? text : out;
+    }
+
+    private static String applyStyleToDeterministicRewrite(String out, String normMode, RamblerWritingStyleStore.StyleSnapshot style, Set<String> safe) {
+        if (out == null || out.isEmpty() || style == null || !style.hasData()) return out;
+        String work = out;
+        if (MODE_SHORTER.equals(normMode) || MODE_SUMMARIZE.equals(normMode)) {
+            if ("formal".equals(style.dominantRegister)) work = transformBanglaRegister(work, true, safe);
+            else if ("casual_tumi".equals(style.dominantRegister) || "casual_tui".equals(style.dominantRegister)) {
+                work = transformBanglaRegister(work, false, safe);
+            }
+        }
+        boolean hasBn = GboardRamblerPayloadCodec.containsBengali(work);
+        if (hasBn) {
+            if (style.bnDigitCount >= 3L && style.bnDigitCount >= style.asciiDigitCount * 2L) work = convertDigitsOutsideSentinels(work, true);
+            else if (style.asciiDigitCount >= 3L && style.asciiDigitCount >= style.bnDigitCount * 2L) work = convertDigitsOutsideSentinels(work, false);
+        }
+        if (style.periodCount > style.dariCount && style.periodCount > style.bareCount && hasBn) {
+            work = work.replace('\u0964', '.');
+        } else if (style.bareCount > style.dariCount && style.bareCount > style.periodCount) {
+            work = stripTrailingLinePunct(work);
+        } else if (style.dariCount > style.periodCount && style.dariCount > style.bareCount && hasBn) {
+            work = normalizeSentencePeriodsToDari(work);
+        }
+        return work;
+    }
+
+    private static String convertDigitsOutsideSentinels(String text, boolean toBengali) {
+        StringBuilder sb = new StringBuilder(text.length());
+        int n = text.length();
+        boolean inSentinel = false;
+        for (int i = 0; i < n; i++) {
+            char c = text.charAt(i);
+            if (c == SENTINEL_START || c == LOCAL_SENTINEL_START) { inSentinel = true; sb.append(c); continue; }
+            if (inSentinel) {
+                sb.append(c);
+                if (c == SENTINEL_END || c == LOCAL_SENTINEL_END) inSentinel = false;
+                continue;
+            }
+            if (toBengali && c >= '0' && c <= '9') {
+                char prev = i > 0 ? text.charAt(i - 1) : 0, next = i + 1 < n ? text.charAt(i + 1) : 0;
+                boolean adjAscii = (prev >= 'A' && prev <= 'Z') || (prev >= 'a' && prev <= 'z')
+                        || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z');
+                sb.append(adjAscii ? c : (char) ('\u09E6' + (c - '0')));
+            } else if (!toBengali && c >= '\u09E6' && c <= '\u09EF') {
+                sb.append((char) ('0' + (c - '\u09E6')));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String stripTrailingLinePunct(String text) {
+        String[] lines = text.split("\\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String t = lines[i].trim();
+            if (!t.isEmpty()) {
+                char last = t.charAt(t.length() - 1);
+                if (last == '\u0964' || (last == '.' && (t.length() < 2 || t.charAt(t.length() - 2) != '.'))) {
+                    lines[i] = t.substring(0, t.length() - 1).trim();
+                }
+            }
+        }
+        return String.join("\n", lines);
+    }
+
+    static boolean hasSufficientMemoryForLlm(Context ctx, RamblerDirectAsrModelManager.ModelPackDescriptor pack) {
+        if (ctx == null || pack == null) return false;
+        long totalMb = RamblerOfflineModelCatalog.queryDeviceTotalRamMb(ctx);
+        if (!RamblerOfflineModelCatalog.fitsDeviceRam(pack, totalMb)) return false;
+        try {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                if (mi.lowMemory) return false;
+                if (mi.availMem > 0L) {
+                    long minAvailMb = isLargerLlmPack(pack.id) ? 850L : 450L;
+                    long availMb = mi.availMem / (1024L * 1024L);
+                    if (availMb < minAvailMb) return false;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return true;
+    }
+
+    private static boolean isLargerLlmPack(String packId) {
+        return packId != null && (RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B.equals(packId)
+                || packId.contains("1.7b") || packId.contains("1.5b"));
+    }
+
+    static String invokeLlm(Context ctx, String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) throws Exception {
+        LlmRunner runner = llmRunnerForTesting;
+        if (runner != null) return runner.generate(ctx, packId, systemPrompt, userPrompt, maxTokens, temperature);
+        return RamblerOfflineVoiceBackendClient.generateLlm(ctx, packId, systemPrompt, userPrompt, maxTokens, temperature);
+    }
+
+    static void runOnLlmExecutor(Runnable task) {
+        if (task == null) return;
+        try { LLM_EXECUTOR.execute(task); } catch (Throwable ignored) {}
+    }
+
+    static <T> void postToMain(Consumer<T> callback, T value) {
+        if (callback == null) return;
+        try {
+            Looper main = Looper.getMainLooper();
+            if (main == null || Looper.myLooper() == main) {
+                callback.accept(value);
+                return;
+            }
+            new Handler(main).post(() -> callback.accept(value));
+        } catch (Throwable ignored) {
+            callback.accept(value);
+        }
+    }
+
+    private static ThreadPoolExecutor createLlmExecutor() {
+        ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(8),
+                r -> { Thread t = new Thread(r, "rambler-bn-llm-" + LLM_THREAD_SEQ.getAndIncrement()); t.setDaemon(true); return t; },
+                new ThreadPoolExecutor.DiscardOldestPolicy());
+        exec.allowCoreThreadTimeOut(true);
+        return exec;
     }
 
     static String proofreadMasked(String maskedText, Set<String> protectedWords, boolean allowAutoPunct) {

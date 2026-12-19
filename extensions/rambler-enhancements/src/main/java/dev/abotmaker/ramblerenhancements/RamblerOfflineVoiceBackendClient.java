@@ -18,7 +18,7 @@ public final class RamblerOfflineVoiceBackendClient
         implements RamblerOfflineVoiceController.OfflineSpeechBackend, RamblerVoiceTranslateEngine.OfflineTranslatorBackend {
     private static final String TAG = "RamblerOfflineClient";
     private static final RamblerOfflineVoiceBackendClient INSTANCE = new RamblerOfflineVoiceBackendClient();
-    private static final long BIND_TIMEOUT_MS = 5_000L;
+    private static final long BIND_TIMEOUT_MS = 5_000L, LLM_TIMEOUT_MS = 150_000L;
     private static final int MAX_VOCAB_PROMPT_CHARS = 400;
 
     private interface BinderCall<T> { T run(IBinder binder) throws RemoteException; }
@@ -54,8 +54,8 @@ public final class RamblerOfflineVoiceBackendClient
         if (!RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) return "Offline native runtime assets missing in this APK build.";
         String eng = HexOfflineSettings.normalizeEngine(engineId), normLang = HexOfflineSettings.normalizeLanguage(lang);
         if (HexOfflineSettings.ENGINE_AUTO.equals(eng)) {
-            if ("en".equals(normLang) || normLang.startsWith("en-")) return "Install Parakeet English or Whisper Small";
-            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla";
+            if ("en".equals(normLang) || normLang.startsWith("en-")) return "Install Parakeet English for English keyboard";
+            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla for Bangla keyboard";
         }
         RamblerDirectAsrModelManager.ModelPackDescriptor rec = RamblerOfflineModelCatalog.recommendedPackFor(engineId, lang);
         return "Install " + (rec != null ? rec.displayName : "Whisper Small (99 Languages)");
@@ -98,6 +98,43 @@ public final class RamblerOfflineVoiceBackendClient
     public void abortActiveJob() {
         RamblerOfflineInferenceService loc = fallbackService; if (loc != null) try { loc.onAbort(); } catch (Throwable ignored) {}
         IBinder b = remoteBinder; if (b != null && b.isBinderAlive()) try { RamblerOfflineIpc.abort(b); } catch (Throwable ignored) {}
+    }
+
+    public static String generateLlm(Context ctx, String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) throws Exception {
+        if (ctx == null || userPrompt == null || userPrompt.trim().isEmpty()) return "";
+        if (packId == null || packId.trim().isEmpty()) throw new IllegalArgumentException("Offline LLM pack id is required.");
+        Context app = appContextOf(ctx);
+        String safePack = packId.trim(), safeSys = systemPrompt == null ? "" : systemPrompt;
+        FutureTask<String> task = new FutureTask<>(() -> {
+            INSTANCE.inFlightCalls.incrementAndGet();
+            try {
+                String out = INSTANCE.callWithBinderRetry(app,
+                        b -> RamblerOfflineIpc.generateLlm(b, safePack, safeSys, userPrompt, maxTokens, temperature),
+                        () -> INSTANCE.getFallbackService().generateLlm(app, safePack, safeSys, userPrompt, maxTokens, temperature));
+                return out == null ? "" : out;
+            } finally {
+                INSTANCE.inFlightCalls.decrementAndGet();
+            }
+        });
+        Thread worker = new Thread(task, "rambler-offline-llm");
+        worker.setDaemon(true);
+        worker.start();
+        try {
+            return task.get(LLM_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeout) {
+            INSTANCE.abortActiveJob();
+            task.cancel(true);
+            throw new TimeoutException("Offline LLM generation timed out after " + (LLM_TIMEOUT_MS / 1000L) + "s");
+        } catch (ExecutionException exec) {
+            Throwable cause = exec.getCause();
+            if (cause instanceof Exception ex) throw ex;
+            throw new IllegalStateException(cause == null ? "Offline LLM error" : cause.getMessage(), cause);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            INSTANCE.abortActiveJob();
+            task.cancel(true);
+            throw ie;
+        }
     }
 
     @Override public boolean isPairSupported(Context ctx, String src, String dst) {

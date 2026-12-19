@@ -150,7 +150,7 @@ public final class HexOfflineSettings {
             case ENGINE_HEX_WHISPER_TINY -> "Hex Whisper Tiny Q5_1 (Legacy)";
             case ENGINE_HEX_WHISPER_BASE -> "Hex Whisper Base Q5_1 (Legacy)";
             case ENGINE_HEX_WHISPER_SMALL -> "Whisper Small (99 Languages)";
-            default -> "Auto (Smart match)";
+            default -> "Auto (Follows keyboard)";
         };
     }
 
@@ -173,7 +173,7 @@ public final class HexOfflineSettings {
         if (raw == null) return ENGINE_AUTO;
         return switch (raw.trim().toLowerCase(Locale.ROOT)) {
             case ENGINE_SHOBDO_BANGLA -> ENGINE_SHOBDO_BANGLA;
-            case ENGINE_ZIPFORMER_BN, RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN -> ENGINE_ZIPFORMER_BN;
+            case ENGINE_ZIPFORMER_BN, RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2, RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN -> ENGINE_ZIPFORMER_BN;
             case ENGINE_PARAKEET_TDT, "parakeet_fast", RamblerOfflineModelCatalog.PACK_PARAKEET_FAST -> ENGINE_PARAKEET_TDT;
             case ENGINE_HEX_WHISPER_TINY, ENGINE_WHISPER_TINY, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY,
                  RamblerOfflineModelCatalog.PACK_WHISPER_TINY -> ENGINE_HEX_WHISPER_TINY;

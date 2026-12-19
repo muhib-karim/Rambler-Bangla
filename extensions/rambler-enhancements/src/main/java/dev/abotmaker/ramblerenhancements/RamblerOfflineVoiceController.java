@@ -30,7 +30,7 @@ public final class RamblerOfflineVoiceController {
     private static final int SAMPLE_RATE_HZ = 16_000, READ_CHUNK_SAMPLES = 640, MAX_CAPTURE_SECONDS = 120,
             MIN_PARTIAL_SAMPLE_DELTA = 3_200, INITIAL_CALIBRATION_FRAMES = 5;
     private static final long MIN_PARTIAL_CAPTURE_ELAPSED_MS = 250L, CORRECTION_WINDOW_MS = 15_000L;
-    static final int SILENCED_MIN_ZERO_SAMPLES = 24_000, START_CUE_MUTE_SAMPLES = 3_200, SPEECH_TRIM_PADDING_MS = 200;
+    static final int SILENCED_MIN_ZERO_SAMPLES = 24_000, START_CUE_MUTE_SAMPLES = 3_200, SPEECH_TRIM_PADDING_MS = 300;
     static final String MIC_MUTED_BANNER = "Mic is muted or in use by another app";
     static final float DEFAULT_AMBIENT_FLOOR = 0.14f, MIN_AMBIENT_FLOOR = 0.12f, MAX_AMBIENT_FLOOR = 0.45f,
             MIN_SPEECH_THRESHOLD = 0.18f, MAX_SPEECH_THRESHOLD = 0.56f, SPEECH_MARGIN_ABOVE_FLOOR = 0.10f;
@@ -61,7 +61,7 @@ public final class RamblerOfflineVoiceController {
 
     private static final class ActiveSession {
         final Context appCtx; final InputMethodService service; final EditorInfo startInfo;
-        final HexOfflineSettings.Snapshot hexCfg; final String effectiveLanguage;
+        final HexOfflineSettings.Snapshot hexCfg; final String effectiveLanguage, effectiveEngine;
         final long startUptimeMs = SystemClock.uptimeMillis();
         final AtomicBoolean stopRequested = new AtomicBoolean(false), cancelled = new AtomicBoolean(false), partialInFlight = new AtomicBoolean(false);
         volatile boolean startCuePlayed, wrotePartialComposing, processing; volatile String lastPartialText = "", lastAppliedPartialText = "";
@@ -71,8 +71,12 @@ public final class RamblerOfflineVoiceController {
             this(appCtx, service, startInfo, hexCfg, hexCfg != null ? hexCfg.language : HexOfflineSettings.LANG_AUTO);
         }
         ActiveSession(Context c, InputMethodService s, EditorInfo ei, HexOfflineSettings.Snapshot cfg, String lang) {
+            this(c, s, ei, cfg, lang, cfg != null ? cfg.engine : HexOfflineSettings.ENGINE_AUTO);
+        }
+        ActiveSession(Context c, InputMethodService s, EditorInfo ei, HexOfflineSettings.Snapshot cfg, String lang, String eng) {
             appCtx = c; service = s; startInfo = ei; hexCfg = cfg;
             effectiveLanguage = (lang == null || lang.trim().isEmpty()) ? HexOfflineSettings.LANG_AUTO : lang.trim();
+            effectiveEngine = (eng == null || eng.trim().isEmpty()) ? HexOfflineSettings.ENGINE_AUTO : HexOfflineSettings.normalizeEngine(eng);
         }
         synchronized void appendSamples(short[] chunk, int read) {
             if (read <= 0) return;
@@ -248,11 +252,12 @@ public final class RamblerOfflineVoiceController {
                     () -> { dismissUiOnMain(); launchOfflineStudio(appCtx, true); }));
             return true;
         }
-        HexOfflineSettings.Snapshot cfg = HexOfflineSettings.snapshot(appCtx); String effLang = resolveEffectiveLanguage(appCtx, cfg);
+        HexOfflineSettings.Snapshot cfg = HexOfflineSettings.snapshot(appCtx);
+        String effLang = resolveEffectiveLanguage(appCtx, cfg), effEngine = resolveEffectiveEngine(cfg, effLang);
         OfflineSpeechBackend backend = getSpeechBackend();
-        if (backend == null || !backend.isReady(appCtx, cfg.engine, effLang)) {
+        if (backend == null || !backend.isReady(appCtx, effEngine, effLang)) {
             currentSession = null;
-            String rawMsg = backend != null ? backend.getMissingModelMessage(appCtx, cfg.engine, effLang) : null;
+            String rawMsg = backend != null ? backend.getMissingModelMessage(appCtx, effEngine, effLang) : null;
             runOnMain(() -> surfacePromptBannerOnMain(service, compactMissingModelPrompt(rawMsg), "Download Model",
                     () -> { dismissUiOnMain(); launchOfflineStudio(appCtx, false); }));
             return true;
@@ -260,7 +265,7 @@ public final class RamblerOfflineVoiceController {
         ActiveSession session;
         synchronized (SESSION_LOCK) {
             ActiveSession ex = currentSession; if (ex != null && !ex.cancelled.get()) { ex.stopRequested.set(true); return true; }
-            currentSession = session = new ActiveSession(appCtx, service, ei, cfg, effLang);
+            currentSession = session = new ActiveSession(appCtx, service, ei, cfg, effLang, effEngine);
         }
         postSessionUi(session, () -> { setKeepScreenOnMain(session.service, true); HEADER_HOST.detach(); RamblerVoiceOrbRuntime.onVoiceSessionStart(); },
                 () -> { setKeepScreenOnMain(session.service, true); HEADER_HOST.attach(session.service, createHeaderListener(session.service)); });
@@ -333,7 +338,7 @@ public final class RamblerOfflineVoiceController {
         if (audio.length == 0) { finishCleanNoText(s); return; }
         audio = SpeechEdgesTracker.trimSilenceWithPadding(audio, edges.firstSpeechSample, edges.lastSpeechSample, SAMPLE_RATE_HZ, SPEECH_TRIM_PADDING_MS);
         long asrStart = SystemClock.uptimeMillis(); String raw;
-        try { raw = backend.transcribeFinal(s.appCtx, audio, audio.length, s.hexCfg.engine, s.effectiveLanguage); }
+        try { raw = backend.transcribeFinal(s.appCtx, audio, audio.length, s.effectiveEngine, s.effectiveLanguage); }
         catch (Throwable err) {
             Log.w(TAG, "Offline final transcription failed: " + err.getMessage(), err);
             if (isMissingModelFailure(err)) finishWithBanner(s, compactMissingModelPrompt(err.getMessage()), "Download Model", () -> launchOfflineStudio(s.appCtx, false));
@@ -349,7 +354,7 @@ public final class RamblerOfflineVoiceController {
     private static void runPartialDecode(ActiveSession s, OfflineSpeechBackend backend, short[] snap) {
         try {
             if (s.cancelled.get() || s.stopRequested.get()) return;
-            String p = backend.transcribePartial(s.appCtx, snap, snap.length, s.hexCfg.engine, s.effectiveLanguage);
+            String p = backend.transcribePartial(s.appCtx, snap, snap.length, s.effectiveEngine, s.effectiveLanguage);
             if (p != null && !p.trim().isEmpty() && !s.cancelled.get() && !s.stopRequested.get()) {
                 String tr = p.trim(); MAIN.post(() -> applyStreamingPartialOnMain(s, tr));
             }
@@ -400,7 +405,7 @@ public final class RamblerOfflineVoiceController {
         FormattedOfflineResult res = formatOfflineTranscript(s.appCtx, s.startInfo, s.hexCfg, s.effectiveLanguage, raw);
         long postMs = Math.max(0L, (System.nanoTime() - postNs) / 1_000_000L);
         double rtf = (asrMs / 1000.0) / Math.max(0.1, sampleLen / (double) SAMPLE_RATE_HZ);
-        HexOfflineSettings.recordLastSessionMetrics(s.appCtx, capMs, asrMs, postMs, rtf, HexOfflineSettings.displayEngineName(s.hexCfg.engine), res.formattedText);
+        HexOfflineSettings.recordLastSessionMetrics(s.appCtx, capMs, asrMs, postMs, rtf, HexOfflineSettings.displayEngineName(s.effectiveEngine), res.formattedText);
         MAIN.post(() -> commitFinalOnMain(s, raw, res.postBnText, res.formattedText, res.clearedAll, res.deletePrecedingWords, res.imeAction));
     }
 
@@ -583,6 +588,23 @@ public final class RamblerOfflineVoiceController {
         for (int i = 0, n = Math.min(Math.min(off + read, chunk.length) - off, muteSamples - streamOff); i < n; i++) chunk[off + i] = 0;
     }
 
+    static String resolveEffectiveEngine(HexOfflineSettings.Snapshot cfg, String effectiveLang) {
+        if (cfg == null) return HexOfflineSettings.ENGINE_AUTO;
+        String eng = HexOfflineSettings.normalizeEngine(cfg.engine);
+        if (HexOfflineSettings.ENGINE_AUTO.equals(eng)) return HexOfflineSettings.ENGINE_AUTO;
+        if (HexOfflineSettings.LANG_AUTO.equals(HexOfflineSettings.normalizeLanguage(cfg.language))) {
+            String normLang = HexOfflineSettings.normalizeLanguage(effectiveLang);
+            boolean isEn = "en".equals(normLang) || normLang.startsWith("en-");
+            boolean isBn = "bn".equals(normLang) || normLang.startsWith("bn-");
+            if (HexOfflineSettings.ENGINE_PARAKEET_TDT.equals(eng) && !isEn && !HexOfflineSettings.LANG_AUTO.equals(normLang))
+                return HexOfflineSettings.ENGINE_AUTO;
+            if ((HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(eng) || HexOfflineSettings.ENGINE_SHOBDO_BANGLA.equals(eng))
+                    && !isBn && !HexOfflineSettings.LANG_AUTO.equals(normLang))
+                return HexOfflineSettings.ENGINE_AUTO;
+        }
+        return eng;
+    }
+
     static String resolveEffectiveLanguage(Context appCtx, HexOfflineSettings.Snapshot cfg) {
         if (cfg == null) return HexOfflineSettings.LANG_AUTO;
         String c = cfg.language; if (c != null && !c.trim().isEmpty() && !HexOfflineSettings.LANG_AUTO.equalsIgnoreCase(c.trim())) return HexOfflineSettings.normalizeLanguage(c);
@@ -590,9 +612,9 @@ public final class RamblerOfflineVoiceController {
         try {
             RamblerVoiceOrbLanguageBridge.LanguageOption opt = RamblerVoiceOrbLanguageBridge.getActiveLanguage(appCtx);
             if (opt != null) {
+                RamblerVoiceOrbLanguageBridge.syncScriptFix(opt);
                 int k = GboardRamblerScriptFix.classifyActiveKeyboard(opt.languageTag, opt.layoutId);
-                if (k == 1) return "bn";
-                if (k == 2) return HexOfflineSettings.LANG_AUTO;
+                if (k == 1 || k == 2) return "bn";
                 if (k == 3) {
                     String tag = opt.languageTag == null ? "" : opt.languageTag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
                     if (tag.isEmpty() || tag.startsWith("en") || tag.startsWith("bn-xa")) return "en";
@@ -601,6 +623,11 @@ public final class RamblerOfflineVoiceController {
                 }
             }
         } catch (Throwable ignored) {}
+        if (GboardRamblerScriptFix.hasExplicitActiveKeyboard()) {
+            int l3 = GboardRamblerScriptFix.currentLayout3();
+            if (l3 == 1 || l3 == 2) return "bn";
+            if (l3 == 3) return "en";
+        }
         try {
             if (appCtx.getSystemService(Context.INPUT_METHOD_SERVICE) instanceof InputMethodManager imm) {
                 InputMethodSubtype st = imm.getCurrentInputMethodSubtype();
@@ -626,8 +653,9 @@ public final class RamblerOfflineVoiceController {
     }
 
     private static boolean shouldRunBanglaScriptFix(Context appCtx, String lang, String raw) {
-        return appCtx != null && raw != null && !raw.isEmpty() && GboardRamblerScriptFixSettings.isEnabled(appCtx) && GboardRamblerScriptFix.currentLayout3() != 3
-                && ("bn".equals(lang) || HexOfflineSettings.LANG_AUTO.equals(lang) || HexSpokenText.containsBengali(raw));
+        if (appCtx == null || raw == null || raw.isEmpty() || !GboardRamblerScriptFixSettings.isEnabled(appCtx)) return false;
+        return "bn".equals(lang) || (HexOfflineSettings.LANG_AUTO.equals(lang) && GboardRamblerScriptFix.currentLayout3() != 3)
+                || HexSpokenText.containsBengali(raw);
     }
 
     static AudioRoutingLease acquireAudioFocusAndBt(Context appCtx) {

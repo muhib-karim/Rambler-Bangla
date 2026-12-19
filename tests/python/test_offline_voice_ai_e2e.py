@@ -60,10 +60,13 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
           <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="true" bounds="[880,1690][980,1790]" />
         </hierarchy>"""
         nodes = self.orb.parse_nodes(xml)
-        off_r = self.e2e.find_selector_radio(nodes, r"^Offline$", "com.aidev2024.ramblerbangla.dev")
+        off_r = self.e2e.find_selector_radio(nodes, r"^Offline(?:\s*\(Beta\))?$", "com.aidev2024.ramblerbangla.dev")
         ram_r = self.e2e.find_selector_radio(nodes, r"^Rambler(?:\+)?$", "com.aidev2024.ramblerbangla.dev")
         self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
         self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
+        beta_xml = xml.replace('text="Offline"', 'text="Offline (Beta)"')
+        beta_off_r = self.e2e.find_selector_radio(self.orb.parse_nodes(beta_xml), r"^Offline(?:\s*\(Beta\))?$", "com.aidev2024.ramblerbangla.dev")
+        self.assertIsNotNone(beta_off_r); self.assertTrue(beta_off_r["checked"])
         base = {"ok": True, "error": "", "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "process": ":offline_voice", "ortVersion": "1.28.2"}}
         self.e2e.validate_selftest_result("en", {**base, "formattedTranscript": "Hello, this is a test of offline voice typing."}, "en")
         self.e2e.validate_selftest_result("es", {**base, "formattedTranscript": "Hola, esta es una prueba de dictado sin conexión."}, "es")
@@ -102,10 +105,119 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         scan_bad = self.e2e.scan_offline_logcat_errors(lc_bad, pkg)
         self.assertEqual(len(scan_bad["art_errors"]), 1)
 
+    def test_verify_bangla_llm_args_and_helpers(self):
+        defaults = self.e2e.parse_args([])
+        self.assertFalse(defaults.verify_bangla_llm)
+        self.assertEqual(defaults.apk_path, "")
+        parsed = self.e2e.parse_args(["--verify-bangla-llm", "--apk-path", "/tmp/test.apk"])
+        self.assertTrue(parsed.verify_bangla_llm)
+        self.assertEqual(parsed.apk_path, "/tmp/test.apk")
+
+        self.assertEqual(self.e2e.LLM_PACK_QWEN3_06B_ID, "bangla-llm-qwen3-0.6b-q4km")
+        self.assertEqual(self.e2e.LLM_PACK_QWEN3_17B_ID, "bangla-llm-qwen3-1.7b-q4km")
+        self.assertEqual(self.e2e.LLM_PACK_06B_LABEL, "Qwen3 0.6B")
+        self.assertEqual(self.e2e.LLM_PACK_17B_LABEL, "Qwen3 1.7B")
+        self.assertTrue(callable(getattr(self.e2e.OfflineVoiceAiDriver, "_download_llm_pack_06b", None)))
+
+        self.assertTrue(self.e2e.has_bangla_unicode("আজকে কেমন আছেন?"))
+        self.assertFalse(self.e2e.has_bangla_unicode("Hello world 123"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("Your OTP is 482910"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("আপনার ওটিপি কোড ১২৩৪৫৬"))
+        self.assertTrue(self.e2e.is_otp_or_sensitive_text("482910"))
+        self.assertFalse(self.e2e.is_otp_or_sensitive_text("আজকে কখন মিটিং হবে?"))
+
+        ok_llm = {
+            "ok": True,
+            "usedLlm": True,
+            "output": "আপনি কেমন আছেন? আগামীকাল অনুগ্রহ করে আসবেন।",
+            "ping": {"hexLlmAvailable": True, "process": ":offline_voice"},
+        }
+        self.assertIn("আপনি", self.e2e.validate_llm_selftest_result("formal", ok_llm))
+        top_level_llm = {
+            "ok": True,
+            "usedLlm": True,
+            "hexLlmAvailable": True,
+            "output": "আপনি কেমন আছেন? আগামীকাল অনুগ্রহ করে আসবেন।",
+        }
+        self.assertIn("আপনি", self.e2e.validate_llm_selftest_result("formal_top", top_level_llm))
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_llm", {**ok_llm, "usedLlm": False})
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_bn", {**ok_llm, "output": "How are you?"})
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_llm_selftest_result("no_hex", {**ok_llm, "ping": {"hexLlmAvailable": False}})
+
+        self.e2e.validate_context_services_result(
+            {"ok": True, "notifContext": "আজকে কখন মিটিং হবে?", "notifGranted": True, "a11yGranted": True},
+            expect_a11y_granted=True,
+            expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            reject_otp_token="482910",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result(
+                {"ok": True, "notifContext": "আজকে কখন মিটিং হবে?", "notifGranted": False},
+                expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            )
+        self.e2e.validate_context_services_result(
+            {"ok": True, "recentNotification": "আজকে কখন মিটিং হবে?", "a11yGranted": True},
+            expect_a11y_granted=True,
+            expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            reject_otp_token="482910",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result(
+                {"ok": True, "recentNotification": "Your OTP is 482910"},
+                reject_otp_token="482910",
+            )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result({"ok": True, "a11yGranted": False}, expect_a11y_granted=True)
+
+        quoted = self.e2e.format_remote_shell_cmd(["am", "start", "--es", "k", "তুমি কেমন আছো? কালকে একটু আসো।"])
+        self.assertEqual(quoted, "am start --es k 'তুমি কেমন আছো? কালকে একটু আসো।'")
+        self.assertEqual(self.e2e.BN_DIGITS, ("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০"))
+        notif_cmd = self.e2e.format_remote_shell_cmd(["su", "2000", "cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", "আজকে কখন মিটিং হবে?"])
+        self.assertEqual(notif_cmd, "su 2000 cmd notification post -t 'Bangla Chat' rambler_e2e_bn 'আজকে কখন মিটিং হবে?'")
+        self.assertTrue(callable(getattr(self.e2e.OfflineVoiceAiDriver, "_post_test_notification", None)))
+        e2e_src = ts.read_text("scripts/offline_voice_ai_e2e.py")
+        self.e2e.validate_selftest_result(
+            "zipformer_bn",
+            {
+                "ok": True, "packId": "zipformer-bn-v2-int8",
+                "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা",
+                "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "ortVersion": "1.28.2", "process": ":offline_voice"},
+            },
+            "bn",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result(
+                "zipformer_bn",
+                {
+                    "ok": True, "packId": "zipformer-bn-vosk-int8",
+                    "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা",
+                    "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "ortVersion": "1.28.2", "process": ":offline_voice"},
+                },
+                "bn",
+            )
+        self.assertIn("open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1]", e2e_src)
+
+        for tag, path, exp in (
+            ("v41.1.1", "", False),
+            ("v42.0.0", "", True),
+            ("latest", "", True),
+            ("", "/tmp/RamblerBangla-v41.1.1-gboard-18.5.4-arm64-v8a.apk", False),
+            ("", "/tmp/RamblerBangla-v42.0.0-gboard-18.5.4-arm64-v8a.apk", True),
+            ("", "", True),
+        ):
+            self.assertEqual(self.e2e.is_main_offline_unlocked(tag, path), exp)
+        self.assertEqual(self.e2e.parse_args(["--coexist-main-tag", "v42.0.0"]).coexist_main_tag, "v42.0.0")
+
+        lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"
+        self.assertEqual(len(self.e2e.scan_offline_logcat_errors(lc_llm, "com.aidev2024.ramblerbangla.dev")["art_errors"]), 1)
+
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")
-        for tok in ("release_tag:", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
+        for tok in ("release_tag:", "verify_bangla_llm:", "--verify-bangla-llm", "--coexist-main-tag", "libhexllm.so.gz", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
             self.assertIn(tok, wf)
         for target in re.findall(r"uses:\s*([^\s#]+)", wf):
             self.assertRegex(target, r"@[0-9a-f]{40}$")

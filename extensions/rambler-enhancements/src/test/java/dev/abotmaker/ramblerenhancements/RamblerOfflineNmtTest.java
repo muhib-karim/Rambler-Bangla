@@ -86,10 +86,10 @@ public final class RamblerOfflineNmtTest {
 
     @Test
     public void catalogNmtPacksAndPivotRoutingWorkDeterministically() {
-        assertEquals(8, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
+        assertEquals(9, RamblerOfflineModelCatalog.getOfflineVoicePacks().size());
         assertEquals(3, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> nmt = RamblerOfflineModelCatalog.getOfflineTranslatePacks();
-        assertEquals(4, nmt.size()); assertEquals(12, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
+        assertEquals(4, nmt.size()); assertEquals(15, RamblerOfflineModelCatalog.getAllOfflinePacks().size());
 
         for (String latin : new String[]{"Bonjour comment allez-vous?", "Hola amigo, estoy bien", "Hello world"})
             assertNull(RamblerVoiceTranslateEngine.detectScriptHeuristic(latin));

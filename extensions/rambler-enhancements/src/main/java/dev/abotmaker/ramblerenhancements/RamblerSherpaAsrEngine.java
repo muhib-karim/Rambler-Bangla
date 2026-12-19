@@ -15,7 +15,7 @@ import java.util.*;
 /** Wraps Sherpa-ONNX offline/online recognizers and optional Silero VAD. */
 public final class RamblerSherpaAsrEngine implements Closeable {
     public static final int SAMPLE_RATE = 16_000;
-    static final int VAD_WINDOW_SIZE = 512;
+    static final int VAD_WINDOW_SIZE = 512, MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES = SAMPLE_RATE * 18;
     private static final float VAD_MIN_SILENCE_S = 0.4f;
 
     private final OfflineRecognizer recognizer;
@@ -41,7 +41,7 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         if (ensureOrtLoaded && !RamblerOfflineNativeLoader.ensureLoaded(ctx)) return null;
         try {
             VadModelConfig vc = new VadModelConfig();
-            vc.setSileroVadModelConfig(new SileroVadModelConfig(vadFile.getAbsolutePath(), 0.5f, VAD_MIN_SILENCE_S, 0.25f, VAD_WINDOW_SIZE, 20.0f));
+            vc.setSileroVadModelConfig(new SileroVadModelConfig(vadFile.getAbsolutePath(), 0.35f, VAD_MIN_SILENCE_S, 0.15f, VAD_WINDOW_SIZE, 18.0f));
             vc.setSampleRate(SAMPLE_RATE); vc.setNumThreads(1); vc.setProvider("cpu");
             return new Vad(vc);
         } catch (Throwable ignored) { return null; }
@@ -77,7 +77,10 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             } else {
                 OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
                 rc.setFeatConfig(new FeatureConfig(SAMPLE_RATE, 80, 0.0f)); rc.setModelConfig(buildModelConfig(pack, dir, th, lang));
-                rc.setDecodingMethod("greedy_search"); off = new OfflineRecognizer(rc);
+                if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_OFFLINE_TRANSDUCER.equals(pack.engineType)) {
+                    rc.setDecodingMethod("modified_beam_search"); rc.setMaxActivePaths(4);
+                } else rc.setDecodingMethod("greedy_search");
+                off = new OfflineRecognizer(rc);
             }
         } catch (FileNotFoundException miss) { throw new IllegalStateException(miss.getMessage(), miss); }
         return new RamblerSherpaAsrEngine(off, on, openSileroVad(ctx, vadFile, false), pack.id, pack.engineType);
@@ -99,6 +102,12 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         switch (pack.engineType) {
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_CTC -> {
                 mc.getNemo().setModel(resolveFirstExisting(dir, "model.int8.onnx", "model.onnx")); mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
+            }
+            case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_OFFLINE_TRANSDUCER -> {
+                mc.getTransducer().setEncoder(resolveFirstExisting(dir, "encoder.onnx", "encoder.int8.onnx"));
+                mc.getTransducer().setDecoder(resolveFirstExisting(dir, "decoder.onnx", "decoder.int8.onnx"));
+                mc.getTransducer().setJoiner(resolveFirstExisting(dir, "joiner.onnx", "joiner.int8.onnx"));
+                mc.setTokens(resolveFirstExisting(dir, "tokens.txt"));
             }
             case RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_NEMO_TRANSDUCER -> {
                 mc.getTransducer().setEncoder(resolveFirstExisting(dir, "encoder.int8.onnx", "encoder.onnx"));
@@ -155,12 +164,26 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             OnlineStream s = onlineRecognizer.createStream();
             try {
                 if (s.getPtr() == 0L) throw new IllegalStateException("Sherpa OnlineStream pointer is 0");
-                s.acceptWaveform(samples, SAMPLE_RATE); s.acceptWaveform(new float[SAMPLE_RATE / 3], SAMPLE_RATE); s.inputFinished();
+                s.acceptWaveform(samples, SAMPLE_RATE); s.acceptWaveform(new float[(SAMPLE_RATE * 2) / 3], SAMPLE_RATE); s.inputFinished();
                 while (onlineRecognizer.isReady(s)) onlineRecognizer.decode(s);
                 OnlineRecognizerResult r = onlineRecognizer.getResult(s); return r == null ? "" : normalizeText(r.getText());
             } finally { s.release(); }
         }
         if (recognizer == null) throw new IllegalStateException("Sherpa recognizer is not initialized");
+        if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_OFFLINE_TRANSDUCER.equals(engineType) && samples.length > MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES) {
+            StringBuilder joined = new StringBuilder();
+            for (int off = 0; off < samples.length; off += MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES) {
+                int end = Math.min(samples.length, off + MAX_OFFLINE_TRANSDUCER_CHUNK_SAMPLES);
+                if (end - off < 1600) continue;
+                String part = decodeOfflineChunk(Arrays.copyOfRange(samples, off, end));
+                if (!part.isEmpty()) { if (joined.length() > 0) joined.append(' '); joined.append(part); }
+            }
+            return normalizeText(joined.toString());
+        }
+        return decodeOfflineChunk(samples);
+    }
+
+    private String decodeOfflineChunk(float[] samples) {
         OfflineStream s = recognizer.createStream();
         try {
             if (s.getPtr() == 0L) throw new IllegalStateException("Sherpa OfflineStream pointer is 0");

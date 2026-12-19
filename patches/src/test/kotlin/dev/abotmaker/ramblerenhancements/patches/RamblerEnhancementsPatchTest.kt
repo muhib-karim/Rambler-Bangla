@@ -1019,6 +1019,37 @@ class RamblerEnhancementsPatchTest {
         assertOfflineVoiceDevBuildInsn(RamblerPatchRunState().apply { offlineVoiceDevUnlock = true }, 1)
     }
 
+    @Test
+    fun offlineNativeAssetsIncludeHexLlmAndContextServicesRegisterIdempotently() {
+        assertTrue(
+            "OFFLINE_NATIVE_ASSET_NAMES must include libhexllm.so.gz",
+            "libhexllm.so.gz" in OFFLINE_NATIVE_ASSET_NAMES,
+        )
+        val manifest = parseTestXml("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.inputmethod.latin"><application /></manifest>""")
+        repeat(2) { registerBanglaAiContextServices(manifest) }
+        val app = manifest.documentElement.childElements("application").single()
+        val services = app.childElements("service")
+        assertEquals(2, services.size)
+
+        val nls = services.single { it.androidAttr("name") == "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService" }
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", nls.androidAttr("permission"))
+        assertTrue(
+            nls.childElements("intent-filter").any { f ->
+                f.childElements("action").any { it.androidAttr("name") == "android.service.notification.NotificationListenerService" }
+            },
+        )
+
+        val a11y = services.single { it.androidAttr("name") == "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService" }
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", a11y.androidAttr("permission"))
+        assertTrue(
+            a11y.childElements("intent-filter").any { f ->
+                f.childElements("action").any { it.androidAttr("name") == "android.accessibilityservice.AccessibilityService" }
+            },
+        )
+        val meta = a11y.childElements("meta-data").single { it.androidAttr("name") == "android.accessibilityservice" }
+        assertEquals("@xml/rambler_context_a11y_config", meta.androidAttr("resource"))
+    }
+
     private fun Document.allKeys(): List<String> =
         getElementsByTagName("*").let { nodes -> (0 until nodes.length).mapNotNull { (nodes.item(it) as? Element)?.androidAttr("key") } }
 }

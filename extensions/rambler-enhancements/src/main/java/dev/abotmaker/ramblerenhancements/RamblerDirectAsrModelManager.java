@@ -24,7 +24,7 @@ public final class RamblerDirectAsrModelManager {
     public static final String MODELS_DIR_NAME = "rambler-asr-models",
             ENGINE_SHERPA_ONNX_WHISPER_BN = "sherpa_onnx_whisper_bn", ENGINE_BYT5_GER_ONNX = "byt5_ger_onnx",
             NATIVE_LIBRARY_FILE = "libsherpa-onnx-jni.so";
-    public static final long MAX_PACK_BYTES = 1024L * 1024L * 1024L;
+    public static final long MAX_PACK_BYTES = 1536L * 1024L * 1024L;
     private static final long MAX_EXTRACTED_BYTES = 1536L * 1024L * 1024L, MIN_STORAGE_HEADROOM_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_ZIP_ENTRIES = 256, CONNECT_TIMEOUT_MS = 15_000, READ_TIMEOUT_MS = 30_000, MAX_REDIRECTS = 5;
     private static final Set<String> ALLOWED_HOSTS = Set.of("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "huggingface.co");
@@ -309,7 +309,8 @@ public final class RamblerDirectAsrModelManager {
     }
 
     private static boolean shouldAutoFetchSileroVad(String id) {
-        return RamblerOfflineModelCatalog.PACK_SHOBDO_EAR.equals(id) || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(id)
+        return RamblerOfflineModelCatalog.PACK_SHOBDO_EAR.equals(id) || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(id)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(id)
                 || RamblerOfflineModelCatalog.PACK_PARAKEET_FAST.equals(id) || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_TINY.equals(id)
                 || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_BASE.equals(id) || RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL.equals(id)
                 || RamblerOfflineModelCatalog.PACK_WHISPER_TINY.equals(id);
@@ -333,7 +334,7 @@ public final class RamblerDirectAsrModelManager {
                     File part = File.createTempFile("asr-part-", ".part", rootDir);
                     try {
                         String sha = downloadSingleStreamToFile(pack.id, pack.displayName + " (" + (i + 1) + "/" + pack.files.size() + ")",
-                                sp.downloadUrl, sp.sizeBytes, totalPack, acc, part, attempt, pub ? main : null, pub ? cb : null, pub);
+                                sp.downloadUrl, sp.sizeBytes, totalPack, acc, part, attempt, pub ? main : null, pub ? cb : null, pub, false);
                         if (!sp.sha256.equalsIgnoreCase(sha)) throw new IOException("SHA-256 mismatch on " + sp.relativePath + "; download rejected.");
                         moveOrCopy(part, resolveSafeChild(stagingDir, sp.relativePath));
                         acc += sp.sizeBytes; hashes.append(sha).append("  ").append(sp.relativePath).append('\n');
@@ -341,13 +342,17 @@ public final class RamblerDirectAsrModelManager {
                 }
                 doneBytes = totalBytes = Math.max(acc, pack.sizeBytes); markerText = hashes.toString();
             } else {
+                boolean isHexLlm = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_LLM.equals(pack.engineType);
                 tempFile = File.createTempFile("asr-pack-", ".part", rootDir);
                 String sha = downloadSingleStreamToFile(pack.id, pack.displayName, pack.downloadUrl, pack.sizeBytes, pack.sizeBytes, 0L,
-                        tempFile, attempt, pub ? main : null, pub ? cb : null, pub);
+                        tempFile, attempt, pub ? main : null, pub ? cb : null, pub, isHexLlm);
                 doneBytes = tempFile.length(); totalBytes = Math.max(doneBytes, pack.sizeBytes); checkAttemptActive(attempt);
                 if (pub) publishAttempt(attempt, snap(pack.id, true, true, 100, doneBytes, totalBytes, "Verifying SHA-256 checksum...", null, false), main, cb);
+                if (isHexLlm && pack.sizeBytes > 0L && doneBytes != pack.sizeBytes) throw new IOException("Model file size mismatch; download rejected.");
                 if (!pack.sha256.equalsIgnoreCase(sha)) throw new IOException("SHA-256 mismatch! Model pack download rejected for safety.");
-                if (isZipFile(tempFile)) {
+                if (isHexLlm) {
+                    moveOrCopy(tempFile, resolveSafeChild(stagingDir, pack.requiredFiles.size() == 1 ? pack.requiredFiles.get(0) : "model.gguf"));
+                } else if (isZipFile(tempFile)) {
                     if (pub) publishAttempt(attempt, snap(pack.id, true, true, 0, 0L, totalBytes, "Extracting model...", null, false), main, cb);
                     extractZipSafely(tempFile, stagingDir, attempt.cancelled);
                 } else if (RamblerTarBz2Extractor.isBzip2File(tempFile)) {
@@ -406,6 +411,9 @@ public final class RamblerDirectAsrModelManager {
 
     static long requiredFreeBytesForPack(ModelPackDescriptor pack) {
         long b = effectivePackBytes(pack);
+        if (pack != null && RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_LLM.equals(pack.engineType)) {
+            return b > (Long.MAX_VALUE - MIN_STORAGE_HEADROOM_BYTES) ? Long.MAX_VALUE : b + MIN_STORAGE_HEADROOM_BYTES;
+        }
         return Math.max(b > (Long.MAX_VALUE / 3L) ? Long.MAX_VALUE : b * 3L,
                 b > (Long.MAX_VALUE - MIN_STORAGE_HEADROOM_BYTES) ? Long.MAX_VALUE : b + MIN_STORAGE_HEADROOM_BYTES);
     }
@@ -430,12 +438,15 @@ public final class RamblerDirectAsrModelManager {
     }
 
     private static String downloadSingleStreamToFile(String packId, String label, String url, long partBytes, long totalPackBytes,
-            long accOffset, File dstFile, DownloadAttempt attempt, Handler main, DownloadCallback cb, boolean pub) throws IOException {
+            long accOffset, File dstFile, DownloadAttempt attempt, Handler main, DownloadCallback cb, boolean pub, boolean enforceExactSize) throws IOException {
         DownloadStreamOpener opener = streamOpenerOverrideForTesting;
         OpenedStream opened = opener != null ? opener.open(url, attempt.cancelled) : openDefaultHttpsStream(url, attempt);
         try {
             if (opened == null || opened.inputStream == null) throw new IOException("Download stream unavailable.");
             if (opened.finalUrl != null && !isAllowedDownloadUrl(opened.finalUrl)) throw new IOException("Blocked redirect to untrusted host.");
+            if (enforceExactSize && partBytes > 0L && opened.contentLength > 0L && opened.contentLength != partBytes) {
+                throw new IOException("Model file size mismatch; download rejected.");
+            }
             long effTotal = totalPackBytes > 0L ? totalPackBytes : (opened.contentLength > 0L ? opened.contentLength : partBytes);
             if (effTotal > MAX_PACK_BYTES) throw new IOException("Model pack exceeds maximum allowed size.");
             MessageDigest md = RamblerIo.newSha256(); long readBytes = 0L; int lastPct = -1;
@@ -444,6 +455,7 @@ public final class RamblerDirectAsrModelManager {
                 for (int n; (n = in.read(buf)) != -1; ) {
                     checkAttemptActive(attempt); readBytes += n;
                     if (accOffset + readBytes > MAX_PACK_BYTES) throw new IOException("Model pack exceeds maximum allowed size.");
+                    if (enforceExactSize && partBytes > 0L && readBytes > partBytes) throw new IOException("Model file size mismatch; download rejected.");
                     out.write(buf, 0, n); md.update(buf, 0, n);
                     if (pub && effTotal > 0L) {
                         int pct = (int) Math.min(99L, ((accOffset + readBytes) * 100L) / effTotal);
@@ -452,6 +464,7 @@ public final class RamblerDirectAsrModelManager {
                 }
                 out.flush();
             }
+            if (enforceExactSize && partBytes > 0L && readBytes != partBytes) throw new IOException("Model file size mismatch; download rejected.");
             return RamblerIo.toHex(md.digest());
         } finally { RamblerIo.closeQuietly(opened); }
     }

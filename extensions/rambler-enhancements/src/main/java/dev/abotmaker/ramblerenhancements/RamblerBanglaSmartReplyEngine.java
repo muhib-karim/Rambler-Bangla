@@ -7,8 +7,12 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
+import android.view.inputmethod.EditorInfo;
+import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPayloadCodec;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Classifies incoming Bangla, Banglish, or English context across 14 intents and produces 3 Bangla replies. */
@@ -24,6 +28,7 @@ public final class RamblerBanglaSmartReplyEngine {
     private static final Pattern OTP_DIGIT_RUN = Pattern.compile("(?<![0-9\\u09E6-\\u09EF])[0-9\\u09E6-\\u09EF]{4,8}(?![0-9\\u09E6-\\u09EF])");
     private static final Pattern PURE_SHORT_DIGITS = Pattern.compile("^\\s*[0-9\\u09E6-\\u09EF]{4,8}\\s*$");
     private static final Pattern CARD_LIKE_RUN = Pattern.compile("(?<![0-9\\u09E6-\\u09EF])(?:[0-9\\u09E6-\\u09EF][ -]?){13,19}(?![0-9\\u09E6-\\u09EF])");
+    private static final Pattern LLM_REPLY_LINE = Pattern.compile("(?i)^[-*\u2022\\s]*\\*{0,2}(SHORT|POLITE|FORMAL)\\*{0,2}\\s*:\\s*(.+)$");
 
     private static final class IntentSpec {
         final String id, shortCasual, shortFormal, politeCasual, politeFormal, formal;
@@ -75,7 +80,136 @@ public final class RamblerBanglaSmartReplyEngine {
         }
     }
 
+    /** Resolved incoming reply context together with its origin label ({@code quote}, {@code screen}, {@code notification}, {@code clipboard}). */
+    public static final class ContextSource {
+        public final String text, source;
+        public ContextSource(String text, String source) {
+            this.text = text == null ? "" : text;
+            this.source = source == null ? "" : source;
+        }
+        public boolean hasContext() { return !text.trim().isEmpty(); }
+    }
+
     private RamblerBanglaSmartReplyEngine() {}
+
+    /**
+     * Resolves the highest-priority safe incoming context for smart replies (fail-closed on password/OTP/incognito):
+     * explicit quote &rarr; opt-in accessibility screen context &rarr; opt-in notification context &rarr; opt-in safe clipboard.
+     */
+    public static ContextSource resolveBestIncomingContext(Context ctx, EditorInfo info, String leadingBefore) {
+        if (RamblerTextPipeline.isManualIncognitoActive() || RamblerTextPipeline.isSensitiveOrIncognitoField(info)) {
+            return new ContextSource("", "");
+        }
+        String quoted = extractSafeQuotedContext(leadingBefore);
+        if (quoted != null && !quoted.trim().isEmpty()) {
+            return new ContextSource(quoted.trim(), "quote");
+        }
+        String targetPkg = (info != null && info.packageName != null) ? info.packageName.trim() : "";
+        if (ctx != null && RamblerBanglaAiSettings.readScreenContextEnabled(ctx)) {
+            try {
+                String screen = RamblerBanglaContextAccessibilityService.getVisibleAppContext(ctx, targetPkg);
+                if (screen != null && isSafeClipboardCandidate(screen)) {
+                    return new ContextSource(Normalizer.normalize(screen.trim(), Normalizer.Form.NFC), "screen");
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (ctx != null && RamblerBanglaAiSettings.readNotificationContextEnabled(ctx)) {
+            try {
+                String notif = RamblerBanglaNotificationListenerService.getRecentIncomingMessage(ctx, targetPkg);
+                if (notif != null && isSafeClipboardCandidate(notif)) {
+                    return new ContextSource(Normalizer.normalize(notif.trim(), Normalizer.Form.NFC), "notification");
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (ctx != null) {
+            String clip = RamblerBanglaContextSuggester.readSafeClipboardSnippetIfEnabled(ctx);
+            if (clip != null && !clip.trim().isEmpty()) {
+                return new ContextSource(Normalizer.normalize(clip.trim(), Normalizer.Form.NFC), "clipboard");
+            }
+        }
+        return new ContextSource("", "");
+    }
+
+    /** Generates 3 Bangla smart replies off the main thread using opt-in on-device LLM when ready, falling back deterministically. */
+    public static void generateRepliesWithOptionalLlm(Context ctx, String incomingContext, Consumer<List<ReplySuggestion>> onResult) {
+        if (onResult == null) return;
+        List<ReplySuggestion> fallback = generateReplies(ctx, incomingContext);
+        String trimmed = RamblerBanglaAiSettings.normalizeNfcTrimmed(incomingContext);
+        if (ctx == null || trimmed.isEmpty() || !isSafeClipboardCandidate(trimmed) || RamblerTextPipeline.isManualIncognitoActive()) {
+            RamblerBanglaRewriteEngine.postToMain(onResult, fallback);
+            return;
+        }
+        RamblerBanglaAiSettings.Snapshot ai = RamblerBanglaAiSettings.snapshot(ctx);
+        if (!ai.neuralLlmEnabled) {
+            RamblerBanglaRewriteEngine.postToMain(onResult, fallback);
+            return;
+        }
+        RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledLlmPack(ctx, ai.preferredLlmPackId);
+        if (pack == null || !RamblerBanglaRewriteEngine.hasSufficientMemoryForLlm(ctx, pack)) {
+            RamblerBanglaRewriteEngine.postToMain(onResult, fallback);
+            return;
+        }
+        Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        String intentId = !fallback.isEmpty() ? fallback.get(0).intentId : "default";
+        RamblerBanglaRewriteEngine.runOnLlmExecutor(() -> {
+            List<ReplySuggestion> resolved = fallback;
+            try {
+                RamblerBanglaRewriteEngine.MaskedText masked = RamblerBanglaRewriteEngine.maskEntitiesForLlm(trimmed);
+                String sys = buildLlmSystemPrompt(appCtx);
+                String raw = RamblerBanglaRewriteEngine.invokeLlm(appCtx, pack.id, sys, "Incoming message: " + masked.masked, 128, 0.35f);
+                List<ReplySuggestion> parsed = parseLlmReplies(raw, masked, intentId);
+                if (parsed != null && parsed.size() == 3) resolved = parsed;
+            } catch (Throwable ignored) {}
+            RamblerBanglaRewriteEngine.postToMain(onResult, resolved);
+        });
+    }
+
+    static String buildLlmSystemPrompt(Context ctx) {
+        RamblerWritingStyleStore.StyleSnapshot st = RamblerWritingStyleStore.snapshot(ctx);
+        String styleHint = RamblerBanglaRewriteEngine.describeStyleHint(st);
+        String toneHint = (st != null && st.hasData() && st.preferredTone != null && !st.preferredTone.isEmpty())
+                ? (" Preferred reply tone: " + st.preferredTone + ".") : "";
+        return "You are an offline Bangladeshi Bangla smart-reply assistant. " + styleHint + toneHint
+                + " Reply to the incoming message with EXACTLY 3 lines in natural Bangladeshi Bangla:\n"
+                + "SHORT: <very short reply>\nPOLITE: <warm polite reply>\nFORMAL: <formal আপনি-register reply>\n"
+                + "Example:\nIncoming message: আজকে কখন মিটিং হবে?\n"
+                + "SHORT: বিকেলে হবে।\nPOLITE: আজ বিকেলে মিটিং হবে, সময় হলে জানাচ্ছি।\n"
+                + "FORMAL: আজ বিকেলে মিটিং অনুষ্ঠিত হবে। সময় নিশ্চিত করে আপনাকে জানাচ্ছি।\n"
+                + "Preserve any __ENT_0__ placeholders verbatim. Output ONLY those 3 lines and no extra explanation.";
+    }
+
+    static List<ReplySuggestion> parseLlmReplies(String raw, RamblerBanglaRewriteEngine.MaskedText masked, String intentId) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String shortR = null, politeR = null, formalR = null;
+        for (String line : raw.split("\\r?\\n")) {
+            Matcher m = LLM_REPLY_LINE.matcher(line.trim());
+            if (!m.matches()) continue;
+            String key = m.group(1).toUpperCase(Locale.US);
+            String val = trimMatchingQuotes(m.group(2).trim());
+            if (val.isEmpty() || val.length() > 180) continue;
+            boolean hasCtl = false;
+            for (int i = 0; i < val.length(); i++) {
+                char c = val.charAt(i);
+                if (c < 0x20 && c != '\t') { hasCtl = true; break; }
+            }
+            if (hasCtl) continue;
+            if (masked != null) {
+                val = masked.unmaskStrict(val);
+                if (val == null) continue;
+            }
+            val = Normalizer.normalize(val, Normalizer.Form.NFC).trim();
+            if (val.length() < 2 || val.length() > 180 || !GboardRamblerPayloadCodec.containsBengali(val)) continue;
+            if ("SHORT".equals(key)) shortR = val;
+            else if ("POLITE".equals(key)) politeR = val;
+            else if ("FORMAL".equals(key)) formalR = val;
+        }
+        if (shortR == null || politeR == null || formalR == null) return null;
+        String id = intentId == null ? "default" : intentId;
+        return Collections.unmodifiableList(Arrays.asList(
+                new ReplySuggestion(TONE_SHORT, "Short", shortR, id),
+                new ReplySuggestion(TONE_POLITE, "Polite", politeR, id),
+                new ReplySuggestion(TONE_FORMAL, "Formal", formalR, id)));
+    }
 
     public static List<ReplySuggestion> generateReplies(Context ctx, String incomingContext) {
         RamblerWritingStyleStore.StyleSnapshot style = RamblerWritingStyleStore.snapshot(ctx);

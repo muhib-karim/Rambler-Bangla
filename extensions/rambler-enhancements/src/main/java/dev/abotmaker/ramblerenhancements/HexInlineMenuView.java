@@ -71,7 +71,7 @@ public final class HexInlineMenuView {
         titleBox.addView(RamblerUiFactory.text(svc, "Hex menu", 15.5f, pal.foreground, true));
         titleBox.addView(RamblerUiFactory.text(svc, diag.hasData()
                 ? String.format(Locale.US, "Last: %.2fx RTF \u00B7 %dms ASR \u00B7 %dms post", diag.rtf, diag.asrMs, diag.postMs)
-                : "Hex \u00D7 Humming \u00D7 Shobdo", 11f, pal.foregroundMuted, false));
+                : "Offline Beta (may have errors) \u00B7 Hex \u00D7 Humming \u00D7 Shobdo", 11f, pal.foregroundMuted, false));
         header.addView(titleBox, RamblerUiFactory.weight1());
         TextView done = makePill(svc, "Done", true, pal); done.setOnClickListener(v -> dismiss()); header.addView(done);
         root.addView(header, RamblerUiFactory.matchWrap(svc, 0, 8));

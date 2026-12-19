@@ -88,10 +88,10 @@ public final class RamblerTarBz2AndCatalogTest {
     @Test
     public void catalogPacksHaveValidAllowlistedUrlsSha256RamFitAndRouting() throws Exception {
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> packs = RamblerOfflineModelCatalog.getOfflineVoicePacks();
-        assertEquals(8, packs.size());
+        assertEquals(9, packs.size());
         List<RamblerDirectAsrModelManager.ModelPackDescriptor> visible = RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks();
         assertEquals(3, visible.size());
-        String[] visIds = {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN,
+        String[] visIds = {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2,
                 RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL};
         for (int i = 0; i < visIds.length; i++) assertEquals(visIds[i], visible.get(i).id);
 
@@ -111,7 +111,7 @@ public final class RamblerTarBz2AndCatalogTest {
         }
 
         for (String[] r : new String[][]{
-                {HexOfflineSettings.ENGINE_AUTO, "bn", RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN},
+                {HexOfflineSettings.ENGINE_AUTO, "bn", RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2},
                 {HexOfflineSettings.ENGINE_AUTO, "en", RamblerOfflineModelCatalog.PACK_PARAKEET_FAST},
                 {HexOfflineSettings.ENGINE_AUTO, "auto", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL},
                 {HexOfflineSettings.ENGINE_AUTO, "ja", RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL},
@@ -125,6 +125,7 @@ public final class RamblerTarBz2AndCatalogTest {
                 {HexOfflineSettings.ENGINE_PARAKEET_TDT, HexOfflineSettings.ENGINE_PARAKEET_TDT},
                 {RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, HexOfflineSettings.ENGINE_PARAKEET_TDT},
                 {HexOfflineSettings.ENGINE_ZIPFORMER_BN, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
+                {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
                 {RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN, HexOfflineSettings.ENGINE_ZIPFORMER_BN},
                 {HexOfflineSettings.ENGINE_SENSEVOICE, HexOfflineSettings.ENGINE_AUTO},
                 {HexOfflineSettings.ENGINE_WHISPER_TINY, HexOfflineSettings.ENGINE_HEX_WHISPER_TINY},
@@ -149,14 +150,14 @@ public final class RamblerTarBz2AndCatalogTest {
         assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
         assertEquals(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en").id);
         RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
-        // Whisper Small serves English and global languages (e.g. Spanish), never Bangla under ENGINE_AUTO.
+        // Whisper Small serves English, Spanish, and Bangla fallback when dedicated packs are absent under ENGINE_AUTO.
         RamblerDirectAsrModelManager.ModelPackDescriptor wSmall = RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL);
         assertNotNull(wSmall);
         File wDir = RamblerDirectAsrModelManager.getPackDir(ctx, wSmall.id); assertTrue(wDir.exists() || wDir.mkdirs());
         for (String rel : wSmall.requiredFiles) RamblerTestFixtures.writeUtf8(new File(wDir, rel), "stub");
         assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "en").id);
         assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "es").id);
-        assertNull(RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn"));
+        assertEquals(RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL, RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, HexOfflineSettings.ENGINE_AUTO, "bn").id);
         RamblerDirectAsrModelManager.deletePack(ctx, RamblerOfflineModelCatalog.PACK_HEX_WHISPER_SMALL);
     }
 

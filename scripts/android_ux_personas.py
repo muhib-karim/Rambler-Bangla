@@ -302,19 +302,19 @@ class PersonaDriver:
         vt_row, _ = self.scroll_find(r"^Voice typing$", "rafael-find-voice-typing", max_scrolls=4)
         if not vt_row: return self._bug("missing_nav_row", "gboard-home", "'Voice typing' row missing")
         self.tap(vt_row, "open-voice-typing", wait=1.5); _, vt_nodes = self.snap("rafael-voice-typing", run_ad_audit=True)
-        has_r, has_o, has_cs, has_s = (bool(self.find_node(vt_nodes, p)) for p in (r"^Rambler(?:\+)?$", r"^Offline$", r"Coming soon", r"^(Standard|Traditional|Google Voice Typing)$"))
+        has_r, has_o, has_cs, has_s = (bool(self.find_node(vt_nodes, p)) for p in (r"^Rambler(?:\+)?$", r"^Offline(?:\s*\(Beta\))?$", r"Coming soon", r"^(Standard|Traditional|Google Voice Typing)$"))
         self.telemetry["voice_selector_options"] = {"rambler_plus": has_r, "standard_or_traditional": has_s, "offline": has_o, "offline_coming_soon": has_cs}
         if not (has_r and has_s and has_o): return self._bug("voice_selector_incomplete", "voice-typing", f"Expected selector options missing: {self.telemetry['voice_selector_options']}")
         if self.expect_offline_unlocked and has_cs: return self._bug("offline_unexpected_coming_soon", "voice-typing", "Offline option still displays 'Coming soon' in v42.0.0+")
         if not self.expect_offline_unlocked and not has_cs: return self._bug("offline_coming_soon_missing", "voice-typing", "Offline option missing expected 'Coming soon' summary")
-        self.tap(self.find_node(vt_nodes, r"^Offline$"), "tap-offline", wait=1.0)
+        self.tap(self.find_node(vt_nodes, r"^Offline(?:\s*\(Beta\))?$"), "tap-offline", wait=1.0)
         _, after_off = self.snap("rafael-voice-offline-" + ("selected" if self.expect_offline_unlocked else "coming-soon"), run_ad_audit=False)
-        off_r = next((n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)), None)
+        off_r = next((n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline(?:\s*\(Beta\))?$", n["text"] or "", re.I)), None)
         checked = bool(off_r and off_r.get("checked")); self.telemetry["offline_radio_checked_after_tap"] = checked
         if off_r is None: self._bug("offline_selector_state_unobservable", "voice-typing", "Offline RadioButton missing after tap")
         elif self.expect_offline_unlocked and not checked: self._bug("offline_selector_tap_no_effect", "voice-typing", "Tapping Offline did not check Offline RadioButton")
         elif not self.expect_offline_unlocked:
-            off_dis = (not off_r.get("enabled", True)) or any(not n.get("enabled", True) for n in after_off if re.search(r"^Offline$", (n["text"] or "").strip(), re.I))
+            off_dis = (not off_r.get("enabled", True)) or any(not n.get("enabled", True) for n in after_off if re.search(r"^Offline(?:\s*\(Beta\))?$", (n["text"] or "").strip(), re.I))
             self.telemetry["offline_disabled_coming_soon"] = off_dis
             if checked: self._bug("offline_should_not_activate", "voice-typing", "Grayed-out Offline row became checked")
             elif not off_dis: self._bug("offline_not_disabled", "voice-typing", "Offline option stayed enabled instead of disabled")
@@ -406,7 +406,7 @@ class PersonaDriver:
         if not vt_row: return self._bug("missing_nav_row", "gboard-rtl", "'Voice typing' unreachable in RTL")
         self.tap(vt_row, "open-voice-typing-rtl", wait=1.4); _, vt_nodes = self.snap("layla-voice-typing-rtl", run_ad_audit=True)
         has_off, has_cs = bool(self.find_node(vt_nodes, r"Offline")), bool(self.find_node(vt_nodes, r"Coming soon"))
-        off_rtl = next((n for n in vt_nodes if n["cls"].endswith("RadioButton") and re.search(r"^Offline$", n["text"] or "", re.I)), None)
+        off_rtl = next((n for n in vt_nodes if n["cls"].endswith("RadioButton") and re.search(r"^Offline(?:\s*\(Beta\))?$", n["text"] or "", re.I)), None)
         has_3 = bool(self.find_node(vt_nodes, r"^Rambler(?:\+)?$|رامبلر|র.?্যাম্বলার")) or len([n for n in vt_nodes if n["cls"].endswith("RadioButton")]) >= 3
         if self.expect_offline_unlocked:
             if not (has_off and not has_cs and has_3): return self._bug("voice_selector_rtl_missing", "voice-typing-rtl", "Unlocked Offline/Rambler+ selector missing in RTL")

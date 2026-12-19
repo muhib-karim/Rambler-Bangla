@@ -37,11 +37,12 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private final AtomicLong abortEpoch = new AtomicLong(0L), partialEpoch = new AtomicLong(0L);
     private final ConcurrentHashMap<String, AudioSessionBuffer> audioBuffers = new ConcurrentHashMap<>();
 
-    private String cachedPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "";
+    private String cachedPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
     private RamblerShobdoEarEngine earEngine;
     private RamblerSherpaAsrEngine sherpaEngine;
     private volatile RamblerHexWhisperEngine hexWhisperEngine;
     private RamblerOnnxNmtEngine nmtEngine;
+    private volatile RamblerBanglaLlmEngine llmEngine;
     private Binder serverBinder;
 
     public static void setTranslateDelegate(OfflineTranslateDelegate delegate) { translateDelegate = delegate; }
@@ -58,6 +59,8 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         try {
             return new JSONObject().put("ok", ok).put("nativeLoaded", RamblerOfflineNativeLoader.isLoaded())
                     .put("hexSpeechLoaded", RamblerOfflineNativeLoader.isHexSpeechLoaded())
+                    .put("hexLlmLoaded", RamblerOfflineNativeLoader.isHexLlmLoaded())
+                    .put("hexLlmAvailable", RamblerOfflineNativeLoader.hasHexLlmAsset(this))
                     .put("ortVersion", ortVer).put("error", err).put("process", ":offline_voice").toString();
         } catch (Throwable jsonErr) { return "{\"ok\":" + ok + "}"; }
     }
@@ -86,11 +89,48 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
 
     @Override public void onEndAudio(String sid) { if (sid != null) audioBuffers.remove(sid); }
     @Override public void onAbort() {
-        abortEpoch.incrementAndGet(); RamblerHexWhisperEngine hw = hexWhisperEngine;
-        if (hw != null) hw.abortActiveJob(); RamblerHexWhisperEngine.abortActive();
+        abortEpoch.incrementAndGet();
+        RamblerHexWhisperEngine hw = hexWhisperEngine;
+        if (hw != null) hw.abortActiveJob();
+        RamblerHexWhisperEngine.abortActive();
+        RamblerBanglaLlmEngine llm = llmEngine;
+        if (llm != null) llm.abortActive();
     }
     @Override public void onUnloadIdle() { unloadAllEngines(); }
     @Override public String onTranslateOffline(String packId, String text, String src, String dst) { return translateWithFallback(this, packId, text, src, dst); }
+    @Override public String onLlmGenerate(String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) {
+        return generateLlm(this, packId, systemPrompt, userPrompt, maxTokens, temperature);
+    }
+
+    String generateLlm(Context ctx, String packId, String systemPrompt, String userPrompt, int maxTokens, float temperature) {
+        if (userPrompt == null || userPrompt.trim().isEmpty()) return "";
+        Context safeCtx = ctx != null ? ctx : this;
+        long startEpoch = abortEpoch.get();
+        beginActiveCall();
+        try {
+            RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerDirectAsrModelManager.findPackById(packId);
+            if (pack == null || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, pack)) {
+                throw new IllegalStateException("Offline LLM pack not installed: " + packId);
+            }
+            File packDir = requirePackDir(safeCtx, pack.id, "Offline LLM directory missing: ");
+            if (!RamblerOfflineNativeLoader.ensureHexLlmLoaded(safeCtx)) {
+                throw new IllegalStateException("HexLLM native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
+            }
+            if (abortEpoch.get() != startEpoch) return "";
+            synchronized (engineLock) {
+                if (abortEpoch.get() != startEpoch) return "";
+                if (llmEngine == null || !pack.id.equals(cachedLlmPackId)) {
+                    closeAsrAndNmtLocked();
+                    closeLlmLocked();
+                    llmEngine = RamblerBanglaLlmEngine.open(safeCtx, packDir, pack, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                    cachedLlmPackId = pack.id;
+                }
+                if (abortEpoch.get() != startEpoch) return "";
+                return llmEngine.generate(systemPrompt, userPrompt, maxTokens, temperature);
+            }
+        } catch (RuntimeException re) { throw re; } catch (Exception err) { throw new IllegalStateException(err.getMessage(), err); }
+        finally { endActiveCall(); }
+    }
 
     String translateWithFallback(Context ctx, String packId, String text, String src, String dst) {
         Context safeCtx = ctx != null ? ctx : this; OfflineTranslateDelegate del = translateDelegate;
@@ -110,6 +150,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                     || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, pack)) throw new IllegalStateException("Offline NMT pack not installed: " + packId);
             File packDir = requirePackDir(safeCtx, pack.id, "Offline NMT directory missing: "); ensureOrtLoaded(safeCtx);
             synchronized (engineLock) {
+                closeLlmLocked();
                 if (nmtEngine == null || !pack.id.equals(cachedNmtPackId)) {
                     closeNmtLocked(); nmtEngine = RamblerOnnxNmtEngine.open(safeCtx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
                     cachedNmtPackId = pack.id;
@@ -141,6 +182,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
             if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
             synchronized (engineLock) {
                 if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
+                closeLlmLocked();
                 String langKey = lang == null ? "" : lang.trim();
                 File vadFile = isEar ? null : resolveInstalledSileroVad(safeCtx);
                 String vadStamp = isEar ? "" : computeVadStamp(vadFile);
@@ -205,9 +247,14 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     public void unloadAllEngines() { if (activeCalls.get() > 0) return; synchronized (engineLock) { closeEnginesLocked(); } pruneStaleAudioSessions(); }
 
     private void closeEnginesLocked() {
+        closeAsrAndNmtLocked();
+        closeLlmLocked();
+    }
+    private void closeAsrAndNmtLocked() {
         cachedPackId = cachedLanguage = loadedVadStamp = "";
         RamblerIo.closeQuietly(earEngine); earEngine = null; RamblerIo.closeQuietly(hexWhisperEngine); hexWhisperEngine = null;
         RamblerIo.closeQuietly(sherpaEngine); sherpaEngine = null; closeNmtLocked();
     }
     private void closeNmtLocked() { cachedNmtPackId = ""; RamblerIo.closeQuietly(nmtEngine); nmtEngine = null; }
+    private void closeLlmLocked() { cachedLlmPackId = ""; RamblerIo.closeQuietly(llmEngine); llmEngine = null; }
 }
