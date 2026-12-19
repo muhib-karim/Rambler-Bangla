@@ -1287,10 +1287,11 @@ public final class RamblerEnhancementsActivity extends Activity {
                     if (!effPack.isEmpty() && hexLlmAvailable) {
                         RamblerDirectAsrModelManager.ModelPackDescriptor resolved = RamblerOfflineModelCatalog.resolveInstalledLlmPack(appCtx, effPack);
                         if (resolved != null) {
-                            String sys = "Rewrite or draft in natural Bangla for mode '" + rwMode + "'. Return only the result.";
+                            String sys = "You are a concise Bangla writing assistant. Reply ONLY in natural Bengali (\u09AC\u09BE\u0982\u09B2\u09BE) script for mode '" + rwMode + "' without explanation.";
                             String prompt = !effCtx.isEmpty() ? ("Context: " + effCtx + "\nInput: " + effText) : effText;
+                            int selftestMaxTok = RamblerBanglaRewriteEngine.MODE_SUMMARIZE.equals(rwMode) ? 96 : 64;
                             try {
-                                String gen = RamblerOfflineVoiceBackendClient.generateLlm(appCtx, resolved.id, sys, prompt, 128, 0.3f);
+                                String gen = RamblerOfflineVoiceBackendClient.generateLlm(appCtx, resolved.id, sys, prompt, selftestMaxTok, 0.3f);
                                 if (gen != null && !gen.trim().isEmpty()) { output = gen.trim(); usedLlm = true; ok = true; }
                             } catch (Throwable llmErr) { errMsg = safeSelfTestError(llmErr); }
                         }
@@ -1315,6 +1316,15 @@ public final class RamblerEnhancementsActivity extends Activity {
             errMsg = errMsg.isEmpty() ? safeSelfTestError(err) : (errMsg + "; " + safeSelfTestError(err));
             ok = false;
         }
+        JSONObject ping = null;
+        try {
+            String pingRaw = RamblerOfflineVoiceBackendClient.getInstance().pingIsolatedService(appCtx);
+            if (pingRaw != null && pingRaw.trim().startsWith("{")) {
+                ping = new JSONObject(pingRaw);
+                hexLlmLoaded = ping.optBoolean("hexLlmLoaded", hexLlmLoaded);
+                hexLlmAvailable = ping.optBoolean("hexLlmAvailable", hexLlmAvailable);
+            }
+        } catch (Throwable ignored) {}
         elapsedMs = Math.max(0L, SystemClock.uptimeMillis() - t0);
         JSONObject result = new JSONObject();
         try {
@@ -1322,6 +1332,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     .put("error", errMsg).put("hexLlmAvailable", hexLlmAvailable).put("hexLlmLoaded", hexLlmLoaded)
                     .put("notifGranted", notifGranted).put("a11yGranted", a11yGranted)
                     .put("notifContext", notifContext).put("screenContext", screenContext);
+            if (ping != null) result.put("ping", ping);
         } catch (Throwable ignored) {}
         if (appCtx != null && appCtx.getFilesDir() != null) {
             RamblerIo.writeAtomicUtf8(new File(appCtx.getFilesDir(), "selftest_llm_result.json"), result.toString());

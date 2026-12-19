@@ -321,6 +321,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerHexLlmNative_nativeGenerate(
             for (int32_t j = 0; j < chunkLen; ++j) {
                 const int32_t idx = llama_batch_ext_add_token(batch.get(), 0, promptTokens[static_cast<size_t>(pos + j)]);
                 if (idx < 0) return env->NewStringUTF("");
+                const llama_pos tokPos = static_cast<llama_pos>(pos + j);
+                if (!llama_batch_ext_set_pos(batch.get(), idx, &tokPos)) return env->NewStringUTF("");
                 lastIdx = idx;
             }
             if (pos + chunkLen == totalPrompt && lastIdx >= 0) {
@@ -377,6 +379,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerHexLlmNative_nativeGenerate(
             llama_batch_ext_clear(batch.get());
             const int32_t idx = llama_batch_ext_add_token(batch.get(), 0, nextTok);
             if (idx < 0) break;
+            const llama_pos tokPos = static_cast<llama_pos>(nPast);
+            if (!llama_batch_ext_set_pos(batch.get(), idx, &tokPos)) break;
             llama_batch_ext_set_output_logits(batch.get(), idx, true);
             const int32_t rc = llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get());
             if (rc != 0 || handle->abort_flag.load(std::memory_order_acquire)) {

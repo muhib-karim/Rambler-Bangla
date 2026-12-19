@@ -7,6 +7,8 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.util.Log;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
@@ -102,8 +104,12 @@ public final class RamblerBanglaLlmEngine implements Closeable {
         synchronized (engineLock) {
             long h = handle;
             if (closed || h == 0L) return "";
+            long t0 = SystemClock.uptimeMillis();
             String raw = RamblerHexLlmNative.nativeGenerate(h, prompt, clampedMax, clampedTemp, STOP_SEQUENCES);
-            return sanitizeOutput(raw);
+            String out = sanitizeOutput(raw);
+            Log.i("RamblerBanglaLlm", "generate pack=" + packId + " rawLen=" + (raw == null ? -1 : raw.length())
+                    + " outLen=" + out.length() + " ms=" + (SystemClock.uptimeMillis() - t0));
+            return out;
         }
     }
 

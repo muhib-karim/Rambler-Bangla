@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cloud Android 15 KVM E2E verification for Offline Voice v2, real-audio ASR/NMT & Bangla AI (#191)."""
-import argparse, json, os, pathlib, re, shlex, sys, time, zipfile
+import argparse, json, os, pathlib, re, shlex, subprocess, sys, time, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adb_e2e_common as common  # noqa: E402
@@ -78,6 +78,10 @@ OFFLINE_NATIVE_LIB_RE = re.compile(r"(libonnxruntime|libsherpa|libhexspeech|libh
 UNSATISFIED_LINK_RE = re.compile(r"\bUnsatisfiedLinkError\b")
 BENIGN_STOCK_UNSATISFIED_RE = re.compile(r"NativeLibHelper\b.*\b(?:lib)?dictation_jni(?:\.so)?\b", re.I)
 NATIVE_CRASH_RE = re.compile(r"\b(SIGSEGV|SIGILL|SIGABRT|Fatal signal)\b")
+
+
+def format_remote_shell_cmd(args: list[str]) -> str:
+    return " ".join(shlex.quote(str(a)) for a in args)
 
 
 def find_nav_bar_top(nodes: list[dict], screen_h: int) -> int:
@@ -871,18 +875,30 @@ class OfflineVoiceAiDriver:
                 self.fail(f"{HEX_LLM_ASSET_NAME} missing from installed APK {remote_apk}")
         self.results["checks"]["hex_llm_asset_present"] = True
 
+    def _adb_shell_argv(self, remote_args: list[str], timeout: int = 60) -> str:
+        p = subprocess.run(
+            ["adb", "shell", format_remote_shell_cmd(remote_args)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return p.stdout or ""
+
     def _run_llm_selftest(self, mode: str, text: str, context: str, timeout_s: float = 240.0) -> dict:
         out_path = f"/data/data/{self.pkg}/files/{LLM_SELFTEST_OUT_NAME}"
         self.adb(f"shell rm -f {shlex.quote(out_path)}")
-        cmd = (
-            f"shell am start -W -n {self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
-            f" --es {EXTRA_SELFTEST_LLM_PACK} {shlex.quote(LLM_PACK_QWEN25_05B_ID)}"
-            f" --es {EXTRA_SELFTEST_LLM_MODE} {shlex.quote(mode)}"
-            f" --es {EXTRA_SELFTEST_LLM_TEXT} {shlex.quote(text)}"
-            f" --es {EXTRA_SELFTEST_LLM_CONTEXT} {shlex.quote(context)}"
-        )
+        argv = [
+            "am", "start", "-W", "-n",
+            f"{self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
+            "--es", EXTRA_SELFTEST_LLM_PACK, LLM_PACK_QWEN25_05B_ID,
+            "--es", EXTRA_SELFTEST_LLM_MODE, mode,
+        ]
+        if text:
+            argv.extend(["--es", EXTRA_SELFTEST_LLM_TEXT, text])
+        if context:
+            argv.extend(["--es", EXTRA_SELFTEST_LLM_CONTEXT, context])
         self.log(f"Launching Bangla LLM selftest (mode={mode}, pack={LLM_PACK_QWEN25_05B_ID})...")
-        self.adb(cmd, timeout=60)
+        self._adb_shell_argv(argv, timeout=60)
         parsed = self._poll_json_file(out_path, timeout_s, f"llm_{mode}")
         self.results["checks"].setdefault("bangla_llm_selftests", {})[mode] = parsed
         output = validate_llm_selftest_result(f"llm_{mode}", parsed)
@@ -892,12 +908,15 @@ class OfflineVoiceAiDriver:
     def _run_context_services_selftest(self, label: str, target_pkg: str = "com.android.shell", timeout_s: float = 45.0) -> dict:
         out_path = f"/data/data/{self.pkg}/files/{LLM_SELFTEST_OUT_NAME}"
         self.adb(f"shell rm -f {shlex.quote(out_path)}")
-        cmd = (
-            f"shell am start -W -n {self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
-            f" --es {EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES} {shlex.quote(target_pkg)}"
-        )
         self.log(f"Checking context services ({label}, pkg={target_pkg})...")
-        self.adb(cmd, timeout=45)
+        self._adb_shell_argv(
+            [
+                "am", "start", "-W", "-n",
+                f"{self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
+                "--es", EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES, target_pkg,
+            ],
+            timeout=45,
+        )
         return self._poll_json_file(out_path, timeout_s, label)
 
     def _expand_bangla_ai_section_if_collapsed(self, a11y_prefix: str, label: str) -> None:
@@ -983,12 +1002,12 @@ class OfflineVoiceAiDriver:
         nls_comp = f"{self.pkg}/{NLS_COMPONENT_SUFFIX}"
         self.adb(f"shell cmd notification allow_listener {shlex.quote(nls_comp)}")
         self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context", True)
-        self.adb(f"shell cmd notification post -t {shlex.quote('Bangla Chat')} rambler_e2e_bn {shlex.quote(TEST_BN_NOTIF_TEXT)}")
+        self._adb_shell_argv(["cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", TEST_BN_NOTIF_TEXT], timeout=30)
         time.sleep(2.0)
         bn_ctx = self._run_context_services_selftest("ctx_notif_bangla")
         self.results["checks"]["ctx_notif_bangla"] = bn_ctx
         validate_context_services_result(bn_ctx, expect_bn_snippet=TEST_BN_NOTIF_TEXT)
-        self.adb(f"shell cmd notification post -t {shlex.quote('Bank Alert')} rambler_e2e_otp {shlex.quote(TEST_OTP_NOTIF_TEXT)}")
+        self._adb_shell_argv(["cmd", "notification", "post", "-t", "Bank Alert", "rambler_e2e_otp", TEST_OTP_NOTIF_TEXT], timeout=30)
         time.sleep(2.0)
         otp_ctx = self._run_context_services_selftest("ctx_notif_otp")
         self.results["checks"]["ctx_notif_otp"] = otp_ctx
