@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       main_release_tag:
-        description: "Optional main app release tag to verify side-by-side coexistence (Offline stays Coming soon on main)"
+        description: "Optional main app release tag to verify side-by-side coexistence (v42+ has Offline unlocked; <v42 stays Coming soon)"
         required: false
         type: string
         default: ""
@@ -335,7 +335,7 @@ jobs:
             grep -F -q "Success" offline-voice-ai-artifacts/install.txt
             adb shell cmd package compile -m verify -f "$PACKAGE_NAME" | tee offline-voice-ai-artifacts/art-verify.txt
             grep -F -q "Success" offline-voice-ai-artifacts/art-verify.txt
-            python3 -c 'import os, subprocess, sys; cmd = [sys.executable, "scripts/offline_voice_ai_e2e.py", "--out-dir", "offline-voice-ai-artifacts", "--package", os.environ["PACKAGE_NAME"], "--audio-dir", "e2e-audio"]; os.environ.get("VERIFY_ALL_ENGINES") == "true" and cmd.append("--verify-all-engines"); os.environ.get("VERIFY_BANGLA_LLM") == "true" and cmd.extend(["--verify-bangla-llm", "--apk-path", os.environ["APK_PATH"]]); os.environ.get("MAIN_RELEASE_TAG") and os.path.isfile(os.environ.get("MAIN_APK_PATH", "")) and cmd.extend(["--coexist-main-apk", os.environ["MAIN_APK_PATH"]]); raise SystemExit(subprocess.call(cmd))'
+            python3 -c 'import os, subprocess, sys; cmd = [sys.executable, "scripts/offline_voice_ai_e2e.py", "--out-dir", "offline-voice-ai-artifacts", "--package", os.environ["PACKAGE_NAME"], "--audio-dir", "e2e-audio"]; os.environ.get("VERIFY_ALL_ENGINES") == "true" and cmd.append("--verify-all-engines"); os.environ.get("VERIFY_BANGLA_LLM") == "true" and cmd.extend(["--verify-bangla-llm", "--apk-path", os.environ["APK_PATH"]]); os.environ.get("MAIN_RELEASE_TAG") and os.path.isfile(os.environ.get("MAIN_APK_PATH", "")) and cmd.extend(["--coexist-main-apk", os.environ["MAIN_APK_PATH"], "--coexist-main-tag", os.environ["MAIN_RELEASE_TAG"]]); raise SystemExit(subprocess.call(cmd))'
 
       - name: Host diagnostics on failure
         if: failure()

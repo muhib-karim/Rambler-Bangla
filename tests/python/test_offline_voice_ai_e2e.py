@@ -191,13 +191,24 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
             )
         self.assertIn("open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1]", e2e_src)
 
+        for tag, path, exp in (
+            ("v41.1.1", "", False),
+            ("v42.0.0", "", True),
+            ("latest", "", True),
+            ("", "/tmp/RamblerBangla-v41.1.1-gboard-18.5.4-arm64-v8a.apk", False),
+            ("", "/tmp/RamblerBangla-v42.0.0-gboard-18.5.4-arm64-v8a.apk", True),
+            ("", "", True),
+        ):
+            self.assertEqual(self.e2e.is_main_offline_unlocked(tag, path), exp)
+        self.assertEqual(self.e2e.parse_args(["--coexist-main-tag", "v42.0.0"]).coexist_main_tag, "v42.0.0")
+
         lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"
         self.assertEqual(len(self.e2e.scan_offline_logcat_errors(lc_llm, "com.aidev2024.ramblerbangla.dev")["art_errors"]), 1)
 
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")
-        for tok in ("release_tag:", "verify_bangla_llm:", "--verify-bangla-llm", "libhexllm.so.gz", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
+        for tok in ("release_tag:", "verify_bangla_llm:", "--verify-bangla-llm", "--coexist-main-tag", "libhexllm.so.gz", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
             self.assertIn(tok, wf)
         for target in re.findall(r"uses:\s*([^\s#]+)", wf):
             self.assertRegex(target, r"@[0-9a-f]{40}$")

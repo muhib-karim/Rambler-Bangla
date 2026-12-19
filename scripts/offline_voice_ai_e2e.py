@@ -284,6 +284,18 @@ def apk_contains_asset(apk_path: str, asset_suffix: str = HEX_LLM_ASSET_NAME) ->
         return any(name.endswith(asset_suffix) for name in zf.namelist())
 
 
+def is_main_offline_unlocked(main_release_tag: str = "", main_apk_path: str = "") -> bool:
+    raw = str(main_release_tag or "").strip()
+    if raw:
+        if raw.lower() == "latest":
+            return True
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", raw)
+        return True if not m else tuple(map(int, m.groups())) >= (42, 0, 0)
+    base = os.path.basename(str(main_apk_path or ""))
+    m = re.search(r"v?(\d+)\.(\d+)\.(\d+)", base)
+    return True if not m else tuple(map(int, m.groups())) >= (42, 0, 0)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
     ap.add_argument("--out-dir", default="offline-voice-ai-artifacts")
@@ -293,6 +305,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--verify-bangla-llm", action="store_true", help="Verify optional Bangla LLM (llama.cpp + Qwen2.5 0.5B GGUF) and NLS/A11y context services")
     ap.add_argument("--apk-path", default="", help="Optional local APK path for static asset checks (e.g. libhexllm.so.gz)")
     ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
+    ap.add_argument("--coexist-main-tag", default="", help="Optional release tag of the main coexistence APK (v42.0.0+ has Offline unlocked; <v42 stays Coming soon)")
     return ap.parse_args(argv)
 
 
@@ -345,6 +358,7 @@ class OfflineVoiceAiDriver:
         verify_bangla_llm: bool = False,
         apk_path: str = "",
         coexist_main_apk: str = "",
+        coexist_main_tag: str = "",
     ) -> None:
         self.out_dir, self.pkg, self.step = os.path.abspath(out_dir), pkg, 0
         self.audio_dir = os.path.abspath(audio_dir) if audio_dir else ""
@@ -352,6 +366,7 @@ class OfflineVoiceAiDriver:
         self.verify_bangla_llm = verify_bangla_llm
         self.apk_path = os.path.abspath(apk_path) if apk_path else ""
         self.coexist_main_apk = os.path.abspath(coexist_main_apk) if coexist_main_apk else ""
+        self.coexist_main_tag = str(coexist_main_tag or "").strip()
         self._installed_non_shobdo: list[tuple[str, bool]] = []
         self.screens_dir = os.path.join(self.out_dir, "screenshots")
         os.makedirs(self.screens_dir, exist_ok=True)
@@ -1073,25 +1088,50 @@ class OfflineVoiceAiDriver:
         if not common.wait_and_enable_ime(pkg=MAIN_PKG, retries=20, interval=2.0, clear_logcat=False, post_set_sleep=1.5):
             self.fail(f"Could not enable main app IME for {MAIN_PKG}")
 
+        main_offline_unlocked = is_main_offline_unlocked(self.coexist_main_tag, self.coexist_main_apk)
         self.launch_gboard_home("coexist-main-gboard-home", pkg=MAIN_PKG)
         vt_row, _ = self.scroll_find(r"^Voice typing$", "coexist-main-find-vt", max_scrolls=5, pkg=MAIN_PKG)
         self.tap_node(vt_row or self.fail(f"'Voice typing' row missing in {MAIN_PKG}"), wait=1.4)
         vt_nodes = self.snap("coexist-main-vt-selector")[1]
-        if not common.find_node(vt_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
-            self.fail(f"Main app {MAIN_PKG} Voice typing selector did NOT stay grayed out / 'Coming soon'")
+        if main_offline_unlocked:
+            if not common.find_node(vt_nodes, r"^Offline$", ("text", "desc"), pkg=MAIN_PKG):
+                self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Voice typing selector missing unlocked 'Offline' option")
+            if common.find_node(vt_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+                self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Voice typing selector unexpectedly showed 'Coming soon'")
+        else:
+            if not common.find_node(vt_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+                self.fail(f"Main app {MAIN_PKG} Voice typing selector did NOT stay grayed out / 'Coming soon'")
 
         self.launch_rambler_hub("coexist-main-hub", pkg=MAIN_PKG)
         row, hub_nodes = self.scroll_find(r"^Offline Voice Studio$", "coexist-main-find-studio", max_scrolls=5, pkg=MAIN_PKG)
-        if not row or not common.find_node(hub_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
-            self.fail(f"Main app {MAIN_PKG} Rambler Hub Offline Voice Studio did NOT stay 'Coming soon'")
-        self.results["checks"]["coexistence"] = {
-            "main_package": MAIN_PKG,
-            "dev_package": self.pkg,
-            "both_installed": True,
-            "main_voice_selector_coming_soon": True,
-            "main_hub_studio_coming_soon": True,
-            "dev_unlocked": True,
-        }
+        if main_offline_unlocked:
+            if not row:
+                self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Rambler Hub missing 'Offline Voice Studio' row")
+            if common.find_node(hub_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+                self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Rambler Hub Offline Voice Studio unexpectedly showed 'Coming soon'")
+            self.results["checks"]["coexistence"] = {
+                "main_package": MAIN_PKG,
+                "dev_package": self.pkg,
+                "main_release_tag": self.coexist_main_tag,
+                "main_offline_unlocked": True,
+                "both_installed": True,
+                "main_voice_selector_offline_visible": True,
+                "main_hub_studio_unlocked": True,
+                "dev_unlocked": True,
+            }
+        else:
+            if not row or not common.find_node(hub_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+                self.fail(f"Main app {MAIN_PKG} Rambler Hub Offline Voice Studio did NOT stay 'Coming soon'")
+            self.results["checks"]["coexistence"] = {
+                "main_package": MAIN_PKG,
+                "dev_package": self.pkg,
+                "main_release_tag": self.coexist_main_tag,
+                "main_offline_unlocked": False,
+                "both_installed": True,
+                "main_voice_selector_coming_soon": True,
+                "main_hub_studio_coming_soon": True,
+                "dev_unlocked": True,
+            }
 
     def verify_bangla_localized_keypad(self) -> None:
         _, _, err = common.open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1], prefix="bn-keypad-lang")
@@ -1280,6 +1320,7 @@ def main() -> int:
         verify_bangla_llm=args.verify_bangla_llm,
         apk_path=args.apk_path,
         coexist_main_apk=args.coexist_main_apk,
+        coexist_main_tag=args.coexist_main_tag,
     ).run()
 
 
