@@ -566,10 +566,11 @@ class OfflineVoiceAiDriver:
         menu_nodes = self.snap("offline-hex-inline-menu")[1]
         if not common.find_node(menu_nodes, HEX_MENU_RE.pattern, ("text", "desc"), self.pkg):
             # On -noaudio emulators, SilencedTracker replaces the listening bar with "Mic is muted..." after ~2.25s.
-            restart_btn = common.find_node(menu_nodes, r"^Retry$", ("text", "desc"), self.pkg) or mic_btn
-            self.tap_node(restart_btn, wait=0.35)
-            self.tap(status_pill["cx"], status_pill["cy"], wait=0.8)
-            menu_nodes = self.snap("offline-hex-inline-menu-retry")[1]
+            restart_btn = common.find_node(menu_nodes, r"^Retry$", ("text", "desc"), self.pkg)
+            if restart_btn:
+                self.tap_node(restart_btn, wait=0.35)
+                self.tap(status_pill["cx"], status_pill["cy"], wait=0.8)
+                menu_nodes = self.snap("offline-hex-inline-menu-retry")[1]
         if not common.find_node(menu_nodes, HEX_MENU_RE.pattern, ("text", "desc"), self.pkg):
             self.fail("Hex Inline Menu ('Hex menu') did not open when tapping status pill")
         done_btn = common.find_node(menu_nodes, HEX_MENU_DONE_RE.pattern, ("text", "desc"), self.pkg) or self.fail("Hex Inline Menu 'Done' button missing")

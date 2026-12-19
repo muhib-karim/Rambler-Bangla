@@ -34,7 +34,7 @@ public final class HexInlineMenuView {
 
     public static void dismiss() {
         View v = overlayRef.get(); overlayRef = new WeakReference<>(null);
-        if (v != null && v.getParent() instanceof ViewGroup vg) vg.removeView(v);
+        if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
     }
 
     public static boolean show(InputMethodService service, Runnable onConfigUpdated) {
@@ -55,8 +55,9 @@ public final class HexInlineMenuView {
             renderMenu(service, sheet, pal, onConfigUpdated);
             decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             overlayRef = new WeakReference<>(scrim);
+            decor.requestLayout();
             return true;
-        } catch (Throwable err) { return false; }
+        } catch (Throwable err) { android.util.Log.w("HexInlineMenuView", "Failed to show Hex inline menu", err); return false; }
     }
 
     private static void renderMenu(InputMethodService svc, LinearLayout root, RamblerKeyboardThemeSampler.KeyboardPalette pal, Runnable onCfg) {
@@ -207,7 +208,7 @@ public final class HexInlineMenuView {
 
     static int dp(Context ctx, int dp) { return Math.round(dp * ctx.getResources().getDisplayMetrics().density); }
 
-    private static void applySafeSheetMargins(Context ctx, View decor, FrameLayout.LayoutParams lp, WindowInsets wi) {
+    static void applySafeSheetMargins(Context ctx, View decor, FrameLayout.LayoutParams lp, WindowInsets wi) {
         int m = dp(ctx, 8), l = 0, t = 0, r = 0, b = 0;
         WindowInsets res = wi != null ? wi : (decor != null ? decor.getRootWindowInsets() : null);
         if (res != null) {

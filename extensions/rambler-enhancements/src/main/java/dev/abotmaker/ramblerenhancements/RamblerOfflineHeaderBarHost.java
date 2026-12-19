@@ -33,10 +33,12 @@ public final class RamblerOfflineHeaderBarHost {
     private final List<HiddenChildState> hiddenChildren = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WeakReference<InputMethodService> serviceRef = new WeakReference<>(null);
-    private WeakReference<ViewGroup> headerHolderRef = new WeakReference<>(null), overlayParentRef = new WeakReference<>(null);
+    private WeakReference<ViewGroup> headerHolderRef = new WeakReference<>(null), overlayParentRef = new WeakReference<>(null), decorRef = new WeakReference<>(null);
     private WeakReference<View> hostViewRef = new WeakReference<>(null), overlayRootRef = new WeakReference<>(null),
             leftSlotRef = new WeakReference<>(null), rightSlotRef = new WeakReference<>(null);
-    private View.OnLayoutChangeListener holderLayoutListener;
+    private View.OnLayoutChangeListener holderLayoutListener, decorLayoutListener;
+    private ViewTreeObserver.OnGlobalLayoutListener globalLayoutListener;
+    private final int[] tmpOffset = new int[2];
     private Drawable previousHostBg, attachedHostBg;
     private RamblerLegacyWaveformDrawable waveformDrawable;
     private LinearLayout overlayRow;
@@ -103,14 +105,19 @@ public final class RamblerOfflineHeaderBarHost {
         partialText = ""; pendingActionRunnable = null; listener = null;
         ViewGroup holder = headerHolderRef.get(); View.OnLayoutChangeListener ll = holderLayoutListener; holderLayoutListener = null;
         if (holder != null && ll != null) try { holder.removeOnLayoutChangeListener(ll); } catch (Throwable ignored) {}
+        ViewGroup decor = decorRef.get(); View.OnLayoutChangeListener dl = decorLayoutListener; decorLayoutListener = null;
+        if (decor != null && dl != null) try { decor.removeOnLayoutChangeListener(dl); } catch (Throwable ignored) {}
+        ViewTreeObserver.OnGlobalLayoutListener gl = globalLayoutListener; globalLayoutListener = null;
+        if (decor != null && gl != null) try { ViewTreeObserver vto = decor.getViewTreeObserver(); if (vto != null && vto.isAlive()) vto.removeOnGlobalLayoutListener(gl); } catch (Throwable ignored) {}
         stopWaveformOnly();
         for (HiddenChildState s : hiddenChildren) if (s.view != null) try { s.view.setVisibility(s.visibility); s.view.setAlpha(s.alpha); } catch (Throwable ignored) {}
         hiddenChildren.clear();
         View root = overlayRootRef.get(); ViewGroup parent = overlayParentRef.get();
         if (root != null) { ViewGroup from = root.getParent() instanceof ViewGroup ap ? ap : parent; if (from != null) try { from.removeView(root); } catch (Throwable ignored) {} }
-        serviceRef = new WeakReference<>(null); headerHolderRef = new WeakReference<>(null); overlayParentRef = new WeakReference<>(null);
+        serviceRef = new WeakReference<>(null); headerHolderRef = new WeakReference<>(null); overlayParentRef = new WeakReference<>(null); decorRef = new WeakReference<>(null);
         hostViewRef = new WeakReference<>(null); overlayRootRef = new WeakReference<>(null); leftSlotRef = new WeakReference<>(null); rightSlotRef = new WeakReference<>(null);
         overlayRow = null; cancelBtn = statusView = translateChip = stopBtn = actionBtn = null; spacerView = null;
+        RamblerVoiceTranslateStripOverlay.syncIfStarted();
     }
 
     private void cancelPendingCommitDetach() { Runnable ex = pendingCommitDetachRunnable; pendingCommitDetachRunnable = null; if (ex != null) mainHandler.removeCallbacks(ex); }
@@ -127,10 +134,12 @@ public final class RamblerOfflineHeaderBarHost {
             if (holder != null) { View inner = findScaledKeyboardViewInner(holder); waveHost = inner != null ? inner : holder; }
             else { View act = RamblerWaveformRuntime.getActiveHostView(); if (act != null && act.isShown() && isDescendantOf(act, decorGroup)) { waveHost = act; holder = findSuitableHeaderAncestor(act, decorGroup); } }
             buildOverlayViews(uiCtx);
-            if (holder != null && isOverlayContainerSupported(holder)) {
-                fallbackMode = false; headerHolderRef = new WeakReference<>(holder); mountInsideHeaderHolder(uiCtx, holder, waveHost, withWave);
+            if (holder != null && decorGroup instanceof FrameLayout) {
+                fallbackMode = false; headerHolderRef = new WeakReference<>(holder); decorRef = new WeakReference<>(decorGroup);
+                mountAnchoredOnDecor(uiCtx, decorGroup, holder, waveHost, withWave);
             } else { fallbackMode = true; if (holder != null) headerHolderRef = new WeakReference<>(holder); mountFallbackOnDecor(uiCtx, decorGroup, waveHost, withWave); }
             attached = true; bannerMode = processingMode = false; partialText = ""; setPartialText(null); applyThemeAndControls(uiCtx); refreshTranslateBadge(uiCtx);
+            RamblerVoiceTranslateStripOverlay.syncIfStarted();
             return true;
         } catch (Throwable ignored) { detach(); return false; }
     }
@@ -150,22 +159,27 @@ public final class RamblerOfflineHeaderBarHost {
         return new View[] {leftSlot, rightSlot};
     }
 
-    private void mountInsideHeaderHolder(Context ctx, ViewGroup holder, View waveHost, boolean withWave) {
+    private void mountAnchoredOnDecor(Context ctx, ViewGroup decor, ViewGroup holder, View waveHost, boolean withWave) {
         View[] slots = hideEdgeMiddleSlots(ctx, holder, waveHost, true);
         leftSlotRef = new WeakReference<>(slots[0]); rightSlotRef = new WeakReference<>(slots[1]);
         View tgt = waveHost != null ? waveHost : holder; if (withWave && tgt != null) attachWaveformDrawable(tgt);
-        removeExistingOverlayFrom(holder);
-        int[] ins = computeHeaderHorizontalInsets(ctx, holder, slots[0], slots[1]); int h = resolveHeaderHeightPx(ctx, holder);
-        if (holder instanceof FrameLayout) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h, Gravity.CENTER_VERTICAL);
-            lp.leftMargin = ins[0]; lp.rightMargin = ins[1]; holder.addView(overlayRow, lp);
-        } else if (holder instanceof RelativeLayout) {
-            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
-            lp.addRule(RelativeLayout.CENTER_VERTICAL); lp.leftMargin = ins[0]; lp.rightMargin = ins[1]; holder.addView(overlayRow, lp);
-        }
-        overlayParentRef = new WeakReference<>(holder); overlayRootRef = new WeakReference<>(overlayRow);
+        removeExistingOverlayFrom(decor); removeExistingOverlayFrom(holder);
+        FrameLayout wrapper = new FrameLayout(ctx);
+        wrapper.setTag(OVERLAY_TAG); wrapper.setClickable(false); wrapper.setFocusable(false); wrapper.setClipChildren(false); wrapper.setClipToPadding(false);
+        overlayRow.setTag(null);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, resolveHeaderHeightPx(ctx, holder), Gravity.TOP | Gravity.START);
+        applyAnchoredRowBounds(ctx, decor, holder, slots[0], slots[1], lp);
+        wrapper.addView(overlayRow, lp);
+        decor.addView(wrapper, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayParentRef = new WeakReference<>(decor); overlayRootRef = new WeakReference<>(wrapper);
         holderLayoutListener = (v, l, t, r, b, ol, ot, or, ob) -> syncHeaderOverlayBounds();
-        holder.addOnLayoutChangeListener(holderLayoutListener); holder.post(this::syncHeaderOverlayBounds);
+        decorLayoutListener = (v, l, t, r, b, ol, ot, or, ob) -> syncHeaderOverlayBounds();
+        globalLayoutListener = this::syncHeaderOverlayBounds;
+        holder.addOnLayoutChangeListener(holderLayoutListener);
+        decor.addOnLayoutChangeListener(decorLayoutListener);
+        ViewTreeObserver vto = decor.getViewTreeObserver();
+        if (vto != null && vto.isAlive()) vto.addOnGlobalLayoutListener(globalLayoutListener);
+        holder.post(this::syncHeaderOverlayBounds);
     }
 
     private void mountFallbackOnDecor(Context ctx, ViewGroup decor, View waveHost, boolean withWave) {
@@ -185,11 +199,27 @@ public final class RamblerOfflineHeaderBarHost {
         if (withWave) attachWaveformDrawable(overlayRow);
     }
 
+    private boolean applyAnchoredRowBounds(Context ctx, ViewGroup decor, ViewGroup holder, View leftSlot, View rightSlot, FrameLayout.LayoutParams lp) {
+        computeOffsetInAncestor(holder, decor, tmpOffset);
+        int[] ins = computeHeaderHorizontalInsets(ctx, holder, leftSlot, rightSlot);
+        int holderW = holder.getWidth() > 0 ? holder.getWidth() : holder.getMeasuredWidth();
+        int targetLeft = Math.max(0, tmpOffset[0] + ins[0]), targetTop = Math.max(0, tmpOffset[1]);
+        int targetW = holderW > 0 ? Math.max(dp(ctx, 96), holderW - ins[0] - ins[1]) : ViewGroup.LayoutParams.MATCH_PARENT;
+        int targetRight = holderW > 0 ? 0 : ins[1], targetH = resolveHeaderHeightPx(ctx, holder);
+        if (lp.leftMargin == targetLeft && lp.topMargin == targetTop && lp.rightMargin == targetRight && lp.width == targetW && lp.height == targetH) return false;
+        lp.leftMargin = targetLeft; lp.topMargin = targetTop; lp.rightMargin = targetRight; lp.width = targetW; lp.height = targetH;
+        return true;
+    }
+
     private void syncHeaderOverlayBounds() {
-        ViewGroup holder = headerHolderRef.get(); if (!attached || fallbackMode || overlayRow == null || holder == null) return;
-        Context ctx = holder.getContext(); int[] ins = computeHeaderHorizontalInsets(ctx, holder, leftSlotRef.get(), rightSlotRef.get()); int h = resolveHeaderHeightPx(ctx, holder);
-        if (overlayRow.getLayoutParams() instanceof ViewGroup.MarginLayoutParams mlp && (mlp.leftMargin != ins[0] || mlp.rightMargin != ins[1] || mlp.height != h)) {
-            mlp.leftMargin = ins[0]; mlp.rightMargin = ins[1]; mlp.height = h; overlayRow.setLayoutParams(mlp);
+        ViewGroup holder = headerHolderRef.get(), decor = decorRef.get();
+        if (!attached || fallbackMode || overlayRow == null || holder == null || decor == null) return;
+        View wrapper = overlayRootRef.get();
+        int desiredVis = (holder.getVisibility() == View.VISIBLE && (!holder.isAttachedToWindow() || holder.isShown())) ? View.VISIBLE : View.INVISIBLE;
+        if (wrapper != null && wrapper.getVisibility() != desiredVis) wrapper.setVisibility(desiredVis);
+        if (overlayRow.getLayoutParams() instanceof FrameLayout.LayoutParams lp
+                && applyAnchoredRowBounds(holder.getContext(), decor, holder, leftSlotRef.get(), rightSlotRef.get(), lp)) {
+            overlayRow.setLayoutParams(lp);
         }
     }
 
@@ -336,6 +366,28 @@ public final class RamblerOfflineHeaderBarHost {
     private static boolean isDescendantOf(View v, ViewGroup anc) { for (ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == anc) return true; return false; }
     private static void removeExistingOverlayFrom(ViewGroup c) { View ex = c.findViewWithTag(OVERLAY_TAG); if (ex != null && ex.getParent() instanceof ViewGroup p) try { p.removeView(ex); } catch (Throwable ignored) {} }
     private static int resolveHeaderHeightPx(Context ctx, ViewGroup h) { int px = h.getHeight() > 0 ? h.getHeight() : h.getMeasuredHeight(); return px > dp(ctx, 24) ? px : dp(ctx, 48); }
+
+    static boolean computeOffsetInAncestor(View view, ViewGroup ancestor, int[] outXY) {
+        if (view == null || ancestor == null || outXY == null || outXY.length < 2) return false;
+        outXY[0] = 0; outXY[1] = 0;
+        if (view == ancestor) return true;
+        if (view.isAttachedToWindow() && ancestor.isAttachedToWindow()) {
+            int[] vLoc = new int[2], aLoc = new int[2];
+            view.getLocationInWindow(vLoc); ancestor.getLocationInWindow(aLoc);
+            int dx = vLoc[0] - aLoc[0], dy = vLoc[1] - aLoc[1];
+            if (dx != 0 || dy != 0) { outXY[0] = dx; outXY[1] = dy; return true; }
+        }
+        int x = 0, y = 0; View cur = view;
+        while (cur != null && cur != ancestor) {
+            x += cur.getLeft() + Math.round(cur.getTranslationX());
+            y += cur.getTop() + Math.round(cur.getTranslationY());
+            ViewParent p = cur.getParent();
+            if (p instanceof View pv) { x -= pv.getScrollX(); y -= pv.getScrollY(); cur = pv; } else cur = null;
+        }
+        if (cur != ancestor) return false;
+        outXY[0] = x; outXY[1] = y;
+        return true;
+    }
 
     static int[] computeHeaderHorizontalInsets(Context ctx, ViewGroup headerHolder, View leftSlot, View rightSlot) {
         int holderW = headerHolder.getWidth() > 0 ? headerHolder.getWidth() : headerHolder.getMeasuredWidth();

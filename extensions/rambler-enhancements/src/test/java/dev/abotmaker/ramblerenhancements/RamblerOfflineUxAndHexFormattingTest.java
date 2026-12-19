@@ -7,7 +7,10 @@ import android.app.Application;
 import android.content.*;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.inputmethodservice.InputMethodService;
 import android.view.*;
 import android.widget.*;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFixSettings;
@@ -465,6 +468,90 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             assertFalse(escaped.getBoolean("ok"));
             assertFalse(new File(filesDir.getParentFile(), "escape-selftest.json").exists());
         } finally { if (outFile.exists()) outFile.delete(); }
+    }
+
+    @Test public void headerBarAndStripPillMountOnDecorAndModalSheetsExpandTouchableInsets() {
+        enableOfflineMic();
+        final int headerId = 0x7f0b7101, leftId = 0x7f0b7102, rightId = 0x7f0b7103;
+        final String pkg = app.getPackageName();
+        Resources baseRes = app.getResources();
+        final Resources fakeRes = new Resources(baseRes.getAssets(), baseRes.getDisplayMetrics(), baseRes.getConfiguration()) {
+            @Override public int getIdentifier(String name, String defType, String defPackage) {
+                if ("id".equals(defType) && pkg.equals(defPackage)) {
+                    if ("keyboard_header_view_holder".equals(name)) return headerId;
+                    if ("key_pos_header_access_points_menu".equals(name)) return leftId;
+                    if ("key_pos_header_power_key".equals(name)) return rightId;
+                }
+                return super.getIdentifier(name, defType, defPackage);
+            }
+        };
+        FrameLayout decor = new FrameLayout(app) { @Override public Resources getResources() { return fakeRes; } };
+        LinearLayout col = new LinearLayout(app); col.setOrientation(LinearLayout.VERTICAL);
+        View topSpacer = new View(app);
+        FrameLayout headerHolder = new FrameLayout(app) {
+            @Override public boolean dispatchTouchEvent(MotionEvent ev) { return false; }
+        };
+        headerHolder.setId(headerId);
+        View leftSlot = new View(app); leftSlot.setId(leftId);
+        View rightSlot = new View(app); rightSlot.setId(rightId);
+        headerHolder.addView(leftSlot, new FrameLayout.LayoutParams(120, 120, Gravity.START | Gravity.TOP));
+        headerHolder.addView(rightSlot, new FrameLayout.LayoutParams(120, 120, Gravity.END | Gravity.TOP));
+        col.addView(topSpacer, new LinearLayout.LayoutParams(1080, 120));
+        col.addView(headerHolder, new LinearLayout.LayoutParams(1080, 120));
+        decor.addView(col, new FrameLayout.LayoutParams(1080, 1920));
+        layoutView(decor, 1080, 1920);
+
+        FakeImeService svc = Robolectric.buildService(FakeImeService.class).create().get();
+        svc.dialog = new android.app.Dialog(app) { @Override public Window getWindow() { return new ForwardingWindow(app, super.getWindow(), decor); } };
+        svc.ic = new RecInputConn(topSpacer, ""); svc.editorInfo = textEditor(null);
+        RamblerVoiceOrbRuntime.onInputViewStarted(svc, svc.editorInfo);
+        RamblerOfflineVoiceController.onInputViewStarted(svc);
+        RamblerVoiceTranslateSettings.writeBoolean(app, RamblerVoiceTranslateSettings.PREF_KEY_UNDER_STRIP_BUTTON, true);
+        RamblerVoiceTranslateStripOverlay.onInputViewStarted(svc); idle(120L);
+
+        View stripBefore = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
+        assertNotNull(stripBefore); assertSame(decor, stripBefore.getParent());
+        assertNull(headerHolder.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+
+        AtomicInteger menuClicks = new AtomicInteger(), cancelClicks = new AtomicInteger(), stopClicks = new AtomicInteger();
+        RamblerOfflineHeaderBarHost host = new RamblerOfflineHeaderBarHost();
+        assertTrue(host.attach(svc, new RamblerOfflineHeaderBarHost.Listener() {
+            @Override public void onCancelClicked() { cancelClicks.incrementAndGet(); }
+            @Override public void onMenuClicked() { menuClicks.incrementAndGet(); }
+            @Override public void onTranslateChipClicked() {}
+            @Override public void onStopClicked() { stopClicks.incrementAndGet(); }
+        }));
+        View wrapper = decor.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG);
+        assertNotNull(wrapper); assertSame(decor, wrapper.getParent()); assertFalse(wrapper.isClickable());
+        assertNull(headerHolder.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG));
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+
+        LinearLayout row = host.getOverlayRowForTesting();
+        FrameLayout.LayoutParams rlp = (FrameLayout.LayoutParams) row.getLayoutParams();
+        assertEquals(120, rlp.topMargin); assertTrue(rlp.leftMargin > 120);
+        assertTrue(rlp.width > 0 && rlp.width < 1080 - 240); assertEquals(120, rlp.height);
+        host.getStatusViewForTesting().performClick(); host.getCancelButtonForTesting().performClick(); host.getStopButtonForTesting().performClick();
+        assertEquals(1, menuClicks.get()); assertEquals(1, cancelClicks.get()); assertEquals(1, stopClicks.get());
+
+        host.detach();
+        View stripAfter = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
+        assertNotNull(stripAfter); assertSame(decor, stripAfter.getParent());
+
+        assertTrue(HexInlineMenuView.show(svc, null));
+        InputMethodService.Insets shownInsets = new InputMethodService.Insets();
+        shownInsets.contentTopInsets = 1500; shownInsets.visibleTopInsets = 1500;
+        shownInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT;
+        RamblerVoiceOrbRuntime.adjustComputeInsets(svc, shownInsets);
+        assertEquals(1500, shownInsets.contentTopInsets); assertEquals(1500, shownInsets.visibleTopInsets);
+        assertEquals(InputMethodService.Insets.TOUCHABLE_INSETS_REGION, shownInsets.touchableInsets);
+        assertEquals(new Rect(0, 0, 1080, 1920), shownInsets.touchableRegion.getBounds());
+
+        HexInlineMenuView.dismiss();
+        InputMethodService.Insets closedInsets = new InputMethodService.Insets();
+        closedInsets.contentTopInsets = 1500; closedInsets.visibleTopInsets = 1500;
+        closedInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT;
+        RamblerVoiceOrbRuntime.adjustComputeInsets(svc, closedInsets);
+        assertEquals(InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT, closedInsets.touchableInsets);
     }
 
     @SuppressWarnings("unused") static final class PackagePrivateLaaryToken {

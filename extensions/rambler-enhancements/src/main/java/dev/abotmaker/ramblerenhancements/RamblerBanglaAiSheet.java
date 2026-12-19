@@ -54,7 +54,7 @@ public final class RamblerBanglaAiSheet {
     }
     public static void dismiss() {
         View v = activeOverlayRef.get(); activeOverlayRef = new WeakReference<>(null);
-        if (v != null && v.getParent() instanceof ViewGroup vg) vg.removeView(v);
+        if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
     }
     public static boolean toggleFromSecondToolbar(InputMethodService service) {
         if (service == null) return false;
@@ -100,6 +100,7 @@ public final class RamblerBanglaAiSheet {
             renderCardContents(service, card, kbPal, liveInfo, target);
             decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             activeOverlayRef = new WeakReference<>(scrim);
+            decor.requestLayout();
             return true;
         } catch (Throwable err) { return false; }
     }

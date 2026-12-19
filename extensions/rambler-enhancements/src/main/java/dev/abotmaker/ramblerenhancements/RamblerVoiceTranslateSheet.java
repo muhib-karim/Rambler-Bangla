@@ -32,7 +32,7 @@ public final class RamblerVoiceTranslateSheet {
         View v = activeOverlayRef.get();
         activeOverlayRef = new WeakReference<>(null); activeServiceRef = new WeakReference<>(null);
         activeCardRef = new WeakReference<>(null); activePalette = null;
-        if (v != null && v.getParent() instanceof ViewGroup vg) vg.removeView(v);
+        if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
     }
 
     public static void refreshIfShowing() {
@@ -57,13 +57,19 @@ public final class RamblerVoiceTranslateSheet {
             FrameLayout scrim = HexInlineMenuView.createOverlayScrim(service, SHEET_OVERLAY_TAG, v -> dismiss());
             LinearLayout card = HexInlineMenuView.createOverlayCard(service, pal);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-            int m = HexInlineMenuView.dp(service, 8); lp.setMargins(m, HexInlineMenuView.dp(service, 24), m, m); scrim.addView(card, lp);
+            HexInlineMenuView.applySafeSheetMargins(service, decor, lp, decor.getRootWindowInsets());
+            scrim.addView(card, lp);
+            scrim.setOnApplyWindowInsetsListener((v, wi) -> {
+                if (card.getLayoutParams() instanceof FrameLayout.LayoutParams clp) { HexInlineMenuView.applySafeSheetMargins(service, decor, clp, wi); card.setLayoutParams(clp); }
+                return wi;
+            });
             activeServiceRef = new WeakReference<>(service); activeCardRef = new WeakReference<>(card); activePalette = pal;
             renderCardContents(service, card, pal);
             decor.addView(scrim, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             activeOverlayRef = new WeakReference<>(scrim);
+            decor.requestLayout();
             return true;
-        } catch (Throwable err) { dismiss(); return false; }
+        } catch (Throwable err) { android.util.Log.w("RamblerVoiceTranslate", "Failed to show translation sheet", err); dismiss(); return false; }
     }
 
     private static void renderCardContents(InputMethodService svc, LinearLayout card, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
