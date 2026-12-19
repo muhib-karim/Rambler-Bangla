@@ -47,6 +47,7 @@ SPACEBAR_DESC_RE = re.compile(r"^(space|space\s*bar|spacebar)$", re.I)
 SPACEBAR_RES_RE = re.compile(r"(key_pos_space|space_bar)", re.I)
 OFFLINE_NATIVE_LIB_RE = re.compile(r"(libonnxruntime|libsherpa|libhexspeech|rambler_shobdo|offline_voice)", re.I)
 UNSATISFIED_LINK_RE = re.compile(r"\bUnsatisfiedLinkError\b")
+BENIGN_STOCK_UNSATISFIED_RE = re.compile(r"NativeLibHelper\b.*\b(?:lib)?dictation_jni(?:\.so)?\b", re.I)
 NATIVE_CRASH_RE = re.compile(r"\b(SIGSEGV|SIGILL|SIGABRT|Fatal signal)\b")
 
 
@@ -170,14 +171,14 @@ def scan_offline_logcat_errors(logcat_text: str, pkg: str = PKG) -> dict:
         set(re.findall(r"Start proc (\d+):" + esc + r"(?::[^\s/]+)?\b", logcat_text or ""))
         | set(re.findall(r"Process:\s*" + esc + r"(?::[^\s,]+)?,\s*PID:\s*(\d+)", logcat_text or ""))
     )
-    art_hits = list(scan.get("art_errors") or [])
+    art_hits = [ln for ln in (scan.get("art_errors") or []) if not BENIGN_STOCK_UNSATISFIED_RE.search(ln)]
     seen_art = set(art_hits)
     native_hits: list[str] = []
     seen_native: set[str] = set()
     pid_mention_re = re.compile(r"\bpid[: ]+(" + "|".join(re.escape(p) for p in sorted(pkg_pids)) + r")\b", re.I) if pkg_pids else None
 
     for idx, line in enumerate(lines):
-        if UNSATISFIED_LINK_RE.search(line):
+        if UNSATISFIED_LINK_RE.search(line) and not BENIGN_STOCK_UNSATISFIED_RE.search(line):
             m = common.LOGCAT_PID_RE.match(line)
             pid = m.group(1) if m else None
             raw_w = lines[max(0, idx - 2) : min(len(lines), idx + 8)]
@@ -670,6 +671,7 @@ class OfflineVoiceAiDriver:
 
     def run(self) -> int:
         try:
+            common.ensure_adb_root(adb_fn=self.adb)
             self.adb("logcat -c")
             self.enable_ime_and_grant_mic()
             self.select_voice_mode(r"^Offline$", "offline")

@@ -65,6 +65,20 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
         self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
 
+    def test_scan_offline_logcat_ignores_stock_dictation_jni_only(self):
+        pkg = "com.aidev2024.ramblerbangla.dev"
+        lc = (
+            f"12-19 05:45:51.000   552   593 I ActivityManager: Start proc 3050:{pkg}/u0a209\n"
+            f"12-19 05:45:54.713  3050  3178 I NativeLibHelper: Failed to load /data/user/0/{pkg}/files/temp/libdictation_jni.so due to java.lang.UnsatisfiedLinkError: not found\n"
+            f"12-19 05:45:54.844  3050  3178 I NativeLibHelper: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libdictation_jni.so\" not found\n"
+        )
+        scan = self.e2e.scan_offline_logcat_errors(lc, pkg)
+        self.assertEqual(scan["art_errors"], [])
+        self.assertEqual(scan["native_crashes"], [])
+        lc_bad = lc + "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexspeech.so\" not found\n"
+        scan_bad = self.e2e.scan_offline_logcat_errors(lc_bad, pkg)
+        self.assertEqual(len(scan_bad["art_errors"]), 1)
+
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")

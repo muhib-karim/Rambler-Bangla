@@ -175,6 +175,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
                 else if (!t.isPrimitive() && !Comparator.class.isAssignableFrom(t) && t != Object[].class && s[3] == null) s[3] = f;
                 return false;
             });
+            for (Field f : s) if (f != null) f.setAccessible(true);
             if (s[0] == null || s[1] == null || !(s[0].get(actions) instanceof Object[] entries)) return;
             int size = s[1].getInt(actions), kept = 0; if (size <= 0 || entries.length < size * 2) return;
             for (int i = 0; i < size; i++) if (!isDownOrUp(entries[2 * i], entries[2 * i + 1])) {
@@ -659,7 +660,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
             findHierarchyField(frag.getClass(), null, f -> {
                 Class<?> ft = f.getType();
                 if (ft == View.class || (fb[1] == null && View.class.isAssignableFrom(ft) && ft != ViewGroup.class)) {
-                    try { if (f.get(frag) instanceof View v) { if (ft == View.class) { fb[0] = v; return true; } fb[1] = v; } } catch (Throwable ignored) {}
+                    try { f.setAccessible(true); if (f.get(frag) instanceof View v) { if (ft == View.class) { fb[0] = v; return true; } fb[1] = v; } } catch (Throwable ignored) {}
                 }
                 return false;
             });
