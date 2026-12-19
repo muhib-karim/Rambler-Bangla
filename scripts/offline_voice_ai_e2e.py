@@ -106,6 +106,26 @@ def find_spacebar_node(nodes: list[dict], screen_w: int, screen_h: int, pkg: str
     return max(geo, key=lambda n: (n["w"], n["cy"])) if geo else None
 
 
+def find_selector_radio(nodes: list[dict], mode_regex: str, pkg: str = PKG) -> dict | None:
+    direct = next(
+        (n for n in nodes if n.get("pkg") == pkg and (n.get("cls") or "").endswith("RadioButton")
+         and re.search(mode_regex, f"{n.get('text') or ''} {n.get('desc') or ''}".strip(), re.I)),
+        None,
+    )
+    if direct is not None:
+        return direct
+    label = common.find_node(nodes, mode_regex, ("text", "desc"), pkg=pkg)
+    if not label:
+        return None
+    max_dy = max(180, int(label.get("h") or 0) * 3)
+    radios = [
+        n for n in nodes
+        if n.get("pkg") == pkg and (n.get("cls") or "").endswith("RadioButton")
+        and abs(int(n.get("cy") or 0) - int(label.get("cy") or 0)) <= max_dy
+    ]
+    return min(radios, key=lambda n: abs(int(n.get("cy") or 0) - int(label.get("cy") or 0))) if radios else None
+
+
 def is_pack_installed_in_nodes(nodes: list[dict], pack_title: str, pkg: str = PKG) -> bool:
     pat = re.escape(pack_title) + r".*,\s*installed"
     return bool(common.find_node(nodes, pat, ("desc",), pkg=pkg))
@@ -261,7 +281,7 @@ class OfflineVoiceAiDriver:
             self.fail("Unexpected 'Coming soon' text still shown inside Voice typing selector")
         self.tap_node(common.find_node(vt_nodes, mode_regex, pkg=self.pkg) or self.fail(f"Voice typing option {mode_regex!r} missing"), wait=1.0)
         after = self.snap(f"voice-mode-{radio_name}")[1]
-        radio = next((n for n in after if n["pkg"] == self.pkg and n["cls"].endswith("RadioButton") and re.search(mode_regex, n["text"] or "", re.I)), None)
+        radio = find_selector_radio(after, mode_regex, self.pkg)
         if not radio or not radio.get("checked"):
             self.fail(f"RadioButton for {radio_name} did not become checked after tap: {radio!r}")
         return after

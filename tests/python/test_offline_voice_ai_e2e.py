@@ -52,6 +52,19 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
             self.assertEqual((diff["pixels"], diff["changed_pixels"]), (256, 256))
             self.assertGreater(diff["mean_abs_delta"], 100.0)
 
+    def test_find_selector_radio_matches_sibling_radiobutton(self):
+        xml = """<hierarchy rotation="0">
+          <node package="com.aidev2024.ramblerbangla.dev" text="Rambler" content-desc="" class="android.widget.TextView" bounds="[180,990][420,1060]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="false" bounds="[880,1060][980,1160]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="Offline" content-desc="" class="android.widget.TextView" bounds="[180,1620][420,1690]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="true" bounds="[880,1690][980,1790]" />
+        </hierarchy>"""
+        nodes = self.orb.parse_nodes(xml)
+        off_r = self.e2e.find_selector_radio(nodes, r"^Offline$", "com.aidev2024.ramblerbangla.dev")
+        ram_r = self.e2e.find_selector_radio(nodes, r"^Rambler(?:\+)?$", "com.aidev2024.ramblerbangla.dev")
+        self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
+        self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
+
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")
