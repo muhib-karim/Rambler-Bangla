@@ -29,6 +29,11 @@ public final class RamblerTextPipeline {
     private static final List<String> DEFAULT_BANGLA_SEARCH_TRIGGERS = Collections.unmodifiableList(Arrays.asList("সার্চ করো", "খুঁজে দাও"));
     private static final Pattern DOTTED_ABBREVIATION = Pattern.compile(
             "(?i)(?:^|[\\s(\\[\"'])(?:(?:[a-z]\\.){2,}|(?:mr|mrs|ms|dr|prof|jr|sr|st|vs|etc|fig|no)\\.)$");
+    private static final String[] SENSITIVE_FIELD_SUBSTRINGS = {
+            "one-time", "verification code", "passcode", "password", "passwd",
+            "ওটিপি", "পাসওয়ার্ড", "পিন", "ভেরিফিকেশন"
+    };
+    private static final Pattern SENSITIVE_FIELD_WORD_PATTERN = Pattern.compile("\\b(?:otp|pin|cvv|cvc|2fa|mfa)\\b");
     private static final Object RULES_CACHE_LOCK = new Object(), PATTERN_CACHE_LOCK = new Object();
     private static String cachedSendTriggersRaw, cachedSearchTriggersRaw;
     private static List<Pattern> cachedSendTriggerPatterns = Collections.emptyList(), cachedSearchTriggerPatterns = Collections.emptyList();
@@ -118,6 +123,14 @@ public final class RamblerTextPipeline {
 
     private RamblerTextPipeline() {}
     public static void clearActiveEditorInfo() { activeEditorInfo = null; RamblerVoiceCommandRuntime.onEditorFieldChanged(null); }
+    static EditorInfo getActiveEditorInfo() { return activeEditorInfo; }
+
+    /** Returns {@code true} if manual incognito mode is active or the active editor is sensitive/incognito. */
+    public static boolean isActiveEditorSensitiveOrIncognito() {
+        if (isManualIncognitoActive()) return true;
+        EditorInfo info = activeEditorInfo;
+        return info != null && isSensitiveOrIncognitoField(info);
+    }
 
     static boolean isManualIncognitoActive() {
         if (!manualIncognitoProbed) {
@@ -366,13 +379,24 @@ public final class RamblerTextPipeline {
 
     public static boolean isSensitiveOrIncognitoField(EditorInfo info) {
         if (isManualIncognitoActive() || info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return true;
+        if (!isBlank(info.packageName) && RamblerBanglaNotificationListenerService.isSensitivePackage(info.packageName)) return true;
         if (!isBlank(info.privateImeOptions)) {
             String low = info.privateImeOptions.toLowerCase(Locale.ROOT);
             if (low.contains("otp") || low.contains("pin") || low.contains("password")) return true;
         }
+        if (hasSensitiveFieldKeyword(info.hintText) || hasSensitiveFieldKeyword(info.label) || hasSensitiveFieldKeyword(info.fieldName)) {
+            return true;
+        }
         int cls = info.inputType & InputType.TYPE_MASK_CLASS, var = info.inputType & InputType.TYPE_MASK_VARIATION;
         if (cls == InputType.TYPE_CLASS_TEXT) return var == InputType.TYPE_TEXT_VARIATION_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
         return cls == InputType.TYPE_CLASS_NUMBER && var == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+
+    private static boolean hasSensitiveFieldKeyword(CharSequence cs) {
+        if (cs == null || cs.length() == 0) return false;
+        String low = cs.toString().toLowerCase(Locale.ROOT).replace("\u09DF", "\u09AF\u09BC");
+        for (String kw : SENSITIVE_FIELD_SUBSTRINGS) if (low.contains(kw)) return true;
+        return SENSITIVE_FIELD_WORD_PATTERN.matcher(low).find();
     }
 
     private static boolean isNumericOrPhoneField(EditorInfo info) {

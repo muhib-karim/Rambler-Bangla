@@ -32,7 +32,7 @@ public final class RamblerBanglaAiSettings {
             DEFAULT_PRIORITIZE_CONTEXT_CHIPS = false, DEFAULT_NEURAL_LLM_ENABLED = false,
             DEFAULT_NOTIFICATION_CONTEXT_ENABLED = false, DEFAULT_SCREEN_CONTEXT_ENABLED = false;
     public static final String DEFAULT_PREFERRED_REWRITE_MODE = RamblerBanglaRewriteEngine.MODE_PROOFREAD;
-    public static final String DEFAULT_LLM_PACK_ID = RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B;
+    public static final String DEFAULT_LLM_PACK_ID = RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B;
 
     static final Pattern EMAIL_PATTERN = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
     static final Pattern URL_SCHEME_PATTERN = Pattern.compile("(?i)(?:https?://|ftp://|www\\.|[a-z0-9\\-]+://)");
@@ -133,8 +133,12 @@ public final class RamblerBanglaAiSettings {
         catch (Throwable ignored) { return false; }
     }
     public static String normalizeLlmPackId(String packId) {
-        if (packId != null && RamblerOfflineModelCatalog.PACK_LLM_QWEN25_15B.equals(packId.trim())) {
-            return RamblerOfflineModelCatalog.PACK_LLM_QWEN25_15B;
+        if (packId != null) {
+            String trimmed = packId.trim();
+            if (RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B.equals(trimmed)
+                    || "bangla-llm-qwen25-1.5b-q4km".equals(trimmed)) {
+                return RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B;
+            }
         }
         return DEFAULT_LLM_PACK_ID;
     }

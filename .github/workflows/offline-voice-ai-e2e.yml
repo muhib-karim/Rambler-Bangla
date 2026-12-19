@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag (draft or published, e.g. v42.0.0, or 'latest')"
+        description: "GitHub Release tag (draft or published, e.g. v43.0.0, or 'latest')"
         required: false
         type: string
         default: "latest"
@@ -24,7 +24,7 @@ on:
         type: boolean
         default: true
       verify_bangla_llm:
-        description: "Verify optional Bangla LLM (llama.cpp + Qwen2.5 0.5B GGUF) and NLS/A11y context services"
+        description: "Verify optional Bangla LLM (llama.cpp + Qwen3 0.6B GGUF) and NLS/A11y context services"
         required: false
         type: boolean
         default: false

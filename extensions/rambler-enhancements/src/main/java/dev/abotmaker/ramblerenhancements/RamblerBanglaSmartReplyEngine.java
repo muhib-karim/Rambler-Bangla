@@ -155,17 +155,27 @@ public final class RamblerBanglaSmartReplyEngine {
             List<ReplySuggestion> resolved = fallback;
             try {
                 RamblerBanglaRewriteEngine.MaskedText masked = RamblerBanglaRewriteEngine.maskEntitiesForLlm(trimmed);
-                String styleHint = RamblerBanglaRewriteEngine.describeStyleHint(RamblerWritingStyleStore.snapshot(appCtx));
-                String sys = "You are an offline Bangladeshi Bangla smart-reply assistant. " + styleHint
-                        + " Reply to the incoming message with EXACTLY 3 lines in natural Bangladeshi Bangla:\n"
-                        + "SHORT: <very short reply>\nPOLITE: <warm polite reply>\nFORMAL: <formal আপনি-register reply>\n"
-                        + "Output only those 3 lines and no extra explanation.";
+                String sys = buildLlmSystemPrompt(appCtx);
                 String raw = RamblerBanglaRewriteEngine.invokeLlm(appCtx, pack.id, sys, "Incoming message: " + masked.masked, 128, 0.35f);
                 List<ReplySuggestion> parsed = parseLlmReplies(raw, masked, intentId);
                 if (parsed != null && parsed.size() == 3) resolved = parsed;
             } catch (Throwable ignored) {}
             RamblerBanglaRewriteEngine.postToMain(onResult, resolved);
         });
+    }
+
+    static String buildLlmSystemPrompt(Context ctx) {
+        RamblerWritingStyleStore.StyleSnapshot st = RamblerWritingStyleStore.snapshot(ctx);
+        String styleHint = RamblerBanglaRewriteEngine.describeStyleHint(st);
+        String toneHint = (st != null && st.hasData() && st.preferredTone != null && !st.preferredTone.isEmpty())
+                ? (" Preferred reply tone: " + st.preferredTone + ".") : "";
+        return "You are an offline Bangladeshi Bangla smart-reply assistant. " + styleHint + toneHint
+                + " Reply to the incoming message with EXACTLY 3 lines in natural Bangladeshi Bangla:\n"
+                + "SHORT: <very short reply>\nPOLITE: <warm polite reply>\nFORMAL: <formal আপনি-register reply>\n"
+                + "Example:\nIncoming message: আজকে কখন মিটিং হবে?\n"
+                + "SHORT: বিকেলে হবে।\nPOLITE: আজ বিকেলে মিটিং হবে, সময় হলে জানাচ্ছি।\n"
+                + "FORMAL: আজ বিকেলে মিটিং অনুষ্ঠিত হবে। সময় নিশ্চিত করে আপনাকে জানাচ্ছি।\n"
+                + "Preserve any __ENT_0__ placeholders verbatim. Output ONLY those 3 lines and no extra explanation.";
     }
 
     static List<ReplySuggestion> parseLlmReplies(String raw, RamblerBanglaRewriteEngine.MaskedText masked, String intentId) {

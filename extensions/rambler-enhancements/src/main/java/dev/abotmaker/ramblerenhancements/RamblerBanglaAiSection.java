@@ -79,7 +79,7 @@ final class RamblerBanglaAiSection {
             addToggle(act, container, "Use safe clipboard text as reply prompt", "Opt-in: inspects safe non-sensitive clipboard text as incoming message context for Smart Replies (OFF by default).",
                     snap.clipboardReplyContextEnabled, v -> { RamblerBanglaAiSettings.writeClipboardReplyContextEnabled(act, v); if (onRefresh != null) onRefresh.run(); });
         }
-        addToggle(act, container, "Context-Aware Bangla Suggestions", "RBLM v5 next-word & prefix completions blended with your personal writing-style profile.",
+        addToggle(act, container, "Context-Aware Bangla Suggestions", "Uses visible app/notification context (when enabled) + RBLM v5 + personal writing-style profile.",
                 snap.contextSuggestionsEnabled, v -> { RamblerBanglaAiSettings.writeContextSuggestionsEnabled(act, v); if (onRefresh != null) onRefresh.run(); });
         if (snap.contextSuggestionsEnabled) {
             addToggle(act, container, "Prioritize Bangla context chips", "Prioritize context-aware Bangla chips on Gboard's native suggestion strip when available.",
@@ -130,7 +130,7 @@ final class RamblerBanglaAiSection {
         boolean expanded = isLlmExpanded(act, snap);
         String hdrSummary = ramLabel + " \u00B7 " + installedCount + " of " + llmPacks.size() + " downloaded"
                 + (runtimeReady ? (runtimeLoaded ? " \u00B7 LLM runtime loaded" : " \u00B7 Runtime bundled") : " \u00B7 Runtime missing in build")
-                + (expanded ? " \u00B7 Tap to collapse." : " \u00B7 Optional Qwen2.5 0.5B / 1.5B download for Bangla rewrites & replies.");
+                + (expanded ? " \u00B7 Tap to collapse." : " \u00B7 Optional Qwen3 0.6B / 1.7B download for Bangla rewrites & replies.");
         LinearLayout toggleRow = RamblerUiFactory.addSettingsRow(act, container, "Configure optional Bangla LLM", hdrSummary,
                 expanded ? "Hide" : (snap.neuralLlmEnabled ? "Active" : "Show"), true,
                 () -> { LLM_EXPANDED.put(act, !expanded); if (onRefresh != null) onRefresh.run(); });
@@ -141,7 +141,7 @@ final class RamblerBanglaAiSection {
         if (!expanded) return;
 
         addToggle(act, container, "Use downloaded Bangla LLM",
-                "Uses an installed on-device Qwen2.5 GGUF pack for Bangla rewrite, draft reply & smart replies when available (" + ramLabel + "). Falls back to instant rule-based engine offline.",
+                "Uses an installed on-device Qwen3 GGUF pack for Bangla rewrite, draft reply & smart replies when available (" + ramLabel + "). Falls back to instant rule-based engine offline.",
                 snap.neuralLlmEnabled, v -> { RamblerBanglaAiSettings.writeNeuralLlmEnabled(act, v); if (onRefresh != null) onRefresh.run(); });
 
         ProgressViews pv = buildLlmProgressCard(act, container, pal, onRefresh);
@@ -169,9 +169,23 @@ final class RamblerBanglaAiSection {
         if (!installed) {
             if (!RamblerOfflineNativeLoader.hasHexLlmAsset(act)) {
                 Toast.makeText(act, "libhexllm.so runtime is not bundled in this build.", Toast.LENGTH_LONG).show();
+                return;
             }
-            RamblerDirectAsrModelManager.downloadPackAsync(appCtx, pack, new LlmDownloadCallback(act, pack, onRefresh));
-            Toast.makeText(act, "Downloading " + pack.displayName + "...", Toast.LENGTH_SHORT).show();
+            long devRamMb = RamblerOfflineModelCatalog.queryDeviceTotalRamMb(act);
+            if (!RamblerOfflineModelCatalog.fitsDeviceRam(pack, devRamMb)) {
+                String sz = String.format(Locale.US, "%.0f MB", pack.sizeBytes / (1024.0 * 1024.0));
+                String devLabel = devRamMb > 0L ? String.format(Locale.US, "%.1f GB", devRamMb / 1024.0) : "unknown";
+                String minLabel = String.format(Locale.US, "%.1f GB", pack.minRamMb / 1024.0);
+                RamblerEnhancementsActivity.showTrackedDialog(act, new android.app.AlertDialog.Builder(act)
+                        .setTitle("Low RAM warning")
+                        .setMessage(pack.displayName + " is a " + sz + " download and recommends at least "
+                                + minLabel + " RAM (this device reports " + devLabel + "). "
+                                + "It may be slow or fail to load on low-memory devices.")
+                        .setPositiveButton("Continue download", (d, w) -> startLlmPackDownload(act, appCtx, pack, onRefresh))
+                        .setNegativeButton("Cancel", null));
+                return;
+            }
+            startLlmPackDownload(act, appCtx, pack, onRefresh);
             return;
         }
         String[] actions = active ? new String[]{"Delete pack"} : new String[]{"Use as active LLM", "Delete pack"};
@@ -194,6 +208,12 @@ final class RamblerBanglaAiSection {
                                 });
                     }
                 }).setNegativeButton("Cancel", null));
+    }
+
+    private static void startLlmPackDownload(RamblerEnhancementsActivity act, Context appCtx,
+            RamblerDirectAsrModelManager.ModelPackDescriptor pack, Runnable onRefresh) {
+        RamblerDirectAsrModelManager.downloadPackAsync(appCtx, pack, new LlmDownloadCallback(act, pack, onRefresh));
+        Toast.makeText(act, "Downloading " + pack.displayName + "...", Toast.LENGTH_SHORT).show();
     }
 
     private static final class ProgressViews {

@@ -241,7 +241,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerHexLlmNative_nativeOpen(
         cparams.n_ubatch = static_cast<uint32_t>(batchSize);
         cparams.n_seq_max = 1;
         cparams.n_threads = clampedThreads;
-        cparams.n_threads_batch = clampedThreads;
+        cparams.n_threads_batch = std::clamp<int32_t>(clampedThreads * 2, clampedThreads, 6);
         cparams.no_perf = true;
         cparams.offload_kqv = false;
         cparams.op_offload = false;

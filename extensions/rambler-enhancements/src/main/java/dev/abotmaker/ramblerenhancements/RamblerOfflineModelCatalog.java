@@ -21,8 +21,8 @@ public final class RamblerOfflineModelCatalog {
             PACK_WHISPER_TINY = "whisper-tiny-multi-int8", PACK_WHISPER_BASE = "whisper-base-multi-int8",
             PACK_HEX_WHISPER_TINY = "hex-whisper-tiny-q5_1", PACK_HEX_WHISPER_BASE = "hex-whisper-base-q5_1",
             PACK_HEX_WHISPER_SMALL = "hex-whisper-small-q5_1",
-            PACK_LLM_QWEN25_05B = "bangla-llm-qwen25-0.5b-q4km",
-            PACK_LLM_QWEN25_15B = "bangla-llm-qwen25-1.5b-q4km",
+            PACK_LLM_QWEN3_06B = "bangla-llm-qwen3-0.6b-q4km",
+            PACK_LLM_QWEN3_17B = "bangla-llm-qwen3-1.7b-q4km",
             PACK_NMT_BN_EN = "nmt-bn-en-int8", PACK_NMT_EN_BN = "nmt-en-bn-int8",
             PACK_NMT_MUL_EN = "nmt-mul-en-int8", PACK_NMT_EN_MUL = "nmt-en-mul-int8",
             ENGINE_TYPE_VAD = "silero_vad_onnx", ENGINE_TYPE_SHOBDO_EAR = "shobdo_ear_ort",
@@ -94,16 +94,16 @@ public final class RamblerOfflineModelCatalog {
             116_204_861L, SHERPA_ASR_BASE + "sherpa-onnx-whisper-tiny.tar.bz2", "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
             "tiny-encoder.int8.onnx,tiny-decoder.int8.onnx,tiny-tokens.txt", null, 1200, 180, "Legacy Sherpa-ONNX INT8 Whisper pack retained for compatibility (~180 MB RAM).");
 
-    private static final ModelPackDescriptor PACK_DESC_LLM_QWEN25_05B = pack(PACK_LLM_QWEN25_05B, "Qwen2.5 0.5B Bangla Mini (Fast \u00B7 469 MB)", ENGINE_TYPE_HEX_LLM,
-            491_400_032L, "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
-            "qwen2.5-0.5b-instruct-q4_k_m.gguf", null, 900, 900,
-            "Fast opt-in Q4_K_M neural Bangla LLM for rewrite, summarize & drafts (~900 MB RAM).");
-    private static final ModelPackDescriptor PACK_DESC_LLM_QWEN25_15B = pack(PACK_LLM_QWEN25_15B, "Qwen2.5 1.5B Bangla Pro (Best \u00B7 1.04 GB)", ENGINE_TYPE_HEX_LLM,
-            1_117_320_736L, "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
-            "qwen2.5-1.5b-instruct-q4_k_m.gguf", null, 1800, 1800,
-            "Higher-fluency opt-in Q4_K_M neural Bangla LLM (~1.8 GB RAM).");
+    private static final ModelPackDescriptor PACK_DESC_LLM_QWEN3_06B = pack(PACK_LLM_QWEN3_06B, "Qwen3 0.6B Bangla Mini (Fast \u00B7 378 MB)", ENGINE_TYPE_HEX_LLM,
+            396_705_472L, "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf",
+            "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+            "Qwen3-0.6B-Q4_K_M.gguf", null, 900, 2048,
+            "Fast opt-in Apache-2.0 Q4_K_M neural Bangla LLM for rewrite, summarize & replies (~900 MB runtime RAM).");
+    private static final ModelPackDescriptor PACK_DESC_LLM_QWEN3_17B = pack(PACK_LLM_QWEN3_17B, "Qwen3 1.7B Bangla Plus (Best \u00B7 1.03 GB)", ENGINE_TYPE_HEX_LLM,
+            1_107_409_472L, "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf",
+            "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+            "Qwen3-1.7B-Q4_K_M.gguf", null, 2000, 4096,
+            "Higher-fluency opt-in Apache-2.0 Q4_K_M neural Bangla LLM (~2.0 GB runtime RAM).");
 
     private static final List<ModelPackDescriptor> VISIBLE_VOICE_PACKS = List.of(
             PACK_DESC_ZIPFORMER_BN_V2, PACK_DESC_PARAKEET_FAST, PACK_DESC_HEX_WHISPER_SMALL);
@@ -111,7 +111,7 @@ public final class RamblerOfflineModelCatalog {
             PACK_DESC_SILERO_VAD, PACK_DESC_SHOBDO_EAR, PACK_DESC_ZIPFORMER_BN_V2, PACK_DESC_ZIPFORMER_BN, PACK_DESC_PARAKEET_FAST,
             PACK_DESC_HEX_WHISPER_TINY, PACK_DESC_HEX_WHISPER_BASE, PACK_DESC_HEX_WHISPER_SMALL, PACK_DESC_WHISPER_TINY);
     private static final List<ModelPackDescriptor> OFFLINE_LLM_PACKS = List.of(
-            PACK_DESC_LLM_QWEN25_05B, PACK_DESC_LLM_QWEN25_15B);
+            PACK_DESC_LLM_QWEN3_06B, PACK_DESC_LLM_QWEN3_17B);
     private static final List<ModelPackDescriptor> OFFLINE_TRANSLATE_PACKS = List.of(
             nmt(PACK_NMT_BN_EN, "Offline NMT: Bangla -> English (INT8)", 176_610_900L, "rambler-nmt-bn-en-int8.zip",
                     "57046637ba004c0ec927aef843ec2c170524ed683c16625032f7cd38f06160f4", "Apache-2.0 Helsinki-NLP OPUS-MT INT8 ONNX model translating Bangla -> English offline."),
@@ -144,10 +144,10 @@ public final class RamblerOfflineModelCatalog {
         return null;
     }
 
-    /** Resolves an installed opt-in GGUF LLM pack (preferredId, then 1.5B, then 0.5B), or {@code null}. */
+    /** Resolves an installed opt-in GGUF LLM pack (preferredId, then 1.7B, then 0.6B), or {@code null}. */
     public static ModelPackDescriptor resolveInstalledLlmPack(Context ctx, String preferredId) {
         if (ctx == null) return null;
-        for (String id : new String[]{preferredId, PACK_LLM_QWEN25_15B, PACK_LLM_QWEN25_05B}) {
+        for (String id : new String[]{preferredId, PACK_LLM_QWEN3_17B, PACK_LLM_QWEN3_06B}) {
             if (id == null || id.trim().isEmpty()) continue;
             ModelPackDescriptor p = findPack(id);
             if (p != null && ENGINE_TYPE_HEX_LLM.equals(p.engineType) && RamblerDirectAsrModelManager.isPackInstalled(ctx, p)) return p;

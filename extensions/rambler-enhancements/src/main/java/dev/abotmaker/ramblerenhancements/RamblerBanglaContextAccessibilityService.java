@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.view.accessibility.*;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Reads non-editable, non-password visible text snippets strictly into RAM when explicitly opted in. */
 public final class RamblerBanglaContextAccessibilityService extends AccessibilityService {
@@ -20,6 +21,19 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
     static final long TTL_MS = 5L * 60_000L;
     private static final long MAX_FUTURE_SKEW_MS = 60_000L;
     private static final String SECURE_ENABLED_A11Y = "enabled_accessibility_services";
+    private static final String[] INCOGNITO_INDICATORS = {
+            "you've gone incognito", "private browsing", "secret mode", "inprivate", "incognito"
+    };
+    private static final Pattern TIMESTAMP_PATTERN = Pattern.compile(
+            "^[0-9\\u09E6-\\u09EF]{1,2}[:.][0-9\\u09E6-\\u09EF]{2}(?:[:.][0-9\\u09E6-\\u09EF]{2})?(?:\\s*(?:am|pm|a\\.m\\.|p\\.m\\.))?$",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern DIGIT_OR_PUNCT_ONLY_PATTERN = Pattern.compile(
+            "^[0-9\\u09E6-\\u09EF\\p{P}\\p{S}\\s]+$");
+    private static final Set<String> UI_CHROME_STRINGS = Set.of(
+            "online", "typing", "typing...", "typing\u2026", "active now", "delivered", "seen", "sent",
+            "today", "yesterday", "message", "type a message", "search", "back", "call",
+            "video call", "voice message"
+    );
 
     private static final class CachedScreenContext {
         final List<String> snippets;
@@ -52,7 +66,7 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
-        if (RamblerTextPipeline.isManualIncognitoActive() || !RamblerBanglaAiSettings.readScreenContextEnabled(this)) {
+        if (RamblerTextPipeline.isActiveEditorSensitiveOrIncognito() || !RamblerBanglaAiSettings.readScreenContextEnabled(this)) {
             clearAll();
             return;
         }
@@ -73,7 +87,12 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
                     || RamblerBanglaNotificationListenerService.isSensitivePackage(rootPkg)) return;
             ArrayList<String> collected = new ArrayList<>();
             int[] visited = {0};
-            collectVisibleTexts(root, 0, visited, collected);
+            boolean[] incognitoFound = {false};
+            collectVisibleTexts(root, 0, visited, collected, incognitoFound);
+            if (incognitoFound[0]) {
+                clearAll();
+                return;
+            }
             if (!collected.isEmpty()) recordVisibleSnippets(this, rootPkg, collected, System.currentTimeMillis());
         } catch (Throwable ignored) {
         } finally {
@@ -102,7 +121,7 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
     }
 
     static String getVisibleAppContext(Context ctx, String targetPkg, long nowMs) {
-        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive()) return "";
+        if (ctx == null || RamblerTextPipeline.isActiveEditorSensitiveOrIncognito()) return "";
         if (!RamblerBanglaAiSettings.readScreenContextEnabled(ctx)) {
             clearAll();
             return "";
@@ -145,7 +164,7 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
 
     /** Shared filter & RAM-cache update entrypoint used by {@link #onAccessibilityEvent} and unit tests. */
     static boolean recordVisibleSnippets(Context ctx, String pkg, List<String> rawSnippets, long nowMs) {
-        if (ctx == null || rawSnippets == null || rawSnippets.isEmpty() || RamblerTextPipeline.isManualIncognitoActive()) return false;
+        if (ctx == null || rawSnippets == null || rawSnippets.isEmpty() || RamblerTextPipeline.isActiveEditorSensitiveOrIncognito()) return false;
         if (!RamblerBanglaAiSettings.readScreenContextEnabled(ctx)) {
             clearAll();
             return false;
@@ -156,8 +175,12 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
         LinkedHashSet<String> dedup = new LinkedHashSet<>();
         for (String raw : rawSnippets) {
             if (raw == null) continue;
+            if (isIncognitoIndicator(raw)) {
+                clearAll();
+                return false;
+            }
             String clean = Normalizer.normalize(raw.trim(), Normalizer.Form.NFC);
-            if (clean.isEmpty() || !RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(clean)) continue;
+            if (clean.isEmpty() || isNoisyUiChrome(clean) || !RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(clean)) continue;
             dedup.remove(clean);
             dedup.add(clean);
         }
@@ -177,21 +200,56 @@ public final class RamblerBanglaContextAccessibilityService extends Accessibilit
         return true;
     }
 
-    private static void collectVisibleTexts(AccessibilityNodeInfo node, int depth, int[] visited, List<String> out) {
-        if (node == null || depth > MAX_DEPTH || visited[0] >= MAX_VISITED_NODES) return;
+    /** Returns {@code true} if {@code text} contains a browser incognito / private-browsing indicator. */
+    static boolean isIncognitoIndicator(CharSequence text) {
+        if (text == null || text.length() == 0) return false;
+        String low = text.toString().toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+        for (String ind : INCOGNITO_INDICATORS) if (low.contains(ind)) return true;
+        return false;
+    }
+
+    /** Returns {@code true} for timestamps, chat status chrome, single-char, digit-only, or punctuation-only text. */
+    static boolean isNoisyUiChrome(String text) {
+        if (text == null) return true;
+        String trimmed = text.trim();
+        if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) <= 1) return true;
+        if (TIMESTAMP_PATTERN.matcher(trimmed).matches() || DIGIT_OR_PUNCT_ONLY_PATTERN.matcher(trimmed).matches()) return true;
+        String low = trimmed.toLowerCase(Locale.ROOT);
+        return UI_CHROME_STRINGS.contains(low) || low.startsWith("last seen");
+    }
+
+    private static boolean isNonContentWidget(CharSequence className) {
+        if (className == null || className.length() == 0) return false;
+        String cls = className.toString();
+        int dot = cls.lastIndexOf('.');
+        String simple = dot >= 0 ? cls.substring(dot + 1) : cls;
+        return simple.equals("Button") || simple.equals("ImageButton") || simple.equals("Switch")
+                || simple.equals("CheckBox") || simple.equals("Tab") || simple.equals("TabView")
+                || simple.equals("TabWidget") || simple.endsWith("Button") || simple.endsWith("Switch")
+                || simple.endsWith("CheckBox");
+    }
+
+    private static void collectVisibleTexts(AccessibilityNodeInfo node, int depth, int[] visited, List<String> out, boolean[] incognitoFound) {
+        if (node == null || incognitoFound[0] || depth > MAX_DEPTH || visited[0] >= MAX_VISITED_NODES) return;
         visited[0]++;
-        if (node.isPassword() || node.isEditable()) return;
+        if (!node.isVisibleToUser() || node.isPassword()) return;
         CharSequence text = node.getText();
+        CharSequence desc = node.getContentDescription();
+        if (isIncognitoIndicator(text) || isIncognitoIndicator(desc)) {
+            incognitoFound[0] = true;
+            return;
+        }
+        if (node.isEditable() || isNonContentWidget(node.getClassName())) return;
         if (text != null) {
             String trimmed = text.toString().trim();
-            if (!trimmed.isEmpty()) out.add(trimmed);
+            if (!trimmed.isEmpty() && !isNoisyUiChrome(trimmed)) out.add(trimmed);
         }
         int childCount = node.getChildCount();
-        for (int i = 0; i < childCount && visited[0] < MAX_VISITED_NODES; i++) {
+        for (int i = 0; i < childCount && visited[0] < MAX_VISITED_NODES && !incognitoFound[0]; i++) {
             AccessibilityNodeInfo child = null;
             try {
                 child = node.getChild(i);
-                if (child != null) collectVisibleTexts(child, depth + 1, visited, out);
+                if (child != null) collectVisibleTexts(child, depth + 1, visited, out, incognitoFound);
             } finally {
                 recycleQuietly(child);
             }

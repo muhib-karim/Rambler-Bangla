@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 
 /** Thread-safe ChatML wrapper around {@link RamblerHexLlmNative} for isolated {@code :offline_voice} execution. */
 public final class RamblerBanglaLlmEngine implements Closeable {
-    static final int DEFAULT_N_CTX = 1024;
+    static final int DEFAULT_N_CTX = 2048;
     private static final int MAX_GEN_TOKENS = 512;
     private static final String[] STOP_SEQUENCES = new String[] {
         "<|im_end|>", "<|endoftext|>", "<|im_start|>"
@@ -30,6 +30,9 @@ public final class RamblerBanglaLlmEngine implements Closeable {
     private static final Pattern THINK_UNCLOSED_RE = Pattern.compile("(?is)<think>.*$");
     private static final Pattern SPECIAL_MARKER_RE = Pattern.compile("<\\|[^|>]{1,48}\\|>");
     private static final Pattern LEADING_ROLE_RE = Pattern.compile("(?i)^assistant\\s*(?:\\n|:)\\s*");
+    private static final Pattern LEADING_OUTPUT_PREFIX_RE = Pattern.compile("^(?:আউটপুট|উত্তর)\\s*:\\s*");
+    private static final Pattern TRAILING_COMMENTARY_RE = Pattern.compile(
+            "(?is)\\n[ \\t]*\\n(?:\\*{2}\\s*ব্যাখ্যা|ব্যাখ্যা\\s*:|\\*{2}\\s*বাংলা|note\\s*:|explanation\\s*:).*$");
 
     private final Object engineLock = new Object();
     private final Object abortLock = new Object();
@@ -98,7 +101,7 @@ public final class RamblerBanglaLlmEngine implements Closeable {
 
     String generate(String systemPrompt, String userPrompt, int maxTokens, float temperature) {
         if (closed || userPrompt == null || userPrompt.trim().isEmpty()) return "";
-        String prompt = buildChatMlPrompt(systemPrompt, userPrompt);
+        String prompt = buildChatMlPrompt(systemPrompt, userPrompt, isQwen3Pack(packId));
         int clampedMax = Math.max(1, Math.min(MAX_GEN_TOKENS, maxTokens));
         float clampedTemp = Float.isFinite(temperature) ? Math.max(0.0f, Math.min(2.0f, temperature)) : 0.0f;
         synchronized (engineLock) {
@@ -137,14 +140,28 @@ public final class RamblerBanglaLlmEngine implements Closeable {
         }
     }
 
+    static boolean isQwen3Pack(String packId) {
+        return packId != null && packId.toLowerCase(Locale.US).contains("qwen3");
+    }
+
     static String buildChatMlPrompt(String systemPrompt, String userPrompt) {
+        return buildChatMlPrompt(systemPrompt, userPrompt, false);
+    }
+
+    static String buildChatMlPrompt(String systemPrompt, String userPrompt, boolean qwen3NoThink) {
         String cleanSys = stripChatMarkers(systemPrompt);
+        if (qwen3NoThink) {
+            cleanSys = cleanSys.isEmpty() ? "/no_think" : (cleanSys + "\n/no_think");
+        }
         String cleanUser = stripChatMarkers(userPrompt);
-        StringBuilder sb = new StringBuilder(cleanSys.length() + cleanUser.length() + 96);
+        StringBuilder sb = new StringBuilder(cleanSys.length() + cleanUser.length() + 128);
         if (!cleanSys.isEmpty()) {
             sb.append("<|im_start|>system\n").append(cleanSys).append("<|im_end|>\n");
         }
         sb.append("<|im_start|>user\n").append(cleanUser).append("<|im_end|>\n<|im_start|>assistant\n");
+        if (qwen3NoThink) {
+            sb.append("<think>\n\n</think>\n\n");
+        }
         return sb.toString();
     }
 
@@ -156,7 +173,9 @@ public final class RamblerBanglaLlmEngine implements Closeable {
         s = THINK_UNCLOSED_RE.matcher(s).replaceAll("");
         s = SPECIAL_MARKER_RE.matcher(s).replaceAll("");
         s = s.trim();
-        s = LEADING_ROLE_RE.matcher(s).replaceFirst("");
+        s = LEADING_ROLE_RE.matcher(s).replaceFirst("").trim();
+        s = LEADING_OUTPUT_PREFIX_RE.matcher(s).replaceFirst("").trim();
+        s = TRAILING_COMMENTARY_RE.matcher(s).replaceFirst("");
         return Normalizer.normalize(s.trim(), Normalizer.Form.NFC);
     }
 

@@ -61,7 +61,14 @@ public final class RamblerVoiceTranslateRuntime {
     public static boolean revertPendingUndo(InputMethodService service) {
         PendingTranslationUndo undo = pendingUndo;
         InputConnection ic = (undo != null && service != null) ? service.getCurrentInputConnection() : null;
-        if (ic == null || !RamblerByokCleanupEngine.applyAtomicTextSwap(ic, undo.translatedText, undo.originalText)) return false;
+        if (ic == null) return false;
+        boolean swapped = RamblerByokCleanupEngine.applyAtomicTextSwap(ic, undo.translatedText, undo.originalText);
+        if (!swapped && !undo.translatedText.isEmpty() && !Character.isWhitespace(undo.translatedText.charAt(undo.translatedText.length() - 1))) {
+            String origWithSpace = (!undo.originalText.isEmpty() && Character.isWhitespace(undo.originalText.charAt(undo.originalText.length() - 1)))
+                    ? undo.originalText : (undo.originalText + " ");
+            swapped = RamblerByokCleanupEngine.applyAtomicTextSwap(ic, undo.translatedText + " ", origWithSpace);
+        }
+        if (!swapped) return false;
         pendingUndo = null; lastStatusNotice = UNDO_CONFIRMED_NOTICE;
         RamblerAtMentionStripRuntime.clearTranslationUndoChip(service);
         if (RamblerVoiceOrbRuntime.isFloatingModeActive()) RamblerVoiceOrbRuntime.showCommandFeedbackPill(UNDO_CONFIRMED_NOTICE, null);
@@ -73,6 +80,7 @@ public final class RamblerVoiceTranslateRuntime {
     public static String translateForOfflineCommit(
             Context ctx, EditorInfo info, String cleanedSourceText, HexOfflineSettings.Snapshot hexCfg) {
         if (ctx == null || cleanedSourceText == null || cleanedSourceText.trim().isEmpty()) return cleanedSourceText;
+        pendingUndo = null;
         RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(ctx);
         if (!tCfg.enabled) return cleanedSourceText;
         RamblerVoiceTranslateEngine.TranslationResult res = RamblerVoiceTranslateEngine.translateSync(ctx, info, cleanedSourceText, tCfg, true);

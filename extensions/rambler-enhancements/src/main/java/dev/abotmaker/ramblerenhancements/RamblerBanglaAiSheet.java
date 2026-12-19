@@ -38,6 +38,7 @@ public final class RamblerBanglaAiSheet {
     private static final class SheetAsyncState {
         final int sheetGen; final View overlay; final TextView llmStatusTv;
         boolean rewriteLlmPending, replyLlmPending;
+        Runnable deferredReplyLlm;
         SheetAsyncState(int sheetGen, View overlay, TextView llmStatusTv) {
             this.sheetGen = sheetGen; this.overlay = overlay; this.llmStatusTv = llmStatusTv;
         }
@@ -50,6 +51,12 @@ public final class RamblerBanglaAiSheet {
             } else {
                 llmStatusTv.setVisibility(View.GONE);
             }
+        }
+        void runDeferredReplyLlmIfIdle() {
+            if (rewriteLlmPending || deferredReplyLlm == null || !isCurrent()) return;
+            Runnable next = deferredReplyLlm;
+            deferredReplyLlm = null;
+            next.run();
         }
     }
 
@@ -67,6 +74,7 @@ public final class RamblerBanglaAiSheet {
     private static final AtomicInteger SHEET_GEN = new AtomicInteger(0),
             REWRITE_GEN = new AtomicInteger(0), REPLY_GEN = new AtomicInteger(0);
     private static WeakReference<View> activeOverlayRef = new WeakReference<>(null);
+    private static volatile WeakReference<SheetAsyncState> activeAsyncStateRef = new WeakReference<>(null);
     private static String activeMode = RamblerBanglaRewriteEngine.MODE_PROOFREAD, activeReplyContext = "", activeReplyContextSource = "";
 
     private RamblerBanglaAiSheet() {}
@@ -77,8 +85,35 @@ public final class RamblerBanglaAiSheet {
     }
     public static void dismiss() {
         SHEET_GEN.incrementAndGet();
+        SheetAsyncState prev = activeAsyncStateRef.get();
+        activeAsyncStateRef = new WeakReference<>(null);
+        abortPendingLlm(prev);
         View v = activeOverlayRef.get(); activeOverlayRef = new WeakReference<>(null);
         if (v != null && v.getParent() instanceof ViewGroup vg) { vg.removeView(v); vg.requestLayout(); }
+    }
+    private static void abortPendingLlm(SheetAsyncState state) {
+        if (state != null) {
+            boolean pending = state.rewriteLlmPending || state.replyLlmPending;
+            state.deferredReplyLlm = null;
+            if (pending) {
+                try { RamblerOfflineVoiceBackendClient.getInstance().abortActiveJob(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+    private static void abortPendingLlmRewrite(SheetAsyncState state) {
+        if (state != null && state.rewriteLlmPending) {
+            state.rewriteLlmPending = false;
+            try { RamblerOfflineVoiceBackendClient.getInstance().abortActiveJob(); } catch (Throwable ignored) {}
+        }
+    }
+    private static void abortPendingLlmReply(SheetAsyncState state) {
+        if (state != null) {
+            state.deferredReplyLlm = null;
+            if (state.replyLlmPending) {
+                state.replyLlmPending = false;
+                try { RamblerOfflineVoiceBackendClient.getInstance().abortActiveJob(); } catch (Throwable ignored) {}
+            }
+        }
     }
     public static boolean toggleFromSecondToolbar(InputMethodService service) {
         if (service == null) return false;
@@ -225,6 +260,10 @@ public final class RamblerBanglaAiSheet {
         llmStatusTv.setTag(TAG_LLM_STATUS_TEXT); llmStatusTv.setVisibility(View.GONE);
         titleCol.addView(llmStatusTv, RamblerUiFactory.matchWrap(ctx, 2, 0));
         SheetAsyncState asyncState = new SheetAsyncState(sheetGen, overlay, llmStatusTv);
+        activeAsyncStateRef = new WeakReference<>(asyncState);
+        RamblerBanglaAiSettings.Snapshot aiSnap = RamblerBanglaAiSettings.snapshot(ctx);
+        boolean showRewrite = aiSnap.rewriteEnabled || !aiSnap.smartRepliesEnabled;
+        boolean showReplies = aiSnap.smartRepliesEnabled || !aiSnap.rewriteEnabled;
         header.addView(titleCol, RamblerUiFactory.weight1());
         TextView settingsBtn = taggedBtn(ctx, "\u2699", false, true, pal, TAG_SETTINGS_BTN, "Open On-Device Bangla AI settings");
         settingsBtn.setOnClickListener(v -> {
@@ -237,7 +276,8 @@ public final class RamblerBanglaAiSheet {
         header.addView(doneBtn); card.addView(header, RamblerUiFactory.matchWrap(ctx, 0, 8));
 
         LinearLayout body = RamblerUiFactory.col(ctx); card.addView(RamblerUiFactory.wrapScroll(ctx, body), RamblerUiFactory.matchWrap());
-        body.addView(sectionLabel(ctx, "Rewrite & Summarize", pal));
+        TextView rewriteSectionLabel = sectionLabel(ctx, "Rewrite & Summarize", pal);
+        body.addView(rewriteSectionLabel);
         HorizontalScrollView modeScroll = new HorizontalScrollView(ctx); modeScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout modeRow = RamblerUiFactory.rowCenter(ctx), previewCard = RamblerUiFactory.col(ctx, 10, 8, 10, 8);
         TextView originalTv = RamblerUiFactory.text(ctx, "", 12f, pal.foregroundMuted, false),
@@ -248,8 +288,14 @@ public final class RamblerBanglaAiSheet {
         previewCard.addView(originalTv, RamblerUiFactory.matchWrap(ctx, 0, 4)); previewCard.addView(previewTv, RamblerUiFactory.matchWrap(ctx, 0, 8)); previewCard.addView(replaceBtn, RamblerUiFactory.matchWrap());
 
         RamblerBanglaRewriteEngine.RewriteResult[] latest = {null};
-        renderRewriteState(ctx, asyncState, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
         modeScroll.addView(modeRow); body.addView(modeScroll, RamblerUiFactory.matchWrap(ctx, 0, 8)); body.addView(previewCard, RamblerUiFactory.matchWrap(ctx, 0, 12));
+        if (showRewrite) {
+            renderRewriteState(ctx, asyncState, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
+        } else {
+            rewriteSectionLabel.setVisibility(View.GONE);
+            modeScroll.setVisibility(View.GONE);
+            previewCard.setVisibility(View.GONE);
+        }
         replaceBtn.setOnClickListener(v -> {
             RamblerBanglaRewriteEngine.RewriteResult r = latest[0];
             if (r == null || r.rewritten == null || r.rewritten.isEmpty()) return;
@@ -297,14 +343,14 @@ public final class RamblerBanglaAiSheet {
         LinearLayout repliesRow = RamblerUiFactory.rowCenter(ctx); repliesRow.setTag(TAG_REPLY_CHIPS_ROW); repliesScroll.addView(repliesRow);
         body.addView(repliesScroll, RamblerUiFactory.matchWrap(ctx, 0, 2));
 
-        Runnable populateReplies = () -> renderSmartReplyChips(service, asyncState, repliesRow, activeReplyContext, startInfo, pal);
+        Runnable populateReplies = () -> { if (showReplies) renderSmartReplyChips(service, asyncState, repliesRow, activeReplyContext, startInfo, pal); };
         RamblerUiFactory.onTextChanged(replyInput, t -> {
             activeReplyContext = t == null ? "" : t; boolean ne = !activeReplyContext.isEmpty();
             if (!ne) activeReplyContextSource = "";
             updateSourceBadge(sourceBadge, activeReplyContextSource);
             clearBtn.setEnabled(ne); clearBtn.setAlpha(ne ? 1f : 0.45f);
             populateReplies.run();
-            if (!target.hasTargetText() && RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(activeMode)) {
+            if (showRewrite && RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(activeMode)) {
                 renderRewriteState(ctx, asyncState, target, originalTv, previewTv, replaceBtn, latest, modeRow, pal);
             }
         });
@@ -314,14 +360,29 @@ public final class RamblerBanglaAiSheet {
             if (!s.isEmpty()) { activeReplyContextSource = "clipboard"; replyInput.setText(s); replyInput.setSelection(s.length()); }
         });
         clearBtn.setOnClickListener(v -> { activeReplyContextSource = ""; replyInput.setText(""); });
-        populateReplies.run();
+        if (showReplies) {
+            populateReplies.run();
+        } else {
+            replyHeaderRow.setVisibility(View.GONE);
+            replyRow.setVisibility(View.GONE);
+            repliesScroll.setVisibility(View.GONE);
+        }
+    }
+
+    static String resolveEffectiveRewriteInput(String mode, TargetTextSnapshot target, String replyContext) {
+        String safeCtx = replyContext == null ? "" : replyContext;
+        String safeTarget = (target == null || target.cleanText == null) ? "" : target.cleanText;
+        if (RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(mode) && !safeCtx.trim().isEmpty()) {
+            return safeCtx;
+        }
+        return safeTarget;
     }
 
     private static void renderRewriteState(Context ctx, SheetAsyncState asyncState, TargetTextSnapshot target, TextView origTv, TextView prevTv,
             TextView replBtn, RamblerBanglaRewriteEngine.RewriteResult[] latest, LinearLayout modeRow, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
         modeRow.removeAllViews();
         int myRewriteGen = REWRITE_GEN.incrementAndGet();
-        asyncState.rewriteLlmPending = false;
+        abortPendingLlmRewrite(asyncState);
         asyncState.updateLlmStatus();
         for (String id : REWRITE_MODES) {
             boolean sel = id.equals(activeMode);
@@ -332,17 +393,20 @@ public final class RamblerBanglaAiSheet {
             modeRow.addView(chip, RamblerUiFactory.wrap(ctx, 0, 6));
         }
         boolean isDraft = RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY.equals(activeMode);
-        String effectiveInput = isDraft && !target.hasTargetText() ? activeReplyContext : target.cleanText;
+        boolean usingReplyCtx = isDraft && activeReplyContext != null && !activeReplyContext.trim().isEmpty();
+        String effectiveInput = resolveEffectiveRewriteInput(activeMode, target, activeReplyContext);
         replBtn.setText(isDraft && !target.hasTargetText() ? "Insert" : "Replace");
         if (effectiveInput == null || effectiveInput.trim().isEmpty()) {
             latest[0] = null; origTv.setText("Original: (empty)");
             prevTv.setText(isDraft
                     ? "Add incoming message context below or select a message to draft a reply."
                     : "Select text or place the cursor in a sentence to rewrite or summarize.");
-            replBtn.setEnabled(false); replBtn.setAlpha(0.42f); return;
+            replBtn.setEnabled(false); replBtn.setAlpha(0.42f);
+            asyncState.runDeferredReplyLlmIfIdle();
+            return;
         }
         RamblerBanglaRewriteEngine.RewriteResult res = RamblerBanglaRewriteEngine.rewrite(ctx, effectiveInput, activeMode);
-        latest[0] = res; origTv.setText((isDraft && !target.hasTargetText() ? "Context: " : "Original: ") + effectiveInput);
+        latest[0] = res; origTv.setText((usingReplyCtx ? "Context: " : "Original: ") + effectiveInput);
         if (res == null || res.rewritten == null || res.rewritten.isEmpty()) { prevTv.setText("Preview unavailable."); replBtn.setEnabled(false); replBtn.setAlpha(0.42f); }
         else {
             prevTv.setText(res.rewritten + (res.changed ? (" (" + res.elapsedMs + " ms)") : " (no changes needed)"));
@@ -363,25 +427,33 @@ public final class RamblerBanglaAiSheet {
                     boolean can = (isDraft && !target.hasTargetText()) || !llmRes.rewritten.equals(target.cleanText) || llmRes.changed;
                     replBtn.setEnabled(can); replBtn.setAlpha(can ? 1f : 0.45f);
                 }
+                asyncState.runDeferredReplyLlmIfIdle();
             });
+        } else {
+            asyncState.runDeferredReplyLlmIfIdle();
         }
     }
 
     private static void renderSmartReplyChips(InputMethodService service, SheetAsyncState asyncState, LinearLayout row,
             String ctxText, EditorInfo startInfo, RamblerKeyboardThemeSampler.KeyboardPalette pal) {
         int myReplyGen = REPLY_GEN.incrementAndGet();
-        asyncState.replyLlmPending = false;
+        abortPendingLlmReply(asyncState);
         asyncState.updateLlmStatus();
         populateReplyChipViews(service, row, RamblerBanglaSmartReplyEngine.generateReplies(service, ctxText), startInfo, pal);
         if (ctxText != null && !ctxText.trim().isEmpty() && isNeuralLlmReady(service)) {
-            asyncState.replyLlmPending = true;
-            asyncState.updateLlmStatus();
-            RamblerBanglaSmartReplyEngine.generateRepliesWithOptionalLlm(service, ctxText, list -> {
+            Runnable startReplyLlm = () -> {
                 if (!asyncState.isCurrent() || myReplyGen != REPLY_GEN.get()) return;
-                asyncState.replyLlmPending = false;
+                asyncState.replyLlmPending = true;
                 asyncState.updateLlmStatus();
-                if (list != null && !list.isEmpty()) populateReplyChipViews(service, row, list, startInfo, pal);
-            });
+                RamblerBanglaSmartReplyEngine.generateRepliesWithOptionalLlm(service, ctxText, list -> {
+                    if (!asyncState.isCurrent() || myReplyGen != REPLY_GEN.get()) return;
+                    asyncState.replyLlmPending = false;
+                    asyncState.updateLlmStatus();
+                    if (list != null && !list.isEmpty()) populateReplyChipViews(service, row, list, startInfo, pal);
+                });
+            };
+            if (asyncState.rewriteLlmPending) asyncState.deferredReplyLlm = startReplyLlm;
+            else startReplyLlm.run();
         }
     }
 

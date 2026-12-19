@@ -1,5 +1,5 @@
 /*
- * Robolectric tests for optional on-device Bangla LLM (llama.cpp / Qwen2.5 GGUF),
+ * Robolectric tests for optional on-device Bangla LLM (llama.cpp / Qwen3 GGUF),
  * TX_LLM_GENERATE Binder IPC, NotificationListener / Accessibility context services,
  * smart-reply context priority, and default-OFF Bangla AI UI cards.
  *
@@ -74,36 +74,44 @@ public final class RamblerBanglaLlmAndContextTest {
     @Test
     public void offlineLlmCatalogHasTwoPinnedPacksAndKeepsThreeVisibleSpeechPacks() {
         assertEquals("hex_llama_cpp", RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_LLM);
-        assertEquals("bangla-llm-qwen25-0.5b-q4km", RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B);
-        assertEquals("bangla-llm-qwen25-1.5b-q4km", RamblerOfflineModelCatalog.PACK_LLM_QWEN25_15B);
+        assertEquals("bangla-llm-qwen3-0.6b-q4km", RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B);
+        assertEquals("bangla-llm-qwen3-1.7b-q4km", RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B);
 
         List<ModelPackDescriptor> llmPacks = RamblerOfflineModelCatalog.getOfflineLlmPacks();
         assertEquals(2, llmPacks.size());
         assertEquals(3, RamblerOfflineModelCatalog.getVisibleOfflineVoicePacks().size());
 
-        ModelPackDescriptor p05 = null, p15 = null;
+        ModelPackDescriptor p06 = null, p17 = null;
         for (ModelPackDescriptor p : llmPacks) {
             assertEquals(RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_LLM, p.engineType);
             assertTrue("Expected https download URL for " + p.id, p.downloadUrl != null && p.downloadUrl.startsWith("https://"));
             assertTrue("Expected 64-char lowercase SHA-256 for " + p.id, p.sha256 != null && SHA256_HEX.matcher(p.sha256).matches());
             assertTrue("Expected positive pinned size for " + p.id, p.sizeBytes > 0L);
-            if (RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B.equals(p.id)) p05 = p;
-            else if (RamblerOfflineModelCatalog.PACK_LLM_QWEN25_15B.equals(p.id)) p15 = p;
+            if (RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B.equals(p.id)) p06 = p;
+            else if (RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B.equals(p.id)) p17 = p;
         }
-        assertNotNull(p05);
-        assertNotNull(p15);
-        assertTrue("Expected Qwen2.5 0.5B GGUF size >= 300 MB", p05.sizeBytes >= 300_000_000L);
-        assertTrue("Expected Qwen2.5 1.5B GGUF size >= 800 MB", p15.sizeBytes >= 800_000_000L);
-        assertTrue("Expected 1.5B pack to be larger than 0.5B pack", p15.sizeBytes > p05.sizeBytes);
+        assertNotNull(p06);
+        assertNotNull(p17);
+        assertEquals(396_705_472L, p06.sizeBytes);
+        assertEquals(1_107_409_472L, p17.sizeBytes);
+        assertEquals(2048, p06.minRamMb);
+        assertEquals(4096, p17.minRamMb);
+        assertTrue("Expected 1.7B pack to be larger than 0.6B pack", p17.sizeBytes > p06.sizeBytes);
 
-        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p05, p05.minRamMb));
-        assertFalse(RamblerOfflineModelCatalog.fitsDeviceRam(p05, p05.minRamMb - 1L));
-        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p15, p15.minRamMb));
-        assertFalse(RamblerOfflineModelCatalog.fitsDeviceRam(p15, p15.minRamMb - 1L));
-        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p05, 0L));
+        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p06, p06.minRamMb));
+        assertFalse(RamblerOfflineModelCatalog.fitsDeviceRam(p06, p06.minRamMb - 1L));
+        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p17, p17.minRamMb));
+        assertFalse(RamblerOfflineModelCatalog.fitsDeviceRam(p17, p17.minRamMb - 1L));
+        assertTrue(RamblerOfflineModelCatalog.fitsDeviceRam(p06, 0L));
         assertFalse(RamblerOfflineModelCatalog.fitsDeviceRam(null, 4096L));
 
-        assertNull(RamblerOfflineModelCatalog.resolveInstalledLlmPack(app, RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B));
+        assertNull(RamblerOfflineModelCatalog.resolveInstalledLlmPack(app, RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, RamblerBanglaAiSettings.DEFAULT_LLM_PACK_ID);
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B, RamblerBanglaAiSettings.normalizeLlmPackId("bangla-llm-qwen25-1.5b-q4km"));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B, RamblerBanglaAiSettings.normalizeLlmPackId(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, RamblerBanglaAiSettings.normalizeLlmPackId("bangla-llm-qwen25-0.5b-q4km"));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, RamblerBanglaAiSettings.normalizeLlmPackId("unknown-pack"));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, RamblerBanglaAiSettings.normalizeLlmPackId(null));
     }
 
     @Test
@@ -146,9 +154,9 @@ public final class RamblerBanglaLlmAndContextTest {
             }
         });
 
-        String out = RamblerOfflineIpc.generateLlm(server, RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B, "sys", "usr", 128, 0.25f);
+        String out = RamblerOfflineIpc.generateLlm(server, RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, "sys", "usr", 128, 0.25f);
         assertEquals("আপনি কেমন আছেন?", out);
-        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B + "|sys|usr|128|0.25", captured.get());
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B + "|sys|usr|128|0.25", captured.get());
 
         boolean threw = false;
         try {
@@ -314,11 +322,11 @@ public final class RamblerBanglaLlmAndContextTest {
         assertFalse(RamblerBanglaAiSettings.readScreenContextEnabled(app));
 
         assertTrue(RamblerBanglaAiSettings.writeNeuralLlmEnabled(app, true));
-        assertTrue(RamblerBanglaAiSettings.writePreferredLlmPackId(app, RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B));
+        assertTrue(RamblerBanglaAiSettings.writePreferredLlmPackId(app, RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B));
         assertTrue(RamblerBanglaAiSettings.writeNotificationContextEnabled(app, true));
         assertTrue(RamblerBanglaAiSettings.writeScreenContextEnabled(app, true));
         assertTrue(RamblerBanglaAiSettings.readNeuralLlmEnabled(app));
-        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN25_05B, RamblerBanglaAiSettings.readPreferredLlmPackId(app));
+        assertEquals(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B, RamblerBanglaAiSettings.readPreferredLlmPackId(app));
         assertTrue(RamblerBanglaAiSettings.readNotificationContextEnabled(app));
         assertTrue(RamblerBanglaAiSettings.readScreenContextEnabled(app));
 
@@ -348,13 +356,282 @@ public final class RamblerBanglaLlmAndContextTest {
             }
             String text = RamblerTestFixtures.collectText(root);
             String lower = text.toLowerCase(Locale.US);
-            assertTrue("Missing Qwen2.5 0.5B card in: " + text, text.contains("Qwen2.5 0.5B"));
-            assertTrue("Missing Qwen2.5 1.5B card in: " + text, text.contains("Qwen2.5 1.5B"));
+            assertTrue("Missing Qwen3 0.6B card in: " + text, text.contains("Qwen3 0.6B"));
+            assertTrue("Missing Qwen3 1.7B card in: " + text, text.contains("Qwen3 1.7B"));
             assertTrue("Missing Restricted Settings tip in: " + text, lower.contains("restricted settings"));
             assertTrue("Missing banking warning text in: " + text,
                     lower.contains("bank") || lower.contains("bkash") || lower.contains("nagad"));
         } finally {
             ctrl.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void sensitiveFieldDetectionCoversBankingPackagesAndOtpHintsWithoutFalsePositives() {
+        assertFalse(RamblerTextPipeline.isActiveEditorSensitiveOrIncognito());
+        assertTrue(RamblerTextPipeline.isSensitiveOrIncognitoField(RamblerTestFixtures.textEditor(BKASH_PKG)));
+        assertTrue(RamblerTextPipeline.isSensitiveOrIncognitoField(RamblerTestFixtures.textEditor(NAGAD_PKG)));
+
+        for (String hint : Arrays.asList(
+                "Enter OTP", "আপনার ওটিপি", "PIN", "CVV", "2FA code", "One-time passcode", "পাসওয়ার্ড", "ভেরিফিকেশন")) {
+            EditorInfo ed = RamblerTestFixtures.textEditor(CHAT_PKG);
+            ed.hintText = hint;
+            assertTrue("Expected sensitive hint to be rejected: " + hint,
+                    RamblerTextPipeline.isSensitiveOrIncognitoField(ed));
+        }
+        EditorInfo labelEd = RamblerTestFixtures.textEditor(CHAT_PKG);
+        labelEd.label = "Enter PIN";
+        assertTrue(RamblerTextPipeline.isSensitiveOrIncognitoField(labelEd));
+
+        EditorInfo fieldEd = RamblerTestFixtures.textEditor(CHAT_PKG);
+        fieldEd.fieldName = "otp";
+        assertTrue(RamblerTextPipeline.isSensitiveOrIncognitoField(fieldEd));
+
+        for (String benign : Arrays.asList("Your opinion", "Shipping address", "Write a message")) {
+            EditorInfo ed = RamblerTestFixtures.textEditor(CHAT_PKG);
+            ed.hintText = benign;
+            assertFalse("Expected benign hint to be accepted: " + benign,
+                    RamblerTextPipeline.isSensitiveOrIncognitoField(ed));
+            EditorInfo nullPkg = RamblerTestFixtures.textEditor(null);
+            nullPkg.hintText = benign;
+            assertFalse("Expected benign hint with null package to be accepted: " + benign,
+                    RamblerTextPipeline.isSensitiveOrIncognitoField(nullPkg));
+        }
+
+        RamblerTextPipeline.onExtensionActivate(null, labelEd);
+        assertTrue(RamblerTextPipeline.isActiveEditorSensitiveOrIncognito());
+        RamblerTextPipeline.onExtensionActivate(null, RamblerTestFixtures.textEditor(CHAT_PKG));
+        assertFalse(RamblerTextPipeline.isActiveEditorSensitiveOrIncognito());
+        RamblerTextPipeline.clearActiveEditorInfo();
+        assertFalse(RamblerTextPipeline.isActiveEditorSensitiveOrIncognito());
+    }
+
+    @Test
+    public void accessibilityNoiseAndIncognitoHelpersFilterChromeAndDetectPrivateMode() {
+        for (String noisy : Arrays.asList(
+                "10:42 AM", "২:৩০", "14:05", "10:42 pm", "Online", "Typing...", "typing",
+                "Active now", "Last seen today at 9:00 AM", "Seen", "Delivered", "Sent",
+                "Today", "Yesterday", "Message", "Type a message", "Search", "Back",
+                "Call", "Video call", "Voice message", "ক", "12345", "...")) {
+            assertTrue("Expected noisy UI chrome to be rejected: " + noisy,
+                    RamblerBanglaContextAccessibilityService.isNoisyUiChrome(noisy));
+        }
+        for (String valid : Arrays.asList("আজকে কখন মিটিং হবে?", "আমি পথে আছি", "হ্যাঁ")) {
+            assertFalse("Expected chat text to be accepted: " + valid,
+                    RamblerBanglaContextAccessibilityService.isNoisyUiChrome(valid));
+        }
+        for (String priv : Arrays.asList(
+                "You've gone incognito", "You\u2019ve gone incognito", "InPrivate",
+                "Private browsing", "Secret mode", "Incognito tab")) {
+            assertTrue("Expected incognito indicator: " + priv,
+                    RamblerBanglaContextAccessibilityService.isIncognitoIndicator(priv));
+        }
+        assertFalse(RamblerBanglaContextAccessibilityService.isIncognitoIndicator("আজকে কখন মিটিং হবে?"));
+
+        long now = System.currentTimeMillis();
+        RamblerBanglaAiSettings.writeScreenContextEnabled(app, true);
+        assertTrue(RamblerBanglaContextAccessibilityService.recordVisibleSnippets(
+                app, CHAT_PKG, Arrays.asList("10:42 AM", "Online", "আজকে কখন মিটিং হবে?", "Seen"), now));
+        String cached = RamblerBanglaContextAccessibilityService.getVisibleAppContext(app, CHAT_PKG);
+        assertEquals("আজকে কখন মিটিং হবে?", cached);
+
+        assertFalse(RamblerBanglaContextAccessibilityService.recordVisibleSnippets(
+                app, CHAT_PKG, Collections.singletonList("You've gone incognito"), now + 1000L));
+        assertEquals("", RamblerBanglaContextAccessibilityService.getVisibleAppContext(app, CHAT_PKG));
+    }
+
+    @Test
+    public void contextSuggesterGroundsSuggestionsInVisibleMessageAndRespectsOptOut() {
+        long now = System.currentTimeMillis();
+        assertTrue(GboardRamblerBanglaLM.loadBlockingForTesting() >= 10_000);
+        assertEquals("meeting_time", RamblerBanglaContextSuggester.classifyIncomingIntent("আজকে কখন মিটিং হবে?"));
+        List<String> topics = RamblerBanglaContextSuggester.extractTopicWords("আজকে কখন মিটিং হবে?");
+        assertTrue(topics.contains("মিটিং"));
+        assertFalse(topics.contains("আজকে"));
+        assertFalse(topics.contains("কখন"));
+
+        RamblerTextPipeline.onExtensionActivate(null, RamblerTestFixtures.textEditor(CHAT_PKG));
+        RamblerBanglaAiSettings.writeContextSuggestionsEnabled(app, true);
+        RamblerBanglaAiSettings.writeScreenContextEnabled(app, true);
+        assertTrue(RamblerBanglaContextAccessibilityService.recordVisibleSnippets(
+                app, CHAT_PKG, Collections.singletonList("আজকে কখন মিটিং হবে?"), now));
+
+        List<RamblerBanglaContextSuggester.ContextSuggestion> next =
+                RamblerBanglaContextSuggester.suggest(app, "আমি ", 5);
+        Set<String> nextLabels = new HashSet<>();
+        for (RamblerBanglaContextSuggester.ContextSuggestion s : next) nextLabels.add(s.commitText);
+        assertTrue("Expected meeting-answer completion in: " + nextLabels,
+                nextLabels.contains("বিকেলে") && nextLabels.contains("সন্ধ্যায়")
+                        && nextLabels.contains("যোগ") && nextLabels.contains("জানাচ্ছি"));
+
+        List<RamblerBanglaContextSuggester.ContextSuggestion> prefBi =
+                RamblerBanglaContextSuggester.suggest(app, "আমি বি", 5);
+        assertFalse(prefBi.isEmpty());
+        assertEquals("বিকেলে", prefBi.get(0).commitText);
+        assertEquals(2, prefBi.get(0).deleteCount);
+
+        List<RamblerBanglaContextSuggester.ContextSuggestion> prefTopic =
+                RamblerBanglaContextSuggester.suggest(app, "মি", 5);
+        assertFalse(prefTopic.isEmpty());
+        assertEquals("মিটিং", prefTopic.get(0).commitText);
+        assertEquals(2, prefTopic.get(0).deleteCount);
+
+        // Opted out (screen context disabled) -> meeting-answer completions are not injected.
+        RamblerBanglaAiSettings.writeScreenContextEnabled(app, false);
+        Set<String> optedOut = new HashSet<>();
+        for (RamblerBanglaContextSuggester.ContextSuggestion s : RamblerBanglaContextSuggester.suggest(app, "আমি ", 5)) {
+            optedOut.add(s.commitText);
+        }
+        assertFalse("Should not suggest বিকেলে when screen context is off: " + optedOut, optedOut.contains("বিকেলে"));
+        assertFalse("Should not suggest সন্ধ্যায় when screen context is off: " + optedOut, optedOut.contains("সন্ধ্যায়"));
+
+        // Cleared -> meeting-answer completions are not injected even when enabled.
+        RamblerBanglaAiSettings.writeScreenContextEnabled(app, true);
+        RamblerBanglaContextAccessibilityService.clearAll();
+        Set<String> cleared = new HashSet<>();
+        for (RamblerBanglaContextSuggester.ContextSuggestion s : RamblerBanglaContextSuggester.suggest(app, "আমি ", 5)) {
+            cleared.add(s.commitText);
+        }
+        assertFalse("Should not suggest বিকেলে after clearAll: " + cleared, cleared.contains("বিকেলে"));
+        assertFalse("Should not suggest সন্ধ্যায় after clearAll: " + cleared, cleared.contains("সন্ধ্যায়"));
+
+        // Sensitive active editor -> no-op.
+        EditorInfo otp = RamblerTestFixtures.textEditor(CHAT_PKG);
+        otp.hintText = "Enter OTP";
+        RamblerTextPipeline.onExtensionActivate(null, otp);
+        assertTrue(RamblerBanglaContextSuggester.suggest(app, "আমি ", 5).isEmpty());
+    }
+
+    @Test
+    public void qwen3NoThinkPromptAndCommentaryStrippingWorkCleanly() {
+        assertEquals(2048, RamblerBanglaLlmEngine.DEFAULT_N_CTX);
+        assertTrue(RamblerBanglaLlmEngine.isQwen3Pack(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_06B));
+        assertTrue(RamblerBanglaLlmEngine.isQwen3Pack(RamblerOfflineModelCatalog.PACK_LLM_QWEN3_17B));
+        assertFalse(RamblerBanglaLlmEngine.isQwen3Pack("bangla-llm-qwen25-0.5b-q4km"));
+
+        String q3Prompt = RamblerBanglaLlmEngine.buildChatMlPrompt("সহকারী নির্দেশনা।", "তুমি কেমন আছো?", true);
+        assertTrue(q3Prompt.contains("সহকারী নির্দেশনা।\n/no_think<|im_end|>"));
+        assertTrue(q3Prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+
+        String q3EmptySys = RamblerBanglaLlmEngine.buildChatMlPrompt("", "হ্যালো", true);
+        assertTrue(q3EmptySys.startsWith("<|im_start|>system\n/no_think<|im_end|>\n"));
+        assertTrue(q3EmptySys.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+
+        String plainPrompt = RamblerBanglaLlmEngine.buildChatMlPrompt("sys", "usr", false);
+        assertFalse(plainPrompt.contains("/no_think"));
+        assertFalse(plainPrompt.contains("<think>"));
+
+        assertEquals("আমি ভালো আছি।", RamblerBanglaLlmEngine.sanitizeOutput("আউটপুট: আমি ভালো আছি।\n\n**ব্যাখ্যা:** বানান ঠিক করা হয়েছে।"));
+        assertEquals("আপনি কেমন আছেন?", RamblerBanglaLlmEngine.sanitizeOutput("assistant: উত্তর: আপনি কেমন আছেন?\n\nব্যাখ্যা: সম্মানসূচক রূপ।"));
+        assertEquals("আজ মিটিং আছে।", RamblerBanglaLlmEngine.sanitizeOutput("আজ মিটিং আছে।\n\n**বাংলা অনুবাদ:** ..."));
+        assertEquals("আজ মিটিং আছে।", RamblerBanglaLlmEngine.sanitizeOutput("আজ মিটিং আছে।\n\nNote: Kept concise."));
+        assertEquals("আজ মিটিং আছে।", RamblerBanglaLlmEngine.sanitizeOutput("আজ মিটিং আছে।\n\nExplanation: Removed fillers."));
+    }
+
+    @Test
+    public void rewriteAndSmartReplyPromptsAvoidContradictionAndInjectRichStyle() {
+        List<RamblerWritingStyleStore.PhraseEntry> phrases = Arrays.asList(
+                new RamblerWritingStyleStore.PhraseEntry("ধন্যবাদ ভাই", 5, 100L),
+                new RamblerWritingStyleStore.PhraseEntry("একটু পরে", 4, 90L),
+                new RamblerWritingStyleStore.PhraseEntry("ঠিক আছে", 3, 80L),
+                new RamblerWritingStyleStore.PhraseEntry("চতুর্থ বাক্যাংশ", 2, 70L));
+        RamblerWritingStyleStore.StyleSnapshot casual = new RamblerWritingStyleStore.StyleSnapshot(
+                10L, 1L, 8L, 0L, 8L, 1L, 1L, 6L, 1L, 7L, 3L, 5.2f, "casual_tumi",
+                RamblerBanglaSmartReplyEngine.TONE_SHORT, phrases);
+        String hint = RamblerBanglaRewriteEngine.describeStyleHint(casual);
+        assertTrue(hint.contains("5.2 words/sentence"));
+        assertTrue(hint.contains("ধন্যবাদ ভাই"));
+        assertTrue(hint.contains("একটু পরে"));
+        assertTrue(hint.contains("ঠিক আছে"));
+        assertFalse(hint.contains("চতুর্থ বাক্যাংশ"));
+        assertTrue(hint.contains("Bengali digits"));
+        assertTrue(hint.contains("pure Bangla"));
+
+        RamblerBanglaAiSettings.writeStyleLearningEnabled(app, true);
+        EditorInfo normal = RamblerTestFixtures.textEditor(CHAT_PKG);
+        for (int i = 0; i < 3; i++) {
+            RamblerWritingStyleStore.observeTextNow(app, normal, "তুমি কেমন আছো? ধন্যবাদ ভাই, আজকে ৫টায় কথা হবে।");
+        }
+        String formalPrompt = RamblerBanglaRewriteEngine.buildLlmSystemPrompt(app, RamblerBanglaRewriteEngine.MODE_FORMAL);
+        assertFalse("MODE_FORMAL prompt must not inject conflicting casual register hint: " + formalPrompt,
+                formalPrompt.contains("User style prefers casual"));
+        assertTrue(formalPrompt.contains("আপনি register"));
+        assertTrue(formalPrompt.contains("Example:"));
+
+        String replyPrompt = RamblerBanglaSmartReplyEngine.buildLlmSystemPrompt(app);
+        assertTrue(replyPrompt.contains("Preferred reply tone:"));
+        assertTrue(replyPrompt.contains("words/sentence"));
+        assertTrue(replyPrompt.contains("ধন্যবাদ ভাই"));
+        assertTrue(replyPrompt.contains("SHORT:") && replyPrompt.contains("POLITE:") && replyPrompt.contains("FORMAL:"));
+
+        // Switch learned style to formal and confirm MODE_CASUAL omits conflicting formal register hint.
+        RamblerWritingStyleStore.resetAll(app);
+        for (int i = 0; i < 3; i++) {
+            RamblerWritingStyleStore.observeTextNow(app, normal, "আপনি কেমন আছেন? একটু জানাবেন।");
+        }
+        String casualPrompt = RamblerBanglaRewriteEngine.buildLlmSystemPrompt(app, RamblerBanglaRewriteEngine.MODE_CASUAL);
+        assertFalse("MODE_CASUAL prompt must not inject conflicting formal register hint: " + casualPrompt,
+                casualPrompt.contains("User style prefers formal"));
+        assertTrue(casualPrompt.contains("তুমি register"));
+    }
+
+    @Test
+    public void rewriteSanitizerToleratesWhitespacePlaceholderDriftAndDraftReplyUsesIncomingContext() {
+        RamblerBanglaRewriteEngine.MaskedText masked = RamblerBanglaRewriteEngine.maskEntitiesForLlm("আমি @rahim কে 12345 পাঠাব।");
+        assertEquals(2, masked.entities.size());
+        assertTrue(masked.allPlaceholdersPreserved("আমি __ ENT_0 __ কে __ENT_1 __ পাঠাব।"));
+        String cleaned = RamblerBanglaRewriteEngine.sanitizeLlmOutput(
+                "আমি __ ENT_0 __ কে __ENT_1 __ পাঠাব।\n\nNote: extra explanation", masked, true, true, 400, true);
+        assertEquals("আমি @rahim কে 12345 পাঠাব।", cleaned);
+        assertNull(RamblerBanglaRewriteEngine.sanitizeLlmOutput("আমি @rahim কে পাঠাব।", masked, true, true, 400, true));
+
+        // Deterministic rewrite applies style ending punctuation & register on MODE_SHORTER without breaking default empty profile.
+        RamblerBanglaAiSettings.writeStyleLearningEnabled(app, true);
+        EditorInfo normal = RamblerTestFixtures.textEditor(CHAT_PKG);
+        RamblerWritingStyleStore.observeTextNow(app, normal, "আপনি কেমন আছেন.");
+        RamblerWritingStyleStore.observeTextNow(app, normal, "আপনার কাজ শেষ করুন.");
+        RamblerBanglaRewriteEngine.RewriteResult styledShort = RamblerBanglaRewriteEngine.rewrite(
+                app, "আসলে তুমি এখন একটু কাজ করো।", RamblerBanglaRewriteEngine.MODE_SHORTER);
+        assertTrue("Expected formal register applied from style profile: " + styledShort.rewritten,
+                styledShort.rewritten.contains("আপনি") && styledShort.rewritten.contains("করুন"));
+        assertTrue("Expected period ending from style profile: " + styledShort.rewritten,
+                styledShort.rewritten.endsWith("."));
+
+        // MODE_DRAFT_REPLY preview prefers incoming activeReplyContext even when target text exists.
+        RamblerBanglaAiSheet.TargetTextSnapshot target = new RamblerBanglaAiSheet.TargetTextSnapshot(
+                "পুরানো খসড়া", "পুরানো খসড়া", true, 0, 0, false, "");
+        assertEquals("আজকে কখন মিটিং হবে?", RamblerBanglaAiSheet.resolveEffectiveRewriteInput(
+                RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY, target, "আজকে কখন মিটিং হবে?"));
+        assertEquals("পুরানো খসড়া", RamblerBanglaAiSheet.resolveEffectiveRewriteInput(
+                RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY, target, ""));
+        assertEquals("পুরানো খসড়া", RamblerBanglaAiSheet.resolveEffectiveRewriteInput(
+                RamblerBanglaRewriteEngine.MODE_FORMAL, target, "আজকে কখন মিটিং হবে?"));
+
+        // Verify live sheet preview uses incoming context when MODE_DRAFT_REPLY is selected with a selection active.
+        RamblerTestFixtures.RecInputConn ic = new RamblerTestFixtures.RecInputConn(app);
+        ic.selected = "পুরানো খসড়া";
+        RamblerTestFixtures.FakeImeService ime = new RamblerTestFixtures.FakeImeService(app, new RamblerTestFixtures.FakeBundle(), ic);
+        ime.editorInfo = normal;
+        RamblerBanglaAiSettings.writeClipboardReplyContextEnabled(app, true);
+        RamblerBanglaAiSettings.writePreferredRewriteMode(app, RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY);
+        ClipboardManager cm = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
+        assertNotNull(cm);
+        cm.setPrimaryClip(ClipData.newPlainText("msg", "আজকে কখন মিটিং হবে?"));
+        try {
+            assertTrue(RamblerBanglaAiSheet.show(ime));
+            View ov = ime.decorView.findViewWithTag(RamblerBanglaAiSheet.SHEET_OVERLAY_TAG);
+            assertNotNull(ov);
+            android.widget.TextView origTv = ov.findViewWithTag(RamblerBanglaAiSheet.TAG_ORIGINAL_TEXT);
+            android.widget.TextView prevTv = ov.findViewWithTag(RamblerBanglaAiSheet.TAG_PREVIEW_TEXT);
+            assertNotNull(origTv);
+            assertNotNull(prevTv);
+            assertTrue("Expected Context label with incoming message, got: " + origTv.getText(),
+                    origTv.getText().toString().contains("Context: আজকে কখন মিটিং হবে?"));
+            String expectedDraft = RamblerBanglaRewriteEngine.rewrite(app, "আজকে কখন মিটিং হবে?", RamblerBanglaRewriteEngine.MODE_DRAFT_REPLY).rewritten;
+            assertTrue("Expected preview based on incoming context (" + expectedDraft + "), got: " + prevTv.getText(),
+                    prevTv.getText().toString().contains(expectedDraft));
+        } finally {
+            RamblerBanglaAiSheet.dismiss();
         }
     }
 }

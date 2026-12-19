@@ -60,10 +60,13 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
           <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="true" bounds="[880,1690][980,1790]" />
         </hierarchy>"""
         nodes = self.orb.parse_nodes(xml)
-        off_r = self.e2e.find_selector_radio(nodes, r"^Offline$", "com.aidev2024.ramblerbangla.dev")
+        off_r = self.e2e.find_selector_radio(nodes, r"^Offline(?:\s*\(Beta\))?$", "com.aidev2024.ramblerbangla.dev")
         ram_r = self.e2e.find_selector_radio(nodes, r"^Rambler(?:\+)?$", "com.aidev2024.ramblerbangla.dev")
         self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
         self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
+        beta_xml = xml.replace('text="Offline"', 'text="Offline (Beta)"')
+        beta_off_r = self.e2e.find_selector_radio(self.orb.parse_nodes(beta_xml), r"^Offline(?:\s*\(Beta\))?$", "com.aidev2024.ramblerbangla.dev")
+        self.assertIsNotNone(beta_off_r); self.assertTrue(beta_off_r["checked"])
         base = {"ok": True, "error": "", "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "process": ":offline_voice", "ortVersion": "1.28.2"}}
         self.e2e.validate_selftest_result("en", {**base, "formattedTranscript": "Hello, this is a test of offline voice typing."}, "en")
         self.e2e.validate_selftest_result("es", {**base, "formattedTranscript": "Hola, esta es una prueba de dictado sin conexión."}, "es")
@@ -109,6 +112,12 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         parsed = self.e2e.parse_args(["--verify-bangla-llm", "--apk-path", "/tmp/test.apk"])
         self.assertTrue(parsed.verify_bangla_llm)
         self.assertEqual(parsed.apk_path, "/tmp/test.apk")
+
+        self.assertEqual(self.e2e.LLM_PACK_QWEN3_06B_ID, "bangla-llm-qwen3-0.6b-q4km")
+        self.assertEqual(self.e2e.LLM_PACK_QWEN3_17B_ID, "bangla-llm-qwen3-1.7b-q4km")
+        self.assertEqual(self.e2e.LLM_PACK_06B_LABEL, "Qwen3 0.6B")
+        self.assertEqual(self.e2e.LLM_PACK_17B_LABEL, "Qwen3 1.7B")
+        self.assertTrue(callable(getattr(self.e2e.OfflineVoiceAiDriver, "_download_llm_pack_06b", None)))
 
         self.assertTrue(self.e2e.has_bangla_unicode("আজকে কেমন আছেন?"))
         self.assertFalse(self.e2e.has_bangla_unicode("Hello world 123"))

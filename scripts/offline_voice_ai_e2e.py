@@ -28,10 +28,10 @@ EXTRA_SELFTEST_LLM_MODE = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_MODE"
 EXTRA_SELFTEST_LLM_TEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_TEXT"
 EXTRA_SELFTEST_LLM_CONTEXT = "dev.abotmaker.ramblerenhancements.SELFTEST_LLM_CONTEXT"
 EXTRA_SELFTEST_CHECK_CONTEXT_SERVICES = "dev.abotmaker.ramblerenhancements.SELFTEST_CHECK_CONTEXT_SERVICES"
-LLM_PACK_QWEN25_05B_ID = "bangla-llm-qwen25-0.5b-q4km"
-LLM_PACK_QWEN25_15B_ID = "bangla-llm-qwen25-1.5b-q4km"
-LLM_PACK_05B_LABEL = "Qwen2.5 0.5B"
-LLM_PACK_15B_LABEL = "Qwen2.5 1.5B"
+LLM_PACK_QWEN3_06B_ID = "bangla-llm-qwen3-0.6b-q4km"
+LLM_PACK_QWEN3_17B_ID = "bangla-llm-qwen3-1.7b-q4km"
+LLM_PACK_06B_LABEL = "Qwen3 0.6B"
+LLM_PACK_17B_LABEL = "Qwen3 1.7B"
 NLS_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService"
 A11Y_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService"
 HEX_LLM_ASSET_NAME = "libhexllm.so.gz"
@@ -302,7 +302,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
     ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav, bn_test.wav, and es_test.wav")
     ap.add_argument("--verify-all-engines", action="store_true", help="Download and run real-audio selftest across all offline ASR/NMT engines")
-    ap.add_argument("--verify-bangla-llm", action="store_true", help="Verify optional Bangla LLM (llama.cpp + Qwen2.5 0.5B GGUF) and NLS/A11y context services")
+    ap.add_argument("--verify-bangla-llm", action="store_true", help="Verify optional Bangla LLM (llama.cpp + Qwen3 0.6B GGUF) and NLS/A11y context services")
     ap.add_argument("--apk-path", default="", help="Optional local APK path for static asset checks (e.g. libhexllm.so.gz)")
     ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
     ap.add_argument("--coexist-main-tag", default="", help="Optional release tag of the main coexistence APK (v42.0.0+ has Offline unlocked; <v42 stays Coming soon)")
@@ -930,14 +930,14 @@ class OfflineVoiceAiDriver:
         argv = [
             "am", "start", "-W", "-n",
             f"{self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity",
-            "--es", EXTRA_SELFTEST_LLM_PACK, LLM_PACK_QWEN25_05B_ID,
+            "--es", EXTRA_SELFTEST_LLM_PACK, LLM_PACK_QWEN3_06B_ID,
             "--es", EXTRA_SELFTEST_LLM_MODE, mode,
         ]
         if text:
             argv.extend(["--es", EXTRA_SELFTEST_LLM_TEXT, text])
         if context:
             argv.extend(["--es", EXTRA_SELFTEST_LLM_CONTEXT, context])
-        self.log(f"Launching Bangla LLM selftest (mode={mode}, pack={LLM_PACK_QWEN25_05B_ID})...")
+        self.log(f"Launching Bangla LLM selftest (mode={mode}, pack={LLM_PACK_QWEN3_06B_ID})...")
         self._adb_shell_argv(argv, timeout=60)
         parsed = self._poll_json_file(out_path, timeout_s, f"llm_{mode}")
         self.results["checks"].setdefault("bangla_llm_selftests", {})[mode] = parsed
@@ -964,27 +964,27 @@ class OfflineVoiceAiDriver:
         if row and "collapsed" in (row.get("desc") or "").lower():
             self.tap_node(row, wait=0.9)
 
-    def _download_llm_pack_05b(self, timeout_s: float = 420.0) -> None:
+    def _download_llm_pack_06b(self, timeout_s: float = 420.0) -> None:
         self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-dl-open", wait=1.6)
         self._expand_bangla_ai_section_if_collapsed("On-Device Small Bangla LLM", "llm-dl")
-        row, nodes = self.scroll_find(re.escape(LLM_PACK_05B_LABEL), "bangla-ai-find-qwen-05b", max_scrolls=10, pkg=self.pkg)
+        row, nodes = self.scroll_find(re.escape(LLM_PACK_06B_LABEL), "bangla-ai-find-qwen-06b", max_scrolls=10, pkg=self.pkg)
         if not row:
-            self.fail(f"Download card for '{LLM_PACK_05B_LABEL}' missing in On-Device Bangla AI")
+            self.fail(f"Download card for '{LLM_PACK_06B_LABEL}' missing in On-Device Bangla AI")
         if re.search(r"installed|active|manage|delete", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
-            self.log(f"LLM pack already installed: {LLM_PACK_05B_LABEL}")
+            self.log(f"LLM pack already installed: {LLM_PACK_06B_LABEL}")
             return
-        self.log(f"Downloading optional LLM pack: {LLM_PACK_05B_LABEL} ({LLM_PACK_QWEN25_05B_ID})...")
+        self.log(f"Downloading optional LLM pack: {LLM_PACK_06B_LABEL} ({LLM_PACK_QWEN3_06B_ID})...")
         self.tap_node(row, wait=2.0)
         deadline = time.time() + timeout_s
         while time.time() < deadline:
             cur = self.snap("bangla-ai-llm-dl-poll")[1]
-            if common.find_node(cur, re.escape(LLM_PACK_05B_LABEL) + r".*(?:installed|active|manage|delete)", ("text", "desc"), pkg=self.pkg):
+            if common.find_node(cur, re.escape(LLM_PACK_06B_LABEL) + r".*(?:installed|active|manage|delete)", ("text", "desc"), pkg=self.pkg):
                 self.snap("bangla-ai-llm-installed")
                 return
             if (err := common.find_node(cur, r"Download failed", ("text", "desc"), pkg=self.pkg)):
                 self.fail(f"LLM download failed: {err.get('text') or err.get('desc')}")
             time.sleep(5.0)
-        self.fail(f"LLM pack '{LLM_PACK_05B_LABEL}' did not finish downloading within {int(timeout_s)}s")
+        self.fail(f"LLM pack '{LLM_PACK_06B_LABEL}' did not finish downloading within {int(timeout_s)}s")
 
     def _set_bangla_ai_toggle(self, row_regex: str, label: str, target_state: bool, section_a11y: str = "Automatic Incoming Context") -> None:
         self.open_hub_section(r"^On-Device Bangla AI$", f"bangla-ai-open-{label}", wait=1.4)
@@ -1016,15 +1016,15 @@ class OfflineVoiceAiDriver:
             cur = top_nodes if idx == 0 else self.snap(f"bangla-ai-llm-scroll-{idx}")[1]
             checked_switches.extend(n for n in cur if n["pkg"] == self.pkg and n["cls"].endswith("Switch") and n.get("checked"))
             texts.extend(t for n in cur if n["pkg"] == self.pkg and (t := (n["text"] or n["desc"] or "").strip()))
-            if idx >= 4 and LLM_PACK_15B_LABEL in "\n".join(texts) and re.search(r"restricted\s+settings", "\n".join(texts), re.I):
+            if idx >= 4 and LLM_PACK_17B_LABEL in "\n".join(texts) and re.search(r"restricted\s+settings", "\n".join(texts), re.I):
                 break
             self.swipe(self.screen_w // 2, int(self.screen_h * 0.78), self.screen_w // 2, int(self.screen_h * 0.30))
         if checked_switches:
             self.fail(f"Expected all Bangla AI/LLM toggles OFF by default, found {len(checked_switches)} checked")
         joined = "\n".join(texts)
         for req, msg in (
-            (LLM_PACK_05B_LABEL, f"Missing download card for {LLM_PACK_05B_LABEL}"),
-            (LLM_PACK_15B_LABEL, f"Missing download card for {LLM_PACK_15B_LABEL}"),
+            (LLM_PACK_06B_LABEL, f"Missing download card for {LLM_PACK_06B_LABEL}"),
+            (LLM_PACK_17B_LABEL, f"Missing download card for {LLM_PACK_17B_LABEL}"),
         ):
             if req not in joined:
                 self.fail(msg)
@@ -1034,7 +1034,7 @@ class OfflineVoiceAiDriver:
             self.fail("Missing banking/sensitive-app warning in On-Device Bangla AI")
         self.results["checks"]["bangla_llm_ui_verified"] = True
 
-        self._download_llm_pack_05b()
+        self._download_llm_pack_06b()
         for mode, text, context in LLM_SELFTEST_SPECS:
             self._run_llm_selftest(mode, text, context)
         self.results["checks"]["bangla_llm_selftests_passed"] = True
@@ -1094,7 +1094,7 @@ class OfflineVoiceAiDriver:
         self.tap_node(vt_row or self.fail(f"'Voice typing' row missing in {MAIN_PKG}"), wait=1.4)
         vt_nodes = self.snap("coexist-main-vt-selector")[1]
         if main_offline_unlocked:
-            if not common.find_node(vt_nodes, r"^Offline$", ("text", "desc"), pkg=MAIN_PKG):
+            if not common.find_node(vt_nodes, r"^Offline(?:\s*\(Beta\))?$", ("text", "desc"), pkg=MAIN_PKG):
                 self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Voice typing selector missing unlocked 'Offline' option")
             if common.find_node(vt_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
                 self.fail(f"Main app {MAIN_PKG} ({self.coexist_main_tag or 'v42+'}) Voice typing selector unexpectedly showed 'Coming soon'")
@@ -1258,7 +1258,7 @@ class OfflineVoiceAiDriver:
             common.ensure_adb_root(adb_fn=self.adb)
             self.adb("logcat -c")
             self.enable_ime_and_grant_mic()
-            self.select_voice_mode(r"^Offline$", "offline")
+            self.select_voice_mode(r"^Offline(?:\s*\(Beta\))?$", "offline")
             off_png, _, off_mic = self.inflate_normal_keyboard("ime-offline-mic-icon")
             self.results["checks"]["offline_mic_bounds"] = list(off_mic["b"])
             self.verify_offline_studio_and_download_primary()

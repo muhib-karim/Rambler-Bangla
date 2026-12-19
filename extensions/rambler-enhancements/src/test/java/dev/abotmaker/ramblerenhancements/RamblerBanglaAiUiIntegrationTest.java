@@ -208,6 +208,123 @@ public final class RamblerBanglaAiUiIntegrationTest {
         ime.editorInfo = pwd; RamblerAtMentionStripRuntime.onInputViewStarted(ime, pwd);
         assertFalse(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
         assertNull(RamblerAtMentionStripRuntime.resolveBanglaAiStripCandidates(ime, "", 3, false, true));
+
+        // Non-chat editors suppress generic empty-context Smart Reply chips while normal chat editors still show them.
+        EditorInfo[] nonChat = {
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH),
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_GO),
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, 0),
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0),
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, 0),
+                RamblerTestFixtures.editor(null, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_FILTER, 0)
+        };
+        for (EditorInfo ei : nonChat) {
+            ime.editorInfo = ei; RamblerAtMentionStripRuntime.onInputViewStarted(ime, ei);
+            assertNull("Expected empty-context Smart Replies suppressed for inputType=" + ei.inputType + " imeOptions=" + ei.imeOptions,
+                    RamblerAtMentionStripRuntime.resolveBanglaAiStripCandidates(ime, "", 3, false, false));
+        }
+        ime.editorInfo = editor; RamblerAtMentionStripRuntime.onInputViewStarted(ime, editor);
+        assertNotNull(RamblerAtMentionStripRuntime.resolveBanglaAiStripCandidates(ime, "", 3, false, false));
+    }
+
+    @Test public void translationAndAiUndoChipsDismissOnTypingSelectionAndSupportTrailingSpaceRevert() {
+        FakeBundle bundle = new FakeBundle(); FakeDelegate del = new FakeDelegate(bundle);
+        bundle.onEffectiveTrue = () -> RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5);
+        RecInputConn ic = new RecInputConn(app); ic.strictDelete = true;
+        FakeImeService ime = new FakeImeService(app, bundle, ic);
+        EditorInfo editor = RamblerTestFixtures.textEditor(null); ime.editorInfo = editor;
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(app);
+        if (prefs != null) prefs.edit().putBoolean(RamblerSwiftKeyShortcutsStore.PREF_KEY_SWIFTKEY_ENABLED, false).commit();
+        RamblerAtMentionStore.setEnabled(app, false);
+        RamblerVoiceTranslateSettings.writeEnabled(app, true);
+        RamblerVoiceTranslateSettings.writeShowButtonUnderStrip(app, true);
+        RamblerAtMentionStripRuntime.onInputViewStarted(ime, editor);
+
+        // 1. Compact preview when ⇄ BN badge is visible, plus trailing-space revert after offline voice commit.
+        String orig = "So whatever I'm saying.", trans = "তাই আমি যা বলছি।";
+        ic.setText(trans + " ");
+        RamblerVoiceTranslateRuntime.PendingTranslationUndo undo = new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 1000L);
+        RamblerVoiceTranslateRuntime.clearPendingUndo();
+        try {
+            java.lang.reflect.Field f = RamblerVoiceTranslateRuntime.class.getDeclaredField("pendingUndo");
+            f.setAccessible(true); f.set(null, undo);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, undo); RamblerTestFixtures.idle();
+        assertTrue(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+        assertEquals(1, bundle.k.s.lastShown.size());
+        FakeCandidate undoCand = (FakeCandidate) bundle.k.s.lastShown.get(0);
+        assertTrue("Expected compact Undo label <= 24 chars, got: " + undoCand.a, undoCand.a.toString().length() <= 24);
+        assertTrue(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(RamblerAtMentionStripRuntime.KEYCODE_SELECT_TEXT_CANDIDATE, undoCand))));
+        RamblerTestFixtures.idle();
+        assertEquals(orig + " ", ic.getText());
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertNull(RamblerVoiceTranslateRuntime.peekPendingUndo());
+
+        // 2. Typing 'H' (with SwiftKey OFF) clears Undo chip and does not block Gboard typing candidates.
+        ic.setText(trans + " ");
+        undo = new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 2000L);
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, undo); RamblerTestFixtures.idle();
+        assertTrue(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+        assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(KeyEvent.KEYCODE_H, "h"))));
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertNull(RamblerVoiceTranslateRuntime.peekPendingUndo());
+        assertFalse(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+
+        // 3. SPACE / DEL clear Undo chip and dispatch deferred K(false) when Gboard has no native candidates.
+        for (int kc : new int[] {KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL}) {
+            ic.setText(trans + " ");
+            RamblerAtMentionStripRuntime.onTranslationCommitted(ime, new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 3000L + kc));
+            RamblerTestFixtures.idle();
+            assertTrue(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+            int prevK = bundle.kCalls;
+            assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(kc, null))));
+            RamblerTestFixtures.idle();
+            assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+            assertTrue("Expected deferred strip clear for keyCode=" + kc, bundle.kCalls > prevK && !bundle.lastKHasCandidates);
+        }
+
+        // 4. Genuine Gboard K(true) clears Undo chip immediately so native typing candidates show unblocked.
+        ic.setText(trans + " ");
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 4000L));
+        RamblerTestFixtures.idle();
+        bundle.K(true);
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertFalse(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+
+        // 5. Editor text mutation + cursor movement clears Undo chip.
+        ic.setText(trans + " ");
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 5000L));
+        RamblerTestFixtures.idle();
+        ic.setText(trans + " Hell");
+        RamblerAtMentionStripRuntime.onSelectionUpdated(ime, null, ic.getText().length(), ic.getText().length());
+        RamblerTestFixtures.idle();
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+
+        // 6. Non-collapsed selection clears both translation and AI rewrite Undo chips.
+        ic.setText(trans + " ");
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 6000L));
+        RamblerAtMentionStripRuntime.onAiRewriteCommitted(ime, "orig", trans);
+        RamblerTestFixtures.idle();
+        RamblerAtMentionStripRuntime.onSelectionUpdated(ime, null, 0, 5);
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertNull(RamblerAtMentionStripRuntime.peekAiRewriteUndoForTesting());
+
+        // 7. Shift alone preserves Undo chip; typing 'H' right after clears it.
+        ic.setText(trans + " ");
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 7000L));
+        RamblerTestFixtures.idle();
+        assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(KeyEvent.KEYCODE_SHIFT_LEFT, null))));
+        assertNotNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(KeyEvent.KEYCODE_H, "H"))));
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+
+        // 8. Typing 'H' also clears AI rewrite Undo chip.
+        ic.setText("rew");
+        RamblerAtMentionStripRuntime.onAiRewriteCommitted(ime, "orig", "rew");
+        RamblerTestFixtures.idle();
+        assertNotNull(RamblerAtMentionStripRuntime.peekAiRewriteUndoForTesting());
+        assertFalse(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(KeyEvent.KEYCODE_H, "h"))));
+        assertNull(RamblerAtMentionStripRuntime.peekAiRewriteUndoForTesting());
     }
 
     @Test public void toolbarAccessPointPreservesFourAndFiveArgOverloadsAndSupportsBanglaAi() {

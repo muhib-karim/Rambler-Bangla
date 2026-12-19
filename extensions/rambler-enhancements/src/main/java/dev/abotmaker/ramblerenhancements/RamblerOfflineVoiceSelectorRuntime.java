@@ -340,7 +340,7 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         try {
             HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(ctx);
             String tStatus = RamblerVoiceTranslateSettings.snapshot(ctx).enabled ? (" \u00B7 " + RamblerVoiceTranslateSettings.formatCompactBadge(ctx)) : "";
-            invokeAny(pref, CharSequence.class, "On-device Hex \u00D7 Humming \u00D7 Shobdo \u00B7 " + HexOfflineSettings.displayStyleName(hex.style) + tStatus,
+            invokeAny(pref, CharSequence.class, "Beta (may have errors) \u00B7 On-device Hex \u00D7 Humming \u00D7 Shobdo \u00B7 " + HexOfflineSettings.displayStyleName(hex.style) + tStatus,
                     RamblerDynamicConfig.PREF_SET_SUMMARY_METHOD, "setSummary");
         } catch (Throwable ignored) {}
     }
@@ -567,10 +567,23 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         if (view == null || view.getVisibility() != View.VISIBLE || !(view instanceof ViewGroup vg)) return null;
         for (int i = 0; i < vg.getChildCount(); i++) { View hit = findDisabledOfflineRow(vg.getChildAt(i)); if (hit != null) return hit; }
         View title = vg.findViewById(android.R.id.title);
-        boolean hasOff = (title instanceof TextView tv && tv.getVisibility() == View.VISIBLE && !TextUtils.isEmpty(tv.getText())
-                && "offline".equalsIgnoreCase(tv.getText().toString().trim())) || hasVisibleText(vg, "Offline", true);
+        boolean hasOff = (title instanceof TextView tv && tv.getVisibility() == View.VISIBLE && isOfflineLabel(tv.getText()))
+                || hasVisibleOfflineLabel(vg);
         if (!hasOff || hasVisibleText(vg, "Rambler+", true) || hasVisibleText(vg, "Standard", true)) return null;
         return (!vg.isEnabled() || hasDisabledDescendant(vg) || hasVisibleText(vg, "Coming soon", false)) ? vg : null;
+    }
+
+    private static boolean isOfflineLabel(CharSequence text) {
+        if (TextUtils.isEmpty(text)) return false;
+        String low = text.toString().trim().toLowerCase(Locale.ROOT);
+        return "offline".equals(low) || low.startsWith("offline (");
+    }
+
+    private static boolean hasVisibleOfflineLabel(View view) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return false;
+        if (view instanceof TextView tv && isOfflineLabel(tv.getText())) return true;
+        if (view instanceof ViewGroup vg) for (int i = 0; i < vg.getChildCount(); i++) if (hasVisibleOfflineLabel(vg.getChildAt(i))) return true;
+        return false;
     }
 
     private static boolean hasVisibleText(View view, String needle, boolean exactIgnoreCase) {

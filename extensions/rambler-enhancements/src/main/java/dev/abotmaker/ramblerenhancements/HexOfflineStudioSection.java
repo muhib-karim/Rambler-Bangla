@@ -182,6 +182,10 @@ final class HexOfflineStudioSection {
             devRow.addView(RamblerUiFactory.text(act, "DEV BUILD", 12f, pal.accent, true));
             card.addView(devRow, RamblerUiFactory.matchWrap(act, 0, 10));
         }
+        LinearLayout betaRow = RamblerUiFactory.rowCenter(act);
+        addReadinessText(act, betaRow, pal, "Offline Mode (Beta)", "Beta stage \u2014 may be error-prone; actively improved across updates.");
+        betaRow.addView(RamblerUiFactory.text(act, "BETA", 12f, pal.accent, true));
+        card.addView(betaRow, RamblerUiFactory.matchWrap(act, 0, 10));
         boolean micOk = RamblerEnhancementsActivity.hasRecordAudioPermission(act);
         LinearLayout micRow = RamblerUiFactory.rowCenter(act); micRow.setMinimumHeight(RamblerUiFactory.dp(act, 48));
         addReadinessText(act, micRow, pal, "Microphone permission", micOk ? "Granted for offline voice capture." : "Required before starting offline dictation.");
