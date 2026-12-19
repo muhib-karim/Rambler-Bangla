@@ -306,14 +306,14 @@ jobs:
             grep -F -q "Success" offline-voice-ai-artifacts/install.txt
             adb shell cmd package compile -m verify -f "$PACKAGE_NAME" | tee offline-voice-ai-artifacts/art-verify.txt
             grep -F -q "Success" offline-voice-ai-artifacts/art-verify.txt
-            args=(--out-dir offline-voice-ai-artifacts --package "$PACKAGE_NAME" --audio-dir e2e-audio)
-            if [[ "$VERIFY_ALL_ENGINES" == "true" ]]; then
-              args+=(--verify-all-engines)
+            set -- --out-dir offline-voice-ai-artifacts --package "$PACKAGE_NAME" --audio-dir e2e-audio
+            if [ "$VERIFY_ALL_ENGINES" = "true" ]; then
+              set -- "$@" --verify-all-engines
             fi
-            if [[ -n "$MAIN_RELEASE_TAG" && -f "$MAIN_APK_PATH" ]]; then
-              args+=(--coexist-main-apk "$MAIN_APK_PATH")
+            if [ -n "$MAIN_RELEASE_TAG" ] && [ -f "$MAIN_APK_PATH" ]; then
+              set -- "$@" --coexist-main-apk "$MAIN_APK_PATH"
             fi
-            python3 scripts/offline_voice_ai_e2e.py "${args[@]}"
+            python3 scripts/offline_voice_ai_e2e.py "$@"
 
       - name: Host diagnostics on failure
         if: failure()
