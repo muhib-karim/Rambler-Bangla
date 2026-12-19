@@ -282,8 +282,12 @@ public final class RamblerOfflineDevUnlockTest {
             String text = RamblerTestFixtures.collectVisibleText(ctrl.get().findViewById(android.R.id.content));
             assertTrue(text.contains("Dev Preview \u00B7 Offline Unlocked"));
             assertTrue(text.contains("Dictation language"));
-            assertTrue(text.contains("Run Offline Self-Check"));
-            assertFalse(text.contains("Lock Offline Voice preview"));
+            assertFalse(text.contains("Run Offline Self-Check"));
+            ctrl.get().findViewById(android.R.id.content).findViewWithTag(HexOfflineStudioSection.TAG_ADVANCED_TOGGLE_ROW).performClick();
+            ShadowLooper.idleMainLooper();
+            String advText = RamblerTestFixtures.collectVisibleText(ctrl.get().findViewById(android.R.id.content));
+            assertTrue(advText.contains("Run Offline Self-Check"));
+            assertFalse(advText.contains("Lock Offline Voice preview"));
         } finally { ctrl.pause().stop().destroy(); }
     }
 }

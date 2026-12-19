@@ -261,13 +261,16 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         }));
         LinearLayout overlayRow = host.getOverlayRowForTesting();
         View defaultWrapper = h.decorView.findViewWithTag(RamblerOfflineHeaderBarHost.OVERLAY_TAG);
+        TextView stopBtn = host.getStopButtonForTesting(), statusView = host.getStatusViewForTesting();
         assertTrue(host.isAttached());
-        assertNotNull(defaultWrapper); assertEquals(View.GONE, defaultWrapper.getVisibility());
-        assertEquals(View.GONE, overlayRow.getVisibility());
+        // No header holder in harness -> fallbackMode keeps compact voice-only controls visible.
+        assertNotNull(defaultWrapper); assertEquals(View.VISIBLE, defaultWrapper.getVisibility());
+        assertEquals(View.VISIBLE, overlayRow.getVisibility());
+        assertEquals(View.GONE, statusView.getVisibility()); assertEquals(View.VISIBLE, host.getSpacerViewForTesting().getVisibility());
+        assertEquals(View.VISIBLE, stopBtn.getVisibility());
 
         HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, false); host.refreshFromSettings();
         assertEquals(View.VISIBLE, defaultWrapper.getVisibility()); assertEquals(View.VISIBLE, overlayRow.getVisibility());
-        TextView stopBtn = host.getStopButtonForTesting(), statusView = host.getStatusViewForTesting();
         assertNotNull(stopBtn); assertEquals(View.VISIBLE, stopBtn.getVisibility()); assertEquals("Finish offline dictation", stopBtn.getContentDescription().toString());
         assertTrue(stopBtn.getMinimumWidth() >= Math.round(48 * app.getResources().getDisplayMetrics().density));
         assertTrue(stopBtn.getMinimumHeight() >= Math.round(48 * app.getResources().getDisplayMetrics().density));
@@ -275,7 +278,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         stopBtn.performClick(); assertEquals(1, stopClicks.get());
 
         HexOfflineSettings.writeBoolean(app, HexOfflineSettings.PREF_KEY_VOICE_ONLY_BAR, true); host.refreshFromSettings();
-        assertEquals(View.GONE, defaultWrapper.getVisibility()); assertEquals(View.GONE, overlayRow.getVisibility());
+        assertEquals(View.GONE, statusView.getVisibility()); assertEquals(View.VISIBLE, host.getSpacerViewForTesting().getVisibility());
         assertTrue(host.showBanner(h.service, "Mic muted", "Retry", () -> {}, null));
         assertEquals(View.VISIBLE, defaultWrapper.getVisibility()); assertEquals(View.VISIBLE, overlayRow.getVisibility());
         assertEquals(View.GONE, stopBtn.getVisibility()); assertEquals(View.VISIBLE, statusView.getVisibility());
