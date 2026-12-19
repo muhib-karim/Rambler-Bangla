@@ -144,8 +144,8 @@ public final class RamblerOfflineHeaderBarHost {
         } catch (Throwable ignored) { detach(); return false; }
     }
 
-    private View[] hideEdgeMiddleSlots(Context ctx, ViewGroup holder, View waveHost, boolean reqHolder) {
-        Resources res = ctx.getResources(); String pkg = ctx.getPackageName();
+    private View[] hideEdgeMiddleSlots(Context ctx, ViewGroup decor, ViewGroup holder, View waveHost, boolean reqHolder) {
+        Resources res = decor != null ? decor.getResources() : (holder != null ? holder.getResources() : ctx.getResources()); String pkg = ctx.getPackageName();
         int lId = res.getIdentifier("key_pos_header_access_points_menu", "id", pkg), rId = res.getIdentifier("key_pos_header_power_key", "id", pkg);
         View leftSlot = holder != null && lId != 0 ? holder.findViewById(lId) : null, rightSlot = holder != null && rId != 0 ? holder.findViewById(rId) : null;
         if (waveHost instanceof ViewGroup hg && (!reqHolder || hg != holder || ((leftSlot != null || rightSlot != null) && isDirectSlotParent(hg, lId, rId)))) {
@@ -160,7 +160,7 @@ public final class RamblerOfflineHeaderBarHost {
     }
 
     private void mountAnchoredOnDecor(Context ctx, ViewGroup decor, ViewGroup holder, View waveHost, boolean withWave) {
-        View[] slots = hideEdgeMiddleSlots(ctx, holder, waveHost, true);
+        View[] slots = hideEdgeMiddleSlots(ctx, decor, holder, waveHost, true);
         leftSlotRef = new WeakReference<>(slots[0]); rightSlotRef = new WeakReference<>(slots[1]);
         View tgt = waveHost != null ? waveHost : holder; if (withWave && tgt != null) attachWaveformDrawable(tgt);
         removeExistingOverlayFrom(decor); removeExistingOverlayFrom(holder);
@@ -183,7 +183,7 @@ public final class RamblerOfflineHeaderBarHost {
     }
 
     private void mountFallbackOnDecor(Context ctx, ViewGroup decor, View waveHost, boolean withWave) {
-        hideEdgeMiddleSlots(ctx, null, waveHost, false); removeExistingOverlayFrom(decor);
+        hideEdgeMiddleSlots(ctx, decor, null, waveHost, false); removeExistingOverlayFrom(decor);
         RectF safe = RamblerVoiceOrbRuntime.computeSafeBounds(ctx, decor);
         int dw = decor.getWidth() > 0 ? decor.getWidth() : (decor.getMeasuredWidth() > 0 ? decor.getMeasuredWidth() : ctx.getResources().getDisplayMetrics().widthPixels);
         int dh = decor.getHeight() > 0 ? decor.getHeight() : (decor.getMeasuredHeight() > 0 ? decor.getMeasuredHeight() : ctx.getResources().getDisplayMetrics().heightPixels);
