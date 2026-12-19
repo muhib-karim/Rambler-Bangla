@@ -18,7 +18,6 @@ import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import androidx.test.core.app.ApplicationProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,15 +27,16 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34)
+@Config(sdk = 33, manifest = Config.NONE)
 public final class RamblerMicWheelRuntimeTest {
     private Application app;
 
     @Before public void setUp() {
-        app = ApplicationProvider.getApplicationContext();
+        app = RuntimeEnvironment.getApplication();
         RamblerTestFixtures.resetAllRuntimes(app);
         RamblerEnhancementsSettings.setOfflineVoiceEnabledForTesting(true);
     }

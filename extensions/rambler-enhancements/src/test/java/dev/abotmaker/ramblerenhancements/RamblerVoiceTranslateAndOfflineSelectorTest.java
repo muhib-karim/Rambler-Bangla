@@ -417,12 +417,12 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
             RamblerVoiceTranslateEngine.setGoogleTranslateTransportForTesting(null);
         }
 
-        String exported = RamblerBackupManager.exportJson(ctx, true);
+        String exported = RamblerBackupManager.exportJson(ctx);
         assertTrue(exported.contains("\"bidirectional\":true") || exported.contains("\"bidirectional\": true"));
         RamblerVoiceTranslateSettings.writeBidirectional(ctx, false);
         assertFalse(RamblerVoiceTranslateSettings.snapshot(ctx).bidirectional);
         RamblerBackupManager.ImportResult imp = RamblerBackupManager.importJson(ctx, exported);
-        assertTrue(imp.ok);
+        assertTrue(imp.success);
         assertTrue(RamblerVoiceTranslateSettings.snapshot(ctx).bidirectional);
     }
 }
