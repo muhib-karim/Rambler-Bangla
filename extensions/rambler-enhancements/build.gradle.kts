@@ -388,8 +388,9 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
 
         val llamaSrcDir = layout.buildDirectory.dir("caches/llama-cpp-$llamaTag").get().asFile
         val llamaStampFile = File(llamaSrcDir, ".rambler-llama-extracted")
+        val llamaStampExpected = "$llamaTarballSha256|no-gradle-files"
         val hexllmBuildDir = layout.buildDirectory.dir("caches/hexllm-arm64-v8a").get().asFile
-        if (!llamaSrcDir.isDirectory || !llamaStampFile.isFile || llamaStampFile.readText() != llamaTarballSha256) {
+        if (!llamaSrcDir.isDirectory || !llamaStampFile.isFile || llamaStampFile.readText() != llamaStampExpected) {
             llamaSrcDir.deleteRecursively()
             llamaSrcDir.mkdirs()
             hexllmBuildDir.deleteRecursively()
@@ -398,8 +399,18 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
                 listOf(tarExe.absolutePath, "-xzf", llamaTarball.absolutePath, "--strip-components=1", "-C", llamaSrcDir.absolutePath),
                 label = "Extract llama.cpp tarball",
             )
-            llamaStampFile.writeText(llamaTarballSha256, StandardCharsets.UTF_8)
+            File(llamaSrcDir, "examples").deleteRecursively()
+            File(llamaSrcDir, "tools").deleteRecursively()
+            llamaSrcDir.walkTopDown()
+                .filter { it.isFile && it.name in setOf("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts") }
+                .forEach { it.delete() }
+            llamaStampFile.writeText(llamaStampExpected, StandardCharsets.UTF_8)
         }
+        File(llamaSrcDir, "examples").deleteRecursively()
+        File(llamaSrcDir, "tools").deleteRecursively()
+        llamaSrcDir.walkTopDown()
+            .filter { it.isFile && it.name in setOf("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts") }
+            .forEach { it.delete() }
 
         hexllmBuildDir.mkdirs()
         val hexllmConfigCmd = mutableListOf(

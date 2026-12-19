@@ -124,6 +124,13 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
             "ping": {"hexLlmAvailable": True, "process": ":offline_voice"},
         }
         self.assertIn("আপনি", self.e2e.validate_llm_selftest_result("formal", ok_llm))
+        top_level_llm = {
+            "ok": True,
+            "usedLlm": True,
+            "hexLlmAvailable": True,
+            "output": "আপনি কেমন আছেন? আগামীকাল অনুগ্রহ করে আসবেন।",
+        }
+        self.assertIn("আপনি", self.e2e.validate_llm_selftest_result("formal_top", top_level_llm))
         with self.assertRaises(AssertionError):
             self.e2e.validate_llm_selftest_result("no_llm", {**ok_llm, "usedLlm": False})
         with self.assertRaises(AssertionError):
@@ -131,6 +138,17 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.e2e.validate_llm_selftest_result("no_hex", {**ok_llm, "ping": {"hexLlmAvailable": False}})
 
+        self.e2e.validate_context_services_result(
+            {"ok": True, "notifContext": "আজকে কখন মিটিং হবে?", "notifGranted": True, "a11yGranted": True},
+            expect_a11y_granted=True,
+            expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            reject_otp_token="482910",
+        )
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_context_services_result(
+                {"ok": True, "notifContext": "আজকে কখন মিটিং হবে?", "notifGranted": False},
+                expect_bn_snippet="আজকে কখন মিটিং হবে?",
+            )
         self.e2e.validate_context_services_result(
             {"ok": True, "recentNotification": "আজকে কখন মিটিং হবে?", "a11yGranted": True},
             expect_a11y_granted=True,

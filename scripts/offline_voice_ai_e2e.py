@@ -221,8 +221,12 @@ def validate_llm_selftest_result(label: str, data: dict) -> str:
     if not isinstance(data, dict):
         raise ValueError(f"[{label}] LLM selftest payload is not a JSON object: {type(data).__name__}")
     ping = data.get("ping") if isinstance(data.get("ping"), dict) else {}
-    if ping.get("hexLlmAvailable") is not True:
-        raise AssertionError(f"[{label}] ping.hexLlmAvailable must be true, got {ping!r}")
+    hex_ok = (data.get("hexLlmAvailable") is True) or (ping.get("hexLlmAvailable") is True)
+    if not hex_ok:
+        raise AssertionError(
+            f"[{label}] hexLlmAvailable must be true (top-level or ping), got "
+            f"hexLlmAvailable={data.get('hexLlmAvailable')!r} ping={ping!r}"
+        )
     if ping.get("process") not in (None, "", ":offline_voice"):
         raise AssertionError(f"[{label}] expected ':offline_voice' process, got {ping.get('process')!r}")
     if data.get("ok") is not True or data.get("error"):
@@ -249,9 +253,15 @@ def validate_context_services_result(
     if data.get("ok") is False or data.get("error"):
         raise AssertionError(f"context services check failed: ok={data.get('ok')!r} error={data.get('error')!r}")
     captured = str(
-        data.get("recentNotification") or data.get("notificationContext") or data.get("capturedNotification") or ""
+        data.get("notifContext")
+        or data.get("recentNotification")
+        or data.get("notificationContext")
+        or data.get("capturedNotification")
+        or ""
     ).strip()
     if expect_bn_snippet:
+        if data.get("notifGranted") is False:
+            raise AssertionError(f"Expected notifGranted=true when checking Bangla notification, got {data!r}")
         if not has_bangla_unicode(captured, min_chars=2) or expect_bn_snippet not in captured:
             raise AssertionError(f"Expected Bangla notification {expect_bn_snippet!r} to be captured, got {captured!r}")
     if reject_otp_token and (reject_otp_token in captured or is_otp_or_sensitive_text(captured)):
@@ -890,18 +900,18 @@ class OfflineVoiceAiDriver:
         self.adb(cmd, timeout=45)
         return self._poll_json_file(out_path, timeout_s, label)
 
-    def _expand_bangla_ai_section_if_collapsed(self, header_regex: str, label: str) -> None:
-        row, _ = self.scroll_find(header_regex, f"expand-{label}", max_scrolls=10, pkg=self.pkg)
-        if row and re.search(r"Tap to configure|Optional Qwen2\.5|Show\b", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
+    def _expand_bangla_ai_section_if_collapsed(self, a11y_prefix: str, label: str) -> None:
+        row, _ = self.scroll_find(rf"^{re.escape(a11y_prefix)},\s*(?:collapsed|expanded)$", f"expand-{label}", max_scrolls=10, pkg=self.pkg)
+        if row and "collapsed" in (row.get("desc") or "").lower():
             self.tap_node(row, wait=0.9)
 
     def _download_llm_pack_05b(self, timeout_s: float = 420.0) -> None:
         self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-dl-open", wait=1.6)
-        self._expand_bangla_ai_section_if_collapsed(r"^Configure optional Bangla LLM$", "llm-dl")
+        self._expand_bangla_ai_section_if_collapsed("On-Device Small Bangla LLM", "llm-dl")
         row, nodes = self.scroll_find(re.escape(LLM_PACK_05B_LABEL), "bangla-ai-find-qwen-05b", max_scrolls=10, pkg=self.pkg)
         if not row:
             self.fail(f"Download card for '{LLM_PACK_05B_LABEL}' missing in On-Device Bangla AI")
-        if re.search(r"installed|manage|delete", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
+        if re.search(r"installed|active|manage|delete", f"{row.get('text') or ''} {row.get('desc') or ''}", re.I):
             self.log(f"LLM pack already installed: {LLM_PACK_05B_LABEL}")
             return
         self.log(f"Downloading optional LLM pack: {LLM_PACK_05B_LABEL} ({LLM_PACK_QWEN25_05B_ID})...")
@@ -909,7 +919,7 @@ class OfflineVoiceAiDriver:
         deadline = time.time() + timeout_s
         while time.time() < deadline:
             cur = self.snap("bangla-ai-llm-dl-poll")[1]
-            if common.find_node(cur, re.escape(LLM_PACK_05B_LABEL) + r".*(?:installed|delete)", ("text", "desc"), pkg=self.pkg):
+            if common.find_node(cur, re.escape(LLM_PACK_05B_LABEL) + r".*(?:installed|active|manage|delete)", ("text", "desc"), pkg=self.pkg):
                 self.snap("bangla-ai-llm-installed")
                 return
             if (err := common.find_node(cur, r"Download failed", ("text", "desc"), pkg=self.pkg)):
@@ -917,9 +927,9 @@ class OfflineVoiceAiDriver:
             time.sleep(5.0)
         self.fail(f"LLM pack '{LLM_PACK_05B_LABEL}' did not finish downloading within {int(timeout_s)}s")
 
-    def _set_bangla_ai_toggle(self, row_regex: str, label: str, target_state: bool) -> None:
+    def _set_bangla_ai_toggle(self, row_regex: str, label: str, target_state: bool, section_a11y: str = "Automatic Incoming Context") -> None:
         self.open_hub_section(r"^On-Device Bangla AI$", f"bangla-ai-open-{label}", wait=1.4)
-        self._expand_bangla_ai_section_if_collapsed(r"^Configure automatic incoming context$", f"ctx-{label}")
+        self._expand_bangla_ai_section_if_collapsed(section_a11y, f"ctx-{label}")
         row, nodes = self.scroll_find(row_regex, f"find-{label}", max_scrolls=10, pkg=self.pkg)
         if not row:
             self.fail(f"Toggle row matching {row_regex!r} missing in On-Device Bangla AI")
@@ -935,10 +945,12 @@ class OfflineVoiceAiDriver:
         if not self.verify_bangla_llm:
             return
         self._verify_hex_llm_asset_present()
-        _, top_nodes = self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-top", wait=1.6)
-        self._expand_bangla_ai_section_if_collapsed(r"^Configure optional Bangla LLM$", "llm-ui")
-        self._expand_bangla_ai_section_if_collapsed(r"^Configure automatic incoming context$", "ctx-ui")
-        _, top_nodes = self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-expanded", wait=1.0)
+        self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-llm-top", wait=1.6)
+        self._expand_bangla_ai_section_if_collapsed("On-Device Small Bangla LLM", "llm-ui")
+        self._expand_bangla_ai_section_if_collapsed("Automatic Incoming Context", "ctx-ui")
+        for _ in range(4):
+            self.swipe(self.screen_w // 2, int(self.screen_h * 0.30), self.screen_w // 2, int(self.screen_h * 0.80))
+        top_nodes = self.snap("bangla-ai-llm-expanded")[1]
         texts: list[str] = []
         checked_switches: list[dict] = []
         for idx in range(12):
@@ -994,6 +1006,7 @@ class OfflineVoiceAiDriver:
         self.results["checks"]["bangla_a11y_context_verified"] = True
 
         # Restore opt-in toggles OFF so subsequent default-OFF checks stay clean.
+        self._set_bangla_ai_toggle(r"Use downloaded Bangla LLM", "use-llm-restore", False, section_a11y="On-Device Small Bangla LLM")
         self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context-restore", False)
         self._set_bangla_ai_toggle(r"Read visible chat text", "screen-context-restore", False)
 
@@ -1069,6 +1082,9 @@ class OfflineVoiceAiDriver:
             mem = self.adb(f"shell dumpsys meminfo {self.pkg}")
             pathlib.Path(self.out_dir, "meminfo.txt").write_text(mem, encoding="utf-8")
             self.results["checks"]["total_pss_kb"] = pss = parse_meminfo_total_pss_kb(mem)
+            ov_mem = self.adb(f"shell dumpsys meminfo {self.pkg}:offline_voice")
+            pathlib.Path(self.out_dir, "meminfo-offline-voice.txt").write_text(ov_mem, encoding="utf-8")
+            self.results["checks"]["offline_voice_pss_kb"] = parse_meminfo_total_pss_kb(ov_mem)
             if pss is None or pss > MAX_PSS_KB:
                 self.fail(f"TOTAL PSS {pss} KB invalid or exceeds {MAX_PSS_KB} KB")
             self.verify_coexistence_with_main_app()

@@ -365,6 +365,7 @@ final class RamblerBanglaAiSection {
             act.runOnUiThread(() -> {
                 if (!RamblerUiFactory.isUsable(act)) return;
                 RamblerBanglaAiSettings.writePreferredLlmPackId(act, (p != null ? p.id : pack.id));
+                RamblerBanglaAiSettings.writeNeuralLlmEnabled(act, true);
                 Toast.makeText(act, "Installed " + (p != null ? p.displayName : pack.displayName), Toast.LENGTH_SHORT).show();
                 if (onRefresh != null) onRefresh.run();
             });
