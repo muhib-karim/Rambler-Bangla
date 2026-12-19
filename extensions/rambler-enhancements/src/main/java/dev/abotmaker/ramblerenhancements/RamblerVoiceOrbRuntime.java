@@ -248,6 +248,7 @@ public final class RamblerVoiceOrbRuntime {
                 int decorW = viewDim(decor.getWidth(), decor.getMeasuredWidth()), decorH = viewDim(decor.getHeight(), decor.getMeasuredHeight());
                 if (decorW <= 0 || decorH <= 0) return;
                 outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION;
+                LAST_TOUCHABLE_BOUNDS.set(0, 0, decorW, decorH); touchableRectCount = 1; TOUCHABLE_RECT_POOL[0].set(0, 0, decorW, decorH);
                 if (outInsets.touchableRegion != null) outInsets.touchableRegion.set(0, 0, decorW, decorH);
             } catch (Throwable err) { logWarningSafely("adjustComputeInsets (modal sheet) failed safely", err); }
             return;

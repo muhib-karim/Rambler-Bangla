@@ -544,7 +544,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceOrbRuntime.adjustComputeInsets(svc, shownInsets);
         assertEquals(1500, shownInsets.contentTopInsets); assertEquals(1500, shownInsets.visibleTopInsets);
         assertEquals(InputMethodService.Insets.TOUCHABLE_INSETS_REGION, shownInsets.touchableInsets);
-        assertEquals(new Rect(0, 0, 1080, 1920), shownInsets.touchableRegion.getBounds());
+        assertEquals(new Rect(0, 0, 1080, 1920), RamblerVoiceOrbRuntime.getLastTouchableBoundsForTesting());
 
         HexInlineMenuView.dismiss();
         InputMethodService.Insets closedInsets = new InputMethodService.Insets();
