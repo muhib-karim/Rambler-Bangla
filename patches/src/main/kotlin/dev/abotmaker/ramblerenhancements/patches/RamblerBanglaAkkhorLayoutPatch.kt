@@ -68,7 +68,7 @@ internal fun resolveAkkhorDexAnchors(context: BytecodePatchContext): AkkhorDexAn
     return AkkhorDexAnchors(bnBdXmlIds, ruRuXmlIds)
 }
 
-private fun resolveLanguageXmlIds(context: BytecodePatchContext, provider: Method, languageTag: String, expectedVariant: String): Set<Int> {
+internal fun resolveLanguageXmlIds(context: BytecodePatchContext, provider: Method, languageTag: String, expectedVariant: String): Set<Int> {
     val insns = provider.insns
     val langIdx = insns.indices.firstOrNull { idx -> insns[idx].stringRefOrNull == languageTag && ((idx + 1) until minOf(insns.size, idx + 5)).any { insns[it].stringRefOrNull == expectedVariant } }
         ?: failPatch("FAIL-CLOSED: Language anchor '$languageTag'/'$expectedVariant' missing in ${provider.definingClass}->${provider.name}")
@@ -178,13 +178,13 @@ val ramblerBanglaAkkhorLayoutPatch = ramblerFeaturePatch(
     ramblerBanglaAkkhorLayoutResourcePatch,
 )
 
-private fun File.writeUtf8WithParents(text: String) {
+internal fun File.writeUtf8WithParents(text: String) {
     parentFile?.let { check(it.isDirectory || it.mkdirs()) { "Cannot create parent directory for $this" } }; writeText(text, Charsets.UTF_8)
 }
-private fun xmlRefToResPath(ref: String): String { require(ref.startsWith("@xml/")) { "Expected @xml/ reference, got $ref" }; return "res/xml/${ref.removePrefix("@xml/")}.xml" }
-private fun parseXmlReadOnly(xmlFile: File): Document { check(xmlFile.isFile) { "FAIL-CLOSED: Missing decoded $xmlFile" }; return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile) }
+internal fun xmlRefToResPath(ref: String): String { require(ref.startsWith("@xml/")) { "Expected @xml/ reference, got $ref" }; return "res/xml/${ref.removePrefix("@xml/")}.xml" }
+internal fun parseXmlReadOnly(xmlFile: File): Document { check(xmlFile.isFile) { "FAIL-CLOSED: Missing decoded $xmlFile" }; return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile) }
 
-private fun parsePublicXmlTypeEntries(publicFile: File, targetType: String): Map<Int, String> =
+internal fun parsePublicXmlTypeEntries(publicFile: File, targetType: String): Map<Int, String> =
     parseXmlReadOnly(publicFile).documentElement.childElements("public").mapNotNull { el ->
         if (el.getAttribute("type") != targetType) return@mapNotNull null
         val name = el.getAttribute("name"); val rawId = el.getAttribute("id")
@@ -249,7 +249,7 @@ internal fun parseRuLayoutRefs(ruMainDefDoc: Document): AkkhorRuLayoutRefs {
     return AkkhorRuLayoutRefs(tabletLayout, splitDupLayout, splitNormalLayout, phoneLayout, numberRowRef)
 }
 
-private fun isPkSimulatorBranch(el: Element): Boolean = (el.tagName == "if" || el.tagName == "else_if") && el.getAttribute("enable_pk_simulator") == "true"
+internal fun isPkSimulatorBranch(el: Element): Boolean = (el.tagName == "if" || el.tagName == "else_if") && el.getAttribute("enable_pk_simulator") == "true"
 
 private fun extractNonPkKeyboardGroupRefs(groupDoc: Document): List<String> = buildList {
     val root = groupDoc.documentElement
@@ -364,10 +364,10 @@ internal fun injectAkkhorVariantIntoImeDocument(imeDoc: Document, bnKeyboardGrou
     return true
 }
 
-private fun collectElementsByTag(root: Element, tagName: String): List<Element> = buildList {
+internal fun collectElementsByTag(root: Element, tagName: String): List<Element> = buildList {
     fun walk(el: Element) { if (el.tagName == tagName) add(el); el.childElements().forEach(::walk) }; walk(root)
 }
-private fun escapeXmlAttr(value: String): String = buildString(value.length) {
+internal fun escapeXmlAttr(value: String): String = buildString(value.length) {
     for (ch in value) when (ch) { '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;"); '"' -> append("&quot;"); else -> append(ch) }
 }
 internal fun documentToXmlString(doc: Document): String = StringWriter().also { sw ->

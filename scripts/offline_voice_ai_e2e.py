@@ -35,6 +35,7 @@ LLM_PACK_15B_LABEL = "Qwen2.5 1.5B"
 NLS_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaNotificationListenerService"
 A11Y_COMPONENT_SUFFIX = "dev.abotmaker.ramblerenhancements.RamblerBanglaContextAccessibilityService"
 HEX_LLM_ASSET_NAME = "libhexllm.so.gz"
+BN_DIGITS = ("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০")
 BANGLA_CHAR_RE = re.compile(r"[\u0980-\u09FF]")
 OTP_SENSITIVE_RE = re.compile(
     r"(?:\b(?:otp|one[-\s]?time|verification|verify|passcode|password|passwd|pin|cvv|cvc|2fa|mfa)\b|"
@@ -1002,12 +1003,12 @@ class OfflineVoiceAiDriver:
         nls_comp = f"{self.pkg}/{NLS_COMPONENT_SUFFIX}"
         self.adb(f"shell cmd notification allow_listener {shlex.quote(nls_comp)}")
         self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context", True)
-        self._adb_shell_argv(["cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", TEST_BN_NOTIF_TEXT], timeout=30)
+        self._adb_shell_argv(["su", "2000", "cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", TEST_BN_NOTIF_TEXT], timeout=30)
         time.sleep(2.0)
         bn_ctx = self._run_context_services_selftest("ctx_notif_bangla")
         self.results["checks"]["ctx_notif_bangla"] = bn_ctx
         validate_context_services_result(bn_ctx, expect_bn_snippet=TEST_BN_NOTIF_TEXT)
-        self._adb_shell_argv(["cmd", "notification", "post", "-t", "Bank Alert", "rambler_e2e_otp", TEST_OTP_NOTIF_TEXT], timeout=30)
+        self._adb_shell_argv(["su", "2000", "cmd", "notification", "post", "-t", "Bank Alert", "rambler_e2e_otp", TEST_OTP_NOTIF_TEXT], timeout=30)
         time.sleep(2.0)
         otp_ctx = self._run_context_services_selftest("ctx_notif_otp")
         self.results["checks"]["ctx_notif_otp"] = otp_ctx
@@ -1068,6 +1069,116 @@ class OfflineVoiceAiDriver:
             "dev_unlocked": True,
         }
 
+    def verify_bangla_localized_keypad(self) -> None:
+        _, _, err = common.open_gboard_bangla_layouts(self.pkg, lambda name: self.snap(name)[1], prefix="bn-keypad-lang")
+        if err:
+            self.fail(f"Failed opening Bangla (Bangladesh) layouts for keypad check: {err}")
+        done = common.find_node(self.snap("bn-keypad-layout-done")[1], r"^Done$", ("text", "desc"))
+        if done:
+            self.tap_node(done, wait=1.2)
+        _, nodes, _ = self.inflate_normal_keyboard("bn-keypad-open")
+
+        def has_bangla_prime(cur_nodes: list[dict]) -> bool:
+            return any(
+                n.get("pkg") == self.pkg and (
+                    "?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or "")
+                    or (n.get("text") or "").strip() in ("ক", "আ", "ধ", "র")
+                )
+                for n in cur_nodes
+            )
+
+        if not has_bangla_prime(nodes):
+            for idx in range(6):
+                lb = (
+                    common.find_node(nodes, r"key_pos_switch_to_next_language", ("res",), self.pkg)
+                    or common.find_node(nodes, r"switch to next language|next language", ("desc",), self.pkg)
+                )
+                if not lb:
+                    break
+                self.tap_node(lb, wait=1.1)
+                nodes = self.snap(f"bn-keypad-lang-cycle-{idx}")[1]
+                if has_bangla_prime(nodes):
+                    break
+
+        if not has_bangla_prime(nodes):
+            space = find_spacebar_node(nodes, self.screen_w, self.screen_h, self.pkg)
+            if space:
+                self.adb(f"shell input swipe {space['cx']} {space['cy']} {space['cx']} {space['cy']} 900")
+                time.sleep(1.2)
+                picker = self.snap("bn-keypad-subtype-picker")[1]
+                if (item := common.find_node(picker, r"Bangla|বাংলা")):
+                    self.tap_node(item, wait=1.3)
+                    nodes = self.snap("bn-keypad-after-pick")[1]
+
+        if not has_bangla_prime(nodes):
+            self.fail("Could not switch keyboard to Bangla (bn-BD) to verify localized keypad")
+        self.snap("bangla-prime-switch-key")
+        sym_key = common.find_node(nodes, r"\?১২৩", ("text", "desc"), self.pkg)
+        if not sym_key:
+            self.fail("Bangla prime keyboard missing localized '?১২৩' switch key")
+        self.tap_node(sym_key, wait=1.0)
+        sym_nodes = self.snap("bangla-symbols-panel")[1]
+        sym_labels = {(n.get("text") or "").strip() for n in sym_nodes if n.get("pkg") == self.pkg}
+        sym_labels |= {(n.get("desc") or "").strip() for n in sym_nodes if n.get("pkg") == self.pkg}
+        missing_sym_digits = [d for d in BN_DIGITS if d not in sym_labels]
+        if missing_sym_digits:
+            self.fail(f"Bangla Symbols panel missing Bengali digits: {missing_sym_digits}")
+        if "৳" not in sym_labels:
+            self.fail("Bangla Symbols panel missing Taka '৳' key")
+
+        digit_btn = (
+            common.find_node(sym_nodes, r"^(?:1234|Numbers|Number pad|Digits|Numeric|সংখ্যা)", ("desc", "text"), self.pkg)
+            or common.find_node(sym_nodes, r"key_pos_0_1|digit", ("res",), self.pkg)
+        )
+        if not digit_btn:
+            # Bottom-row digit switch button sits directly beside কখগ (0x7f0b0003).
+            abc_btn = common.find_node(sym_nodes, r"^কখগ$", ("text", "desc"), self.pkg)
+            if abc_btn:
+                row_btns = sorted(
+                    [n for n in sym_nodes if n.get("pkg") == self.pkg and abs(n["cy"] - abc_btn["cy"]) <= 80 and n["cx"] > abc_btn["cx"]],
+                    key=lambda n: n["cx"],
+                )
+                digit_btn = row_btns[0] if row_btns else None
+        if not digit_btn:
+            self.fail("Could not find '1234' digit keypad switch button on Bangla Symbols panel")
+        self.tap_node(digit_btn, wait=1.0)
+        pad_nodes = self.snap("bangla-digits-keypad")[1]
+        pad_texts = {(n.get("text") or "").strip() for n in pad_nodes if n.get("pkg") == self.pkg}
+        pad_descs = {(n.get("desc") or "").strip() for n in pad_nodes if n.get("pkg") == self.pkg}
+        pad_all = pad_texts | pad_descs
+        missing_pad = [d for d in BN_DIGITS if d not in pad_all]
+        if missing_pad:
+            self.fail(f"Bangla 1234 digit keypad missing Bengali digits: {missing_pad} (saw {sorted(pad_texts)})")
+        leaked_ascii = [d for d in "0123456789" if d in pad_texts]
+        if leaked_ascii:
+            self.fail(f"Bangla 1234 digit keypad leaked ASCII digit keys: {leaked_ascii}")
+
+        typed_seq = ("১", "২", "৩", "০")
+        for d in typed_seq:
+            key = common.find_node(pad_nodes, f"^{re.escape(d)}$", ("text", "desc"), self.pkg)
+            if not key:
+                self.fail(f"Could not find Bengali digit key {d!r} to tap")
+            self.tap_node(key, wait=0.35)
+        time.sleep(0.5)
+        after_type = self.snap("bangla-digits-typed")[1]
+        committed = "".join(typed_seq)
+        found_committed = any(committed in (n.get("text") or "") for n in after_type if n.get("pkg") != self.pkg)
+        self.results["checks"]["bangla_digits_typed_seen"] = found_committed
+        if not found_committed:
+            self.fail(f"Expected typed Bengali digits {committed!r} in EditText")
+
+        abc_back = common.find_node(after_type, r"^কখগ$", ("text", "desc"), self.pkg)
+        if abc_back:
+            self.tap_node(abc_back, wait=0.7)
+            en_nodes = self.snap("bn-keypad-back-prime")[1]
+            lb = (
+                common.find_node(en_nodes, r"key_pos_switch_to_next_language", ("res",), self.pkg)
+                or common.find_node(en_nodes, r"switch to next language|next language", ("desc",), self.pkg)
+            )
+            if lb:
+                self.tap_node(lb, wait=0.8)
+        self.results["checks"]["bangla_localized_keypad_verified"] = True
+
     def run(self) -> int:
         try:
             common.ensure_adb_root(adb_fn=self.adb)
@@ -1081,6 +1192,7 @@ class OfflineVoiceAiDriver:
             self.verify_offline_normal_and_floating_ui()
             self.verify_bangla_llm_and_context_services()
             self.verify_bangla_ai_section()
+            self.verify_bangla_localized_keypad()
             self.select_voice_mode(r"^Rambler(?:\+)?$", "rambler-plus")
             rp_png, rp_nodes, rp_mic = self.inflate_normal_keyboard("ime-rambler-plus-mic-icon")
             self.results["checks"]["rambler_plus_mic_bounds"] = list(rp_mic["b"])
