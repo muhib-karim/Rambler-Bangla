@@ -92,7 +92,8 @@ public final class RamblerVoiceTranslateStripOverlay {
                 : (headerHolder.getMeasuredHeight() > 0 ? headerHolder.getMeasuredHeight() : HexInlineMenuView.dp(ctx, 44));
         int decorW = decorGroup.getWidth() > 0 ? decorGroup.getWidth() : decorGroup.getMeasuredWidth();
         int holderW = headerHolder.getWidth() > 0 ? headerHolder.getWidth() : headerHolder.getMeasuredWidth();
-        int rightSlotId = headerHolder.getResources().getIdentifier("key_pos_header_power_key", "id", ctx.getPackageName());
+        int rightSlotId = (decorGroup != null ? decorGroup.getResources() : headerHolder.getResources())
+                .getIdentifier("key_pos_header_power_key", "id", ctx.getPackageName());
         View rightSlot = rightSlotId != 0 ? headerHolder.findViewById(rightSlotId) : null;
         int rightSlotW = (rightSlot != null && rightSlot.getWidth() > 0) ? rightSlot.getWidth() : HexInlineMenuView.dp(ctx, 48);
         int pillH = pill.getMeasuredHeight();
