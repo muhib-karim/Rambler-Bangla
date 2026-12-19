@@ -669,6 +669,8 @@ class OfflineVoiceAiDriver:
         both_ok = (f"package:{MAIN_PKG}" in pkgs) and (f"package:{self.pkg}" in pkgs)
         if not both_ok:
             self.fail(f"Expected both {MAIN_PKG} and {self.pkg} installed side by side")
+        if not common.wait_and_enable_ime(pkg=MAIN_PKG, retries=20, interval=2.0, clear_logcat=False, post_set_sleep=1.5):
+            self.fail(f"Could not enable main app IME for {MAIN_PKG}")
 
         self.launch_gboard_home("coexist-main-gboard-home", pkg=MAIN_PKG)
         vt_row, _ = self.scroll_find(r"^Voice typing$", "coexist-main-find-vt", max_scrolls=5, pkg=MAIN_PKG)
