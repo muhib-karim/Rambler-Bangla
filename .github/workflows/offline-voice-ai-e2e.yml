@@ -306,14 +306,7 @@ jobs:
             grep -F -q "Success" offline-voice-ai-artifacts/install.txt
             adb shell cmd package compile -m verify -f "$PACKAGE_NAME" | tee offline-voice-ai-artifacts/art-verify.txt
             grep -F -q "Success" offline-voice-ai-artifacts/art-verify.txt
-            set -- --out-dir offline-voice-ai-artifacts --package "$PACKAGE_NAME" --audio-dir e2e-audio
-            if [ "$VERIFY_ALL_ENGINES" = "true" ]; then
-              set -- "$@" --verify-all-engines
-            fi
-            if [ -n "$MAIN_RELEASE_TAG" ] && [ -f "$MAIN_APK_PATH" ]; then
-              set -- "$@" --coexist-main-apk "$MAIN_APK_PATH"
-            fi
-            python3 scripts/offline_voice_ai_e2e.py "$@"
+            python3 -c 'import os, subprocess, sys; cmd = [sys.executable, "scripts/offline_voice_ai_e2e.py", "--out-dir", "offline-voice-ai-artifacts", "--package", os.environ["PACKAGE_NAME"], "--audio-dir", "e2e-audio"]; os.environ.get("VERIFY_ALL_ENGINES") == "true" and cmd.append("--verify-all-engines"); os.environ.get("MAIN_RELEASE_TAG") and os.path.isfile(os.environ.get("MAIN_APK_PATH", "")) and cmd.extend(["--coexist-main-apk", os.environ["MAIN_APK_PATH"]]); raise SystemExit(subprocess.call(cmd))'
 
       - name: Host diagnostics on failure
         if: failure()

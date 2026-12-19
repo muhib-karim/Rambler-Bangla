@@ -440,9 +440,11 @@ class OfflineVoiceAiDriver:
         rc, _, err = common.sh_raw(f"adb push {shlex.quote(local_wav)} {shlex.quote(tmp_path)}", timeout=60)
         if rc != 0:
             self.fail(f"adb push failed for {local_wav}: {err.strip()[:200]}")
-        self.adb(f"shell mv {shlex.quote(tmp_path)} {shlex.quote(dest_path)}")
+        self.adb(f"shell cp -f {shlex.quote(tmp_path)} {shlex.quote(dest_path)}")
+        self.adb(f"shell rm -f {shlex.quote(tmp_path)}")
         self.adb(f"shell chown {owner} {shlex.quote(files_dir)} {shlex.quote(audio_dest_dir)} {shlex.quote(dest_path)}")
         self.adb(f"shell chmod 600 {shlex.quote(dest_path)}")
+        self.adb(f"shell restorecon -RF {shlex.quote(audio_dest_dir)}")
 
     def _run_engine_selftest(
         self,
