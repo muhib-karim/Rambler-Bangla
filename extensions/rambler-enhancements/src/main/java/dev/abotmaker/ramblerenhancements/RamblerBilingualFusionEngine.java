@@ -238,8 +238,10 @@ public final class RamblerBilingualFusionEngine {
     private static List<EnSpan> splitAndTrimSpan(int from, int to, List<TimedWord> enWords, String[] enClean,
             boolean[] contentEn, List<TimedWord> bnWords, Lexicon lex) {
         int start = from, end = to;
-        while (start <= end && isEdgeStopwordOverNativeBn(start, enWords, enClean, bnWords, lex)) start++;
-        while (end >= start && isEdgeStopwordOverNativeBn(end, enWords, enClean, bnWords, lex)) end--;
+        while (start <= end && (isEdgeStopwordOverNativeBn(start, enWords, enClean, bnWords, lex)
+                || isUnmatchedEdgeOverNativeBn(start, enWords, enClean, bnWords, lex))) start++;
+        while (end >= start && (isEdgeStopwordOverNativeBn(end, enWords, enClean, bnWords, lex)
+                || isUnmatchedEdgeOverNativeBn(end, enWords, enClean, bnWords, lex))) end--;
         if (start > end) return Collections.emptyList();
 
         ArrayList<EnSpan> subs = new ArrayList<>();
@@ -289,6 +291,22 @@ public final class RamblerBilingualFusionEngine {
         return false;
     }
 
+    private static boolean isUnmatchedEdgeOverNativeBn(int idx, List<TimedWord> enWords, String[] enClean, List<TimedWord> bnWords, Lexicon lex) {
+        String lo = enClean[idx];
+        float s0 = enWords.get(idx).startSec - SPAN_LEAD_PAD_SEC;
+        float s1 = enWords.get(idx).endSec + SPAN_TRAIL_PAD_SEC;
+        int ov = 0;
+        for (TimedWord bw : bnWords) {
+            float mid = (bw.startSec + bw.endSec) * 0.5f;
+            if (mid < s0 || mid > s1) continue;
+            String cleanBn = cleanBnWord(bw.text);
+            if (cleanBn.isEmpty()) continue;
+            ov++;
+            if (!isValidBanglaWord(cleanBn, lex) || matchesEnglishLoanword(cleanBn, lo, lex)) return false;
+        }
+        return ov > 0;
+    }
+
     private static boolean shouldAcceptSpan(EnSpan sp, List<TimedWord> enWords, String[] enClean,
             List<TimedWord> bnWords, boolean mixMode, Lexicon lex) {
         ArrayList<String> ovBn = new ArrayList<>();
@@ -324,7 +342,8 @@ public final class RamblerBilingualFusionEngine {
             }
         }
         if (sp.wordCount >= 3) {
-            return bnOov >= 1 || loanMatches >= 1 || bnNativeValid * 2 < sp.wordCount;
+            boolean majorityEn = bnNativeValid == 0 || (bnOov + loanMatches) * 2 >= sp.wordCount || bnNativeValid * 2 < sp.wordCount;
+            return mixMode ? majorityEn : (majorityEn && (bnOov >= 1 || bnNativeValid == 0));
         }
         if (sp.wordCount == 2) {
             if (sp.contentCount < 1) return false;

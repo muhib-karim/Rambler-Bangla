@@ -127,9 +127,11 @@ public final class RamblerBilingualFusionEngineTest {
         assertFalse(fusedBn.contains("booster"));
 
         String fusedMixNoInto = RamblerBilingualFusionEngine.fuse(bn4, en4, true, LEX);
+        assertTrue(fusedMixNoInto.contains("accuracy"));
         assertFalse(fusedMixNoInto.contains("into"));
         assertFalse(fusedMixNoInto.contains("automotive"));
         assertFalse(fusedMixNoInto.contains("booster"));
+        assertFalse(fusedMixNoInto.contains("pic"));
     }
 
     @Test public void mixModeProducesTrueMixedBanglaAndEnglishWithoutGibberish() {
