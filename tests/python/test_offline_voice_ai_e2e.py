@@ -168,6 +168,9 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertEqual(self.e2e.BN_DIGITS, ("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০"))
         notif_cmd = self.e2e.format_remote_shell_cmd(["su", "2000", "cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", "আজকে কখন মিটিং হবে?"])
         self.assertEqual(notif_cmd, "su 2000 cmd notification post -t 'Bangla Chat' rambler_e2e_bn 'আজকে কখন মিটিং হবে?'")
+        self.assertTrue(callable(getattr(self.e2e.OfflineVoiceAiDriver, "_post_test_notification", None)))
+        e2e_src = ts.read_text("scripts/offline_voice_ai_e2e.py")
+        self.assertIn("open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1]", e2e_src)
 
         lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"
         self.assertEqual(len(self.e2e.scan_offline_logcat_errors(lc_llm, "com.aidev2024.ramblerbangla.dev")["art_errors"]), 1)

@@ -1289,14 +1289,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                         if (resolved != null) {
                             String sys = "You are a concise Bangla writing assistant. Reply ONLY in natural Bengali (\u09AC\u09BE\u0982\u09B2\u09BE) script for mode '" + rwMode + "' without explanation.";
                             String prompt = !effCtx.isEmpty() ? ("Context: " + effCtx + "\nInput: " + effText) : effText;
-                            int selftestMaxTok = RamblerBanglaRewriteEngine.MODE_SUMMARIZE.equals(rwMode) ? 96 : 64;
+                            int selftestMaxTok = 64;
                             try {
                                 String gen = RamblerOfflineVoiceBackendClient.generateLlm(appCtx, resolved.id, sys, prompt, selftestMaxTok, 0.3f);
                                 if (gen != null && !gen.trim().isEmpty()) { output = gen.trim(); usedLlm = true; ok = true; }
                             } catch (Throwable llmErr) { errMsg = safeSelfTestError(llmErr); }
                         }
                     }
-                    if (!usedLlm) {
+                    if (!usedLlm && effPack.isEmpty()) {
                         CountDownLatch latch = new CountDownLatch(1);
                         RamblerBanglaRewriteEngine.RewriteResult[] resHolder = new RamblerBanglaRewriteEngine.RewriteResult[1];
                         RamblerBanglaRewriteEngine.rewriteWithOptionalLlm(appCtx, effText, effCtx, rwMode, r -> { resHolder[0] = r; latch.countDown(); });

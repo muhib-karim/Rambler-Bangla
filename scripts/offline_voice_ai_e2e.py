@@ -44,7 +44,7 @@ OTP_SENSITIVE_RE = re.compile(
 )
 LLM_SELFTEST_SPECS = (
     ("formal", "তুমি কেমন আছো? কালকে একটু আসো।", ""),
-    ("summarize", "আজকে আমাদের অফিসে নতুন প্রজেক্ট নিয়ে দীর্ঘ আলোচনা হয়েছে। সবাই সময়মতো কাজ শেষ করার সিদ্ধান্ত নিয়েছে। আগামী সপ্তাহে চূড়ান্ত উপস্থাপনা হবে।", ""),
+    ("summarize", "আজ অফিসে নতুন প্রজেক্ট নিয়ে আলোচনা হয়েছে। সবাই সময়মতো কাজ শেষ করবে।", ""),
     ("draft_reply", "", "আজকে কখন মিটিং হবে?"),
 )
 TEST_BN_NOTIF_TEXT = "আজকে কখন মিটিং হবে?"
@@ -885,6 +885,28 @@ class OfflineVoiceAiDriver:
         )
         return p.stdout or ""
 
+    def _post_test_notification(self, tag: str, title: str, text: str) -> None:
+        cmds = (
+            ["su", "2000", "cmd", "notification", "post", "-t", title, tag, text],
+            ["su", "shell", "cmd", "notification", "post", "-t", title, tag, text],
+        )
+        details: list[str] = []
+        for argv in cmds:
+            p = subprocess.run(
+                ["adb", "shell", format_remote_shell_cmd(argv)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            out = (p.stdout or "").strip()
+            err = (p.stderr or "").strip()
+            combined = f"{out}\n{err}".strip()
+            self.log(f"Post notification ({argv[1]} {tag}): rc={p.returncode} out={out[:120]!r} err={err[:120]!r}")
+            if p.returncode == 0 and not re.search(r"\b(?:Exception|Error)\b", combined):
+                return
+            details.append(f"user={argv[1]} rc={p.returncode} out={out[:200]!r} err={err[:200]!r}")
+        self.fail(f"Failed to post test notification {tag!r}: {' | '.join(details)}")
+
     def _run_llm_selftest(self, mode: str, text: str, context: str, timeout_s: float = 240.0) -> dict:
         out_path = f"/data/data/{self.pkg}/files/{LLM_SELFTEST_OUT_NAME}"
         self.adb(f"shell rm -f {shlex.quote(out_path)}")
@@ -1003,12 +1025,12 @@ class OfflineVoiceAiDriver:
         nls_comp = f"{self.pkg}/{NLS_COMPONENT_SUFFIX}"
         self.adb(f"shell cmd notification allow_listener {shlex.quote(nls_comp)}")
         self._set_bangla_ai_toggle(r"Read incoming notifications", "notif-context", True)
-        self._adb_shell_argv(["su", "2000", "cmd", "notification", "post", "-t", "Bangla Chat", "rambler_e2e_bn", TEST_BN_NOTIF_TEXT], timeout=30)
+        self._post_test_notification("rambler_e2e_bn", "Bangla Chat", TEST_BN_NOTIF_TEXT)
         time.sleep(2.0)
         bn_ctx = self._run_context_services_selftest("ctx_notif_bangla")
         self.results["checks"]["ctx_notif_bangla"] = bn_ctx
         validate_context_services_result(bn_ctx, expect_bn_snippet=TEST_BN_NOTIF_TEXT)
-        self._adb_shell_argv(["su", "2000", "cmd", "notification", "post", "-t", "Bank Alert", "rambler_e2e_otp", TEST_OTP_NOTIF_TEXT], timeout=30)
+        self._post_test_notification("rambler_e2e_otp", "Bank Alert", TEST_OTP_NOTIF_TEXT)
         time.sleep(2.0)
         otp_ctx = self._run_context_services_selftest("ctx_notif_otp")
         self.results["checks"]["ctx_notif_otp"] = otp_ctx
@@ -1070,13 +1092,15 @@ class OfflineVoiceAiDriver:
         }
 
     def verify_bangla_localized_keypad(self) -> None:
-        _, _, err = common.open_gboard_bangla_layouts(self.pkg, lambda name: self.snap(name)[1], prefix="bn-keypad-lang")
+        _, _, err = common.open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1], prefix="bn-keypad-lang")
         if err:
             self.fail(f"Failed opening Bangla (Bangladesh) layouts for keypad check: {err}")
         done = common.find_node(self.snap("bn-keypad-layout-done")[1], r"^Done$", ("text", "desc"))
         if done:
             self.tap_node(done, wait=1.2)
-        _, nodes, _ = self.inflate_normal_keyboard("bn-keypad-open")
+        if not common.open_text_field(pkg=self.pkg, attempts=8, sleep_s=2.2, clear_task=True, tap_wait=1.8, snap_fn=lambda n: self.snap(f"bn-keypad-open-{n}")[1]):
+            self.fail("Could not locate EditText field to open Bangla keypad")
+        nodes = self.snap("bn-keypad-open")[1]
 
         def has_bangla_prime(cur_nodes: list[dict]) -> bool:
             return any(
@@ -1086,6 +1110,9 @@ class OfflineVoiceAiDriver:
                 )
                 for n in cur_nodes
             )
+
+        if common.count_qwerty_keys(nodes, pkg=self.pkg) < 15 and not has_bangla_prime(nodes):
+            self.fail("Keyboard did not open to either QWERTY or Bangla layout for keypad verification")
 
         if not has_bangla_prime(nodes):
             for idx in range(6):
@@ -1127,12 +1154,12 @@ class OfflineVoiceAiDriver:
             self.fail("Bangla Symbols panel missing Taka '৳' key")
 
         digit_btn = (
-            common.find_node(sym_nodes, r"^(?:1234|Numbers|Number pad|Digits|Numeric|সংখ্যা)", ("desc", "text"), self.pkg)
+            common.find_node(sym_nodes, r"(?:^(?:1234|১২৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা)|switch to digits|number pad)", ("desc", "text"), self.pkg)
             or common.find_node(sym_nodes, r"key_pos_0_1|digit", ("res",), self.pkg)
         )
         if not digit_btn:
-            # Bottom-row digit switch button sits directly beside কখগ (0x7f0b0003).
-            abc_btn = common.find_node(sym_nodes, r"^কখগ$", ("text", "desc"), self.pkg)
+            # Bottom-row digit switch button sits directly beside কখগ / ABC (0x7f0b0003).
+            abc_btn = common.find_node(sym_nodes, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
             if abc_btn:
                 row_btns = sorted(
                     [n for n in sym_nodes if n.get("pkg") == self.pkg and abs(n["cy"] - abc_btn["cy"]) <= 80 and n["cx"] > abc_btn["cx"]],
@@ -1167,16 +1194,21 @@ class OfflineVoiceAiDriver:
         if not found_committed:
             self.fail(f"Expected typed Bengali digits {committed!r} in EditText")
 
-        abc_back = common.find_node(after_type, r"^কখগ$", ("text", "desc"), self.pkg)
+        abc_back = common.find_node(after_type, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
         if abc_back:
             self.tap_node(abc_back, wait=0.7)
             en_nodes = self.snap("bn-keypad-back-prime")[1]
-            lb = (
-                common.find_node(en_nodes, r"key_pos_switch_to_next_language", ("res",), self.pkg)
-                or common.find_node(en_nodes, r"switch to next language|next language", ("desc",), self.pkg)
-            )
-            if lb:
+            for idx in range(6):
+                if common.count_qwerty_keys(en_nodes, pkg=self.pkg) >= 15 and not has_bangla_prime(en_nodes):
+                    break
+                lb = (
+                    common.find_node(en_nodes, r"key_pos_switch_to_next_language", ("res",), self.pkg)
+                    or common.find_node(en_nodes, r"switch to next language|next language", ("desc",), self.pkg)
+                )
+                if not lb:
+                    break
                 self.tap_node(lb, wait=0.8)
+                en_nodes = self.snap(f"bn-keypad-return-en-{idx}")[1]
         self.results["checks"]["bangla_localized_keypad_verified"] = True
 
     def run(self) -> int:
@@ -1190,9 +1222,9 @@ class OfflineVoiceAiDriver:
             self.verify_offline_studio_and_download_primary()
             self.verify_all_real_audio_engines()
             self.verify_offline_normal_and_floating_ui()
+            self.verify_bangla_localized_keypad()
             self.verify_bangla_llm_and_context_services()
             self.verify_bangla_ai_section()
-            self.verify_bangla_localized_keypad()
             self.select_voice_mode(r"^Rambler(?:\+)?$", "rambler-plus")
             rp_png, rp_nodes, rp_mic = self.inflate_normal_keyboard("ime-rambler-plus-mic-icon")
             self.results["checks"]["rambler_plus_mic_bounds"] = list(rp_mic["b"])

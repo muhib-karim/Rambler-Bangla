@@ -18,7 +18,7 @@ public final class RamblerOfflineVoiceBackendClient
         implements RamblerOfflineVoiceController.OfflineSpeechBackend, RamblerVoiceTranslateEngine.OfflineTranslatorBackend {
     private static final String TAG = "RamblerOfflineClient";
     private static final RamblerOfflineVoiceBackendClient INSTANCE = new RamblerOfflineVoiceBackendClient();
-    private static final long BIND_TIMEOUT_MS = 5_000L, LLM_TIMEOUT_MS = 90_000L;
+    private static final long BIND_TIMEOUT_MS = 5_000L, LLM_TIMEOUT_MS = 150_000L;
     private static final int MAX_VOCAB_PROMPT_CHARS = 400;
 
     private interface BinderCall<T> { T run(IBinder binder) throws RemoteException; }
@@ -124,7 +124,7 @@ public final class RamblerOfflineVoiceBackendClient
         } catch (TimeoutException timeout) {
             INSTANCE.abortActiveJob();
             task.cancel(true);
-            throw new TimeoutException("Offline LLM generation timed out after 60s");
+            throw new TimeoutException("Offline LLM generation timed out after " + (LLM_TIMEOUT_MS / 1000L) + "s");
         } catch (ExecutionException exec) {
             Throwable cause = exec.getCause();
             if (cause instanceof Exception ex) throw ex;
