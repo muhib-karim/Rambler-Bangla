@@ -129,8 +129,12 @@ def find_selector_radio(nodes: list[dict], mode_regex: str, pkg: str = PKG) -> d
     return min(radios, key=lambda n: abs(int(n.get("cy") or 0) - int(label.get("cy") or 0))) if radios else None
 
 
+def pack_row_pattern(pack_title: str) -> str:
+    return r"^" + re.escape(pack_title) + r"[^,]*,\s*(?:installed|tap to download)"
+
+
 def is_pack_installed_in_nodes(nodes: list[dict], pack_title: str, pkg: str = PKG) -> bool:
-    pat = re.escape(pack_title) + r".*,\s*installed"
+    pat = r"^" + re.escape(pack_title) + r"[^,]*,\s*installed"
     return bool(common.find_node(nodes, pat, ("desc",), pkg=pkg))
 
 
@@ -279,7 +283,7 @@ class OfflineVoiceAiDriver:
         return common.launch_gboard_home(
             pkg or self.pkg, lambda n, _a: self.snap(n)[1], label=snap_label,
             ready_re=r"^Voice typing$|^Languages$|^Patches$",
-            onboard_re=r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app)$",
+            onboard_re=r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app|Close app)$",
             adb_fn=self.adb, tap_fn=lambda b, _l: self.tap_node(b, wait=1.5), sleep_s=2.4,
         )
 
@@ -370,7 +374,7 @@ class OfflineVoiceAiDriver:
         if pack_title == PRIMARY_PACK_TITLE:
             return
         self._open_studio_and_maybe_expand_nmt("studio-delete-open", expand_nmt=is_nmt)
-        row, nodes = self.scroll_find(re.escape(pack_title), "studio-delete-find", max_scrolls=10, pkg=self.pkg)
+        row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-delete-find", max_scrolls=10, pkg=self.pkg)
         if not row or not is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
             return
         self.tap_node(row, wait=1.0)
@@ -381,7 +385,7 @@ class OfflineVoiceAiDriver:
 
     def _ensure_studio_pack_installed(self, pack_title: str, is_nmt: bool = False, timeout_s: float = 300.0) -> None:
         self._open_studio_and_maybe_expand_nmt("studio-pack-open", expand_nmt=is_nmt)
-        row, nodes = self.scroll_find(re.escape(pack_title), "studio-find-pack", max_scrolls=10, pkg=self.pkg)
+        row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-find-pack", max_scrolls=10, pkg=self.pkg)
         if not row:
             self.fail(f"Pack row '{pack_title}' not found in Offline Voice Studio")
         if is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
@@ -390,7 +394,7 @@ class OfflineVoiceAiDriver:
         if pack_title != PRIMARY_PACK_TITLE:
             self._ensure_data_space()
             self._open_studio_and_maybe_expand_nmt("studio-pack-reopen", expand_nmt=is_nmt)
-            row, nodes = self.scroll_find(re.escape(pack_title), "studio-find-pack2", max_scrolls=10, pkg=self.pkg)
+            row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-find-pack2", max_scrolls=10, pkg=self.pkg)
             if not row:
                 self.fail(f"Pack row '{pack_title}' disappeared after space cleanup")
             if is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
@@ -414,7 +418,7 @@ class OfflineVoiceAiDriver:
                 if idle_polls >= 2:
                     idle_polls = 0
                     self._open_studio_and_maybe_expand_nmt("studio-poll-recheck", expand_nmt=is_nmt)
-                    _, recheck_nodes = self.scroll_find(re.escape(pack_title), "studio-poll-find", max_scrolls=10, pkg=self.pkg)
+                    _, recheck_nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-poll-find", max_scrolls=10, pkg=self.pkg)
                     if is_pack_installed_in_nodes(recheck_nodes, pack_title, self.pkg):
                         break
             time.sleep(4.0)
@@ -540,8 +544,8 @@ class OfflineVoiceAiDriver:
         for label, pack_title, is_nmt, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s in ENGINE_SPECS:
             self._ensure_studio_pack_installed(pack_title, is_nmt=is_nmt, timeout_s=300.0)
             self._run_engine_selftest(label, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s=timeout_s)
-        # Ensure primary Bangla pack stays installed for final interactive dictation tests.
-        self._ensure_studio_pack_installed(PRIMARY_PACK_TITLE, is_nmt=False, timeout_s=300.0)
+        # Ensure Parakeet English is installed so interactive English QWERTY mic testing starts clean waveform.
+        self._ensure_studio_pack_installed("Parakeet English", is_nmt=False, timeout_s=300.0)
 
     def _wait_offline_process(self, timeout_s: float = 2.0) -> bool:
         target = f"{self.pkg}:offline_voice"

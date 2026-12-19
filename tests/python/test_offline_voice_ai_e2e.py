@@ -77,6 +77,12 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Listening offline..."))
         self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Translate"))
         self.assertFalse(self.e2e.CLUTTER_PILL_RE.search("Mic is muted or in use by another app"))
+        z_pat = self.e2e.pack_row_pattern("Zipformer Bangla")
+        self.assertRegex("Zipformer Bangla, tap to download", z_pat)
+        self.assertRegex("Zipformer Bangla, installed, tap to manage", z_pat)
+        self.assertIsNone(re.search(z_pat, "Download Zipformer Bangla, Parakeet English, or Whisper Small below."))
+        nmt_pat = self.e2e.pack_row_pattern("Offline NMT: Bangla -> English")
+        self.assertRegex("Offline NMT: Bangla -> English (INT8), tap to download", nmt_pat)
 
     def test_scan_offline_logcat_ignores_stock_dictation_jni_only(self):
         pkg = "com.aidev2024.ramblerbangla.dev"
