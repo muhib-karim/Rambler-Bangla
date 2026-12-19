@@ -16,6 +16,10 @@ extension {
 
 val offlineNativeJavaDir = layout.buildDirectory.dir("generated/offlineNativeJava")
 val offlineNativeAssetsDir = layout.buildDirectory.dir("generated/offlineNativeAssets")
+val skipNativeOfflineBuild = providers.gradleProperty("skipNativeOfflineBuild")
+    .map(String::toBoolean)
+    .orElse(false)
+    .get()
 
 android {
     namespace = "dev.abotmaker.ramblerenhancements"
@@ -424,8 +428,58 @@ val prepareOfflineNativePayloads = tasks.register("prepareOfflineNativePayloads"
     }
 }
 
+val generateOfflineNativeManifestStub = tasks.register("generateOfflineNativeManifestStub") {
+    description = "Generates stub RamblerOfflineNativeManifest.java for fast local JVM/Robolectric tests without NDK."
+    outputs.dir(offlineNativeJavaDir)
+    outputs.dir(offlineNativeAssetsDir)
+    doLast {
+        offlineNativeAssetsDir.get().dir("rambler-offline-native/arm64-v8a").asFile.mkdirs()
+        val stubSha = "0".repeat(64)
+        val manifestFile = offlineNativeJavaDir.get().file(
+            "dev/abotmaker/ramblerenhancements/RamblerOfflineNativeManifest.java"
+        ).asFile
+        manifestFile.parentFile.mkdirs()
+        manifestFile.writeText(
+            """
+            package dev.abotmaker.ramblerenhancements;
+
+            /** Stub manifest generated under -PskipNativeOfflineBuild=true for local JVM unit tests only. */
+            public final class RamblerOfflineNativeManifest {
+                public static final String ABI = "arm64-v8a";
+                public static final String SHERPA_VERSION = "$sherpaAarVersion";
+
+                public static final String ORT_LIB = "libonnxruntime.so";
+                public static final String ORT_ASSET = "rambler-offline-native/arm64-v8a/libonnxruntime.so.gz";
+                public static final String ORT_SHA256 = "$stubSha";
+
+                public static final String SHERPA_LIB = "libsherpa-onnx-jni.so";
+                public static final String SHERPA_ASSET = "rambler-offline-native/arm64-v8a/libsherpa-onnx-jni.so.gz";
+                public static final String SHERPA_SHA256 = "$stubSha";
+
+                public static final String BRIDGE_LIB = "librambler_shobdo_ort.so";
+                public static final String BRIDGE_ASSET = "rambler-offline-native/arm64-v8a/librambler_shobdo_ort.so.gz";
+                public static final String BRIDGE_SHA256 = "$stubSha";
+
+                public static final String HEXSPEECH_LIB = "libhexspeech.so";
+                public static final String HEXSPEECH_ASSET = "rambler-offline-native/arm64-v8a/libhexspeech.so.gz";
+                public static final String HEXSPEECH_SHA256 = "$stubSha";
+
+                private RamblerOfflineNativeManifest() {}
+            }
+            """.trimIndent() + "\n",
+            StandardCharsets.UTF_8,
+        )
+    }
+}
+
+val offlineNativePrepTask = if (skipNativeOfflineBuild) {
+    generateOfflineNativeManifestStub
+} else {
+    prepareOfflineNativePayloads
+}
+
 tasks.named("preBuild") {
-    dependsOn(prepareOfflineNativePayloads)
+    dependsOn(offlineNativePrepTask)
 }
 
 tasks.configureEach {
@@ -436,7 +490,7 @@ tasks.configureEach {
         || (name.startsWith("merge") && name.endsWith("Assets"))
         || (name.startsWith("process") && name.endsWith("UnitTestJavaRes"))
     ) {
-        dependsOn(prepareOfflineNativePayloads)
+        dependsOn(offlineNativePrepTask)
     }
 }
 
@@ -471,6 +525,7 @@ tasks.named("syncExtension") {
             "Ldev/abotmaker/ramblerenhancements/RamblerDictationSounds;",
             "Ldev/abotmaker/ramblerenhancements/HexOfflineSettings;",
             "Ldev/abotmaker/ramblerenhancements/HexSpokenCleanup;",
+            "Ldev/abotmaker/ramblerenhancements/HexSpokenNumbers;",
             "Ldev/abotmaker/ramblerenhancements/HexSpokenText;",
             "Ldev/abotmaker/ramblerenhancements/HexVocabularyStore;",
             "Ldev/abotmaker/ramblerenhancements/HexLearnedFixesStore;",
@@ -542,6 +597,7 @@ tasks.named("syncExtension") {
 // Robolectric's runtime SDK jars are downloaded by MavenArtifactFetcher outside
 // Gradle's repositories. Use Google's Maven Central mirror to avoid repo1 429s.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     systemProperty(
         "robolectric.dependency.repo.url",
         providers.gradleProperty("robolectricDependencyRepoUrl")

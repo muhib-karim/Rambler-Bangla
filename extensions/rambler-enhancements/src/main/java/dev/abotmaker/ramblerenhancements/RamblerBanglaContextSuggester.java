@@ -6,475 +6,294 @@
  */
 package dev.abotmaker.ramblerenhancements;
 
-import android.content.Context;
-
-import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLM;
-import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPayloadCodec;
-import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
-
+import android.content.*;
+import android.os.*;
+import android.text.TextUtils;
+import com.akshaykadam.pixelboard.extension.rambler.*;
+import java.lang.ref.WeakReference;
 import java.text.Normalizer;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-/**
- * Combines {@link GboardRamblerBanglaLM} O(log N) trigram/bigram/prefix predictions with
- * {@link RamblerWritingStyleStore} promoted phrases and register preferences ({@code formal} vs
- * {@code casual_tumi}/{@code casual_tui}). Yields cleanly whenever {@code @}, {@code #},
- * {@code /}, or numeric Strip 2.0 triggers are active.
- */
+/** Combines RBLM trigram/bigram/prefix predictions with WritingStyleStore promoted phrases & register. */
 public final class RamblerBanglaContextSuggester {
-    private static final int LOOKBACK_CHARS = 160;
-    private static final int MIN_PREFIX_CHARS = 2;
+    private static final int LOOKBACK_CHARS = 160, MIN_PREFIX_CHARS = 2;
+    private static final long CLIPBOARD_CACHE_TTL_MS = 2_000L;
+    private static final Object CLIP_CACHE_LOCK = new Object();
+    private static WeakReference<ClipboardManager> cachedClipboardRef = new WeakReference<>(null);
+    private static ClipboardManager.OnPrimaryClipChangedListener cachedClipListener;
+    private static boolean cachedClipListenerAttached;
+    private static long cachedClipReadRealtimeMs = -1L, cachedClipTimestamp = Long.MIN_VALUE;
+    private static int cachedClipMimeCount = -1;
+    private static String cachedClipLabel, cachedClipSnippet;
+    static volatile int clipboardPrimaryReadsForTesting;
 
-    private static final Set<String> FORMAL_WORDS = unmodifiableSet(
-            "আপনি", "আপনার", "আপনাকে", "আপনারা", "আপনাদের",
-            "উনি", "উনার", "উনাকে", "আছেন", "ছিলেন",
-            "করুন", "বলুন", "দিন", "যান", "আসুন", "দেখুন", "জানুন", "পারুন", "পারেন",
-            "থাকুন", "শুনুন", "নিন", "লিখুন", "পাঠান", "রাখুন", "হন", "খান", "পড়ুন",
-            "করবেন", "দেবেন", "দিবেন", "বলবেন", "যাবেন", "আসবেন", "থাকবেন", "পারবেন");
+    private static final Set<String> FORMAL_WORDS = RamblerBanglaAiSettings.wordSet(
+            "আপনি আপনার আপনাকে আপনারা আপনাদের উনি উনার উনাকে আছেন ছিলেন করুন বলুন দিন যান আসুন দেখুন জানুন পারুন পারেন থাকুন শুনুন নিন লিখুন পাঠান রাখুন হন খান পড়ুন করবেন দেবেন দিবেন বলবেন যাবেন আসবেন থাকবেন পারবেন");
+    private static final Set<String> CASUAL_TUMI_WORDS = RamblerBanglaAiSettings.wordSet(
+            "তুমি তোমার তোমাকে তোমায় তোমরা তোমাদের আছো ছিলে করো বলো দাও যাও আসো দেখো জানো পারো থাকো শোনো নাও লেখো পাঠাও রাখো হও খাও পড়ো করবে দেবে দিবে বলবে যাবে আসবে থাকবে পারবে");
+    private static final Set<String> CASUAL_TUI_WORDS = RamblerBanglaAiSettings.wordSet(
+            "তুই তোর তোকে তোরা তোদের আছিস ছিলি করিস বলিস দিস যাস আসিস দেখিস জানিস পারিস থাকিস শুনিস নিস লিখিস পাঠাস রাখিস হস খাস");
+    private static final Set<String> NON_VERB_UN_WORDS = RamblerBanglaAiSettings.wordSet(
+            "আগুন বেগুন সাবুন মামুন হারুন তরুণ করুণ ফাল্গুন জুন শগুন নতুন গুণ চুন");
+    private static final Map<String, String[]> COLD_START_BY_PREV = Map.of(
+            "আমি", new String[]{"এখন", "ভালো", "একটু", "আজ", "বাংলাদেশ", "বাংলা"},
+            "আপনি", new String[]{"কেমন", "কখন", "কোথায়", "ভালো"},
+            "তুমি", new String[]{"কেমন", "কখন", "কোথায়", "কি"},
+            "অনেক", new String[]{"ধন্যবাদ", "ভালো", "সময়", "কাজ"},
+            "ভালো", new String[]{"আছি", "হয়েছে", "লাগছে", "থেকো"});
+    private static final String[] COLD_START_PREFIX = {"ভালো", "ভালোবাসা", "বাংলা", "বাংলাদেশ", "কেমন", "ধন্যবাদ", "আমাকে", "আমাদের"};
 
-    private static final Set<String> CASUAL_TUMI_WORDS = unmodifiableSet(
-            "তুমি", "তোমার", "তোমাকে", "তোমায়", "তোমরা", "তোমাদের",
-            "আছো", "ছিলে", "করো", "বলো", "দাও", "যাও", "আসো", "দেখো", "জানো", "পারো",
-            "থাকো", "শোনো", "নাও", "লেখো", "পাঠাও", "রাখো", "হও", "খাও", "পড়ো",
-            "করবে", "দেবে", "দিবে", "বলবে", "যাবে", "আসবে", "থাকবে", "পারবে");
-
-    private static final Set<String> CASUAL_TUI_WORDS = unmodifiableSet(
-            "তুই", "তোর", "তোকে", "তোরা", "তোদের",
-            "আছিস", "ছিলি", "করিস", "বলিস", "দিস", "যাস", "আসিস", "দেখিস", "জানিস",
-            "পারিস", "থাকিস", "শুনিস", "নিস", "লিখিস", "পাঠাস", "রাখিস", "হস", "খাস");
-
-    private static final Set<String> NON_VERB_UN_WORDS = unmodifiableSet(
-            "আগুন", "বেগুন", "সাবুন", "মামুন", "হারুন", "তরুণ", "করুণ",
-            "ফাল্গুন", "জুন", "শগুন", "নতুন", "গুণ", "চুন");
-
-    /** Single contextual suggestion chip ready for Strip 2.0 display & commit. */
     public static final class ContextSuggestion {
-        public final String label;
-        public final String commitText;
+        public final String label, commitText;
         public final int deleteCount;
-
         public ContextSuggestion(String label, String commitText, int deleteCount) {
-            this.label = label == null ? "" : label;
-            this.commitText = commitText == null ? "" : commitText;
+            this.label = label == null ? "" : label; this.commitText = commitText == null ? "" : commitText;
             this.deleteCount = Math.max(0, deleteCount);
         }
     }
-
     private static final class ParsedContext {
-        final String prev2;
-        final String prev1;
-        final String partialPrefix;
-        final int deleteCount;
-
-        ParsedContext(String prev2, String prev1, String partialPrefix, int deleteCount) {
-            this.prev2 = prev2;
-            this.prev1 = prev1;
-            this.partialPrefix = partialPrefix;
-            this.deleteCount = deleteCount;
-        }
+        final String prev2, prev1, partialPrefix; final int deleteCount;
+        ParsedContext(String p2, String p1, String pp, int dc) { prev2 = p2; prev1 = p1; partialPrefix = pp; deleteCount = dc; }
     }
-
     private static final class ScoredCandidate {
-        final String text;
-        double score;
-
-        ScoredCandidate(String text, double score) {
-            this.text = text;
-            this.score = score;
-        }
+        final String text; double score;
+        ScoredCandidate(String t, double s) { text = t; score = s; }
     }
 
     private RamblerBanglaContextSuggester() {}
 
-    public static boolean hasTriggerContext(CharSequence beforeCursor) {
-        return parseContext(beforeCursor) != null;
+    static void clearClipboardCacheForTesting() {
+        synchronized (CLIP_CACHE_LOCK) { resetClipMetadataLocked(); clipboardPrimaryReadsForTesting = 0; }
+    }
+    private static void resetClipMetadataLocked() {
+        cachedClipSnippet = null; cachedClipReadRealtimeMs = -1L; cachedClipTimestamp = Long.MIN_VALUE;
+        cachedClipMimeCount = -1; cachedClipLabel = null;
     }
 
-    public static List<ContextSuggestion> suggest(
-            Context ctx, CharSequence beforeCursor, int limit) {
+    static String readSafeClipboardSnippetIfEnabled(Context ctx) {
+        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive() || !RamblerBanglaAiSettings.readClipboardReplyContextEnabled(ctx)) return "";
+        return readSafeClipboardSnippetCached(ctx);
+    }
+
+    /** Timestamp- and listener-cached safe clipboard reader (~2s TTL). */
+    static String readSafeClipboardSnippetCached(Context ctx) {
+        if (ctx == null || RamblerTextPipeline.isManualIncognitoActive()) return "";
+        try {
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null && ctx.getApplicationContext() != null && ctx.getApplicationContext() != ctx) {
+                cm = (ClipboardManager) ctx.getApplicationContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            }
+            if (cm == null) return "";
+            long nowMs = SystemClock.elapsedRealtime();
+            boolean hasPrimary; ClipDescription desc = null;
+            try { hasPrimary = cm.hasPrimaryClip(); if (hasPrimary) desc = cm.getPrimaryClipDescription(); } catch (Throwable ignored) { return ""; }
+            if (!hasPrimary) {
+                synchronized (CLIP_CACHE_LOCK) { ensureClipListenerLocked(cm); resetClipMetadataLocked(); cachedClipSnippet = ""; cachedClipReadRealtimeMs = nowMs; }
+                return "";
+            }
+            long descTs = (desc != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ? desc.getTimestamp() : Long.MIN_VALUE;
+            int mimeCount = desc != null ? desc.getMimeTypeCount() : -1;
+            String label = (desc != null && desc.getLabel() != null) ? desc.getLabel().toString() : null;
+            synchronized (CLIP_CACHE_LOCK) {
+                ensureClipListenerLocked(cm);
+                if (cachedClipSnippet != null && cachedClipboardRef.get() == cm && cachedClipReadRealtimeMs >= 0L
+                        && (nowMs - cachedClipReadRealtimeMs) < CLIPBOARD_CACHE_TTL_MS
+                        && (descTs > 0L ? descTs == cachedClipTimestamp : (cachedClipListenerAttached && descTs == cachedClipTimestamp))
+                        && mimeCount == cachedClipMimeCount && Objects.equals(label, cachedClipLabel)) return cachedClipSnippet;
+            }
+            clipboardPrimaryReadsForTesting++;
+            String resolved = extractSafeSnippetFromClip(ctx, cm.getPrimaryClip());
+            synchronized (CLIP_CACHE_LOCK) {
+                cachedClipboardRef = new WeakReference<>(cm); cachedClipSnippet = resolved;
+                cachedClipReadRealtimeMs = SystemClock.elapsedRealtime(); cachedClipTimestamp = descTs;
+                cachedClipMimeCount = mimeCount; cachedClipLabel = label;
+            }
+            return resolved;
+        } catch (Throwable ignored) { return ""; }
+    }
+
+    private static void ensureClipListenerLocked(ClipboardManager cm) {
+        ClipboardManager prev = cachedClipboardRef.get();
+        if (prev == cm && cachedClipListenerAttached) return;
+        if (prev != null && prev != cm && cachedClipListener != null) try { prev.removePrimaryClipChangedListener(cachedClipListener); } catch (Throwable ignored) {}
+        if (cachedClipListener == null) cachedClipListener = () -> { synchronized (CLIP_CACHE_LOCK) { resetClipMetadataLocked(); } };
+        cachedClipboardRef = new WeakReference<>(cm);
+        try { cm.addPrimaryClipChangedListener(cachedClipListener); cachedClipListenerAttached = true; } catch (Throwable ignored) { cachedClipListenerAttached = false; }
+    }
+
+    private static String extractSafeSnippetFromClip(Context ctx, ClipData clip) {
+        ClipData.Item item = (clip != null && clip.getItemCount() > 0) ? clip.getItemAt(0) : null;
+        if (item == null) return "";
+        CharSequence t = item.getText();
+        if (TextUtils.isEmpty(t)) t = item.coerceToText(ctx);
+        return (!TextUtils.isEmpty(t) && RamblerBanglaSmartReplyEngine.isSafeClipboardCandidate(t)) ? t.toString().trim() : "";
+    }
+
+    public static boolean hasTriggerContext(CharSequence beforeCursor) { return parseContext(beforeCursor) != null; }
+
+    public static List<ContextSuggestion> suggest(Context ctx, CharSequence beforeCursor, int limit) {
         if (limit <= 0) return Collections.emptyList();
         ParsedContext parsed = parseContext(beforeCursor);
         if (parsed == null) return Collections.emptyList();
-
         RamblerWritingStyleStore.StyleSnapshot style = RamblerWritingStyleStore.snapshot(ctx);
         String reg = style.dominantRegister;
-
         LinkedHashMap<String, ScoredCandidate> pool = new LinkedHashMap<>();
 
-        // 1. Personal style promoted phrases
         addStylePhraseCandidates(pool, style, parsed, reg);
-
-        // 2. O(log N) Statistical Bangla LM continuations & prefix completions
-        List<String> lmWords = GboardRamblerBanglaLM.predictNextWords(
-                parsed.prev2, parsed.prev1, parsed.partialPrefix, Math.max(limit * 3, 12));
-        for (int i = 0; i < lmWords.size(); i++) {
-            String w = Normalizer.normalize(lmWords.get(i), Normalizer.Form.NFC);
-            if (w.isEmpty()) continue;
-            double base = 3.2 - (i * 0.14);
-            double regAdj = registerAdjustment(w, reg);
-            addOrMaxScore(pool, w, base + regAdj);
+        List<String> lm = GboardRamblerBanglaLM.predictNextWords(parsed.prev2, parsed.prev1, parsed.partialPrefix, Math.max(limit * 3, 12));
+        for (int i = 0; i < lm.size(); i++) {
+            String w = Normalizer.normalize(lm.get(i), Normalizer.Form.NFC);
+            if (!w.isEmpty()) addOrMaxScore(pool, w, 3.2 - (i * 0.14) + registerAdjustment(w, reg));
         }
-
-        // 3. Register-aligned cue companions when user has a clear register & strong cue word
         addRegisterCompanionIfAppropriate(pool, parsed, reg);
-
-        // 4. Minimal cold-boot fallback only if both LM and style phrases produced fewer than limit
-        if (pool.size() < limit) {
-            addColdStartFallback(pool, parsed, reg);
-        }
-
+        if (pool.size() < limit) addColdStartFallback(pool, parsed, reg);
         if (pool.isEmpty()) return Collections.emptyList();
-        ArrayList<ScoredCandidate> ranked = new ArrayList<>(pool.values());
-        Collections.sort(ranked, new Comparator<ScoredCandidate>() {
-            @Override
-            public int compare(ScoredCandidate a, ScoredCandidate b) {
-                return Double.compare(b.score, a.score);
-            }
-        });
 
+        ArrayList<ScoredCandidate> ranked = new ArrayList<>(pool.values());
+        ranked.sort((a, b) -> Double.compare(b.score, a.score));
         ArrayList<ContextSuggestion> out = new ArrayList<>(Math.min(limit, ranked.size()));
         for (int i = 0; i < ranked.size() && out.size() < limit; i++) {
             String text = Normalizer.normalize(ranked.get(i).text, Normalizer.Form.NFC).trim();
-            if (!text.isEmpty()) {
-                out.add(new ContextSuggestion(text, text, parsed.deleteCount));
-            }
+            if (!text.isEmpty()) out.add(new ContextSuggestion(text, text, parsed.deleteCount));
         }
         return out.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(out);
     }
 
-    private static void addStylePhraseCandidates(
-            Map<String, ScoredCandidate> pool,
-            RamblerWritingStyleStore.StyleSnapshot style,
-            ParsedContext parsed,
-            String reg) {
+    private static void addStylePhraseCandidates(Map<String, ScoredCandidate> pool, RamblerWritingStyleStore.StyleSnapshot style, ParsedContext parsed, String reg) {
         if (style == null || style.promotedPhrases.isEmpty()) return;
         for (RamblerWritingStyleStore.PhraseEntry entry : style.promotedPhrases) {
             if (entry == null || entry.phrase.isEmpty()) continue;
             String[] words = entry.phrase.split("\\s+");
             if (words.length < 2) continue;
-            double phraseScore = 5.0 + Math.min(2.0, entry.count * 0.25);
-
+            double score = 5.0 + Math.min(2.0, entry.count * 0.25);
             if (parsed.deleteCount == 0 && parsed.prev1 != null) {
-                if (words.length >= 3 && parsed.prev2 != null
-                        && words[0].equals(parsed.prev2) && words[1].equals(parsed.prev1)) {
-                    String next = words[2];
-                    addOrMaxScore(pool, next, phraseScore + 1.0 + registerAdjustment(next, reg));
+                if (words.length >= 3 && words[0].equals(parsed.prev2) && words[1].equals(parsed.prev1)) {
+                    addOrMaxScore(pool, words[2], score + 1.0 + registerAdjustment(words[2], reg));
                 } else if (words[0].equals(parsed.prev1)) {
-                    String cont = joinRange(words, 1, words.length);
-                    if (!cont.isEmpty()) {
-                        addOrMaxScore(pool, cont, phraseScore + registerAdjustment(words[1], reg));
-                    }
-                    if (words.length >= 3) {
-                        addOrMaxScore(pool, words[1], phraseScore - 0.3 + registerAdjustment(words[1], reg));
-                    }
+                    String cont = joinFrom(words, 1);
+                    if (!cont.isEmpty()) addOrMaxScore(pool, cont, score + registerAdjustment(words[1], reg));
+                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.3 + registerAdjustment(words[1], reg));
                 }
             } else if (parsed.deleteCount > 0 && parsed.partialPrefix != null) {
                 String prefix = parsed.partialPrefix;
-                if (parsed.prev1 != null) {
-                    if (words[0].equals(parsed.prev1)
-                            && words[1].startsWith(prefix) && !words[1].equals(prefix)) {
-                        String cont = joinRange(words, 1, words.length);
-                        addOrMaxScore(pool, cont, phraseScore + registerAdjustment(words[1], reg));
-                        if (words.length >= 3) {
-                            addOrMaxScore(pool, words[1], phraseScore - 0.2 + registerAdjustment(words[1], reg));
-                        }
-                    }
-                } else {
-                    if (words[0].startsWith(prefix) && !words[0].equals(prefix)) {
-                        addOrMaxScore(pool, entry.phrase, phraseScore + registerAdjustment(words[0], reg));
-                        addOrMaxScore(pool, words[0], phraseScore - 0.2 + registerAdjustment(words[0], reg));
-                    }
+                if (parsed.prev1 != null && words[0].equals(parsed.prev1) && matchesPrefix(words[1], prefix)) {
+                    addOrMaxScore(pool, joinFrom(words, 1), score + registerAdjustment(words[1], reg));
+                    if (words.length >= 3) addOrMaxScore(pool, words[1], score - 0.2 + registerAdjustment(words[1], reg));
+                } else if (parsed.prev1 == null && matchesPrefix(words[0], prefix)) {
+                    addOrMaxScore(pool, entry.phrase, score + registerAdjustment(words[0], reg));
+                    addOrMaxScore(pool, words[0], score - 0.2 + registerAdjustment(words[0], reg));
                 }
             }
         }
     }
 
-    private static void addRegisterCompanionIfAppropriate(
-            Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
+    private static void addRegisterCompanionIfAppropriate(Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
         if (parsed.prev1 == null) return;
-        String cand = null;
-        if ("কেমন".equals(parsed.prev1)) {
-            if ("formal".equals(reg)) cand = "আছেন";
-            else if ("casual_tumi".equals(reg)) cand = "আছো";
-            else if ("casual_tui".equals(reg)) cand = "আছিস";
-        } else if ("ভালো".equals(parsed.prev1)) {
-            cand = "আছি";
-        } else if ("আপনি".equals(parsed.prev1)) {
-            cand = "কেমন";
-        } else if ("তুমি".equals(parsed.prev1)) {
-            cand = "কেমন";
-        }
-        if (cand != null && matchesPrefix(cand, parsed.partialPrefix)) {
-            addOrMaxScore(pool, cand, 3.6 + registerAdjustment(cand, reg));
-        }
+        String cand = switch (parsed.prev1) {
+            case "কেমন" -> "formal".equals(reg) ? "আছেন" : ("casual_tumi".equals(reg) ? "আছো" : ("casual_tui".equals(reg) ? "আছিস" : null));
+            case "ভালো" -> "আছি";
+            case "আপনি", "তুমি" -> "কেমন";
+            default -> null;
+        };
+        if (cand != null && matchesPrefix(cand, parsed.partialPrefix)) addOrMaxScore(pool, cand, 3.6 + registerAdjustment(cand, reg));
     }
 
-    private static void addColdStartFallback(
-            Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
-        String[] fallbacks = null;
-        if (parsed.prev1 != null) {
-            switch (parsed.prev1) {
-                case "আমি":
-                    fallbacks = new String[] {"এখন", "ভালো", "একটু", "আজ", "বাংলাদেশ", "বাংলা"};
-                    break;
-                case "আপনি":
-                    fallbacks = new String[] {"কেমন", "কখন", "কোথায়", "ভালো"};
-                    break;
-                case "তুমি":
-                    fallbacks = new String[] {"কেমন", "কখন", "কোথায়", "কি"};
-                    break;
-                case "কেমন":
-                    fallbacks = "casual_tumi".equals(reg)
-                            ? new String[] {"আছো", "আছেন", "লাগছে"}
-                            : new String[] {"আছেন", "আছো", "লাগছে"};
-                    break;
-                case "অনেক":
-                    fallbacks = new String[] {"ধন্যবাদ", "ভালো", "সময়", "কাজ"};
-                    break;
-                case "ভালো":
-                    fallbacks = new String[] {"আছি", "হয়েছে", "লাগছে", "থেকো"};
-                    break;
-                default:
-                    break;
-            }
-        }
-        if (fallbacks == null && parsed.partialPrefix != null && !parsed.partialPrefix.isEmpty()) {
-            fallbacks = new String[] {
-                    "ভালো", "ভালোবাসা", "বাংলা", "বাংলাদেশ", "কেমন", "ধন্যবাদ", "আমাকে", "আমাদের"
-            };
-        }
-        if (fallbacks == null) return;
-        for (int i = 0; i < fallbacks.length; i++) {
-            String w = fallbacks[i];
-            if (matchesPrefix(w, parsed.partialPrefix)) {
-                addOrMaxScore(pool, w, 1.8 - i * 0.1 + registerAdjustment(w, reg));
-            }
-        }
+    private static void addColdStartFallback(Map<String, ScoredCandidate> pool, ParsedContext parsed, String reg) {
+        String[] fb = "কেমন".equals(parsed.prev1)
+                ? ("casual_tumi".equals(reg) ? new String[]{"আছো", "আছেন", "লাগছে"} : new String[]{"আছেন", "আছো", "লাগছে"})
+                : (parsed.prev1 != null ? COLD_START_BY_PREV.get(parsed.prev1) : null);
+        if (fb == null && parsed.partialPrefix != null && !parsed.partialPrefix.isEmpty()) fb = COLD_START_PREFIX;
+        if (fb != null) for (int i = 0; i < fb.length; i++) if (matchesPrefix(fb[i], parsed.partialPrefix)) addOrMaxScore(pool, fb[i], 1.8 - i * 0.1 + registerAdjustment(fb[i], reg));
     }
 
-    private static boolean matchesPrefix(String candidate, String partialPrefix) {
-        if (partialPrefix == null || partialPrefix.isEmpty()) return true;
-        return candidate.startsWith(partialPrefix) && !candidate.equals(partialPrefix);
+    private static boolean matchesPrefix(String cand, String prefix) { return prefix == null || prefix.isEmpty() || (cand.startsWith(prefix) && !cand.equals(prefix)); }
+
+    private static double registerAdjustment(String w, String reg) {
+        boolean f = FORMAL_WORDS.contains(w) || w.endsWith("ছেন") || w.endsWith("ছিলেন") || (w.length() >= 4 && (w.endsWith("বেন") || (w.endsWith("ুন") && !NON_VERB_UN_WORDS.contains(w))));
+        boolean tm = CASUAL_TUMI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছো") || w.endsWith("ছিলে")));
+        boolean tu = CASUAL_TUI_WORDS.contains(w) || (w.length() >= 4 && (w.endsWith("ছিস") || w.endsWith("ছিলি")));
+        return switch (reg) {
+            case "formal" -> f ? 1.35 : ((tm || tu) ? -0.95 : 0.0);
+            case "casual_tumi" -> tm ? 1.35 : ((f || tu) ? -0.95 : 0.0);
+            case "casual_tui" -> tu ? 1.35 : ((f || tm) ? -0.95 : 0.0);
+            default -> 0.0;
+        };
     }
 
-    private static double registerAdjustment(String word, String reg) {
-        if ("formal".equals(reg)) {
-            if (isFormalWord(word)) return 1.35;
-            if (isCasualTumiWord(word) || isCasualTuiWord(word)) return -0.95;
-        } else if ("casual_tumi".equals(reg)) {
-            if (isCasualTumiWord(word)) return 1.35;
-            if (isFormalWord(word) || isCasualTuiWord(word)) return -0.95;
-        } else if ("casual_tui".equals(reg)) {
-            if (isCasualTuiWord(word)) return 1.35;
-            if (isFormalWord(word) || isCasualTumiWord(word)) return -0.95;
-        }
-        return 0.0;
+    private static void addOrMaxScore(Map<String, ScoredCandidate> pool, String text, double score) {
+        String key = Normalizer.normalize(text, Normalizer.Form.NFC).trim(); if (key.isEmpty()) return;
+        ScoredCandidate ex = pool.get(key);
+        if (ex == null) pool.put(key, new ScoredCandidate(key, score)); else if (score > ex.score) ex.score = score;
     }
-
-    private static boolean isFormalWord(String w) {
-        if (FORMAL_WORDS.contains(w)) return true;
-        if (w.endsWith("ছেন") || w.endsWith("ছিলেন")) return true;
-        if (w.endsWith("বেন") && w.length() >= 4) return true;
-        return w.endsWith("ুন") && w.length() >= 4 && !NON_VERB_UN_WORDS.contains(w);
-    }
-
-    private static boolean isCasualTumiWord(String w) {
-        if (CASUAL_TUMI_WORDS.contains(w)) return true;
-        return w.length() >= 4 && (w.endsWith("ছো") || w.endsWith("ছিলে"));
-    }
-
-    private static boolean isCasualTuiWord(String w) {
-        if (CASUAL_TUI_WORDS.contains(w)) return true;
-        return w.length() >= 4 && (w.endsWith("ছিস") || w.endsWith("ছিলি"));
-    }
-
-    private static void addOrMaxScore(
-            Map<String, ScoredCandidate> pool, String text, double score) {
-        String key = Normalizer.normalize(text, Normalizer.Form.NFC).trim();
-        if (key.isEmpty()) return;
-        ScoredCandidate existing = pool.get(key);
-        if (existing == null) {
-            pool.put(key, new ScoredCandidate(key, score));
-        } else if (score > existing.score) {
-            existing.score = score;
-        }
-    }
-
-    private static String joinRange(String[] words, int from, int to) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = from; i < to; i++) {
-            if (i > from) sb.append(' ');
-            sb.append(words[i]);
-        }
-        return sb.toString();
+    private static String joinFrom(String[] words, int from) {
+        StringBuilder sb = new StringBuilder(); for (int i = from; i < words.length; i++) { if (i > from) sb.append(' '); sb.append(words[i]); } return sb.toString();
     }
 
     private static ParsedContext parseContext(CharSequence beforeCursor) {
-        if (beforeCursor == null || beforeCursor.length() == 0) return null;
-        if (isStrip2TriggerActive(beforeCursor)) return null;
-
-        int len = beforeCursor.length();
-        int startWindow = Math.max(0, len - LOOKBACK_CHARS);
-        String tail = Normalizer.normalize(
-                beforeCursor.subSequence(startWindow, len).toString(), Normalizer.Form.NFC);
-        if (tail.isEmpty()) return null;
-
-        int n = tail.length();
-        char lastCh = tail.charAt(n - 1);
+        if (beforeCursor == null || beforeCursor.length() == 0 || isStrip2TriggerActive(beforeCursor)) return null;
+        int len = beforeCursor.length(), startWin = Math.max(0, len - LOOKBACK_CHARS);
+        if (startWin > 0) while (startWin < len && (isClusterContinuationChar(beforeCursor.charAt(startWin)) || beforeCursor.charAt(startWin - 1) == '\u09CD')) startWin++;
+        String rawTail = beforeCursor.subSequence(startWin, len).toString();
+        if (rawTail.isEmpty()) return null;
+        int rawLen = rawTail.length(), deleteCount = 0, scanEnd;
+        char lastCh = rawTail.charAt(rawLen - 1);
         boolean endsWithSpace = (lastCh == ' ' || lastCh == '\t');
-
-        String partialPrefix = "";
-        int deleteCount = 0;
-        int scanEnd = n;
-
+        String partialPrefix = "", tail;
         if (endsWithSpace) {
-            while (scanEnd > 0 && isHorizontalSpace(tail.charAt(scanEnd - 1))) {
-                scanEnd--;
-            }
-            if (scanEnd == 0) return null;
-            char boundaryChar = tail.charAt(scanEnd - 1);
-            if (!GboardRamblerPayloadCodec.isBengaliWordChar(boundaryChar)) {
-                return null;
-            }
+            tail = Normalizer.normalize(rawTail, Normalizer.Form.NFC);
+            scanEnd = trimHorizontalEnd(tail, tail.length());
+            if (scanEnd == 0 || !GboardRamblerPayloadCodec.isBengaliWordChar(tail.charAt(scanEnd - 1))) return null;
         } else {
-            int tokStart = scanEnd;
-            while (tokStart > 0 && !isContextBoundary(tail.charAt(tokStart - 1))) {
-                tokStart--;
-            }
-            if (tokStart > 0) {
-                char prevBoundary = tail.charAt(tokStart - 1);
-                if (prevBoundary == '@' || prevBoundary == '#' || prevBoundary == '/') {
-                    return null;
-                }
-            }
-            partialPrefix = tail.substring(tokStart, scanEnd);
-            if (partialPrefix.length() < MIN_PREFIX_CHARS || !isPureBanglaWord(partialPrefix)) {
-                return null;
-            }
-            deleteCount = partialPrefix.length();
-            scanEnd = tokStart;
-            while (scanEnd > 0 && isHorizontalSpace(tail.charAt(scanEnd - 1))) {
-                scanEnd--;
-            }
+            int rawStart = scanTokenStart(rawTail, rawLen);
+            if (rawStart > 0 && isTriggerPrefixChar(rawTail.charAt(rawStart - 1))) return null;
+            String rawPartial = rawTail.substring(rawStart, rawLen);
+            deleteCount = rawPartial.length();
+            partialPrefix = Normalizer.normalize(rawPartial, Normalizer.Form.NFC);
+            if (partialPrefix.length() < MIN_PREFIX_CHARS || !isPureBanglaWord(partialPrefix)) return null;
+            tail = Normalizer.normalize(rawTail.substring(0, rawStart), Normalizer.Form.NFC);
+            scanEnd = trimHorizontalEnd(tail, tail.length());
         }
-
-        String prev1 = null;
-        String prev2 = null;
-        if (scanEnd > 0) {
-            int w1End = scanEnd;
-            if (!isSentenceOrClauseStop(tail.charAt(w1End - 1))) {
-                int w1Start = w1End;
-                while (w1Start > 0 && !isContextBoundary(tail.charAt(w1Start - 1))) {
-                    w1Start--;
-                }
-                if (w1Start < w1End) {
-                    if (w1Start > 0 && isTriggerPrefixChar(tail.charAt(w1Start - 1))) {
-                        return null;
-                    }
-                    String candidate1 = tail.substring(w1Start, w1End);
-                    if (isPureBanglaWord(candidate1)) {
-                        prev1 = candidate1;
-                        int p2End = w1Start;
-                        while (p2End > 0 && isHorizontalSpace(tail.charAt(p2End - 1))) {
-                            p2End--;
-                        }
-                        if (p2End > 0 && !isSentenceOrClauseStop(tail.charAt(p2End - 1))) {
-                            int w2Start = p2End;
-                            while (w2Start > 0 && !isContextBoundary(tail.charAt(w2Start - 1))) {
-                                w2Start--;
-                            }
-                            if (w2Start < p2End && (w2Start == 0 || !isTriggerPrefixChar(tail.charAt(w2Start - 1)))) {
-                                String candidate2 = tail.substring(w2Start, p2End);
-                                if (isPureBanglaWord(candidate2)) {
-                                    prev2 = candidate2;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        String prev1 = extractPrevBanglaWord(tail, scanEnd), prev2 = null;
+        if (prev1 == null && scanEnd > 0 && !isSentenceOrClauseStop(tail.charAt(scanEnd - 1))) {
+            int w1 = scanTokenStart(tail, scanEnd);
+            if (w1 < scanEnd && w1 > 0 && isTriggerPrefixChar(tail.charAt(w1 - 1))) return null;
         }
-
-        if (endsWithSpace && prev1 == null) return null;
-
-        boolean hasBangla = (prev1 != null) || !partialPrefix.isEmpty();
-        if (!hasBangla) return null;
-        if (GboardRamblerScriptFix.currentLayout3() == 3
-                && prev1 == null
-                && !GboardRamblerPayloadCodec.containsBengali(partialPrefix)) {
-            return null;
-        }
+        if (prev1 != null) prev2 = extractPrevBanglaWord(tail, trimHorizontalEnd(tail, scanTokenStart(tail, scanEnd)));
+        if ((endsWithSpace && prev1 == null) || (prev1 == null && partialPrefix.isEmpty())) return null;
+        if (GboardRamblerScriptFix.currentLayout3() == 3 && prev1 == null && !GboardRamblerPayloadCodec.containsBengali(partialPrefix)) return null;
         return new ParsedContext(prev2, prev1, partialPrefix, deleteCount);
     }
 
-    private static boolean isTriggerPrefixChar(char c) {
-        return c == '@' || c == '#' || c == '/';
+    private static int trimHorizontalEnd(String s, int end) { while (end > 0 && (s.charAt(end - 1) == ' ' || s.charAt(end - 1) == '\t')) end--; return end; }
+    private static int scanTokenStart(String s, int end) { int i = end; while (i > 0 && !isContextBoundary(s.charAt(i - 1))) i--; return i; }
+    private static String extractPrevBanglaWord(String tail, int end) {
+        if (end <= 0 || isSentenceOrClauseStop(tail.charAt(end - 1))) return null;
+        int start = scanTokenStart(tail, end);
+        if (start >= end || (start > 0 && isTriggerPrefixChar(tail.charAt(start - 1)))) return null;
+        String cand = tail.substring(start, end);
+        return isPureBanglaWord(cand) ? cand : null;
     }
-
-    private static boolean isStrip2TriggerActive(CharSequence beforeCursor) {
-        RamblerAtMentionStore.ActivePrefix active =
-                RamblerAtMentionStore.extractActivePrefix(beforeCursor, false);
-        if (active != null) {
-            switch (active.kind) {
-                case AT_MENTION:
-                case EMAIL_DOMAIN:
-                case HASHTAG:
-                case SLASH_COMMAND:
-                case DIGIT_PREFIX:
-                    return true;
-                default:
-                    break;
-            }
+    private static boolean isTriggerPrefixChar(char c) { return c == '@' || c == '#' || c == '/'; }
+    private static boolean isStrip2TriggerActive(CharSequence bc) {
+        RamblerAtMentionStore.ActivePrefix a = RamblerAtMentionStore.extractActivePrefix(bc, false);
+        if (a != null && a.kind != null) return true;
+        int i = bc.length() - 1;
+        while (i >= 0 && !isContextBoundary(bc.charAt(i))) {
+            char c = bc.charAt(i); if (isTriggerPrefixChar(c) || (c >= '0' && c <= '9') || GboardRamblerPayloadCodec.isBengaliDigit(c)) return true; i--;
         }
-        int len = beforeCursor.length();
-        int i = len - 1;
-        while (i >= 0 && !isContextBoundary(beforeCursor.charAt(i))) {
-            char c = beforeCursor.charAt(i);
-            if (c == '@' || c == '#' || c == '/' || (c >= '0' && c <= '9')
-                    || GboardRamblerPayloadCodec.isBengaliDigit(c)) {
-                return true;
-            }
-            i--;
-        }
-        if (i >= 0) {
-            char boundary = beforeCursor.charAt(i);
-            if (boundary == '@' || boundary == '#' || boundary == '/') return true;
-        }
-        return false;
+        return i >= 0 && isTriggerPrefixChar(bc.charAt(i));
     }
-
     private static boolean isPureBanglaWord(String s) {
         if (s == null || s.isEmpty() || !GboardRamblerPayloadCodec.containsBengali(s)) return false;
-        for (int i = 0; i < s.length(); i++) {
-            if (!GboardRamblerPayloadCodec.isBengaliWordChar(s.charAt(i))) return false;
-        }
+        for (int i = 0; i < s.length(); i++) if (!GboardRamblerPayloadCodec.isBengaliWordChar(s.charAt(i))) return false;
         return true;
     }
-
-    private static boolean isHorizontalSpace(char c) {
-        return c == ' ' || c == '\t';
+    static boolean isClusterContinuationChar(char c) {
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK
+                || (c >= '\u0981' && c <= '\u0983') || c == '\u09BC' || (c >= '\u09BE' && c <= '\u09CD')
+                || c == '\u09D7' || (c >= '\u09E2' && c <= '\u09E3') || c == '\u200C' || c == '\u200D' || Character.isLowSurrogate(c);
     }
-
-    private static boolean isSentenceOrClauseStop(char c) {
-        return c == '\n' || c == '\r' || c == '\u0964' || c == '\u0965'
-                || c == '.' || c == '?' || c == '!' || c == ',' || c == ';' || c == ':'
-                || c == '@' || c == '#' || c == '/' || c == '(' || c == ')';
-    }
-
-    private static boolean isContextBoundary(char c) {
-        return Character.isWhitespace(c) || isSentenceOrClauseStop(c)
-                || c == '"' || c == '\'' || c == '[' || c == ']' || c == '{' || c == '}';
-    }
-
-    private static Set<String> unmodifiableSet(String... items) {
-        return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(items)));
-    }
+    private static boolean isSentenceOrClauseStop(char c) { return "\n\r\u0964\u0965.?!,;:@#/()".indexOf(c) >= 0; }
+    private static boolean isContextBoundary(char c) { return Character.isWhitespace(c) || isSentenceOrClauseStop(c) || "\"'[]{}".indexOf(c) >= 0; }
 }

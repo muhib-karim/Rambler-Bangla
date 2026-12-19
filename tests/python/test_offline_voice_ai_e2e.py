@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/offline_voice_ai_e2e.py, android_ux_personas, and offline-voice-ai-e2e.yml."""
-import importlib.util
 import os
 import re
 import struct
@@ -8,92 +7,106 @@ import tempfile
 import unittest
 import zlib
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-
-
-def _load_mod(name: str, rel_path: str):
-    path = os.path.join(ROOT, rel_path)
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+import _test_support as ts
 
 
 def _write_solid_rgb_png(path: str, width: int, height: int, rgb: tuple[int, int, int]) -> None:
-    row = b"\x00" + bytes(rgb) * width
-    raw = row * height
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
+    raw = (b"\x00" + bytes(rgb) * width) * height
+    chunk = lambda tag, data: struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
     with open(path, "wb") as fh:
-        fh.write(png)
+        fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
 class OfflineVoiceAiE2eTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.e2e = _load_mod("offline_voice_ai_e2e", "scripts/offline_voice_ai_e2e.py")
-        cls.ux = _load_mod("android_ux_personas", "scripts/android_ux_personas.py")
-        cls.orb = _load_mod("orb_e2e", "scripts/orb_e2e.py")
+        cls.e2e = ts.load_module("offline_voice_ai_e2e", "scripts/offline_voice_ai_e2e.py")
+        cls.ux = ts.load_module("android_ux_personas", "scripts/android_ux_personas.py")
+        cls.orb = ts.load_module("orb_e2e", "scripts/orb_e2e.py")
 
     def test_release_tag_version_gating_for_ux_matrix(self):
-        self.assertFalse(self.ux.is_offline_unlocked_release("v41.1.1"))
-        self.assertFalse(self.ux.is_offline_unlocked_release("v41.0.0"))
-        self.assertTrue(self.ux.is_offline_unlocked_release("v42.0.0"))
-        self.assertTrue(self.ux.is_offline_unlocked_release("v42.1.0"))
-        self.assertTrue(self.ux.is_offline_unlocked_release("latest"))
-        self.assertTrue(self.ux.is_offline_unlocked_release(""))
+        for tag, exp in (("v41.1.1", False), ("v41.0.0", False), ("v42.0.0", True), ("v42.1.0", True), ("latest", True), ("", True)):
+            self.assertEqual(self.ux.is_offline_unlocked_release(tag), exp)
 
     def test_meminfo_total_pss_parser(self):
-        sample1 = "        TOTAL   184520    142000   12000  ...\n"
-        self.assertEqual(self.e2e.parse_meminfo_total_pss_kb(sample1), 184520)
-        sample2 = "        TOTAL PSS:   245100            TOTAL RSS:   310000\n"
-        self.assertEqual(self.e2e.parse_meminfo_total_pss_kb(sample2), 245100)
+        self.assertEqual(self.e2e.parse_meminfo_total_pss_kb("        TOTAL   184520    142000   12000  ...\n"), 184520)
+        self.assertEqual(self.e2e.parse_meminfo_total_pss_kb("        TOTAL PSS:   245100            TOTAL RSS:   310000\n"), 245100)
         self.assertIsNone(self.e2e.parse_meminfo_total_pss_kb("No totals here"))
 
     def test_navbar_overlap_detector(self):
-        good_xml = """<hierarchy rotation="0">
-          <node package="com.aidev2024.ramblerbangla" text="Listening offline..." content-desc="Open Hex voice menu" class="android.widget.TextView" bounds="[120,1450][780,1540]" />
-          <node package="com.android.systemui" text="" content-desc="Home" resource-id="com.android.systemui:id/home" class="android.view.View" bounds="[480,2260][600,2380]" />
-        </hierarchy>"""
-        nav_top, overlaps = self.e2e.assert_no_navbar_overlap(self.orb.parse_nodes(good_xml), screen_h=2400)
-        self.assertEqual(nav_top, 2260)
-        self.assertEqual(overlaps, [])
-
-        bad_xml = """<hierarchy rotation="0">
-          <node package="com.aidev2024.ramblerbangla" text="Listening offline..." content-desc="" class="android.widget.TextView" bounds="[40,2240][400,2370]" />
-          <node package="com.android.systemui" text="" content-desc="Home" resource-id="com.android.systemui:id/home" class="android.view.View" bounds="[480,2260][600,2380]" />
-        </hierarchy>"""
-        _, bad_overlaps = self.e2e.assert_no_navbar_overlap(self.orb.parse_nodes(bad_xml), screen_h=2400)
-        self.assertEqual(len(bad_overlaps), 1)
+        good_xml = """<hierarchy rotation="0"><node package="com.aidev2024.ramblerbangla" text="Listening offline..." content-desc="Open Hex voice menu" class="android.widget.TextView" bounds="[120,1450][780,1540]" />
+          <node package="com.android.systemui" text="" content-desc="Home" resource-id="com.android.systemui:id/home" class="android.view.View" bounds="[480,2260][600,2380]" /></hierarchy>"""
+        self.assertEqual(self.e2e.assert_no_navbar_overlap(self.orb.parse_nodes(good_xml), screen_h=2400), (2260, []))
+        bad_xml = """<hierarchy rotation="0"><node package="com.aidev2024.ramblerbangla" text="Listening offline..." content-desc="" class="android.widget.TextView" bounds="[40,2240][400,2370]" />
+          <node package="com.android.systemui" text="" content-desc="Home" resource-id="com.android.systemui:id/home" class="android.view.View" bounds="[480,2260][600,2380]" /></hierarchy>"""
+        self.assertEqual(len(self.e2e.assert_no_navbar_overlap(self.orb.parse_nodes(bad_xml), screen_h=2400)[1]), 1)
 
     def test_crop_pixel_diff_detects_icon_change(self):
         with tempfile.TemporaryDirectory() as td:
-            p1 = os.path.join(td, "a.png")
-            p2 = os.path.join(td, "b.png")
-            _write_solid_rgb_png(p1, 20, 20, (255, 255, 255))
-            _write_solid_rgb_png(p2, 20, 20, (40, 120, 220))
+            p1, p2 = os.path.join(td, "a.png"), os.path.join(td, "b.png")
+            _write_solid_rgb_png(p1, 20, 20, (255, 255, 255)); _write_solid_rgb_png(p2, 20, 20, (40, 120, 220))
             same = self.e2e.compute_crop_diff(p1, p1, (2, 2, 18, 18))
-            self.assertEqual(same["changed_pixels"], 0)
-            self.assertEqual(same["mean_abs_delta"], 0.0)
+            self.assertEqual((same["changed_pixels"], same["mean_abs_delta"]), (0, 0.0))
             diff = self.e2e.compute_crop_diff(p1, p2, (2, 2, 18, 18))
-            self.assertEqual(diff["pixels"], 256)
-            self.assertEqual(diff["changed_pixels"], 256)
+            self.assertEqual((diff["pixels"], diff["changed_pixels"]), (256, 256))
             self.assertGreater(diff["mean_abs_delta"], 100.0)
 
+    def test_find_selector_radio_matches_sibling_radiobutton(self):
+        xml = """<hierarchy rotation="0">
+          <node package="com.aidev2024.ramblerbangla.dev" text="Rambler" content-desc="" class="android.widget.TextView" bounds="[180,990][420,1060]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="false" bounds="[880,1060][980,1160]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="Offline" content-desc="" class="android.widget.TextView" bounds="[180,1620][420,1690]" />
+          <node package="com.aidev2024.ramblerbangla.dev" text="" content-desc="" class="android.widget.RadioButton" checked="true" bounds="[880,1690][980,1790]" />
+        </hierarchy>"""
+        nodes = self.orb.parse_nodes(xml)
+        off_r = self.e2e.find_selector_radio(nodes, r"^Offline$", "com.aidev2024.ramblerbangla.dev")
+        ram_r = self.e2e.find_selector_radio(nodes, r"^Rambler(?:\+)?$", "com.aidev2024.ramblerbangla.dev")
+        self.assertIsNotNone(off_r); self.assertTrue(off_r["checked"])
+        self.assertIsNotNone(ram_r); self.assertFalse(ram_r["checked"])
+        base = {"ok": True, "error": "", "ping": {"ok": True, "nativeLoaded": True, "hexSpeechLoaded": True, "process": ":offline_voice", "ortVersion": "1.28.2"}}
+        self.e2e.validate_selftest_result("en", {**base, "formattedTranscript": "Hello, this is a test of offline voice typing."}, "en")
+        self.e2e.validate_selftest_result("es", {**base, "formattedTranscript": "Hola, esta es una prueba de dictado sin conexión."}, "es")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("es_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "es")
+        self.e2e.validate_selftest_result("bn", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn")
+        self.e2e.validate_selftest_result("tiny_bn_uni", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি আমার সোনার বাংলা।"}, "bn_or_romanized")
+        self.e2e.validate_selftest_result("tiny_bn_rom", {**base, "formattedTranscript": "Ami banglaik atabolchi Amar shonar bangla Ami tomai balubashi."}, "bn_or_romanized")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
+        self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
+        self.assertEqual(self.e2e.VISIBLE_ASR_PACKS, ("Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)"))
+        self.assertEqual(len(self.e2e.ENGINE_SPECS), 5)
+        self.assertEqual(self.e2e.NMT_SECTION_TITLE, "On-Device NMT packs (optional)")
+        self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Listening offline..."))
+        self.assertTrue(self.e2e.CLUTTER_PILL_RE.search("Translate"))
+        self.assertFalse(self.e2e.CLUTTER_PILL_RE.search("Mic is muted or in use by another app"))
+        z_pat = self.e2e.pack_row_pattern("Zipformer Bangla")
+        self.assertRegex("Zipformer Bangla, tap to download", z_pat)
+        self.assertRegex("Zipformer Bangla, installed, tap to manage", z_pat)
+        self.assertIsNone(re.search(z_pat, "Download Zipformer Bangla, Parakeet English, or Whisper Small below."))
+        nmt_pat = self.e2e.pack_row_pattern("Offline NMT: Bangla -> English")
+        self.assertRegex("Offline NMT: Bangla -> English (INT8), tap to download", nmt_pat)
+
+    def test_scan_offline_logcat_ignores_stock_dictation_jni_only(self):
+        pkg = "com.aidev2024.ramblerbangla.dev"
+        lc = (
+            f"12-19 05:45:51.000   552   593 I ActivityManager: Start proc 3050:{pkg}/u0a209\n"
+            f"12-19 05:45:54.713  3050  3178 I NativeLibHelper: Failed to load /data/user/0/{pkg}/files/temp/libdictation_jni.so due to java.lang.UnsatisfiedLinkError: not found\n"
+            f"12-19 05:45:54.844  3050  3178 I NativeLibHelper: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libdictation_jni.so\" not found\n"
+        )
+        scan = self.e2e.scan_offline_logcat_errors(lc, pkg)
+        self.assertEqual(scan["art_errors"], [])
+        self.assertEqual(scan["native_crashes"], [])
+        lc_bad = lc + "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexspeech.so\" not found\n"
+        scan_bad = self.e2e.scan_offline_logcat_errors(lc_bad, pkg)
+        self.assertEqual(len(scan_bad["art_errors"]), 1)
+
     def test_offline_voice_ai_workflow_contract(self):
-        wf_path = os.path.join(ROOT, ".github", "workflows", "offline-voice-ai-e2e.yml")
-        with open(wf_path, encoding="utf-8") as fh:
-            wf = fh.read()
+        wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")
-        self.assertIn("release_tag:", wf)
-        self.assertIn("SHA256SUMS.txt", wf)
-        self.assertIn("sha256sum --check --strict", wf)
-        self.assertIn("cmd package compile -m verify -f", wf)
-        self.assertIn("scripts/offline_voice_ai_e2e.py", wf)
+        for tok in ("release_tag:", "SHA256SUMS.txt", "sha256sum --check --strict", "cmd package compile -m verify -f", "scripts/offline_voice_ai_e2e.py"):
+            self.assertIn(tok, wf)
         for target in re.findall(r"uses:\s*([^\s#]+)", wf):
             self.assertRegex(target, r"@[0-9a-f]{40}$")
 

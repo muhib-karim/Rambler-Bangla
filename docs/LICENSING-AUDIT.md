@@ -1,6 +1,6 @@
-# Licensing audit (`v41.1.1`)
+# Licensing audit (`v42.0.0`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v41.1.1`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v42.0.0`.
 
 ## Open-source & third-party compliance
 
@@ -28,7 +28,7 @@ Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/
 | `csebuetnlp/banglabert_generator` (build-time MLM calibration only) | CSE BUET NLP (`huggingface.co/csebuetnlp/banglabert_generator`) | **Apache License 2.0** | Used strictly offline during Colab build-time MLM calibration of the `116` zero-FP confusable edges in `RBLM v5` (`scripts/build_bangla_context_lm.py`). Zero pretrained model weights or native binaries are shipped in the APK or git repo; 100% GPL-3.0 compatible. |
 | `muhib-karim/humming-keyboard` & `muhib-karim/shobdo` (VAD chunk streaming, Shobdo Ear/Sense architecture) | `muhib-karim` | **Apache License 2.0** | Integrated into `RamblerOfflineVoiceController` & `:offline_voice` engine; GPL-3.0 compatible. |
 | `sherpa-onnx` (`k2-fsa/sherpa-onnx` `v1.13.8`, `libsherpa-onnx-jni.so` + Java API) | Next-gen Kaldi / `k2-fsa` contributors | **Apache License 2.0** | Bundled as SHA-256-verified, 16 KiB-aligned `.so.gz` payload inside `rambler-enhancements.rve` (`:offline_voice`). Apache-2.0 notice preserved; GPL-3.0 compatible. |
-| ONNX Runtime (`microsoft/onnxruntime` `v1.28.2`, `libonnxruntime.so` + verbatim `onnxruntime_c_api.h`) | Microsoft Corporation | **MIT License** | Bundled as SHA-256-verified, 16 KiB-aligned `.so.gz` payload + MIT header inside `rambler-enhancements.rve`; verbatim MIT notice in `THIRD-PARTY-NOTICES.md`. GPL-3.0 compatible. |
+| ONNX Runtime (`microsoft/onnxruntime` `v1.28.2`, `libonnxruntime.so` + minimal C11 ABI subset `rambler_ort_abi.h`) | Microsoft Corporation | **MIT License** | Bundled as SHA-256-verified, 16 KiB-aligned `.so.gz` payload + MIT-derived ABI header inside `rambler-enhancements.rve`; verbatim MIT notice in `THIRD-PARTY-NOTICES.md`. GPL-3.0 compatible. |
 | `jbzip2` (`org.itadaki:bzip2:0.9.1`, `.tar.bz2` model extraction) | Itadaki / `org.itadaki` contributors | **MIT License** | Pure-Java library compiled into `rambler-enhancements.rve`; MIT notice preserved in `THIRD-PARTY-NOTICES.md` and `ATTRIBUTION.md`. GPL-3.0 compatible. |
 | `snakers4/silero-vad`, NVIDIA Parakeet (`CC-BY-4.0`), FunAudioLLM SenseVoice (`Apache-2.0`), OpenAI Whisper (`MIT`), `Helsinki-NLP/opus-mt-{bn-en,mul-en,en-mul}` (`Apache-2.0`), `shhossain/opus-mt-en-to-bn` (`Apache-2.0`) | Respective model authors | **Apache-2.0 / MIT / CC-BY-4.0** | Never shipped in git or APK; downloaded on user action in **Offline Voice Studio** with strict HTTPS allowlist + pinned SHA-256 verification. |
 | smali / baksmali | JesusFreke | **BSD License** | Fetched at build time via SHA-256 checksums (`scripts/bootstrap_tools.sh`), not vendored. |

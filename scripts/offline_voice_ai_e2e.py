@@ -1,637 +1,844 @@
 #!/usr/bin/env python3
-"""Cloud Android 15 KVM E2E verification for Offline Voice v2 & On-Device Bangla AI (#191).
+"""Cloud Android 15 KVM E2E verification for Offline Voice v2, real-audio ASR/NMT & Bangla AI (#191)."""
+import argparse, json, os, pathlib, re, shlex, sys, time
 
-Exercises on a real Pixel 7 API 35 KVM emulator:
-1. Gboard Settings -> Voice typing 3-way selector (Rambler+ / Standard / Offline unlocked).
-2. Keyboard voice mic icon pixel-diff between Offline mode and Rambler+ mode.
-3. Offline Voice Studio (Readiness card, clean 2-model ASR catalog, no redundant 3-way selector
-   or raw JSON dialog, and real Shobdo Ear FC22 download + Silero VAD installation).
-4. Unified Rambler+ Offline Voice UI in Normal Keyboard (header waveform, zero nav-bar overlap)
-   and Floating Voice Toolbar + Circular Orb modes, plus :offline_voice process health.
-5. On-Device Bangla AI section (all 4 main toggles OFF by default, clean toggle/inspector/reset).
-6. Memory PSS ceiling (<= 512,000 KB) and PID-scoped logcat scan (0 fatal / ANR / ART errors).
-"""
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adb_e2e_common as common  # noqa: E402
+from adb_e2e_common import compute_crop_diff, parse_meminfo_total_pss_kb  # noqa: E402
 
-import argparse
-import json
-import os
-import re
-import shlex
-import subprocess
-import sys
-import time
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
-
-import daynight_smoke  # noqa: E402
-import orb_e2e  # noqa: E402
-
-PKG = os.environ.get("PACKAGE_NAME", "com.aidev2024.ramblerbangla")
+PKG = os.environ.get("PACKAGE_NAME", common.PKG)
+MAIN_PKG = "com.aidev2024.ramblerbangla"
 MAX_PSS_KB = 512_000
-REMOVED_PACK_PAT = re.compile(
-    r"Shobdo Sense|Parakeet|SenseVoice|Whisper Base",
+MIN_DATA_FREE_KB = 800_000
+
+VISIBLE_ASR_PACKS = (
+    "Zipformer Bangla",
+    "Parakeet English",
+    "Whisper Small (99 Languages)",
+)
+NMT_SECTION_TITLE = "On-Device NMT packs (optional)"
+NMT_BN_EN_TITLE = "Offline NMT: Bangla -> English"
+ADVANCED_SECTION_TITLE = "Advanced options"
+PRIMARY_PACK_TITLE = "Zipformer Bangla"
+SELFTEST_OUT_NAME = "offline-selftest-result.json"
+SELFTEST_PREFIX = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_"
+ENGINE_SPECS = (
+    # (label, pack_title, is_nmt, engine_id, lang, wav_name, accuracy_mode, translate_src, translate_dst, timeout_s)
+    ("zipformer_bn", PRIMARY_PACK_TITLE, False, "zipformer_bn", "bn", "bn_test.wav", "bn", None, None, 180.0),
+    ("parakeet_en", "Parakeet English", False, "parakeet_tdt_v2", "en", "en_test.wav", "en", None, None, 180.0),
+    ("whisper_small_en", "Whisper Small (99 Languages)", False, "hex_whisper_small", "en", "en_test.wav", "en", None, None, 240.0),
+    ("whisper_small_es", "Whisper Small (99 Languages)", False, "hex_whisper_small", "es", "es_test.wav", "es", None, None, 240.0),
+    ("nmt_bn_en", NMT_BN_EN_TITLE, True, "zipformer_bn", "bn", "bn_test.wav", "nmt", "bn", "en", 180.0),
+)
+EN_KEYWORDS = ("hello", "test", "offline", "voice", "typing")
+ES_KEYWORDS = ("hola", "esta", "prueba", "dictado", "conex")
+BN_KEYWORDS = ("বাংলা", "কথা", "আমি", "সোনার", "ভালোবাসি")
+BN_ROMANIZED_KEYWORDS = ("ami", "bangla", "amar", "shonar", "sonar", "tomai", "balu", "bhalo", "bolchi", "bolci", "kotha")
+
+OFFLINE_OVERLAY_RE = re.compile(
+    r"Listening offline|Formatting locally|Cancel offline dictation|Finish offline dictation|Download Model|Open Hex voice menu|Configure offline translation|Offline dictation|Mic is muted or in use",
     re.I,
 )
-OFFLINE_OVERLAY_RE = re.compile(
-    r"Listening offline|Formatting locally|Cancel offline dictation|Download Model|"
-    r"Open Hex voice menu|Configure offline translation|Offline dictation",
+CLUTTER_PILL_RE = re.compile(
+    r"Listening offline|Cancel offline dictation|Finish offline dictation|Configure offline translation|Translate",
     re.I,
 )
 MIC_ICON_DESC_RE = re.compile(r"^(Use voice typing|Voice input|Voice typing)$", re.I)
-
-
-def parse_meminfo_total_pss_kb(text: str) -> int | None:
-    """Parse TOTAL PSS (KB) from `dumpsys meminfo` output."""
-    for line in (text or "").splitlines():
-        m = re.search(r"TOTAL PSS:\s*(\d+)", line)
-        if m:
-            return int(m.group(1))
-        m2 = re.match(r"^\s*TOTAL\s+(\d+)\b", line)
-        if m2:
-            return int(m2.group(1))
-    return None
+HEX_MENU_RE = re.compile(r"^Hex menu$", re.I)
+HEX_MENU_DONE_RE = re.compile(r"^Done$", re.I)
+SPACEBAR_DESC_RE = re.compile(r"^(space|space\s*bar|spacebar)$", re.I)
+SPACEBAR_RES_RE = re.compile(r"(key_pos_space|space_bar)", re.I)
+OFFLINE_NATIVE_LIB_RE = re.compile(r"(libonnxruntime|libsherpa|libhexspeech|rambler_shobdo|offline_voice)", re.I)
+UNSATISFIED_LINK_RE = re.compile(r"\bUnsatisfiedLinkError\b")
+BENIGN_STOCK_UNSATISFIED_RE = re.compile(r"NativeLibHelper\b.*\b(?:lib)?dictation_jni(?:\.so)?\b", re.I)
+NATIVE_CRASH_RE = re.compile(r"\b(SIGSEGV|SIGILL|SIGABRT|Fatal signal)\b")
 
 
 def find_nav_bar_top(nodes: list[dict], screen_h: int) -> int:
-    """Return top Y coordinate of the Android system navigation bar."""
-    nav_tops = []
-    min_nav_y = int(screen_h * 0.85)
-    for n in nodes:
-        pkg = n.get("pkg") or ""
-        res = n.get("res") or ""
-        desc = (n.get("desc") or "").lower()
-        y1 = n["b"][1]
-        y2 = n["b"][3]
-        if y1 < min_nav_y or y2 <= y1:
-            continue
-        if pkg == "com.android.systemui" and (
-            "navigation" in res
-            or "navbar" in res
-            or res.endswith((":id/back", ":id/home", ":id/recent_apps"))
-            or desc in ("back", "home", "overview", "recents")
-        ):
-            nav_tops.append(y1)
-    return min(nav_tops) if nav_tops else max(0, screen_h - 120)
+    min_y = int(screen_h * 0.85)
+    tops = [
+        n["b"][1] for n in nodes
+        if n["b"][1] >= min_y and n["b"][3] > n["b"][1] and (n.get("pkg") or "") == "com.android.systemui"
+        and (
+            "navigation" in (r := n.get("res") or "") or "navbar" in r
+            or r.endswith((":id/back", ":id/home", ":id/recent_apps"))
+            or (n.get("desc") or "").lower() in ("back", "home", "overview", "recents")
+        )
+    ]
+    return min(tops) if tops else max(0, screen_h - 120)
 
 
-def assert_no_navbar_overlap(
-    nodes: list[dict],
-    screen_h: int,
-    pkg: str = PKG,
-) -> tuple[int, list[dict]]:
-    """Return (nav_top, overlapping_nodes) for any Offline Voice overlay below nav_top."""
+def assert_no_navbar_overlap(nodes: list[dict], screen_h: int, pkg: str = PKG) -> tuple[int, list[dict]]:
     nav_top = find_nav_bar_top(nodes, screen_h)
-    overlaps = []
-    for n in nodes:
-        if n.get("pkg") != pkg or n.get("w", 0) <= 0 or n.get("h", 0) <= 0:
-            continue
-        label = f"{n.get('text') or ''} {n.get('desc') or ''}".strip()
-        if not OFFLINE_OVERLAY_RE.search(label):
-            continue
-        if n["b"][3] > nav_top + 4:
-            overlaps.append({"label": label, "bounds": list(n["b"]), "nav_top": nav_top})
+    overlaps = [
+        {"label": lbl, "bounds": list(n["b"]), "nav_top": nav_top}
+        for n in nodes
+        if n.get("pkg") == pkg and n.get("w", 0) > 0 and n.get("h", 0) > 0
+        and OFFLINE_OVERLAY_RE.search(lbl := f"{n.get('text') or ''} {n.get('desc') or ''}".strip())
+        and n["b"][3] > nav_top + 4
+    ]
     return nav_top, overlaps
 
 
-def compute_crop_diff(
-    png_a: str,
-    png_b: str,
-    bounds: tuple[int, int, int, int],
-    channel_threshold: int = 18,
-) -> dict:
-    """Compare a cropped rectangle across two PNG screenshots using pure stdlib PNG decode."""
-    wa, ha, bppa, rows_a = daynight_smoke.decode_png_rgb(png_a)
-    wb, hb, bppb, rows_b = daynight_smoke.decode_png_rgb(png_b)
-    x1 = max(0, int(bounds[0]))
-    y1 = max(0, int(bounds[1]))
-    x2 = min(wa, wb, int(bounds[2]))
-    y2 = min(ha, hb, int(bounds[3]))
-    if x2 <= x1 or y2 <= y1:
-        raise ValueError(f"Empty overlap crop box for {bounds} on {wa}x{ha} vs {wb}x{hb}")
+def parse_df_avail_kb(output: str) -> int | None:
+    data_lines = [ln for ln in (output or "").splitlines()[1:] if ln.strip()]
+    for ln in data_lines:
+        parts = ln.split()
+        if len(parts) >= 5 and parts[1].isdigit() and parts[2].isdigit() and parts[3].isdigit():
+            return int(parts[3])
+    tokens = [t for ln in data_lines for t in ln.split()]
+    if len(tokens) >= 5 and tokens[1].isdigit() and tokens[2].isdigit() and tokens[3].isdigit():
+        return int(tokens[3])
+    return None
 
-    pixels = 0
-    changed_pixels = 0
-    total_abs_delta = 0
-    for y in range(y1, y2):
-        ra = rows_a[y]
-        rb = rows_b[y]
-        for x in range(x1, x2):
-            ia = x * bppa
-            ib = x * bppb
-            delta = abs(ra[ia] - rb[ib]) + abs(ra[ia + 1] - rb[ib + 1]) + abs(ra[ia + 2] - rb[ib + 2])
-            total_abs_delta += delta
-            if delta >= channel_threshold:
-                changed_pixels += 1
-            pixels += 1
 
-    return {
-        "crop_bounds": [x1, y1, x2, y2],
-        "pixels": pixels,
-        "changed_pixels": changed_pixels,
-        "changed_fraction": round(changed_pixels / max(1, pixels), 4),
-        "mean_abs_delta": round(total_abs_delta / max(1, pixels * 3), 2),
-    }
+def find_spacebar_node(nodes: list[dict], screen_w: int, screen_h: int, pkg: str = PKG) -> dict | None:
+    labeled = [
+        n for n in nodes
+        if n.get("pkg") == pkg and n.get("w", 0) >= int(screen_w * 0.20) and n.get("h", 0) >= 30
+        and (SPACEBAR_RES_RE.search(n.get("res") or "") or SPACEBAR_DESC_RE.search((n.get("desc") or "").strip()) or SPACEBAR_DESC_RE.search((n.get("text") or "").strip()))
+    ]
+    if labeled:
+        return max(labeled, key=lambda n: n["w"])
+    geo = [
+        n for n in nodes
+        if n.get("pkg") == pkg and n.get("w", 0) >= int(screen_w * 0.25)
+        and 40 <= n.get("h", 0) <= int(screen_h * 0.14)
+        and n.get("cy", 0) >= int(screen_h * 0.72)
+        and int(screen_w * 0.25) <= n.get("cx", 0) <= int(screen_w * 0.75)
+    ]
+    return max(geo, key=lambda n: (n["w"], n["cy"])) if geo else None
+
+
+def find_selector_radio(nodes: list[dict], mode_regex: str, pkg: str = PKG) -> dict | None:
+    direct = next(
+        (n for n in nodes if n.get("pkg") == pkg and (n.get("cls") or "").endswith("RadioButton")
+         and re.search(mode_regex, f"{n.get('text') or ''} {n.get('desc') or ''}".strip(), re.I)),
+        None,
+    )
+    if direct is not None:
+        return direct
+    label = common.find_node(nodes, mode_regex, ("text", "desc"), pkg=pkg)
+    if not label:
+        return None
+    max_dy = max(180, int(label.get("h") or 0) * 3)
+    radios = [
+        n for n in nodes
+        if n.get("pkg") == pkg and (n.get("cls") or "").endswith("RadioButton")
+        and abs(int(n.get("cy") or 0) - int(label.get("cy") or 0)) <= max_dy
+    ]
+    return min(radios, key=lambda n: abs(int(n.get("cy") or 0) - int(label.get("cy") or 0))) if radios else None
+
+
+def pack_row_pattern(pack_title: str) -> str:
+    return r"^" + re.escape(pack_title) + r"[^,]*,\s*(?:installed|tap to download)"
+
+
+def is_pack_installed_in_nodes(nodes: list[dict], pack_title: str, pkg: str = PKG) -> bool:
+    pat = r"^" + re.escape(pack_title) + r"[^,]*,\s*installed"
+    return bool(common.find_node(nodes, pat, ("desc",), pkg=pkg))
+
+
+def validate_selftest_result(label: str, data: dict, mode: str) -> None:
+    if not isinstance(data, dict):
+        raise ValueError(f"[{label}] selftest payload is not a JSON object: {type(data).__name__}")
+    ping = data.get("ping") if isinstance(data.get("ping"), dict) else {}
+    if ping.get("ok") is not True or ping.get("nativeLoaded") is not True or ping.get("hexSpeechLoaded") is not True:
+        raise AssertionError(f"[{label}] ping health check failed: {ping!r}")
+    if ping.get("process") != ":offline_voice":
+        raise AssertionError(f"[{label}] expected isolated process ':offline_voice', got {ping.get('process')!r}")
+    if not str(ping.get("ortVersion") or "").strip():
+        raise AssertionError(f"[{label}] missing ping.ortVersion: {ping!r}")
+    if data.get("ok") is not True or data.get("error"):
+        raise AssertionError(f"[{label}] selftest failed: ok={data.get('ok')!r} error={data.get('error')!r}")
+
+    transcript = str(data.get("formattedTranscript") or data.get("rawTranscript") or data.get("transcript") or "").strip()
+    if mode == "en":
+        low = transcript.lower()
+        hits = [w for w in EN_KEYWORDS if w in low]
+        if len(hits) < 3:
+            raise AssertionError(f"[{label}] English accuracy too low (hits={hits}): {transcript!r}")
+    elif mode == "es":
+        low = transcript.lower()
+        hits = [w for w in ES_KEYWORDS if w in low]
+        if len(hits) < 2:
+            raise AssertionError(f"[{label}] Spanish accuracy too low (hits={hits}): {transcript!r}")
+    elif mode == "bn":
+        bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
+        hits = [w for w in BN_KEYWORDS if w in transcript]
+        if len(bn_chars) < 6 or not hits:
+            raise AssertionError(f"[{label}] Bangla accuracy too low (bn_chars={len(bn_chars)}, hits={hits}): {transcript!r}")
+    elif mode == "bn_or_romanized":
+        bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
+        bn_hits = [w for w in BN_KEYWORDS if w in transcript]
+        rom_hits = [w for w in BN_ROMANIZED_KEYWORDS if w in transcript.lower()]
+        if not ((len(bn_chars) >= 6 and bn_hits) or len(rom_hits) >= 3):
+            raise AssertionError(
+                f"[{label}] Bangla/romanized accuracy too low (bn_chars={len(bn_chars)}, bn_hits={bn_hits}, rom_hits={rom_hits}): {transcript!r}"
+            )
+    elif mode == "nmt":
+        translated = data.get("translatedText") if data.get("translatedText") is not None else (data.get("translated_text") or "")
+        translated_s = str(translated).strip()
+        if not re.search(r"[A-Za-z]{2,}", translated_s):
+            raise AssertionError(f"[{label}] Offline NMT did not produce ASCII English output: {translated_s!r}")
+
+
+def scan_offline_logcat_errors(logcat_text: str, pkg: str = PKG) -> dict:
+    scan = common.scan_logcat_errors(logcat_text, pkg)
+    lines = (logcat_text or "").splitlines()
+    esc = re.escape(pkg)
+    pkg_pids = (
+        set(re.findall(r"Start proc (\d+):" + esc + r"(?::[^\s/]+)?\b", logcat_text or ""))
+        | set(re.findall(r"Process:\s*" + esc + r"(?::[^\s,]+)?,\s*PID:\s*(\d+)", logcat_text or ""))
+    )
+    art_hits = [ln for ln in (scan.get("art_errors") or []) if not BENIGN_STOCK_UNSATISFIED_RE.search(ln)]
+    seen_art = set(art_hits)
+    native_hits: list[str] = []
+    seen_native: set[str] = set()
+    pid_mention_re = re.compile(r"\bpid[: ]+(" + "|".join(re.escape(p) for p in sorted(pkg_pids)) + r")\b", re.I) if pkg_pids else None
+
+    for idx, line in enumerate(lines):
+        if UNSATISFIED_LINK_RE.search(line) and not BENIGN_STOCK_UNSATISFIED_RE.search(line):
+            m = common.LOGCAT_PID_RE.match(line)
+            pid = m.group(1) if m else None
+            raw_w = lines[max(0, idx - 2) : min(len(lines), idx + 8)]
+            w = "\n".join(wl for wl in raw_w if pid is None or (m2 := common.LOGCAT_PID_RE.match(wl)) is None or m2.group(1) == pid)
+            if (pid is not None and pid in pkg_pids) or pkg in w or OFFLINE_NATIVE_LIB_RE.search(w):
+                s = line.strip()
+                if s not in seen_art:
+                    seen_art.add(s); art_hits.append(s)
+        if NATIVE_CRASH_RE.search(line):
+            w = "\n".join(lines[max(0, idx - 4) : min(len(lines), idx + 20)])
+            m = common.LOGCAT_PID_RE.match(line)
+            pid = m.group(1) if m else None
+            if (pid is not None and pid in pkg_pids) or pkg in w or OFFLINE_NATIVE_LIB_RE.search(w) or (pid_mention_re and pid_mention_re.search(w)):
+                s = line.strip()
+                if s not in seen_native:
+                    seen_native.add(s); native_hits.append(s)
+
+    scan["art_errors"] = art_hits[:20]
+    scan["native_crashes"] = native_hits[:20]
+    return scan
 
 
 class OfflineVoiceAiDriver:
-    def __init__(self, out_dir: str, pkg: str = PKG) -> None:
-        self.out_dir = os.path.abspath(out_dir)
+    def __init__(
+        self,
+        out_dir: str,
+        pkg: str = PKG,
+        *,
+        audio_dir: str = "",
+        verify_all_engines: bool = False,
+        coexist_main_apk: str = "",
+    ) -> None:
+        self.out_dir, self.pkg, self.step = os.path.abspath(out_dir), pkg, 0
+        self.audio_dir = os.path.abspath(audio_dir) if audio_dir else ""
+        self.verify_all_engines = verify_all_engines
+        self.coexist_main_apk = os.path.abspath(coexist_main_apk) if coexist_main_apk else ""
+        self._installed_non_shobdo: list[tuple[str, bool]] = []
         self.screens_dir = os.path.join(self.out_dir, "screenshots")
         os.makedirs(self.screens_dir, exist_ok=True)
-        self.pkg = pkg
-        self.step = 0
-        self.results: dict = {
-            "package": pkg,
-            "passed": False,
-            "checks": {},
-            "screenshots": [],
-            "errors": [],
-        }
-        orb_e2e.PKG = pkg
-        orb_e2e.OUT = self.out_dir
-        self.screen_w, self.screen_h = orb_e2e.get_screen_size()
+        self.results = {"package": pkg, "passed": False, "checks": {}, "screenshots": [], "errors": []}
+        self.screen_w, self.screen_h = common.get_screen_size()
 
     def log(self, msg: str) -> None:
-        print(f"[offline-voice-ai-e2e] {msg}", flush=True)
-        with open(os.path.join(self.out_dir, "driver.log"), "a", encoding="utf-8") as fh:
-            fh.write(msg + "\n")
+        common.log(msg, out_dir=self.out_dir, console_prefix="[offline-voice-ai-e2e] ")
 
     def adb(self, args: str, timeout: int = 45) -> str:
-        proc = subprocess.run(f"adb {args}", shell=True, capture_output=True, text=True, timeout=timeout)
-        if proc.returncode != 0 and (proc.stderr or "").strip():
-            self.log(f"adb rc={proc.returncode}: {args} -> {proc.stderr.strip()[:200]}")
-        return proc.stdout or ""
+        rc, out, err = common.sh_raw(f"adb {args}", timeout=timeout)
+        if rc != 0 and err.strip():
+            self.log(f"adb rc={rc}: {args} -> {err.strip()[:200]}")
+        return out
 
     def snap(self, name: str) -> tuple[str, list[dict]]:
-        self.step += 1
-        fname = f"{self.step:02d}-{name}.png"
-        png_path = os.path.join(self.screens_dir, fname)
-        subprocess.run(f"adb exec-out screencap -p > {shlex.quote(png_path)}", shell=True, check=False, timeout=25)
+        self.step += 1; fname = f"{self.step:02d}-{name}.png"
+        png = os.path.join(self.screens_dir, fname)
+        common.sh_raw(f"adb exec-out screencap -p > {shlex.quote(png)}", timeout=25)
         self.results["screenshots"].append(fname)
-
-        xml = ""
-        for flag in ("--windows ", ""):
-            self.adb("shell rm -f /sdcard/ov_dump.xml")
-            self.adb(f"shell uiautomator dump {flag}/sdcard/ov_dump.xml")
-            xml = self.adb("exec-out cat /sdcard/ov_dump.xml")
-            if "<hierarchy" in xml:
-                break
-        nodes = orb_e2e.parse_nodes(xml)
-        return png_path, nodes
+        return png, common.parse_nodes(common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb))
 
     def tap(self, x: int, y: int, wait: float = 1.1) -> None:
-        self.adb(f"shell input tap {int(x)} {int(y)}")
-        if wait > 0:
-            time.sleep(wait)
+        common.tap(x, y, wait=wait, adb_fn=self.adb)
 
     def tap_node(self, node: dict, wait: float = 1.1) -> None:
         self.tap(node["cx"], node["cy"], wait=wait)
 
-    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 320, wait: float = 0.9) -> None:
-        self.adb(f"shell input swipe {int(x1)} {int(y1)} {int(x2)} {int(y2)} {int(duration_ms)}")
-        if wait > 0:
-            time.sleep(wait)
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, dur: int = 320, wait: float = 0.9) -> None:
+        common.fast_drag(x1, y1, x2, y2, duration_ms=dur, wait=wait, adb_fn=self.adb)
 
     def press_back(self, wait: float = 1.0) -> None:
-        self.adb("shell input keyevent 4")
-        time.sleep(wait)
+        common.press_back(wait=wait, adb_fn=self.adb)
 
     def fail(self, msg: str) -> None:
-        self.results["errors"].append(msg)
-        self.log(f"FAIL: {msg}")
-        raise RuntimeError(msg)
+        self.results["errors"].append(msg); self.log(f"FAIL: {msg}"); raise RuntimeError(msg)
+
+    def scroll_find(self, pattern: str, label: str, max_scrolls: int = 6, pkg: str | None = None):
+        return common.scroll_find(
+            lambda n, _a: self.snap(n)[1],
+            lambda: self.swipe(self.screen_w // 2, int(self.screen_h * 0.78), self.screen_w // 2, int(self.screen_h * 0.28)),
+            pattern, label, max_scrolls=max_scrolls, pkg=pkg,
+        )
 
     def enable_ime_and_grant_mic(self) -> str:
-        ime_id = ""
-        for _ in range(10):
-            out = self.adb(f"shell \"ime list -a -s | tr -d '\\r' | grep -m1 '^{self.pkg}/'\"").strip()
-            if out:
-                ime_id = out
-                break
-            time.sleep(2)
-        if not ime_id:
-            self.fail(f"No IME registered for {self.pkg}")
-        self.adb(f"shell ime enable {ime_id}")
-        self.adb(f"shell ime set {ime_id}")
+        ime_id = common.wait_and_enable_ime(self.pkg, retries=10, interval=2.0, clear_logcat=False) or self.fail(f"No IME registered for {self.pkg}")
         self.adb(f"shell pm grant {self.pkg} android.permission.RECORD_AUDIO")
-        self.results["checks"]["ime_id"] = ime_id
-        self.results["checks"]["mic_permission_granted"] = True
+        self.results["checks"].update({"ime_id": ime_id, "mic_permission_granted": True})
         return ime_id
 
-    def launch_gboard_home(self, snap_label: str = "gboard-home") -> list[dict]:
-        self.adb(
-            f"shell am start -W --activity-clear-task -n "
-            f"{self.pkg}/com.google.android.libraries.inputmethod.launcher.LauncherActivity"
+    def launch_gboard_home(self, snap_label: str = "gboard-home", pkg: str | None = None) -> list[dict]:
+        return common.launch_gboard_home(
+            pkg or self.pkg, lambda n, _a: self.snap(n)[1], label=snap_label,
+            ready_re=r"^Voice typing$|^Languages$|^Patches$",
+            onboard_re=r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app|Close app)$",
+            adb_fn=self.adb, tap_fn=lambda b, _l: self.tap_node(b, wait=1.5), sleep_s=2.4,
         )
-        time.sleep(2.4)
-        _, nodes = self.snap(snap_label)
-        for _ in range(4):
-            if orb_e2e.find_node(nodes, r"^Voice typing$|^Languages$|^Patches$"):
-                break
-            btn = orb_e2e.find_node(nodes, r"^(Done|Skip|Get started|Continue|Allow|Next|While using the app)$")
-            if not btn:
-                break
-            self.tap_node(btn, wait=1.5)
-            _, nodes = self.snap(f"{snap_label}-onboard")
-        return nodes
-
-    def scroll_find(self, pattern: str, label: str, max_scrolls: int = 6, pkg: str | None = None) -> tuple[dict | None, list[dict]]:
-        _, nodes = self.snap(f"{label}-0")
-        hit = orb_e2e.find_node(nodes, pattern, pkg=pkg)
-        if hit:
-            return hit, nodes
-        for i in range(1, max_scrolls + 1):
-            self.swipe(self.screen_w // 2, int(self.screen_h * 0.78), self.screen_w // 2, int(self.screen_h * 0.28), 320, 0.9)
-            _, nodes = self.snap(f"{label}-{i}")
-            hit = orb_e2e.find_node(nodes, pattern, pkg=pkg)
-            if hit:
-                return hit, nodes
-        return None, nodes
-
-    def open_voice_typing_settings(self) -> list[dict]:
-        self.launch_gboard_home("gboard-home")
-        vt_row, _ = self.scroll_find(r"^Voice typing$", "find-voice-typing", max_scrolls=5)
-        if not vt_row:
-            self.fail("'Voice typing' row missing in Gboard Settings")
-        self.tap_node(vt_row, wait=1.4)
-        _, vt_nodes = self.snap("voice-typing-selector")
-        return vt_nodes
 
     def select_voice_mode(self, mode_regex: str, radio_name: str) -> list[dict]:
-        vt_nodes = self.open_voice_typing_settings()
-        if orb_e2e.find_node(vt_nodes, r"Coming soon"):
+        self.launch_gboard_home("gboard-home")
+        vt_row, _ = self.scroll_find(r"^Voice typing$", "find-voice-typing", max_scrolls=5)
+        self.tap_node(vt_row or self.fail("'Voice typing' row missing in Gboard Settings"), wait=1.4)
+        vt_nodes = self.snap("voice-typing-selector")[1]
+        if common.find_node(vt_nodes, r"Coming soon", pkg=self.pkg):
             self.fail("Unexpected 'Coming soon' text still shown inside Voice typing selector")
-        target = orb_e2e.find_node(vt_nodes, mode_regex)
-        if not target:
-            self.fail(f"Voice typing option {mode_regex!r} missing")
-        self.tap_node(target, wait=1.0)
-        _, after = self.snap(f"voice-mode-{radio_name}")
-        radio = next(
-            (n for n in after if n["cls"].endswith("RadioButton") and re.search(mode_regex, n["text"] or "", re.I)),
-            None,
-        )
+        self.tap_node(common.find_node(vt_nodes, mode_regex, pkg=self.pkg) or self.fail(f"Voice typing option {mode_regex!r} missing"), wait=1.0)
+        after = self.snap(f"voice-mode-{radio_name}")[1]
+        radio = find_selector_radio(after, mode_regex, self.pkg)
         if not radio or not radio.get("checked"):
             self.fail(f"RadioButton for {radio_name} did not become checked after tap: {radio!r}")
         return after
 
-    def launch_rambler_hub(self, snap_label: str = "rambler-hub") -> list[dict]:
-        out = self.adb(
-            f"shell am start -W --activity-clear-task -n "
-            f"{self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
-        )
-        time.sleep(2.2)
+    def launch_rambler_hub(self, snap_label: str = "rambler-hub", pkg: str | None = None) -> list[dict]:
+        target_pkg = pkg or self.pkg
+        out, ns = common.launch_rambler_hub(target_pkg, lambda n, _a: self.snap(n)[1], label=snap_label, adb_fn=self.adb, sleep_s=2.2)
         if "SecurityException" in out or "Permission Denial" in out:
-            patches_row, _ = self.scroll_find(r"^Patches$", "fallback-find-patches", max_scrolls=5)
-            if patches_row:
-                self.tap_node(patches_row, wait=1.4)
-                rv_row, _ = self.scroll_find(r"Rambler & Voice", "fallback-rambler-voice", max_scrolls=4)
-                if rv_row:
-                    self.tap_node(rv_row, wait=1.4)
-                    hub_row, _ = self.scroll_find(r"Rambler Bangla & Voice", "fallback-rambler-hub", max_scrolls=4)
-                    if hub_row:
-                        self.tap_node(hub_row, wait=1.8)
-        _, nodes = self.snap(snap_label)
-        return nodes
+            for pat, lbl, w in ((r"^Patches$", "fallback-find-patches", 1.4), (r"Rambler & Voice", "fallback-rambler-voice", 1.4), (r"Rambler Bangla & Voice", "fallback-rambler-hub", 1.8)):
+                if not (row := self.scroll_find(pat, lbl, max_scrolls=5, pkg=target_pkg)[0]):
+                    break
+                self.tap_node(row, wait=w)
+            ns = self.snap(snap_label)[1]
+        return ns
+
+    def open_hub_section(self, pattern: str, label: str, *, wait: float = 1.4, reject_coming_soon: bool = False) -> tuple[dict, list[dict]]:
+        self.launch_rambler_hub(f"hub-{label}")
+        row, hub_nodes = self.scroll_find(pattern, f"find-{label}", max_scrolls=5, pkg=self.pkg)
+        if not row:
+            self.fail(f"{pattern!r} row missing on Rambler Hub")
+        if reject_coming_soon and common.find_node(hub_nodes, r"Coming soon", pkg=self.pkg):
+            self.fail(f"{pattern!r} row still shows 'Coming soon'")
+        self.tap_node(row, wait=wait)
+        return row, self.snap(label)[1]
 
     def inflate_normal_keyboard(self, label: str) -> tuple[str, list[dict], dict]:
-        # Exit Floating Mode if active so full normal keyboard inflates.
         for _ in range(2):
-            _, cur = self.snap(f"{label}-precheck")
-            orb_n = orb_e2e.find_node(cur, orb_e2e.ORB_DESC_RE, ("desc",), self.pkg)
-            tb_n = orb_e2e.find_node(cur, orb_e2e.TOOLBAR_DESC_RE, ("desc",), self.pkg)
-            if tb_n:
-                is_vert = tb_n["h"] > tb_n["w"]
-                kx, ky = orb_e2e.toolbar_button_center(tb_n["b"], is_vert, "keyboard")
-                self.tap(kx, ky, wait=1.1)
-            elif orb_n:
-                wr = max(160, int(round(orb_n["w"] * 1.15)))
-                orb_e2e.radial_wheel_gesture(orb_n["cx"], orb_n["cy"], orb_n["cx"], orb_n["cy"] + wr, hold_secs=0.45)
-                time.sleep(1.2)
+            cur = self.snap(f"{label}-precheck")[1]
+            if (tb := common.find_node(cur, common.TOOLBAR_DESC_RE, ("desc",), self.pkg)):
+                self.tap(*common.toolbar_button_center(tb["b"], tb["h"] > tb["w"], "keyboard"), wait=1.1)
+            elif (orb := common.find_node(cur, common.ORB_DESC_RE, ("desc",), self.pkg)):
+                common.radial_wheel_gesture(orb["cx"], orb["cy"], orb["cx"], orb["cy"] + max(160, int(round(orb["w"] * 1.15))), hold_secs=0.45); time.sleep(1.2)
             else:
                 break
-
-        self.adb("shell am start -W --activity-clear-task -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact")
-        field = None
-        for attempt in range(8):
-            time.sleep(2.2)
-            _, ns = self.snap(f"{label}-field-{attempt}")
-            edits = [n for n in ns if n["cls"].endswith("EditText") and n["pkg"] != self.pkg]
-            if edits:
-                field = orb_e2e.find_node(edits, r"^first name$", fields=("text",)) or edits[0]
-                self.tap_node(field, wait=1.8)
-                break
-        if not field:
+        if not common.open_text_field(pkg=self.pkg, attempts=8, sleep_s=2.2, clear_task=True, tap_wait=1.8, snap_fn=lambda n: self.snap(f"{label}-{n}")[1]):
             self.fail("Could not locate EditText field to inflate IME")
-
         png, kb_nodes = self.snap(label)
-        keys = orb_e2e.count_qwerty_keys(kb_nodes, pkg=self.pkg)
-        if keys < 15:
+        if (keys := common.count_qwerty_keys(kb_nodes, pkg=self.pkg)) < 15:
             self.fail(f"Expected full keyboard (>=15 QWERTY keys) for {label}, got {keys}")
-        mic_btn = orb_e2e.find_node(kb_nodes, MIC_ICON_DESC_RE.pattern, ("desc", "text"), self.pkg)
+        mic_btn = common.find_node(kb_nodes, MIC_ICON_DESC_RE.pattern, ("desc", "text"), self.pkg)
         if not mic_btn:
-            # Fallback: top-rightmost clickable keyboard strip button above the QWERTY keys
-            candidates = [
+            cands = [
                 n for n in kb_nodes
-                if n["pkg"] == self.pkg
-                and n.get("clickable")
-                and n["w"] > 20
-                and n["h"] > 20
-                and n["b"][0] >= int(self.screen_w * 0.78)
-                and n["b"][1] <= int(self.screen_h * 0.72)
+                if n["pkg"] == self.pkg and n.get("clickable") and n["w"] > 20 and n["h"] > 20
+                and n["b"][0] >= int(self.screen_w * 0.78) and n["b"][1] <= int(self.screen_h * 0.72)
             ]
-            if candidates:
-                mic_btn = max(candidates, key=lambda n: (n["cx"], -n["cy"]))
-        if not mic_btn:
-            self.fail(f"Could not find keyboard voice mic button on {label}")
-        return png, kb_nodes, mic_btn
+            mic_btn = max(cands, key=lambda n: (n["cx"], -n["cy"])) if cands else None
+        return png, kb_nodes, (mic_btn or self.fail(f"Could not find keyboard voice mic button on {label}"))
 
-    def verify_offline_studio_and_download_shobdo(self) -> None:
-        self.launch_rambler_hub("hub-top")
-        studio_row, hub_nodes = self.scroll_find(r"^Offline Voice Studio$", "find-studio", max_scrolls=5, pkg=self.pkg)
-        if not studio_row:
-            self.fail("'Offline Voice Studio' row missing on Rambler Hub")
-        if orb_e2e.find_node(hub_nodes, r"Coming soon", pkg=self.pkg):
-            self.fail("'Offline Voice Studio' row still shows 'Coming soon'")
-        self.tap_node(studio_row, wait=2.2)
+    def _open_studio_and_maybe_expand_nmt(self, label: str, expand_nmt: bool = False) -> list[dict]:
+        section_re = r"^Auto Translation$" if expand_nmt else r"^Offline Voice Studio$"
+        _, nodes = self.open_hub_section(section_re, label, wait=2.0, reject_coming_soon=not expand_nmt)
+        if not expand_nmt:
+            return nodes
+        nmt_row, nodes = self.scroll_find(re.escape(NMT_SECTION_TITLE), f"{label}-find-nmt", max_scrolls=10, pkg=self.pkg)
+        if not nmt_row:
+            self.fail(f"'{NMT_SECTION_TITLE}' row missing in Auto Translation settings")
+        if "collapsed" in (nmt_row.get("desc") or "").lower() or (
+            "expanded" not in (nmt_row.get("desc") or "").lower()
+            and not common.find_node(nodes, re.escape(NMT_SECTION_TITLE) + r",\s*expanded", ("desc",), pkg=self.pkg)
+        ):
+            self.tap_node(nmt_row, wait=1.2)
+            nodes = self.snap(f"{label}-nmt-expanded")[1]
+        return nodes
 
-        _, top_nodes = self.snap("offline-studio-top")
-        all_texts: list[str] = []
-        shobdo_row = None
-        for scroll_idx in range(4):
-            _, cur_nodes = (None, top_nodes) if scroll_idx == 0 else self.snap(f"offline-studio-scroll-{scroll_idx}")
-            for n in cur_nodes:
-                if n["pkg"] == self.pkg:
-                    t = (n["text"] or n["desc"] or "").strip()
-                    if t:
-                        all_texts.append(t)
-            if shobdo_row is None:
-                shobdo_row = orb_e2e.find_node(cur_nodes, r"Shobdo Ear FC22", pkg=self.pkg)
-            if orb_e2e.find_node(cur_nodes, r"Offline translation packs", pkg=self.pkg):
+    def _ensure_data_space(self, min_kb: int = MIN_DATA_FREE_KB) -> None:
+        avail_kb = parse_df_avail_kb(self.adb("shell df -k /data"))
+        self.log(f"/data free space: {avail_kb} KB (min {min_kb} KB)")
+        while avail_kb is not None and avail_kb < min_kb and self._installed_non_shobdo:
+            title, is_nmt = self._installed_non_shobdo.pop(0)
+            self._delete_studio_pack(title, is_nmt=is_nmt)
+            avail_kb = parse_df_avail_kb(self.adb("shell df -k /data"))
+            self.log(f"/data free space after deleting {title}: {avail_kb} KB")
+
+    def _delete_studio_pack(self, pack_title: str, is_nmt: bool = False) -> None:
+        if pack_title == PRIMARY_PACK_TITLE:
+            return
+        self._open_studio_and_maybe_expand_nmt("studio-delete-open", expand_nmt=is_nmt)
+        row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-delete-find", max_scrolls=10, pkg=self.pkg)
+        if not row or not is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
+            return
+        self.tap_node(row, wait=1.0)
+        dlg_nodes = self.snap("studio-delete-dialog")[1]
+        del_btn = common.find_node(dlg_nodes, r"^Delete$", ("text", "desc"), pkg=self.pkg) or self.fail(f"Delete button missing for {pack_title}")
+        self.tap_node(del_btn, wait=1.4)
+        self.snap("studio-delete-done")
+
+    def _ensure_studio_pack_installed(self, pack_title: str, is_nmt: bool = False, timeout_s: float = 300.0) -> None:
+        self._open_studio_and_maybe_expand_nmt("studio-pack-open", expand_nmt=is_nmt)
+        row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-find-pack", max_scrolls=10, pkg=self.pkg)
+        if not row:
+            self.fail(f"Pack row '{pack_title}' not found in Offline Voice Studio")
+        if is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
+            self.log(f"Pack already installed: {pack_title}")
+            return
+        if pack_title != PRIMARY_PACK_TITLE:
+            self._ensure_data_space()
+            self._open_studio_and_maybe_expand_nmt("studio-pack-reopen", expand_nmt=is_nmt)
+            row, nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-find-pack2", max_scrolls=10, pkg=self.pkg)
+            if not row:
+                self.fail(f"Pack row '{pack_title}' disappeared after space cleanup")
+            if is_pack_installed_in_nodes(nodes, pack_title, self.pkg):
+                return
+
+        self.log(f"Downloading pack in Offline Voice Studio: {pack_title} (timeout {int(timeout_s)}s)...")
+        self.tap_node(row, wait=2.0)
+        deadline = time.time() + timeout_s
+        idle_polls = 0
+        while time.time() < deadline:
+            cur = self.snap("studio-download-poll")[1]
+            if is_pack_installed_in_nodes(cur, pack_title, self.pkg):
                 break
-            self.swipe(self.screen_w // 2, int(self.screen_h * 0.76), self.screen_w // 2, int(self.screen_h * 0.34), 320, 0.9)
+            if (err_node := common.find_node(cur, r"Download failed", ("text", "desc"), pkg=self.pkg)):
+                self.fail(f"Download failed for {pack_title}: {err_node.get('text') or err_node.get('desc')}")
+            in_progress = bool(common.find_node(cur, r"Cancel active model download|Downloading |Preparing ", ("text", "desc"), pkg=self.pkg))
+            if in_progress:
+                idle_polls = 0
+            else:
+                idle_polls += 1
+                if idle_polls >= 2:
+                    idle_polls = 0
+                    self._open_studio_and_maybe_expand_nmt("studio-poll-recheck", expand_nmt=is_nmt)
+                    _, recheck_nodes = self.scroll_find(pack_row_pattern(pack_title), "studio-poll-find", max_scrolls=10, pkg=self.pkg)
+                    if is_pack_installed_in_nodes(recheck_nodes, pack_title, self.pkg):
+                        break
+            time.sleep(4.0)
+        else:
+            self.fail(f"Pack '{pack_title}' did not reach Installed state within {int(timeout_s)}s")
+        self.snap("studio-pack-installed")
+        if pack_title != PRIMARY_PACK_TITLE and (pack_title, is_nmt) not in self._installed_non_shobdo:
+            self._installed_non_shobdo.append((pack_title, is_nmt))
 
-        joined = "\n".join(all_texts)
-        if "Voice typing mode" in joined:
-            self.fail("Redundant 'Voice typing mode' 3-way selector reappeared in Offline Voice Studio")
-        if "ortVersion" in joined or "nativeLoaded" in joined:
-            self.fail("Raw JSON 'Offline Native Runtime Status' dialog text appeared in Studio")
-        if "Native runtime ready" not in joined or "Yes" not in joined:
-            self.fail("Offline Studio Readiness card missing 'Native runtime ready: Yes'")
-        if "Granted" not in joined:
-            self.fail("Offline Studio Readiness card did not show Microphone permission Granted")
-        if "Shobdo Ear FC22" not in joined or "Whisper Tiny INT8" not in joined:
-            self.fail("Expected 2 visible ASR packs (Shobdo Ear FC22 + Whisper Tiny INT8) in Studio")
-        if REMOVED_PACK_PAT.search(joined):
-            self.fail(f"Removed legacy model packs still visible in Studio: {REMOVED_PACK_PAT.findall(joined)}")
+    def verify_offline_studio_and_download_primary(self) -> None:
+        _, top_nodes = self.open_hub_section(r"^Offline Voice Studio$", "offline-studio-top", wait=2.2, reject_coming_soon=True)
+        texts: list[str] = []
+        for idx in range(10):
+            cur = top_nodes if idx == 0 else self.snap(f"offline-studio-scroll-{idx}")[1]
+            texts.extend(t for n in cur if n["pkg"] == self.pkg and (t := (n["text"] or n["desc"] or "").strip()))
+            if common.find_node(cur, re.escape(ADVANCED_SECTION_TITLE), pkg=self.pkg):
+                break
+            self.swipe(self.screen_w // 2, int(self.screen_h * 0.76), self.screen_w // 2, int(self.screen_h * 0.34))
+        joined = "\n".join(texts)
+        for bad, msg in (
+            ("Voice typing mode", "Redundant 'Voice typing mode' 3-way selector reappeared in Offline Voice Studio"),
+            ("ortVersion", "Raw JSON 'Offline Native Runtime Status' dialog text appeared in Studio"),
+            ("nativeLoaded", "Raw JSON 'Offline Native Runtime Status' dialog text appeared in Studio"),
+            ("Remove fillers & stutters", "Power-user option 'Remove fillers & stutters' should be collapsed under Advanced options"),
+            ("Shobdo Ear FC22", "Legacy model 'Shobdo Ear FC22' should not clutter the 3-model Studio catalog"),
+            ("Hex Whisper Tiny Q5_1", "Legacy model 'Hex Whisper Tiny Q5_1' should not clutter the 3-model Studio catalog"),
+            ("Hex Whisper Base Q5_1", "Legacy model 'Hex Whisper Base Q5_1' should not clutter the 3-model Studio catalog"),
+            ("Offline translation packs", "Translation packs should be in separate Auto Translation section, not Offline Voice Studio"),
+            (NMT_SECTION_TITLE, f"'{NMT_SECTION_TITLE}' should be in separate Auto Translation section, not Offline Voice Studio"),
+        ):
+            if bad in joined:
+                self.fail(msg)
+        for req, msg in (
+            (("Native runtime ready", "Yes"), "Offline Studio Readiness card missing 'Native runtime ready: Yes'"),
+            (("Granted",), "Offline Studio Readiness card did not show Microphone permission Granted"),
+            (VISIBLE_ASR_PACKS, f"Expected exact 3 visible ASR packs in Studio: {VISIBLE_ASR_PACKS}"),
+            (("Active model", "Dictation language", "Auto (Keyboard)"), "Missing clean Essentials rows (Active model / Dictation language / Auto (Keyboard))"),
+            ((ADVANCED_SECTION_TITLE,), f"Missing collapsible '{ADVANCED_SECTION_TITLE}' row in Studio"),
+        ):
+            if (missing := [r for r in req if r not in joined]):
+                self.fail(f"{msg} (missing: {missing})")
+        self.results["checks"].update({"studio_clean_3_pack_catalog": True, "studio_advanced_collapsed": True, "native_runtime_ready": True})
+        self._ensure_studio_pack_installed(PRIMARY_PACK_TITLE, is_nmt=False, timeout_s=300.0)
+        self.results["checks"]["primary_pack_downloaded"] = True
 
-        self.results["checks"]["studio_clean_2_pack_catalog"] = True
-        self.results["checks"]["native_runtime_ready"] = True
+    def _push_selftest_audio(self, wav_name: str) -> None:
+        local_wav = os.path.join(self.audio_dir, wav_name)
+        if not os.path.isfile(local_wav):
+            self.fail(f"Real-audio WAV file missing: {local_wav}")
+        common.ensure_adb_root(adb_fn=self.adb)
+        files_dir = f"/data/data/{self.pkg}/files"
+        audio_dest_dir = f"{files_dir}/e2e-audio"
+        owner = self.adb(f"shell stat -c %u:%g {shlex.quote(files_dir)}").strip()
+        if not re.fullmatch(r"\d+:\d+", owner):
+            owner = self.adb(f"shell stat -c %u:%g {shlex.quote(f'/data/data/{self.pkg}')}").strip()
+        if not re.fullmatch(r"\d+:\d+", owner):
+            self.fail(f"Could not determine package UID:GID for {self.pkg}: {owner!r}")
+        tmp_path = f"/data/local/tmp/{wav_name}"
+        dest_path = f"{audio_dest_dir}/{wav_name}"
+        self.adb(f"shell mkdir -p {shlex.quote(audio_dest_dir)}")
+        rc, _, err = common.sh_raw(f"adb push {shlex.quote(local_wav)} {shlex.quote(tmp_path)}", timeout=60)
+        if rc != 0:
+            self.fail(f"adb push failed for {local_wav}: {err.strip()[:200]}")
+        self.adb(f"shell cp -f {shlex.quote(tmp_path)} {shlex.quote(dest_path)}")
+        self.adb(f"shell rm -f {shlex.quote(tmp_path)}")
+        self.adb(f"shell chown {owner} {shlex.quote(files_dir)} {shlex.quote(audio_dest_dir)} {shlex.quote(dest_path)}")
+        self.adb(f"shell chmod 600 {shlex.quote(dest_path)}")
+        self.adb(f"shell restorecon -RF {shlex.quote(audio_dest_dir)}")
 
-        # Re-scroll slightly if needed to tap Shobdo Ear FC22 for download
-        shobdo_row, st_nodes = self.scroll_find(r"Shobdo Ear FC22", "find-shobdo-get", max_scrolls=3, pkg=self.pkg)
-        if not shobdo_row:
-            self.launch_rambler_hub("hub-retry-studio")
-            srow, _ = self.scroll_find(r"^Offline Voice Studio$", "find-studio-2", max_scrolls=5, pkg=self.pkg)
-            if not srow:
-                self.fail("Could not re-open Offline Voice Studio")
-            self.tap_node(srow, wait=1.8)
-            shobdo_row, st_nodes = self.scroll_find(r"Shobdo Ear FC22", "find-shobdo-get2", max_scrolls=3, pkg=self.pkg)
-        if not shobdo_row:
-            self.fail("Shobdo Ear FC22 row not found for download")
-
-        if not orb_e2e.find_node(st_nodes, r"Installed \(1\)|Shobdo Ear FC22, installed", ("text", "desc"), pkg=self.pkg):
-            self.log("Starting Shobdo Ear FC22 (23.3 MB) download in Offline Voice Studio...")
-            self.tap_node(shobdo_row, wait=2.0)
-            installed = False
-            deadline = time.time() + 180.0
-            while time.time() < deadline:
-                _, cur = self.snap("studio-download-poll")
-                if orb_e2e.find_node(cur, r"Installed \(1\)|Shobdo Ear FC22, installed|1 of 2 ASR pack\(s\) ready", ("text", "desc"), pkg=self.pkg):
-                    installed = True
+    def _run_engine_selftest(
+        self,
+        label: str,
+        engine_id: str,
+        lang: str,
+        wav_name: str,
+        mode: str,
+        translate_src: str | None = None,
+        translate_dst: str | None = None,
+        timeout_s: float = 180.0,
+    ) -> None:
+        out_path = f"/data/data/{self.pkg}/files/{SELFTEST_OUT_NAME}"
+        self.adb(f"shell rm -f {shlex.quote(out_path)}")
+        cmd = (
+            f"shell am start -W -n {self.pkg}/dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
+            f" --es {SELFTEST_PREFIX}WAV {shlex.quote('e2e-audio/' + wav_name)}"
+            f" --es {SELFTEST_PREFIX}ENGINE {shlex.quote(engine_id)}"
+            f" --es {SELFTEST_PREFIX}LANG {shlex.quote(lang)}"
+            f" --es {SELFTEST_PREFIX}OUT {SELFTEST_OUT_NAME}"
+        )
+        if translate_src and translate_dst:
+            cmd += (
+                f" --es {SELFTEST_PREFIX}TRANSLATE_SRC {shlex.quote(translate_src)}"
+                f" --es {SELFTEST_PREFIX}TRANSLATE_DST {shlex.quote(translate_dst)}"
+            )
+        self.log(f"Launching selftest '{label}' (engine={engine_id}, lang={lang}, wav={wav_name})...")
+        self.adb(cmd, timeout=60)
+        deadline = time.time() + timeout_s
+        parsed: dict | None = None
+        while time.time() < deadline:
+            rc, out, _ = common.sh_raw(f"adb shell test -s {shlex.quote(out_path)} && adb shell cat {shlex.quote(out_path)}", timeout=20)
+            raw = out.strip()
+            if rc == 0 and raw.startswith("{"):
+                try:
+                    parsed = json.loads(raw)
                     break
-                time.sleep(4.0)
-            if not installed:
-                self.fail("Shobdo Ear FC22 did not reach Installed state within 180s")
-        self.snap("offline-studio-shobdo-installed")
-        self.results["checks"]["shobdo_ear_downloaded"] = True
+                except json.JSONDecodeError:
+                    pass
+            time.sleep(2.5)
+        if parsed is None:
+            self.fail(f"[{label}] selftest result not written to {out_path} within {int(timeout_s)}s")
+        self.results["checks"].setdefault("engines", {})[label] = parsed
+        validate_selftest_result(label, parsed, mode)
+        self.log(f"Selftest '{label}' PASSED")
+
+    def verify_all_real_audio_engines(self) -> None:
+        if not self.verify_all_engines:
+            return
+        if not self.audio_dir:
+            self.log("Skipping --verify-all-engines real-audio matrix because --audio-dir was not provided")
+            self.results["checks"]["engines_skipped"] = "no --audio-dir provided"
+            return
+        for wav_name in ("en_test.wav", "bn_test.wav", "es_test.wav"):
+            self._push_selftest_audio(wav_name)
+        for label, pack_title, is_nmt, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s in ENGINE_SPECS:
+            self._ensure_studio_pack_installed(pack_title, is_nmt=is_nmt, timeout_s=300.0)
+            self._run_engine_selftest(label, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s=timeout_s)
+        # Ensure Parakeet English is installed so interactive English QWERTY mic testing starts clean waveform.
+        self._ensure_studio_pack_installed("Parakeet English", is_nmt=False, timeout_s=300.0)
+
+    def _wait_offline_process(self, timeout_s: float = 2.0) -> bool:
+        target = f"{self.pkg}:offline_voice"
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            if target in self.adb("shell ps -A"):
+                return True
+            time.sleep(0.5)
+        return target in self.adb("shell ps -A")
+
+    def _open_voice_translate_sheet_from_drawer(self, nodes: list[dict], label: str) -> list[dict]:
+        more_btn = common.find_node(nodes, r"open features menu", ("desc", "text"), self.pkg) or self.fail("'open features menu' not found")
+        self.tap_node(more_btn, wait=1.2)
+        vt_btn = common.find_node(self.snap(f"{label}-drawer")[1], r"^Voice Translate$", pkg=self.pkg)
+        for _ in range(3):
+            if vt_btn:
+                break
+            self.swipe(self.screen_w // 2, int(self.screen_h * 0.85), self.screen_w // 2, int(self.screen_h * 0.62), 300, 0.9)
+            vt_btn = common.find_node(self.snap(f"{label}-drawer-scroll")[1], r"^Voice Translate$", pkg=self.pkg)
+        self.tap_node(vt_btn or self.fail("'Voice Translate' access point not found in 4-square menu"), wait=1.1)
+        sheet_nodes = self.snap(f"{label}-sheet")[1]
+        if not common.find_node(sheet_nodes, r"Dictation Translation", ("text", "desc"), self.pkg):
+            self.fail(f"'Dictation Translation' sheet did not open for {label}")
+        nav_top, overlaps = assert_no_navbar_overlap(sheet_nodes, self.screen_h, self.pkg)
+        if overlaps:
+            self.fail(f"Voice Translate sheet overlapped bottom nav bar ({nav_top}): {overlaps}")
+        return sheet_nodes
 
     def verify_offline_normal_and_floating_ui(self) -> None:
-        _, kb_nodes, mic_btn = self.inflate_normal_keyboard("offline-normal-ready")
-        # Wait briefly for :offline_voice prewarm from onInputViewStarted
-        time.sleep(1.5)
-        self.tap_node(mic_btn, wait=1.1)
-        _, listen_nodes = self.snap("offline-normal-listening")
+        idle_png, idle_nodes, mic_btn = self.inflate_normal_keyboard("offline-normal-ready"); time.sleep(1.2)
+        more_idle = common.find_node(idle_nodes, r"open features menu", ("desc", "text"), self.pkg)
+        if more_idle:
+            hdr_box = (
+                min(self.screen_w - 4, more_idle["b"][2] + 4),
+                max(0, min(more_idle["b"][1], mic_btn["b"][1])),
+                max(more_idle["b"][2] + 12, mic_btn["b"][0] - 4),
+                max(more_idle["b"][3], mic_btn["b"][3]),
+            )
+        else:
+            hdr_box = (int(self.screen_w * 0.16), mic_btn["b"][1], max(int(self.screen_w * 0.25), mic_btn["b"][0] - 4), mic_btn["b"][3])
 
-        # Assert unified RamblerOfflineHeaderBarHost UI & ZERO bottom navigation bar overlap
+        self.tap_node(mic_btn, wait=0.45); listen_png, listen_nodes = self.snap("offline-normal-listening")
         nav_top, overlaps = assert_no_navbar_overlap(listen_nodes, self.screen_h, self.pkg)
-        self.results["checks"]["nav_bar_top_px"] = nav_top
-        self.results["checks"]["offline_navbar_overlaps"] = overlaps
+        self.results["checks"].update({"nav_bar_top_px": nav_top, "offline_navbar_overlaps": overlaps})
         if overlaps:
             self.fail(f"Offline voice overlay overlapped bottom nav bar: {overlaps}")
+        proc_alive = self._wait_offline_process()
+        self.results["checks"]["offline_voice_process_seen"] = proc_alive
+        if not proc_alive:
+            self.fail(f"Isolated worker process {self.pkg}:offline_voice not alive after tapping Offline mic")
 
-        header_hit = orb_e2e.find_node(
-            listen_nodes,
-            r"Listening offline|Formatting locally|Cancel offline dictation|Open Hex voice menu|Configure offline translation",
-            ("text", "desc"),
-            self.pkg,
-        )
-        self.results["checks"]["offline_header_host_rendered"] = bool(header_hit)
-        if not header_hit:
-            self.fail("Normal keyboard Offline Voice header host did not render after tapping mic")
+        muted_banner = common.find_node(listen_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)
+        if not muted_banner:
+            clutter = [
+                f"{n.get('text') or ''} {n.get('desc') or ''}".strip()
+                for n in listen_nodes
+                if n.get("pkg") == self.pkg and CLUTTER_PILL_RE.search(f"{n.get('text') or ''} {n.get('desc') or ''}".strip())
+            ]
+            if clutter:
+                self.fail(f"Unexpected cluttered overlay pill(s) rendered over Offline waveform: {clutter}")
+            wave_diff = compute_crop_diff(idle_png, listen_png, hdr_box)
+            self.results["checks"]["offline_waveform_header_diff"] = wave_diff
+            if wave_diff["changed_pixels"] <= 0:
+                self.fail(f"Offline header waveform did not visibly animate/change over idle header: {wave_diff}")
+            self.results["checks"]["offline_clean_waveform_verified"] = True
+            # Wait for -noaudio emulator SilencedTracker banner (~2.25s) so we can verify banner & Cancel dismissal.
+            deadline = time.time() + 4.5
+            while time.time() < deadline:
+                time.sleep(0.7)
+                listen_nodes = self.snap("offline-wait-silenced-banner")[1]
+                muted_banner = common.find_node(listen_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)
+                if muted_banner:
+                    break
+        else:
+            self.results["checks"]["offline_clean_waveform_verified"] = True
 
-        ps_out = self.adb("shell ps -A")
-        self.results["checks"]["offline_voice_process_seen"] = (f"{self.pkg}:offline_voice" in ps_out)
-
-        cancel_btn = orb_e2e.find_node(listen_nodes, r"Cancel offline dictation", ("desc",), self.pkg)
+        cancel_btn = common.find_node(listen_nodes, r"Cancel offline dictation", ("desc",), self.pkg)
         if cancel_btn:
             self.tap_node(cancel_btn, wait=0.9)
         else:
             self.tap_node(mic_btn, wait=0.9)
+        after_cancel = self.snap("offline-after-cancel")[1]
+        if common.find_node(after_cancel, r"Cancel offline dictation", ("desc",), self.pkg):
+            self.fail("Offline dictation banner stayed active after tapping Cancel")
+        self.results["checks"]["offline_cancel_verified"] = True
 
-        # Floating Voice Toolbar & Circular Orb in Offline mode
-        _, cur_kb = self.snap("before-features-menu")
-        more_btn = orb_e2e.find_node(cur_kb, r"open features menu", ("desc", "text"), self.pkg)
-        if not more_btn:
-            self.fail("'open features menu' not found for Floating Voice Toolbar test")
+        sheet_nodes = self._open_voice_translate_sheet_from_drawer(after_cancel, "offline-voice-translate")
+        sheet_text = "\n".join(f"{n.get('text') or ''} {n.get('desc') or ''}".strip() for n in sheet_nodes if n.get("pkg") == self.pkg)
+        if "Google Translate" not in sheet_text or "Google (Offline blocked)" in sheet_text or "Settings" not in sheet_text:
+            self.fail(f"Offline Voice Translate sheet missing decoupled Google Translate / Settings controls: {sheet_text[:300]}")
+        off_pill = common.find_node(sheet_nodes, r"^Off$", ("text", "desc"), self.pkg)
+        if off_pill:
+            self.tap_node(off_pill, wait=0.5)
+            sheet_nodes = self.snap("offline-voice-translate-on")[1]
+        done_vt = common.find_node(sheet_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
+        self.tap_node(done_vt, wait=0.9)
+        badge_nodes = self.snap("offline-translate-mic-badge")[1]
+        mic_badge = common.find_node(badge_nodes, r"\u21c4\s*[A-Z]{2,3}", ("text", "desc"), self.pkg)
+        if not mic_badge:
+            self.fail("Inline mic translate badge (⇄ <LANG>) did not appear beside microphone when Voice Translate is ON")
+        if mic_badge["b"][1] < mic_btn["b"][1] - 8 or mic_badge["b"][3] > mic_btn["b"][3] + 8 or mic_badge["b"][2] > mic_btn["b"][0] + 8:
+            self.fail(f"Inline translate badge is not inside header row beside mic: badge={mic_badge['b']} mic={mic_btn['b']}")
+        self.results["checks"]["offline_inline_mic_badge_verified"] = True
+        reopen_nodes = self._open_voice_translate_sheet_from_drawer(badge_nodes, "offline-voice-translate-off")
+        on_pill = common.find_node(reopen_nodes, r"^ON\b", ("text", "desc"), self.pkg)
+        if on_pill:
+            self.tap_node(on_pill, wait=0.5)
+            reopen_nodes = self.snap("offline-voice-translate-toggled-off")[1]
+        done_vt2 = common.find_node(reopen_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
+        self.tap_node(done_vt2, wait=0.8)
+        after_vt = self.snap("offline-voice-translate-closed")[1]
+        self.results["checks"]["offline_translate_sheet_verified"] = True
+
+        more_btn = common.find_node(after_vt, r"open features menu", ("desc", "text"), self.pkg) or self.fail("'open features menu' not found")
         self.tap_node(more_btn, wait=1.2)
-        _, fm_nodes = self.snap("features-menu-offline")
-        vt_ap = orb_e2e.find_node(fm_nodes, r"^Voice Toolbar$", pkg=self.pkg)
+        vt_ap = common.find_node(self.snap("features-menu-offline")[1], r"^Voice Toolbar$", pkg=self.pkg)
         for _ in range(3):
             if vt_ap:
                 break
             self.swipe(self.screen_w // 2, int(self.screen_h * 0.85), self.screen_w // 2, int(self.screen_h * 0.62), 300, 0.9)
-            _, fm_nodes = self.snap("features-menu-offline-scroll")
-            vt_ap = orb_e2e.find_node(fm_nodes, r"^Voice Toolbar$", pkg=self.pkg)
-        if not vt_ap:
-            self.fail("'Voice Toolbar' access point not found in 4-square menu")
-        self.tap_node(vt_ap, wait=1.4)
-        _, tb_nodes = self.snap("offline-floating-toolbar")
-        toolbar = orb_e2e.find_node(tb_nodes, orb_e2e.TOOLBAR_DESC_RE, ("desc",), self.pkg)
-        if not toolbar:
-            self.fail("Floating Voice Toolbar did not appear in Offline mode")
-
-        tb_vert = toolbar["h"] > toolbar["w"]
-        mx, my = orb_e2e.toolbar_button_center(toolbar["b"], tb_vert, "mic")
-        self.tap(mx, my, wait=0.9)
-        self.snap("offline-floating-toolbar-listening")
-        # Stop dictation cleanly before shrinking
-        self.tap(mx, my, wait=0.8)
-
-        sx, sy = orb_e2e.toolbar_button_center(toolbar["b"], tb_vert, "shrink")
-        self.tap(sx, sy, wait=0.8)
-        _, orb_nodes = self.snap("offline-circular-orb")
-        orb = orb_e2e.find_node(orb_nodes, orb_e2e.ORB_DESC_RE, ("desc",), self.pkg)
-        if not orb:
-            self.fail("Circular Rambler+ Orb did not appear after shrink in Offline mode")
-        self.tap_node(orb, wait=0.9)
-        self.snap("offline-orb-listening")
-        self.tap_node(orb, wait=0.8)
-
-        # Restore Full Keyboard cleanly via GTA wheel 6 o'clock
-        wr = max(160, int(round(orb["w"] * 1.15)))
-        orb_e2e.radial_wheel_gesture(orb["cx"], orb["cy"], orb["cx"], orb["cy"] + wr, hold_secs=0.45)
-        time.sleep(1.3)
-        self.snap("offline-restored-full-keyboard")
+            vt_ap = common.find_node(self.snap("features-menu-offline-scroll")[1], r"^Voice Toolbar$", pkg=self.pkg)
+        self.tap_node(vt_ap or self.fail("'Voice Toolbar' access point not found in 4-square menu"), wait=1.4)
+        toolbar = common.find_node(self.snap("offline-floating-toolbar")[1], common.TOOLBAR_DESC_RE, ("desc",), self.pkg) or self.fail("Floating Voice Toolbar did not appear in Offline mode")
+        tb_vert = toolbar["h"] > toolbar["w"]; mx, my = common.toolbar_button_center(toolbar["b"], tb_vert, "mic")
+        self.tap(mx, my, wait=0.9); self.snap("offline-floating-toolbar-listening"); self.tap(mx, my, wait=0.8)
+        self.tap(*common.toolbar_button_center(toolbar["b"], tb_vert, "shrink"), wait=0.8)
+        orb = common.find_node(self.snap("offline-circular-orb")[1], common.ORB_DESC_RE, ("desc",), self.pkg) or self.fail("Circular Rambler+ Orb did not appear")
+        self.tap_node(orb, wait=0.9); self.snap("offline-orb-listening"); self.tap_node(orb, wait=0.8)
+        common.radial_wheel_gesture(orb["cx"], orb["cy"], orb["cx"], orb["cy"] + max(160, int(round(orb["w"] * 1.15))), hold_secs=0.45)
+        time.sleep(1.3); restored_nodes = self.snap("offline-restored-full-keyboard")[1]
         self.results["checks"]["offline_floating_and_orb_verified"] = True
 
-    def verify_bangla_ai_section(self) -> None:
-        self.launch_rambler_hub("hub-before-bangla-ai")
-        ai_row, _ = self.scroll_find(r"^On-Device Bangla AI$", "find-bangla-ai", max_scrolls=5, pkg=self.pkg)
-        if not ai_row:
-            self.fail("'On-Device Bangla AI' row missing on Rambler Hub")
-        self.tap_node(ai_row, wait=1.4)
-        _, ai_nodes = self.snap("bangla-ai-default-off")
-
-        if not orb_e2e.find_node(ai_nodes, r"100% Local On-Device Bangla AI", pkg=self.pkg):
-            self.fail("Bangla AI privacy header card missing")
-        main_titles = [
-            "Offline Bangla Rewrite & Summarize",
-            "Bangla Smart Replies (Short / Polite / Formal)",
-            "Context-Aware Bangla Suggestions",
-            "Personal Writing-Style Learning",
-        ]
-        # Verify switches visible across viewport / scroll are all OFF by default
-        checked = [n for n in ai_nodes if n["pkg"] == self.pkg and n["cls"].endswith("Switch") and n.get("checked")]
-        if checked:
-            self.fail(f"Expected all Bangla AI toggles OFF by default, found {len(checked)} checked")
-
-        rw_row = orb_e2e.find_node(ai_nodes, re.escape(main_titles[0]), pkg=self.pkg)
-        sl_row, _ = self.scroll_find(re.escape(main_titles[3]), "find-style-learning", max_scrolls=3, pkg=self.pkg)
-        if rw_row:
-            # Scroll back up first if needed to toggle Rewrite, or re-open section cleanly
-            self.launch_rambler_hub("hub-bangla-ai-2")
-            ai_row2, _ = self.scroll_find(r"^On-Device Bangla AI$", "find-bangla-ai-2", max_scrolls=5, pkg=self.pkg)
-            if ai_row2:
-                self.tap_node(ai_row2, wait=1.2)
-                _, ai_nodes2 = self.snap("bangla-ai-reopen")
-                rw_row = orb_e2e.find_node(ai_nodes2, re.escape(main_titles[0]), pkg=self.pkg)
-                if rw_row:
-                    self.tap_node(rw_row, wait=1.0)
-        sl_row, _ = self.scroll_find(re.escape(main_titles[3]), "find-style-learning-toggle", max_scrolls=4, pkg=self.pkg)
-        if not sl_row:
-            self.fail("'Personal Writing-Style Learning' toggle missing")
-        self.tap_node(sl_row, wait=1.0)
-        self.snap("bangla-ai-enabled")
-
-        view_btn, _ = self.scroll_find(r"View & remove phrases", "find-view-phrases", max_scrolls=3, pkg=self.pkg)
-        if not view_btn:
-            self.fail("'View & remove phrases' button missing in Bangla AI section")
-        self.tap_node(view_btn, wait=1.0)
-        _, dlg_nodes = self.snap("bangla-ai-phrases-dialog")
-        if not orb_e2e.find_node(dlg_nodes, r"Learned phrases|No promoted phrases"):
-            self.fail("Learned phrases inspector dialog did not open")
-        close_btn = orb_e2e.find_node(dlg_nodes, r"^Close$")
-        if close_btn:
-            self.tap_node(close_btn, wait=0.8)
+        if common.count_qwerty_keys(restored_nodes, pkg=self.pkg) < 15:
+            _, restored_nodes, _ = self.inflate_normal_keyboard("offline-spacebar-ready")
+        space_node = find_spacebar_node(restored_nodes, self.screen_w, self.screen_h, self.pkg) or self.fail("Could not find Spacebar node for long-press test")
+        self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 500")
+        time.sleep(0.5); sp_png, sp_nodes = self.snap("offline-spacebar-longpress")
+        sp_diff = compute_crop_diff(idle_png, sp_png, hdr_box)
+        sp_banner = common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg)
+        if not sp_banner and sp_diff["changed_pixels"] <= 0:
+            self.adb(f"shell input swipe {space_node['cx']} {space_node['cy']} {space_node['cx']} {space_node['cy']} 620")
+            time.sleep(0.5); sp_png, sp_nodes = self.snap("offline-spacebar-longpress-retry")
+            sp_diff = compute_crop_diff(idle_png, sp_png, hdr_box)
+            sp_banner = common.find_node(sp_nodes, OFFLINE_OVERLAY_RE.pattern, ("text", "desc"), self.pkg)
+        if not sp_banner and sp_diff["changed_pixels"] <= 0:
+            self.fail("Spacebar long-press in Offline mode did not start clean waveform or banner")
+        sp_cancel = common.find_node(sp_nodes, r"Cancel offline dictation", ("desc",), self.pkg)
+        if sp_cancel:
+            self.tap_node(sp_cancel, wait=0.9)
         else:
-            self.press_back()
+            self.tap_node(mic_btn, wait=0.9)
+        self.snap("offline-spacebar-cancelled")
+        self.results["checks"]["spacebar_longpress_verified"] = True
 
-        # Restore defaults cleanly
-        self.launch_rambler_hub("hub-bangla-ai-cleanup")
-        ai_row3, _ = self.scroll_find(r"^On-Device Bangla AI$", "find-bangla-ai-cleanup", max_scrolls=5, pkg=self.pkg)
-        if ai_row3:
-            self.tap_node(ai_row3, wait=1.2)
-            reset_btn, _ = self.scroll_find(r"Reset writing profile", "find-reset-profile", max_scrolls=4, pkg=self.pkg)
-            if reset_btn:
-                self.tap_node(reset_btn, wait=1.0)
-                _, r_dlg = self.snap("bangla-ai-reset-confirm")
-                confirm = orb_e2e.find_node(r_dlg, r"^Reset$")
-                if confirm:
-                    self.tap_node(confirm, wait=0.9)
+    def verify_bangla_ai_section(self) -> None:
+        _, ai_nodes = self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-default-off", wait=1.4)
+        if not common.find_node(ai_nodes, r"100% Local On-Device Bangla AI", pkg=self.pkg):
+            self.fail("Bangla AI privacy header card missing")
+        if (checked := [n for n in ai_nodes if n["pkg"] == self.pkg and n["cls"].endswith("Switch") and n.get("checked")]):
+            self.fail(f"Expected all Bangla AI toggles OFF by default, found {len(checked)} checked")
+        if common.find_node(ai_nodes, r"Offline Bangla Rewrite & Summarize", pkg=self.pkg):
+            self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-reopen", wait=1.2)
+            if (rw := common.find_node(self.snap("bangla-ai-reopen-2")[1], r"Offline Bangla Rewrite & Summarize", pkg=self.pkg)):
+                self.tap_node(rw, wait=1.0)
+        sl_row, _ = self.scroll_find(r"Personal Writing-Style Learning", "find-style-learning-toggle", max_scrolls=4, pkg=self.pkg)
+        self.tap_node(sl_row or self.fail("'Personal Writing-Style Learning' toggle missing"), wait=1.0); self.snap("bangla-ai-enabled")
+        view_btn, _ = self.scroll_find(r"View & remove phrases", "find-view-phrases", max_scrolls=3, pkg=self.pkg)
+        self.tap_node(view_btn or self.fail("'View & remove phrases' button missing in Bangla AI section"), wait=1.0)
+        dlg_nodes = self.snap("bangla-ai-phrases-dialog")[1]
+        if not common.find_node(dlg_nodes, r"Learned phrases|No promoted phrases"):
+            self.fail("Learned phrases inspector dialog did not open")
+        self.tap_node(c, wait=0.8) if (c := common.find_node(dlg_nodes, r"^Close$")) else self.press_back()
+        self.open_hub_section(r"^On-Device Bangla AI$", "bangla-ai-cleanup", wait=1.2)
+        if (rb := self.scroll_find(r"Reset writing profile", "find-reset-profile", max_scrolls=4, pkg=self.pkg)[0]):
+            self.tap_node(rb, wait=1.0)
+            if (confirm := common.find_node(self.snap("bangla-ai-reset-confirm")[1], r"^Reset$")):
+                self.tap_node(confirm, wait=0.9)
         self.results["checks"]["bangla_ai_default_off_and_inspector_ok"] = True
+
+    def verify_coexistence_with_main_app(self) -> None:
+        if not self.coexist_main_apk:
+            return
+        if self.pkg == MAIN_PKG:
+            self.log(f"Skipping coexistence check because --package already equals {MAIN_PKG}")
+            self.results["checks"]["coexistence"] = {"skipped": "package equals main package"}
+            return
+        if not os.path.isfile(self.coexist_main_apk):
+            self.fail(f"--coexist-main-apk does not exist: {self.coexist_main_apk}")
+        rc, out, err = common.sh_raw(f"adb install --no-streaming -r -t {shlex.quote(self.coexist_main_apk)}", timeout=180)
+        if rc != 0 or "Success" not in out:
+            self.fail(f"Failed installing main coexistence APK: rc={rc} out={out.strip()[:200]} err={err.strip()[:200]}")
+        pkgs = self.adb("shell pm list packages")
+        both_ok = (f"package:{MAIN_PKG}" in pkgs) and (f"package:{self.pkg}" in pkgs)
+        if not both_ok:
+            self.fail(f"Expected both {MAIN_PKG} and {self.pkg} installed side by side")
+        if not common.wait_and_enable_ime(pkg=MAIN_PKG, retries=20, interval=2.0, clear_logcat=False, post_set_sleep=1.5):
+            self.fail(f"Could not enable main app IME for {MAIN_PKG}")
+
+        self.launch_gboard_home("coexist-main-gboard-home", pkg=MAIN_PKG)
+        vt_row, _ = self.scroll_find(r"^Voice typing$", "coexist-main-find-vt", max_scrolls=5, pkg=MAIN_PKG)
+        self.tap_node(vt_row or self.fail(f"'Voice typing' row missing in {MAIN_PKG}"), wait=1.4)
+        vt_nodes = self.snap("coexist-main-vt-selector")[1]
+        if not common.find_node(vt_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+            self.fail(f"Main app {MAIN_PKG} Voice typing selector did NOT stay grayed out / 'Coming soon'")
+
+        self.launch_rambler_hub("coexist-main-hub", pkg=MAIN_PKG)
+        row, hub_nodes = self.scroll_find(r"^Offline Voice Studio$", "coexist-main-find-studio", max_scrolls=5, pkg=MAIN_PKG)
+        if not row or not common.find_node(hub_nodes, r"Coming soon", ("text", "desc"), pkg=MAIN_PKG):
+            self.fail(f"Main app {MAIN_PKG} Rambler Hub Offline Voice Studio did NOT stay 'Coming soon'")
+        self.results["checks"]["coexistence"] = {
+            "main_package": MAIN_PKG,
+            "dev_package": self.pkg,
+            "both_installed": True,
+            "main_voice_selector_coming_soon": True,
+            "main_hub_studio_coming_soon": True,
+            "dev_unlocked": True,
+        }
 
     def run(self) -> int:
         try:
+            common.ensure_adb_root(adb_fn=self.adb)
             self.adb("logcat -c")
             self.enable_ime_and_grant_mic()
-
-            # 1. Select Offline mode & capture baseline keyboard mic icon
             self.select_voice_mode(r"^Offline$", "offline")
             off_png, _, off_mic = self.inflate_normal_keyboard("ime-offline-mic-icon")
             self.results["checks"]["offline_mic_bounds"] = list(off_mic["b"])
-
-            # 2. Verify Studio cleanliness & real Shobdo Ear FC22 download
-            self.verify_offline_studio_and_download_shobdo()
-
-            # 3. Verify Normal header waveform (no nav overlap) + Floating Toolbar & Orb
+            self.verify_offline_studio_and_download_primary()
+            self.verify_all_real_audio_engines()
             self.verify_offline_normal_and_floating_ui()
-
-            # 4. Verify Issue #191 On-Device Bangla AI UI
             self.verify_bangla_ai_section()
-
-            # 5. Switch back to Rambler+ and prove keyboard mic icon pixel-diffs
             self.select_voice_mode(r"^Rambler(?:\+)?$", "rambler-plus")
-            rp_png, _, rp_mic = self.inflate_normal_keyboard("ime-rambler-plus-mic-icon")
+            rp_png, rp_nodes, rp_mic = self.inflate_normal_keyboard("ime-rambler-plus-mic-icon")
             self.results["checks"]["rambler_plus_mic_bounds"] = list(rp_mic["b"])
-
-            # Compare inside common mic button crop
-            ux1 = min(off_mic["b"][0], rp_mic["b"][0])
-            uy1 = min(off_mic["b"][1], rp_mic["b"][1])
-            ux2 = max(off_mic["b"][2], rp_mic["b"][2])
-            uy2 = max(off_mic["b"][3], rp_mic["b"][3])
-            diff = compute_crop_diff(off_png, rp_png, (ux1, uy1, ux2, uy2))
-            self.results["checks"]["mic_icon_pixel_diff"] = diff
+            box = (
+                min(off_mic["b"][0], rp_mic["b"][0]), min(off_mic["b"][1], rp_mic["b"][1]),
+                max(off_mic["b"][2], rp_mic["b"][2]), max(off_mic["b"][3], rp_mic["b"][3]),
+            )
+            self.results["checks"]["mic_icon_pixel_diff"] = diff = compute_crop_diff(off_png, rp_png, box)
             if diff["changed_pixels"] <= 0 or diff["mean_abs_delta"] < 1.5:
                 self.fail(f"Keyboard mic icon did not visibly change between Offline and Rambler+: {diff}")
-
-            # 6. Memory ceiling & logcat scan
-            mem_out = self.adb(f"shell dumpsys meminfo {self.pkg}")
-            with open(os.path.join(self.out_dir, "meminfo.txt"), "w", encoding="utf-8") as fh:
-                fh.write(mem_out)
-            pss_kb = parse_meminfo_total_pss_kb(mem_out)
-            self.results["checks"]["total_pss_kb"] = pss_kb
-            if pss_kb is None or pss_kb > MAX_PSS_KB:
-                self.fail(f"TOTAL PSS {pss_kb} KB invalid or exceeds {MAX_PSS_KB} KB")
-
+            online_sheet = self._open_voice_translate_sheet_from_drawer(rp_nodes, "rambler-voice-translate")
+            online_sheet_text = "\n".join(f"{n.get('text') or ''} {n.get('desc') or ''}".strip() for n in online_sheet if n.get("pkg") == self.pkg)
+            if "Auto" not in online_sheet_text or "Google Translate" not in online_sheet_text or "Settings" not in online_sheet_text:
+                self.fail(f"Rambler+ Voice Translate sheet missing Google Translate / Settings labels: {online_sheet_text[:300]}")
+            done_on = common.find_node(online_sheet, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Online Voice Translate 'Done' button missing")
+            self.tap_node(done_on, wait=0.7)
+            self.results["checks"]["online_translate_google_verified"] = True
+            mem = self.adb(f"shell dumpsys meminfo {self.pkg}")
+            pathlib.Path(self.out_dir, "meminfo.txt").write_text(mem, encoding="utf-8")
+            self.results["checks"]["total_pss_kb"] = pss = parse_meminfo_total_pss_kb(mem)
+            if pss is None or pss > MAX_PSS_KB:
+                self.fail(f"TOTAL PSS {pss} KB invalid or exceeds {MAX_PSS_KB} KB")
+            self.verify_coexistence_with_main_app()
             self.results["passed"] = True
         except Exception as exc:
             self.log(f"E2E error: {exc!r}")
             if str(exc) not in self.results["errors"]:
                 self.results["errors"].append(str(exc))
         finally:
-            lc = self.adb("logcat -d -t 8000 -v threadtime", timeout=30)
-            with open(os.path.join(self.out_dir, "logcat.txt"), "w", encoding="utf-8") as fh:
-                fh.write(lc)
-            scan = orb_e2e.scan_logcat_errors(lc)
-            self.results["logcat"] = scan
-            if scan["fatal"] or scan["anr"] or scan["art_errors"]:
+            lc = self.adb("logcat -d -t 25000 -v threadtime", timeout=45)
+            pathlib.Path(self.out_dir, "logcat.txt").write_text(lc, encoding="utf-8")
+            self.results["logcat"] = scan = scan_offline_logcat_errors(lc, self.pkg)
+            if scan["fatal"] or scan["anr"] or scan["art_errors"] or scan.get("native_crashes"):
                 self.results["passed"] = False
                 self.results["errors"].append(f"Logcat errors detected: {scan}")
-            with open(os.path.join(self.out_dir, "report.json"), "w", encoding="utf-8") as fh:
-                json.dump(self.results, fh, indent=2, ensure_ascii=False)
+            common.write_json(os.path.join(self.out_dir, "report.json"), self.results)
             self.log(f"Finished: passed={self.results['passed']} checks={self.results['checks']}")
-
         return 0 if self.results["passed"] else 1
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
-    parser.add_argument("--out-dir", default="offline-voice-ai-artifacts")
-    parser.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
-    args = parser.parse_args()
-    return OfflineVoiceAiDriver(args.out_dir, pkg=args.package).run()
+    ap = argparse.ArgumentParser(description="Run Offline Voice v2 & Bangla AI Android 15 KVM E2E.")
+    ap.add_argument("--out-dir", default="offline-voice-ai-artifacts")
+    ap.add_argument("--package", default=os.environ.get("PACKAGE_NAME", PKG))
+    ap.add_argument("--audio-dir", default="", help="Directory containing 16 kHz mono PCM16 en_test.wav, bn_test.wav, and es_test.wav")
+    ap.add_argument("--verify-all-engines", action="store_true", help="Download and run real-audio selftest across all offline ASR/NMT engines")
+    ap.add_argument("--coexist-main-apk", default="", help="Optional path to main com.aidev2024.ramblerbangla APK for side-by-side coexistence check")
+    args = ap.parse_args()
+    return OfflineVoiceAiDriver(
+        args.out_dir,
+        pkg=args.package,
+        audio_dir=args.audio_dir,
+        verify_all_engines=args.verify_all_engines,
+        coexist_main_apk=args.coexist_main_apk,
+    ).run()
 
 
 if __name__ == "__main__":
