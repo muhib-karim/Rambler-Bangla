@@ -371,7 +371,7 @@ public final class RamblerOfflineHeaderBarHost {
         return null;
     }
 
-    private static View findScaledKeyboardViewInner(View root) {
+    static View findScaledKeyboardViewInner(View root) {
         if (root == null) return null; if (root.getVisibility() == View.VISIBLE && root.getClass().getSimpleName().endsWith("ScaledKeyboardViewInner")) return root;
         if (root instanceof ViewGroup vg) for (int i = 0; i < vg.getChildCount(); i++) { View hit = findScaledKeyboardViewInner(vg.getChildAt(i)); if (hit != null) return hit; }
         return null;

@@ -196,6 +196,7 @@ public final class RamblerAtMentionStripRuntime {
             RamblerVoiceOrbRuntime.onInputViewStarted(receiver, info);
             if (receiver instanceof InputMethodService ims) {
                 RamblerOfflineVoiceController.onInputViewStarted(ims);
+                RamblerStandardWaveformHost.onInputViewStarted(ims);
                 RamblerVoiceTranslateStripOverlay.onInputViewStarted(ims);
             }
             activeTranslationUndo = null; activeAiRewriteUndo = null; undoArmedBeforeTail = null;
@@ -217,6 +218,7 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewFinished(Object receiver) {
         try {
             RamblerLearnedFixesTracker.finishTracking(); RamblerOfflineVoiceController.onInputViewFinished();
+            RamblerStandardWaveformHost.onInputViewFinished();
             RamblerVoiceTranslateStripOverlay.onInputViewFinished();
             RamblerVoiceTranslateSheet.dismiss(); RamblerBanglaAiSheet.dismiss();
             activeTranslationUndo = null; activeAiRewriteUndo = null; undoArmedBeforeTail = null;

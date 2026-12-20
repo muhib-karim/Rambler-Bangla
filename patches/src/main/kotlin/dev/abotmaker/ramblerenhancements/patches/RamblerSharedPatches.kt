@@ -47,6 +47,7 @@ internal const val FLAG_RUNTIME_TYPE = "$EXT_PKG/RamblerFlagRuntime;"
 internal const val CONTACTS_RUNTIME_TYPE = "$EXT_PKG/RamblerContactsRuntime;"
 internal const val WAVEFORM_RUNTIME_TYPE = "$EXT_PKG/RamblerWaveformRuntime;"
 internal const val LEGACY_WAVEFORM_RUNTIME_TYPE = "$EXT_PKG/RamblerLegacyWaveformRuntime;"
+internal const val STANDARD_WAVEFORM_HOST_TYPE = "$EXT_PKG/RamblerStandardWaveformHost;"
 internal const val PREF_LAUNCHER_TYPE = "$EXT_PKG/RamblerPreferenceLauncher;"
 internal const val CUSTOM_INSTR_RULES_TYPE = "$EXT_PKG/RamblerCustomInstructionRules;"
 internal const val TEXT_PIPELINE_TYPE = "$EXT_PKG/RamblerTextPipeline;"
@@ -296,6 +297,13 @@ internal fun installWaveformAudioFeedHooks(targets: WaveformTargets) {
     targets.legacyProcessingMethod.addEntryHookIfMissing(LEGACY_WAVEFORM_RUNTIME_TYPE, "onProcessing", "invoke-static/range {p0 .. p0}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onProcessing(Ljava/lang/Object;)V")
     targets.legacyDoneMethod.addEntryHookIfMissing(LEGACY_WAVEFORM_RUNTIME_TYPE, "onStop", "invoke-static/range {p0 .. p0}, $LEGACY_WAVEFORM_RUNTIME_TYPE->onStop(Ljava/lang/Object;)V")
     installLegacyWaveformCloseHook(targets)
+    installStandardVoiceWaveformHooks(targets)
+}
+internal fun installStandardVoiceWaveformHooks(targets: WaveformTargets) {
+    targets.standardVoiceStartMethod?.addEntryHookIfMissing(STANDARD_WAVEFORM_HOST_TYPE, "onStandardVoiceStart", "invoke-static/range {p1 .. p1}, $STANDARD_WAVEFORM_HOST_TYPE->onStandardVoiceStart(Landroid/content/Context;)V", minRegs = 2, label = "StandardVoice.start")
+    targets.standardVoiceLevelMethod?.addEntryHookIfMissing(STANDARD_WAVEFORM_HOST_TYPE, "onStandardSpeechLevel", "invoke-static/range {p1 .. p1}, $STANDARD_WAVEFORM_HOST_TYPE->onStandardSpeechLevel(I)V", minRegs = 2, label = "StandardVoice.level")
+    targets.standardVoiceStopMethod?.addEntryHookIfMissing(STANDARD_WAVEFORM_HOST_TYPE, "onStandardVoiceStop", "invoke-static {}, $STANDARD_WAVEFORM_HOST_TYPE->onStandardVoiceStop()V", minRegs = 1, label = "StandardVoice.stop")
+    targets.standardVoiceDestroyMethod?.addEntryHookIfMissing(STANDARD_WAVEFORM_HOST_TYPE, "onStandardVoiceStop", "invoke-static {}, $STANDARD_WAVEFORM_HOST_TYPE->onStandardVoiceStop()V", minRegs = 1, label = "StandardVoice.destroy")
 }
 internal fun installVoiceOrbComputeInsetsHook(computeInsetsMethod: MutableMethod) {
     computeInsetsMethod.requireRegs("onComputeInsets", min = 2)

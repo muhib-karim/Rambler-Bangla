@@ -85,6 +85,18 @@ def format_remote_shell_cmd(args: list[str]) -> str:
     return " ".join(shlex.quote(str(a)) for a in args)
 
 
+def mic_wheel_sector_target(screen_w: int, mic_cx: int, mic_cy: int, density: float, sector: str) -> tuple[int, int]:
+    """Compute screen target coordinates for a Mic Radial Wheel sector matching RamblerRadialWheelView."""
+    import math
+    angles = {"rambler_plus": 210.0, "standard": 270.0, "offline": 330.0, "translate": 45.0, "settings": 135.0}
+    pad = 126.0 * density
+    wc_x = max(pad, min(float(screen_w) - pad, float(mic_cx)))
+    wc_y = float(mic_cy)
+    rad = math.radians(angles[sector])
+    r = 85.0 * density
+    return (int(round(wc_x + math.cos(rad) * r)), int(round(wc_y + math.sin(rad) * r)))
+
+
 def await_waveform_header_diff(
     idle_png: str,
     listen_png: str,
@@ -866,7 +878,84 @@ class OfflineVoiceAiDriver:
         if not after_mic or "Translate active" in str(after_mic.get("desc") or ""):
             self.fail(f"Mic long-press radial wheel did not directly toggle Translate OFF: {after_mic!r}")
         self.results["checks"]["mic_radial_wheel_direct_toggle_verified"] = True
-        after_vt = after_wheel
+        # Exercise selecting Rambler+ and Standard directly via Mic long-press wheel, then returning to Offline.
+        dens_out = self.adb("shell wm density")
+        dm = re.search(r"Override density:\s*(\d+)", dens_out) or re.search(r"Physical density:\s*(\d+)", dens_out)
+        density = (int(dm.group(1)) / 160.0) if dm else 2.625
+
+        def _wheel_select(sector: str, capture_lbl: str):
+            cur_nodes = self.snap(f"before-wheel-{sector}")[1]
+            m_node = common.find_node(cur_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if m_node is None:
+                _, cur_nodes, m_node = self.inflate_normal_keyboard(f"reopen-for-wheel-{sector}")
+            tx, ty = mic_wheel_sector_target(self.screen_w, m_node["cx"], m_node["cy"], density, sector)
+            ref = [self.step]
+            common.radial_wheel_gesture(
+                m_node["cx"], m_node["cy"], tx, ty,
+                hold_secs=0.85, capture_name=capture_lbl,
+                out_dir=self.screens_dir, step_ref=ref,
+            )
+            self.step = ref[0]
+            self.results["screenshots"].append(f"{self.step:02d}-{capture_lbl}.png")
+            time.sleep(1.0)
+            return self.snap(f"after-wheel-{sector}")
+
+        # 1. Wheel -> Rambler+: tap mic, clear any first-run consent sheet, and confirm live listening waveform.
+        rp_idle_png, rp_idle_nodes = _wheel_select("rambler_plus", "wheel-pick-rambler-plus")
+        rp_mic = common.find_node(rp_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Rambler+")
+        self.tap_node(rp_mic, wait=0.7)
+        rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-wheel-listening")
+        get_started = common.find_node(rp_listen_nodes, r"^Get started$", ("text", "desc"))
+        if get_started:
+            self.tap_node(get_started, wait=1.2)
+            rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-get-started")
+            rp_retry_mic = common.find_node(rp_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if rp_retry_mic and not common.find_node(rp_listen_nodes, r"Stop|Cancel|Exit|Listening", ("desc", "text"), self.pkg):
+                rp_idle_png = rp_listen_png
+                self.tap_node(rp_retry_mic, wait=0.7)
+                rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-wheel-listening")
+        rp_listen_png, rp_listen_nodes, _, rp_wave_diff = await_waveform_header_diff(
+            rp_idle_png, rp_listen_png, rp_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=5, retry_wait_s=0.7
+        )
+        self.results["checks"]["rambler_plus_waveform_header_diff"] = rp_wave_diff
+        if not rp_wave_diff or rp_wave_diff["changed_pixels"] <= 0:
+            self.fail(f"Rambler+ mic tap after radial wheel selection did not activate listening UI/waveform: {rp_wave_diff}")
+        self.results["checks"]["mic_wheel_rambler_plus_dictation_verified"] = True
+        rp_stop = common.find_node(rp_listen_nodes, r"key_pos_header_power_key|Stop|Cancel|Exit", ("res", "desc", "text"), self.pkg)
+        if rp_stop:
+            self.tap_node(rp_stop, wait=0.8)
+        else:
+            self.adb("shell input keyevent 4"); time.sleep(0.7)
+
+        # 2. Wheel -> Standard: tap mic and confirm Standard listening UI displays Rambler waveform.
+        std_idle_png, std_idle_nodes = _wheel_select("standard", "wheel-pick-standard")
+        std_mic = common.find_node(std_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Standard")
+        self.tap_node(std_mic, wait=0.7)
+        std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
+        std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
+        if std_consent:
+            self.tap_node(std_consent, wait=1.0)
+            std_listen_png, std_listen_nodes = self.snap("standard-after-consent")
+            std_retry_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if std_retry_mic and not common.find_node(std_listen_nodes, r"exit_dictation_mode|Stop|Listening|Speak now", ("res", "desc", "text"), self.pkg):
+                std_idle_png = std_listen_png
+                self.tap_node(std_retry_mic, wait=0.7)
+                std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
+        std_listen_png, std_listen_nodes, _, std_wave_diff = await_waveform_header_diff(
+            std_idle_png, std_listen_png, std_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=5, retry_wait_s=0.7
+        )
+        self.results["checks"]["standard_waveform_header_diff"] = std_wave_diff
+        if not std_wave_diff or std_wave_diff["changed_pixels"] <= 0:
+            self.fail(f"Standard voice mode after radial wheel selection did not display animated waveform: {std_wave_diff}")
+        self.results["checks"]["mic_wheel_standard_waveform_verified"] = True
+        std_stop = common.find_node(std_listen_nodes, r"exit_dictation_mode|key_pos_header_power_key|Stop|Back", ("res", "desc", "text"), self.pkg)
+        if std_stop:
+            self.tap_node(std_stop, wait=0.8)
+        else:
+            self.adb("shell input keyevent 4"); time.sleep(0.7)
+
+        # 3. Wheel -> Offline: restore Offline mode before floating toolbar/orb tests.
+        _, after_vt = _wheel_select("offline", "wheel-pick-offline")
         self.results["checks"]["offline_translate_sheet_verified"] = True
 
         more_btn = common.find_node(after_vt, r"open features menu", ("desc", "text"), self.pkg) or self.fail("'open features menu' not found")

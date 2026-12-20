@@ -222,8 +222,18 @@ public final class RamblerOfflineVoiceSelectorRuntime {
 
     public static boolean maybeInterceptVoiceEvent(Object event) {
         if (event == null) return false;
-        try { Context ctx = resolveRuntimeContext(); return ctx != null && RamblerEnhancementsSettings.isOfflineVoiceMode(ctx) && maybeInterceptVoiceKeyCodeWithContext(ctx, extractFirstKeyCode(event)); }
-        catch (Throwable err) { Log.w(TAG, "Offline voice event intercept failed", err); return false; }
+        try {
+            Context ctx = resolveRuntimeContext();
+            int keyCode = extractFirstKeyCode(event);
+            if (ctx != null && RamblerEnhancementsSettings.isOfflineVoiceMode(ctx)) {
+                return maybeInterceptVoiceKeyCodeWithContext(ctx, keyCode);
+            }
+            if (keyCode == VOICE_KEYCODE_AGENTIC
+                    && (ctx == null || RamblerEnhancementsSettings.isRamblerPlusVoiceMode(ctx))) {
+                RamblerVoiceToolbarRuntime.stampAccessPointSourceForMic(event);
+            }
+            return false;
+        } catch (Throwable err) { Log.w(TAG, "Offline voice event intercept failed", err); return false; }
     }
 
     private static int extractFirstKeyCode(Object event) throws Throwable {
