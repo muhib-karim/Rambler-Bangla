@@ -291,7 +291,7 @@ public final class RamblerMicWheelRuntimeTest {
                 return super.getIdentifier(name, defType, defPackage);
             }
         };
-        FrameLayout decor = new FrameLayout(app);
+        FrameLayout decor = new FrameLayout(app) { @Override public Resources getResources() { return fakeRes; } };
         FrameLayout header = new FrameLayout(app) { @Override public Resources getResources() { return fakeRes; } };
         header.setId(headerId); header.setVisibility(View.VISIBLE);
         FrameLayout micSlot = new FrameLayout(app); micSlot.setId(micId); micSlot.setContentDescription("Voice typing");
