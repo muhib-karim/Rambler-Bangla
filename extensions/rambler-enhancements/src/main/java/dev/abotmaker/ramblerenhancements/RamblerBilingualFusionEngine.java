@@ -87,7 +87,17 @@ public final class RamblerBilingualFusionEngine {
             Map.entry("are", Set.of("আর")),
             Map.entry("my", Set.of("মাই")),
             Map.entry("we", Set.of("উই")),
-            Map.entry("do", Set.of("ডু")));
+            Map.entry("do", Set.of("ডু")),
+            Map.entry("now", Set.of("নাও")),
+            Map.entry("how", Set.of("হাউ")),
+            Map.entry("out", Set.of("আউট")),
+            Map.entry("you", Set.of("ইউ")),
+            Map.entry("all", Set.of("অল")),
+            Map.entry("can", Set.of("ক্যান")),
+            Map.entry("was", Set.of("ওয়াজ")),
+            Map.entry("has", Set.of("হ্যাজ")),
+            Map.entry("one", Set.of("ওয়ান")),
+            Map.entry("two", Set.of("টু")));
 
     private static final Set<String> VALID_SINGLE_EN = Set.of("a", "i");
 
@@ -760,9 +770,10 @@ public final class RamblerBilingualFusionEngine {
                 case 'ভ' -> sb.append('ব');
                 case 'খ' -> sb.append('ক');
                 case 'ঘ' -> sb.append('গ');
-                case 'থ', 'ধ', 'ট' -> sb.append('ত');
-                case 'ড', 'ঢ' -> sb.append('দ');
-                case 'ঠ' -> sb.append('ত');
+                case 'থ' -> sb.append('ত');
+                case 'ধ' -> sb.append('দ');
+                case 'ঠ' -> sb.append('ট');
+                case 'ঢ' -> sb.append('ড');
                 case 'ছ' -> sb.append('চ');
                 case 'ঝ' -> sb.append('জ');
                 default -> sb.append(c);
