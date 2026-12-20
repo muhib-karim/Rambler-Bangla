@@ -885,7 +885,9 @@ class OfflineVoiceAiDriver:
 
         def _wheel_select(sector: str, capture_lbl: str):
             cur_nodes = self.snap(f"before-wheel-{sector}")[1]
-            m_node = common.find_node(cur_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail(f"Mic key missing before wheel -> {sector}")
+            m_node = common.find_node(cur_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if m_node is None:
+                _, cur_nodes, m_node = self.inflate_normal_keyboard(f"reopen-for-wheel-{sector}")
             tx, ty = mic_wheel_sector_target(self.screen_w, m_node["cx"], m_node["cy"], density, sector)
             ref = [self.step]
             common.radial_wheel_gesture(
@@ -898,11 +900,20 @@ class OfflineVoiceAiDriver:
             time.sleep(1.0)
             return self.snap(f"after-wheel-{sector}")
 
-        # 1. Wheel -> Rambler+: tap mic and confirm listening UI/waveform responds cleanly.
+        # 1. Wheel -> Rambler+: tap mic, clear any first-run consent sheet, and confirm live listening waveform.
         rp_idle_png, rp_idle_nodes = _wheel_select("rambler_plus", "wheel-pick-rambler-plus")
         rp_mic = common.find_node(rp_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Rambler+")
         self.tap_node(rp_mic, wait=0.7)
         rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-wheel-listening")
+        get_started = common.find_node(rp_listen_nodes, r"^Get started$", ("text", "desc"))
+        if get_started:
+            self.tap_node(get_started, wait=1.2)
+            rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-get-started")
+            rp_retry_mic = common.find_node(rp_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if rp_retry_mic and not common.find_node(rp_listen_nodes, r"Stop|Cancel|Exit|Listening", ("desc", "text"), self.pkg):
+                rp_idle_png = rp_listen_png
+                self.tap_node(rp_retry_mic, wait=0.7)
+                rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-wheel-listening")
         rp_listen_png, rp_listen_nodes, _, rp_wave_diff = await_waveform_header_diff(
             rp_idle_png, rp_listen_png, rp_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=5, retry_wait_s=0.7
         )
@@ -921,6 +932,15 @@ class OfflineVoiceAiDriver:
         std_mic = common.find_node(std_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Standard")
         self.tap_node(std_mic, wait=0.7)
         std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
+        std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
+        if std_consent:
+            self.tap_node(std_consent, wait=1.0)
+            std_listen_png, std_listen_nodes = self.snap("standard-after-consent")
+            std_retry_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if std_retry_mic and not common.find_node(std_listen_nodes, r"exit_dictation_mode|Stop|Listening|Speak now", ("res", "desc", "text"), self.pkg):
+                std_idle_png = std_listen_png
+                self.tap_node(std_retry_mic, wait=0.7)
+                std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
         std_listen_png, std_listen_nodes, _, std_wave_diff = await_waveform_header_diff(
             std_idle_png, std_listen_png, std_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=5, retry_wait_s=0.7
         )
