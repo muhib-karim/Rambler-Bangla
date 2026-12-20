@@ -148,9 +148,13 @@ public final class RamblerSherpaAsrEngine implements Closeable {
     }
 
     public static RamblerSherpaAsrEngine open(Context ctx, RamblerDirectAsrModelManager.ModelPackDescriptor pack, File dir, File vadFile, String lang) {
+        return open(ctx, pack, dir, vadFile, lang, resolvePerformanceThreads());
+    }
+
+    public static RamblerSherpaAsrEngine open(Context ctx, RamblerDirectAsrModelManager.ModelPackDescriptor pack, File dir, File vadFile, String lang, int threadOverride) {
         if (!RamblerOfflineNativeLoader.ensureLoaded(ctx)) throw new IllegalStateException("Native sherpa-onnx runtime unavailable: " + RamblerOfflineNativeLoader.getLastError());
         if (pack == null || dir == null || !dir.isDirectory()) throw new IllegalArgumentException("Model pack directory is unavailable.");
-        int th = resolvePerformanceThreads(); OfflineRecognizer off = null; OnlineRecognizer on = null;
+        int th = threadOverride > 0 ? threadOverride : resolvePerformanceThreads(); OfflineRecognizer off = null; OnlineRecognizer on = null;
         try {
             if (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_ONLINE_TRANSDUCER.equals(pack.engineType)) {
                 OnlineRecognizerConfig orc = new OnlineRecognizerConfig();
@@ -235,12 +239,21 @@ public final class RamblerSherpaAsrEngine implements Closeable {
         return transcribeFloatPcmTimed(samples, useVad).text;
     }
 
+    synchronized List<int[]> extractVadRangesForFloats(float[] samples) {
+        if (vad == null || samples == null || samples.length < VAD_WINDOW_SIZE) return Collections.emptyList();
+        return extractVadSpeechRanges(vad, samples);
+    }
+
     public synchronized TimedTranscript transcribeFloatPcmTimed(float[] samples, boolean useVad) {
+        return transcribeFloatPcmTimedWithRanges(samples, null, useVad);
+    }
+
+    public synchronized TimedTranscript transcribeFloatPcmTimedWithRanges(float[] samples, List<int[]> precomputedRanges, boolean useVad) {
         if (samples == null || samples.length < 1600) return TimedTranscript.EMPTY;
         float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(samples); float rms = stats[0], peak = stats[1];
         if (rms < RamblerHexWhisperEngine.MIN_SPEECH_RMS || peak < RamblerHexWhisperEngine.MIN_SPEECH_PEAK) return TimedTranscript.EMPTY;
-        if (useVad && vad != null && samples.length >= VAD_WINDOW_SIZE) {
-            List<int[]> ranges = extractVadSpeechRanges(vad, samples);
+        if (useVad && (precomputedRanges != null || (vad != null && samples.length >= VAD_WINDOW_SIZE))) {
+            List<int[]> ranges = precomputedRanges != null ? precomputedRanges : extractVadSpeechRanges(vad, samples);
             if (ranges.isEmpty()) {
                 if (rms < 0.025f) return TimedTranscript.EMPTY;
                 TimedTranscript raw = decodeSingleSegmentTimed(samples, 0f);

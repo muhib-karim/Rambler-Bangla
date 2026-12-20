@@ -61,6 +61,10 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private static RamblerUiFactory.ChoiceOption opt(String v, String b, String rs, String t, String d) { return RamblerUiFactory.opt(v, b, rs, t, d); }
 
+    private static final RamblerUiFactory.ChoiceOption[] OPT_STANDARD_DELIVERY = {
+            opt(RamblerEnhancementsSettings.STANDARD_DELIVERY_LIVE, "Live dictation", "Stream words as you speak (stock Standard behavior; mixed Bangla+English auto-cleaned).", "Live dictation (Default)", "Stream words as you speak; finalized Bangla & mixed Bangla+English phrases are cleaned automatically."),
+            opt(RamblerEnhancementsSettings.STANDARD_DELIVERY_ON_STOP, "Insert on stop", "Dictate freely, then insert the full polished text once dictation stops.", "Insert on stop (Buffered)", "Hold speech in memory while dictating, then insert the full polished transcript atomically when you stop.")
+    };
     private static final RamblerUiFactory.ChoiceOption[] OPT_AUTO_PUNCT = {
             opt(RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_SMART, "Smart", "Smart punctuation: adds Bengali dari (।) for statements and (?) for questions.", "Smart (Recommended)\nAdds Bengali dari (।) for statements and question marks (?) for Bengali/English questions.", null),
             opt(RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_DARI_ONLY, "Dari only (।)", "Adds Bengali dari (।) at sentence endings without auto question marks.", "Dari only (।)\nOnly adds trailing Bengali dari (।) without adding question or exclamation marks.", null),
@@ -163,6 +167,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             se("Floating Voice Toolbar & Orb", "Movable pill, circular orb, radial wheel, settings destination, dim slider, button reorder, full-bar glow & live voice commands.", SECTION_VOICE_ORB, "floating voice toolbar orb radial wheel horizontal vertical shrink drag reorder arrange settings button destination gboard enhancements language add languages dim level slider opacity full bar glow waveform border backspace chip enter auto hide quick actions undo live voice commands seamless"),
             se("Instructions, per-app & language rules", "Default custom instructions, per-app rules, per-language locale rules, and disabled apps.", SECTION_CUSTOM_INSTRUCTIONS, "custom instructions prompt rules per app language locale tone formatting disabled"),
             se("Append-only dictation & Cursor-aware editing", "Insert speech at the cursor, selected-text spoken edits, and post-edit reselection.", SECTION_BEHAVIOR, "append only cursor aware editing reselect spacing"),
+            se("Standard mode delivery (Live vs Insert on stop)", "Choose live streaming dictation or buffered insert-on-stop in Standard Mode.", SECTION_BEHAVIOR, "standard mode live dictation buffered insert on stop mixed"),
             se("App context & Strip trailing period", "Share active app context or remove trailing periods on casual dictations.", SECTION_BEHAVIOR, "app context strip trailing period punctuation casual"),
             se("Dictation haptics & sounds", "Tactile haptics and optional Start/Commit audio cues with stock beep suppression.", SECTION_BEHAVIOR, "haptics vibration sounds audio cue tone click tick soft wood thock classic headphones"),
             se("Session reliability, auto-stop & retry", "Auto parallel retry on flaky networks, max dictation duration, and silence auto-stop.", SECTION_BEHAVIOR, "auto stop silence timeout max duration parallel retry flaky network reliability"),
@@ -830,6 +835,11 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildDictationBehaviorSection() {
         addSectionHeader("Dictation behavior");
+        addOptRow("Standard mode delivery", OPT_STANDARD_DELIVERY, RamblerEnhancementsSettings.readStandardVoiceDeliveryMode(this),
+                "Standard mode delivery", null, false, chosen -> {
+                    RamblerEnhancementsSettings.writeStandardVoiceDeliveryMode(this, chosen);
+                    showToast("Standard delivery: " + RamblerUiFactory.findOpt(OPT_STANDARD_DELIVERY, chosen).badge);
+                });
         if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
             addBool("Append-only dictation", "Insert new speech purely at the cursor (with clean spacing) instead of rewriting earlier words. Selecting text still edits normally.", RamblerEnhancementsSettings::readAppendOnly, RamblerEnhancementsSettings::writeAppendOnly);
             addBool("Cursor-aware editing", "Send text after the cursor too and enable selected-text-only spoken edits.", RamblerEnhancementsSettings::readCursorEditingEnabled, RamblerEnhancementsSettings::writeCursorEditingEnabled);

@@ -28,18 +28,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Coordinates 100% offline voice typing across Keyboard Mic, Floating Orb/Toolbar, and Spacebar. */
 public final class RamblerOfflineVoiceController {
     private static final String TAG = "RamblerOfflineVoice";
-    private static final int SAMPLE_RATE_HZ = 16_000, READ_CHUNK_SAMPLES = 640,
+    private static final int SAMPLE_RATE_HZ = 16_000, READ_CHUNK_SAMPLES = 320,
             MIN_PARTIAL_SAMPLE_DELTA = 3_200, INITIAL_CALIBRATION_FRAMES = 5,
             MAX_RECORDER_REOPENS = 2;
     static final int PRE_SPEECH_KEEP_SAMPLES = SAMPLE_RATE_HZ * 2,
             SEGMENT_SOFT_MAX_SAMPLES = SAMPLE_RATE_HZ * 25,
             SEGMENT_HARD_MAX_SAMPLES = SAMPLE_RATE_HZ * 30,
             MICRO_PAUSE_SILENCE_SAMPLES = 3_840,
-            MIN_SEGMENT_VOICED_SAMPLES = 4_800,
-            SEGMENT_PAUSE_SILENCE_SAMPLES = SAMPLE_RATE_HZ * 2,
+            MIN_SEGMENT_VOICED_SAMPLES = 6_400,
+            SEGMENT_PAUSE_SILENCE_SAMPLES = 14_400,
             QUIET_SPLIT_SEARCH_SAMPLES = SAMPLE_RATE_HZ * 2,
             QUIET_SPLIT_FRAME_SAMPLES = 320;
-    static final long SEGMENT_PAUSE_COMMIT_MS = 2_000L;
+    static final long SEGMENT_PAUSE_COMMIT_MS = 900L;
     private static final long MIN_PARTIAL_CAPTURE_ELAPSED_MS = 250L, CORRECTION_WINDOW_MS = 15_000L,
             RECORDER_REOPEN_DELAY_MS = 120L;
     static final int SILENCED_MIN_ZERO_SAMPLES = 24_000, START_CUE_MUTE_SAMPLES = 960, SPEECH_TRIM_PADDING_MS = 300;
@@ -254,7 +254,11 @@ public final class RamblerOfflineVoiceController {
     public static void onInputViewStarted(InputMethodService s) {
         if (s == null) return;
         serviceRef = new WeakReference<>(s); Context app = appCtxOf(s);
-        if (RamblerEnhancementsSettings.isOfflineVoiceMode(app)) RamblerOfflineVoiceBackendClient.prewarmAsync(app);
+        if (RamblerEnhancementsSettings.isOfflineVoiceMode(app)) {
+            HexOfflineSettings.Snapshot cfg = HexOfflineSettings.snapshot(app);
+            String effLang = resolveEffectiveLanguage(app, cfg), effEngine = resolveEffectiveEngine(cfg, effLang);
+            RamblerOfflineVoiceBackendClient.prewarmForSessionAsync(app, effEngine, effLang);
+        }
         observePendingCorrection(s);
     }
 
@@ -262,7 +266,7 @@ public final class RamblerOfflineVoiceController {
         InputMethodService svc = serviceRef.get();
         observePendingCorrection(svc); cancelDelayedCorrectionChecks(); cancelActive(); HexInlineMenuView.dismiss();
         runOnMain(() -> { setKeepScreenOnMain(svc, false); HEADER_HOST.detach(); });
-        if (!backendExplicitlySetForTesting) try { RamblerOfflineVoiceBackendClient.getInstance().unbindIfIdle(); } catch (Throwable ignored) {}
+        // Retain warm :offline_voice binding across brief keyboard hides; IDLE_UNLOAD_DELAY_MS (90s) and onTrimMemory handle cleanup.
         serviceRef = new WeakReference<>(null);
     }
 
@@ -314,6 +318,7 @@ public final class RamblerOfflineVoiceController {
                     () -> { dismissUiOnMain(); launchOfflineStudio(appCtx, false); }));
             return true;
         }
+        if (!backendExplicitlySetForTesting) RamblerOfflineVoiceBackendClient.prewarmForSessionAsync(appCtx, effEngine, effLang);
         ActiveSession session;
         synchronized (SESSION_LOCK) {
             ActiveSession ex = currentSession; if (ex != null && !ex.cancelled.get()) { ex.stopRequested.set(true); return true; }

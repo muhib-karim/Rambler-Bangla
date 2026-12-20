@@ -82,6 +82,10 @@ public final class RamblerEnhancementsSettings {
     public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
+    public static final String PREF_KEY_STANDARD_VOICE_DELIVERY_MODE = "pref_rambler_standard_voice_delivery_mode";
+    public static final String STANDARD_DELIVERY_LIVE = "live";
+    public static final String STANDARD_DELIVERY_ON_STOP = "on_stop";
+    public static final String DEFAULT_STANDARD_VOICE_DELIVERY_MODE = STANDARD_DELIVERY_LIVE;
     /** Public availability gate for Offline Voice mode; enabled in v42.0.0 after full Android 15 KVM & real-device verification. */
     public static final String PREF_KEY_OFFLINE_VOICE_DEV_UNLOCKED = "pref_rambler_offline_voice_dev_unlocked";
     public static final boolean OFFLINE_VOICE_MODE_PUBLIC = true;
@@ -954,6 +958,18 @@ public final class RamblerEnhancementsSettings {
     public static boolean isOfflineVoiceMode(Context ctx) { return isOfflineVoiceAvailable(ctx) && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx)); }
     public static boolean isStandardVoiceMode(Context ctx) { return VOICE_MODE_STANDARD.equals(readVoiceTypingMode(ctx)); }
     public static boolean isRamblerPlusVoiceMode(Context ctx) { return VOICE_MODE_RAMBLER_PLUS.equals(readVoiceTypingMode(ctx)); }
+    public static String normalizeStandardVoiceDeliveryMode(String raw) {
+        return normalizeOneOf(raw, DEFAULT_STANDARD_VOICE_DELIVERY_MODE, true, STANDARD_DELIVERY_LIVE, STANDARD_DELIVERY_ON_STOP);
+    }
+    public static String readStandardVoiceDeliveryMode(Context ctx) {
+        return normalizeStandardVoiceDeliveryMode(getStr(ctx, PREF_KEY_STANDARD_VOICE_DELIVERY_MODE, DEFAULT_STANDARD_VOICE_DELIVERY_MODE));
+    }
+    public static boolean writeStandardVoiceDeliveryMode(Context ctx, String mode) {
+        return putStr(ctx, PREF_KEY_STANDARD_VOICE_DELIVERY_MODE, normalizeStandardVoiceDeliveryMode(mode));
+    }
+    public static boolean isStandardVoiceBufferedMode(Context ctx) {
+        return STANDARD_DELIVERY_ON_STOP.equals(readStandardVoiceDeliveryMode(ctx));
+    }
     public static boolean clearSeededContacts(Context ctx) { return commitEdit(preferencesCredentialOnlyOrNull(ctx), ed -> ed.remove(PREF_KEY_SEEDED_CONTACTS), "Failed to clear seeded contact history"); }
 
     static Handler mainHandler() {

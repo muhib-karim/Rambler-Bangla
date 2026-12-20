@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-20T18:13:59",
-  "description": "Rambler Bangla v44.0.3 \u2014 Clean reactive Standard waveform parity (zero 'Speak now'/toolbar overlap), Offline commit-only-at-end with unlimited duration, partial Morphe patch Mic wheel parity, and Bangla AI Smart Reply / Context Suggestions strip fixes (Issue #226).",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.0.3/patches-44.0.3.mpp",
+  "created_at": "2026-12-20T19:30:00",
+  "description": "Rambler Bangla v44.1.0 \u2014 Offline Bilingual Fusion v2 (zero Parakeet hijack & echo dedup, enclitic handling, bn-BD phonetic English rescue), Offline instant prewarm & low-latency rolling decode, Standard Mode bn-XU fix + Live vs Insert-on-Stop delivery option.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.1.0/patches-44.1.0.mpp",
   "signature_download_url": "",
-  "version": "44.0.3"
+  "version": "44.1.0"
 }

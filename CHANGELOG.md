@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.1.0] - 2026-12-20
+
+### Added
+- **Standard Mode Delivery Option (`Live dictation` vs `Insert on stop`):** Added `Standard mode delivery` in **Rambler Enhancements → Dictation & reliability** (backed up in JSON export/import and searchable in hub search). Stock live streaming remains the default with finalized Bangla/mixed cleanup in-place; switching to **Insert on stop (buffered)** holds speech in memory during dictation and inserts the full polished transcript atomically once dictation stops.
+- **Offline `Live preview` Quick Toggle & IPC Prewarm (`TX_PREWARM_PACK`):** Exposed the opt-in `Live preview` toggle directly inside the in-IME **Hex menu** (default remains OFF) and added `TX_PREWARM_PACK` so `:offline_voice` warms the active ASR model (plus secondary Parakeet for Bangla/Mixed dual mode) on keyboard open and session start in parallel with mic capture.
+
+### Fixed
+- **Offline Bilingual Fusion v2 (`bn-XU` Mixed & `bn-BD` Phonetic English):** Replaced the brittle 80% pure-English wholesale takeover with protected-Bangla-anchor and native-Bangla-evidence guards so Parakeet hallucinations never wipe out Zipformer Bangla or overwrite `বাংলা` with `Bangala`/`Bangle`. Added realistic effective word intervals, global CTC-vs-RNN-T clock-skew estimation, single shared Silero VAD segmentation across dual ASR, Bengali enclitic stripping/preservation (`ফাইলটা` → `file টা`, `অফিসেই` → `office`), curated 3-letter English content words (`app`, `mix`, `mic`, etc.), improved `bn-BD` phonetic English rescue (plus new modern loanwords in `GboardRamblerLoanSpell`), and adjacent echo deduplication eliminating `দ্য the` / `অফ of` duplicates.
+- **Offline Instant Output & Low-Latency Rolling Decode:** Stopped tearing down warm `:offline_voice` engines on every brief `onInputViewFinished()` (relying on the existing 90 s idle unload + `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`), halved dual-ASR secondary thread contention, switched mic capture reads from 40 ms to 20 ms (`320` samples), and lowered background clause pause flush to `900 ms` (`14,400` samples / `6,400` min voiced).
+- **Standard Mode Mixed Keyboard (`bn-XU`) Output & Mid-Dictation Stop Fix:** Dynamically resolved and wrapped `VoiceImeUtils.getSessionParams` to remap `bn-XU` → `primary=bn-BD` (or `bn-IN`) + `secondary=[en-US]` in Standard Mode (leaving Rambler+ untouched), guarded `VoiceInputManagerWrapper.f(Lsgp;)V` to ignore `ABORT_COMPOSING` and spurious `SELECTION_CHANGE` events within a 2 s grace window, added `bn` to `s3_langid_languages_list`, and raised `unified_ime_timeout` from `5 s` to `12 s`.
+
+### Testing
+- Added `RamblerStandardVoiceRuntimeTest` (buffered commit/cancel/sensitive-field bypass, live `bn-XU`/`bn-BD` cleanup, `sessionParams` remap, 2 s stop-event grace, flag overrides, backup round-trip), expanded `RamblerBilingualFusionEngineTest` with real-world hijack/skew/echo/enclitic/`bn-BD` rescue regressions, added `TX_PREWARM_PACK` & warm-retention checks in `RamblerOfflineEnginesAndIpcTest`, and extended `RamblerEnhancementsPatchTest` for dynamic resolution and idempotent hooks on `VoiceImeUtils` and `VoiceInputManagerWrapper`.
+
 ## [44.0.3] - 2026-12-20
 
 ### Fixed

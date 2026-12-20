@@ -116,6 +116,7 @@ public final class RamblerBackupManager {
 
     private static final Slot<Context>[] BEHAVIOR_FIELDS = slots(
         bSlot("useDictionaryWords", DEFAULT_USE_DICTIONARY_WORDS, RamblerEnhancementsSettings::readUseDictionaryWords, RamblerEnhancementsSettings::writeUseDictionaryWords),
+        sSlot("standardVoiceDeliveryMode", MAX_SHORT_LEN, RamblerEnhancementsSettings::readStandardVoiceDeliveryMode, RamblerEnhancementsSettings::writeStandardVoiceDeliveryMode),
         bSlot("appendOnly", DEFAULT_APPEND_ONLY, RamblerEnhancementsSettings::readAppendOnly, RamblerEnhancementsSettings::writeAppendOnly),
         bSlot("cursorEditingEnabled", DEFAULT_CURSOR_EDITING_ENABLED, RamblerEnhancementsSettings::readCursorEditingEnabled, RamblerEnhancementsSettings::writeCursorEditingEnabled),
         bSlot("reselectAfterEdit", DEFAULT_RESELECT_AFTER_EDIT, RamblerEnhancementsSettings::readReselectAfterEditEnabled, RamblerEnhancementsSettings::writeReselectAfterEditEnabled),

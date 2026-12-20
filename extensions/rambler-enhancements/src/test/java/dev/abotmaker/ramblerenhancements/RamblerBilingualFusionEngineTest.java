@@ -20,14 +20,14 @@ public final class RamblerBilingualFusionEngineTest {
             "speak", "english", "what", "happens", "testing", "offline", "mode", "right", "office", "meeting", "final",
             "file", "email", "mixed", "mix", "keyboard", "things", "coming", "format", "accuracy", "drop", "actually",
             "fast", "into", "automotive", "booster", "pic", "near", "can", "put", "ban", "label", "high", "shop", "keep",
-            "dictation");
+            "dictation", "softland", "wang", "language", "improve", "china", "bangle", "bangala", "but", "app", "phonetically");
 
     private static final Set<String> TEST_BN = Set.of(
             "এখন", "পুরোটা", "বাংলায়", "বলতেছি", "দেখি", "বাংলা", "বুঝে", "নাকি", "সব", "কিছু", "সবকিছু", "বুঝলে", "তো",
             "ভালোই", "হয়", "ভাষা", "বলতে", "মোটামুটি", "বুঝতে", "পারে", "কিন্তু", "আরও", "বাড়াতে", "হবে", "অনেক",
             "মিস", "করতেছে", "আরে", "ভাই", "আমি", "দ্রুত", "কথা", "বলি", "যদি", "ঠিকমতো", "না", "ধরে", "তাহলে",
             "কোনো", "কাজই", "সেটা", "ইংলিশ", "মিশাই", "কাজ", "আজকে", "এ", "নতুন", "প্রজেক্ট", "নিয়ে", "আছে",
-            "টা", "করে", "দিও", "চলে", "আসতেছে", "আর", "বললে", "ড্রপ", "অ্যাকিউরেসি");
+            "টা", "করে", "দিও", "চলে", "আসতেছে", "আর", "বললে", "ড্রপ", "অ্যাকিউরেসি", "মুড", "অফলাইন");
 
     private static final Map<String, String> TEST_G2P = Map.ofEntries(
             Map.entry("offline", "অফলাইন"),
@@ -50,7 +50,10 @@ public final class RamblerBilingualFusionEngineTest {
             Map.entry("booster", "বুস্টার"),
             Map.entry("into", "ইন্টু"),
             Map.entry("label", "লেবেল"),
-            Map.entry("format", "ফরম্যাট"));
+            Map.entry("format", "ফরম্যাট"),
+            Map.entry("app", "অ্যাপ"),
+            Map.entry("bangala", "ব্যানগ্যালা"),
+            Map.entry("phonetically", "ফোনেটিক্যালি"));
 
     private static final RamblerBilingualFusionEngine.Lexicon LEX = new RamblerBilingualFusionEngine.Lexicon() {
         @Override public boolean isEnglishWord(String lower) { return TEST_EN.contains(lower); }
@@ -201,5 +204,68 @@ public final class RamblerBilingualFusionEngineTest {
         assertEquals("en", RamblerHexWhisperEngine.normalizeWhisperLanguage("en, en"));
         assertEquals("auto", RamblerHexWhisperEngine.normalizeWhisperLanguage("auto"));
         assertEquals("auto", RamblerHexWhisperEngine.normalizeWhisperLanguage("invalid, bogus"));
+    }
+
+    @Test public void fusionV2BlocksParakeetWholesaleHijackAndProtectsBanglaAnchor() {
+        TimedTranscript bn = tt(
+                tw("বাংলা", 0.0f, 0.35f), tw("ইংলিশ", 0.38f, 0.72f), tw("মিশাই", 0.75f, 1.1f),
+                tw("বললে", 1.15f, 1.45f), tw("কাজ", 1.48f, 1.8f), tw("ভালোই", 1.85f, 2.2f), tw("হয়", 2.25f, 2.5f));
+        TimedTranscript enHallucinated = tt(
+                tw("Softland,", 0.0f, 0.25f), tw("what", 0.26f, 0.42f), tw("is", 0.43f, 0.55f),
+                tw("the", 0.56f, 0.68f), tw("Wang", 0.70f, 0.90f), tw("language", 0.92f, 1.15f),
+                tw("mich", 1.18f, 1.35f), tw("the", 1.36f, 1.48f), tw("L", 1.50f, 1.62f),
+                tw("to", 1.64f, 1.76f), tw("improve", 1.78f, 2.15f), tw("China", 2.18f, 2.50f));
+        String out = RamblerBilingualFusionEngine.fuse(bn, enHallucinated, true, LEX);
+        assertTrue("Protected বাংলা must survive Parakeet hallucination: " + out, out.contains("বাংলা"));
+        assertFalse("Must not return wholesale Parakeet gibberish: " + out, out.startsWith("Softland"));
+
+        TimedTranscript bnMode = tt(
+                tw("ইন", 0.0f, 0.18f), tw("অফলাইন", 0.20f, 0.55f), tw("মোড", 0.58f, 0.85f),
+                tw("ইন", 0.88f, 1.02f), tw("বাংলা", 1.05f, 1.45f));
+        TimedTranscript enBangala = tt(
+                tw("in", 0.0f, 0.18f), tw("offline", 0.20f, 0.55f), tw("mode", 0.58f, 0.85f),
+                tw("in", 0.88f, 1.02f), tw("bangala", 1.05f, 1.45f));
+        String outBn = RamblerBilingualFusionEngine.fuse(bnMode, enBangala, false, LEX);
+        assertTrue("Expected বাংলা preserved over bangala: " + outBn, outBn.contains("বাংলা"));
+        assertFalse("Must not contain bangala: " + outBn, outBn.toLowerCase(Locale.US).contains("bangala"));
+    }
+
+    @Test public void fusionV2HandlesClockSkewZeroWidthTimestampsAndEliminatesEchoDuplicates() {
+        TimedTranscript bn = tt(
+                tw("আমি", 0.10f, 0.10f), tw("অফলাইন", 0.45f, 0.45f), tw("মোড", 0.82f, 0.82f),
+                tw("দ্য", 1.15f, 1.15f), tw("অফ", 1.38f, 1.38f), tw("মিক্স", 1.60f, 1.60f),
+                tw("কিবোর্ড", 1.90f, 1.90f), tw("কথা", 2.25f, 2.25f), tw("বলছি", 2.55f, 2.55f));
+        TimedTranscript enShifted = tt(
+                tw("offline", 0.25f, 0.25f), tw("mode", 0.62f, 0.62f),
+                tw("the", 0.95f, 0.95f), tw("of", 1.18f, 1.18f), tw("mix", 1.40f, 1.40f),
+                tw("keyboard", 1.70f, 1.70f));
+        String out = RamblerBilingualFusionEngine.fuse(bn, enShifted, true, LEX);
+        assertFalse("Duplicate 'দ্য the' found in: " + out, out.contains("দ্য the"));
+        assertFalse("Duplicate 'অফ of' found in: " + out, out.contains("অফ of"));
+        assertFalse("Duplicate 'মিক্স mix' found in: " + out, out.contains("মিক্স mix"));
+        assertTrue("Expected offline mode mix keyboard in: " + out, out.contains("offline mode") && out.contains("mix keyboard"));
+    }
+
+    @Test public void fusionV2StripsEncliticsPreservesCliticsSupports3LetterWordsAndBnBdRescue() {
+        TimedTranscript bn = tt(
+                tw("আজকে", 0.0f, 0.30f), tw("অফিসেই", 0.35f, 0.72f), tw("ফাইলটা", 0.78f, 1.15f),
+                tw("অ্যাপ", 1.20f, 1.50f), tw("করে", 1.55f, 1.85f), tw("দিও", 1.90f, 2.20f));
+        TimedTranscript en = tt(
+                tw("office", 0.36f, 0.70f), tw("file", 0.79f, 1.05f), tw("app", 1.21f, 1.48f));
+        String mixed = RamblerBilingualFusionEngine.fuse(bn, en, true, LEX);
+        assertTrue("Expected 'office' (no bare vowel suffix) in: " + mixed, mixed.contains("office"));
+        assertTrue("Expected 'file টা' preserved in: " + mixed, mixed.contains("file টা"));
+        assertTrue("Expected 3-letter 'app' accepted in: " + mixed, mixed.contains("app"));
+        assertFalse("No raw 'অফিসেই' leftover in: " + mixed, mixed.contains("অফিসেই"));
+
+        TimedTranscript bnLex = tt(
+                tw("আমি", 0.0f, 0.3f), tw("অফলাইন", 0.35f, 0.7f), tw("মুড", 0.72f, 1.0f), tw("বলছি", 1.05f, 1.4f));
+        TimedTranscript enLex = tt(
+                tw("Imi", 0.0f, 0.3f), tw("offline", 0.35f, 0.7f), tw("mode", 0.72f, 1.0f), tw("bolsi", 1.05f, 1.4f));
+        String rescued = RamblerBilingualFusionEngine.fuse(bnLex, enLex, false, LEX);
+        assertEquals("আমি offline mode বলছি", rescued);
+        GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
+        String phonetic = GboardRamblerScriptFix.processVoice(null, rescued);
+        assertTrue("Expected phonetic মোড in: " + phonetic, phonetic.contains("অফলাইন") && phonetic.contains("মোড"));
     }
 }
