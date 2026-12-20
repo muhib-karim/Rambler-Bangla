@@ -51,6 +51,8 @@ public final class RamblerStandardWaveformHost {
         serviceRef = new WeakReference<>(null);
     }
 
+    public static boolean isSessionActive() { return sessionActive; }
+
     public static void onStandardVoiceStart(Context ctx) {
         if (RamblerOfflineVoiceController.isSessionActive()) return;
         if (ctx != null) RamblerWaveformRuntime.seedApplicationContext(ctx);
