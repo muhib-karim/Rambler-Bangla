@@ -146,7 +146,8 @@ public final class RamblerStandardVoiceRuntime {
             if (RamblerEnhancementsSettings.readStatsEnabled(appCtx)) RamblerDictationStats.onDictationCommitted(appCtx, trimmed);
             RamblerTextPipeline.recordHistory(appCtx, pkg, trimmed, System.currentTimeMillis());
             if (imeAct != 0) {
-                mainHandler().postDelayed(() -> { try { ic.performEditorAction(imeAct); } catch (Throwable ignored) {} }, 35L);
+                final int actionToTrigger = imeAct;
+                mainHandler().postDelayed(() -> { try { ic.performEditorAction(actionToTrigger); } catch (Throwable ignored) {} }, 35L);
             }
             RamblerVoiceTranslateRuntime.schedulePostCommitTranslate(appCtx, svc, liveInfo, toCommit);
         } catch (Throwable ignored) {}
