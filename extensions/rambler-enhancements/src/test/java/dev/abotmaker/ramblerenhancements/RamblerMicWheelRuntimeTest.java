@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 import static dev.abotmaker.ramblerenhancements.RamblerTestFixtures.*;
 
 import android.app.Application;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
