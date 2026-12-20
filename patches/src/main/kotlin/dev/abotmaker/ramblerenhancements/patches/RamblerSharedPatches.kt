@@ -63,6 +63,7 @@ internal const val BLUETOOTH_AUDIO_RUNTIME_TYPE = "$EXT_PKG/RamblerBluetoothAudi
 internal const val PER_APP_AUTOCORRECT_RUNTIME_TYPE = "$EXT_PKG/RamblerPerAppAutocorrectRuntime;"
 internal const val OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE = "$EXT_PKG/RamblerOfflineVoiceSelectorRuntime;"
 internal const val VOICE_TRANSLATE_RUNTIME_TYPE = "$EXT_PKG/RamblerVoiceTranslateRuntime;"
+internal const val XML_CACHE_GUARD_TYPE = "$EXT_PKG/RamblerXmlCacheGuard;"
 
 internal enum class RamblerFeature {
     WAVEFORM, CUSTOM_INSTRUCTIONS, PERSONAL_DICTIONARY, CONTACT_NAMES, CURSOR_EDITING, APP_CONTEXT, PRODUCTIVITY_TOOLS, BANGLA_LITE_SCRIPT, BANGLA_PHONETIC,
@@ -153,6 +154,7 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(description = "Attach R
         runCatching { state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this).also { state.agenticTargets = it } }.getOrNull()?.let { installAgenticExtensionCaptureHook(it) }
         installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
         installOfflineVoiceAndTranslateHooks(this, state.offlineVoiceTargets ?: RamblerDynamicResolver.resolveOfflineVoiceTargets(this).also { state.offlineVoiceTargets = it })
+        installXmlCacheGuardHook(this)
         rewriteDynamicConfigClinit(state)
     }
 }
@@ -511,6 +513,36 @@ internal fun installOfflineVoiceAndTranslateHooks(mutableClassDefBy: (String) ->
             }
         }
     }
+}
+internal fun installXmlCacheGuardHook(context: BytecodePatchContext) {
+    installXmlCacheGuardHook(RamblerDynamicResolver.dexIndex(context).byType, context::mutableClassDefBy)
+}
+internal fun installXmlCacheGuardHook(classesByType: Map<String, ClassDef>, mutableClassDefBy: (String) -> MutableClass) {
+    var appCls = classesByType["Lcom/google/android/apps/inputmethod/latin/HiltLatinApp;"]
+        ?: classesByType.values.firstOrNull { cls ->
+            (cls.type.endsWith("/LatinApp;") || cls.type.endsWith("/GboardApplication;")) &&
+                generateSequence(cls) { c -> c.superclass?.let(classesByType::get) }
+                    .any { it.superclass == "Landroid/app/Application;" }
+        }
+        ?: failPatch("FAIL-CLOSED: Could not locate Gboard Application class for XML cache guard")
+    var cur: ClassDef? = appCls
+    var target: ClassDef? = null
+    val visited = hashSetOf<String>()
+    while (cur != null && visited.add(cur.type)) {
+        if (cur.methods.any { !it.isStatic && it.matchesSig("onCreate", emptyList(), "V") && it.implementation != null }) {
+            target = cur
+            break
+        }
+        cur = cur.superclass?.let(classesByType::get)
+    }
+    val owner = target?.let { mutableClassDefBy(it.type) }
+        ?: failPatch("FAIL-CLOSED: Could not locate Application.onCreate()V in ${appCls.type} hierarchy for XML cache guard")
+    val onCreate = owner.methods.single { !it.isStatic && it.matchesSig("onCreate", emptyList(), "V") && it.implementation != null }
+    onCreate.addEntryHookIfMissing(
+        XML_CACHE_GUARD_TYPE, "maybePurgeStaleCaches",
+        "invoke-static/range {p0 .. p0}, $XML_CACHE_GUARD_TYPE->maybePurgeStaleCaches(Landroid/content/Context;)V",
+        minRegs = 1, label = "Application.onCreate XML cache guard",
+    )
 }
 internal fun installRowSwipeUndoHooks(targets: UndoExtensionTargets) { installRowSwipeUndoExtensionHook(targets); installRowSwipeTouchHook(targets.softKeyboardViewClass) }
 internal fun installRowSwipeUndoExtensionHook(targets: UndoExtensionTargets) {

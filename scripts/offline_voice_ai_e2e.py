@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cloud Android 15 KVM E2E verification for Offline Voice v2, real-audio ASR/NMT & Bangla AI (#191)."""
-import argparse, json, os, pathlib, re, shlex, subprocess, sys, time, zipfile
+import argparse, json, os, pathlib, re, shlex, shutil, subprocess, sys, time, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adb_e2e_common as common  # noqa: E402
@@ -436,11 +436,15 @@ class OfflineVoiceAiDriver:
             self.log(f"adb rc={rc}: {args} -> {err.strip()[:200]}")
         return out
 
-    def snap(self, name: str) -> tuple[str, list[dict]]:
+    def capture_screencap_only(self, name: str) -> str:
         self.step += 1; fname = f"{self.step:02d}-{name}.png"
         png = os.path.join(self.screens_dir, fname)
         common.sh_raw(f"adb exec-out screencap -p > {shlex.quote(png)}", timeout=25)
         self.results["screenshots"].append(fname)
+        return png
+
+    def snap(self, name: str) -> tuple[str, list[dict]]:
+        png = self.capture_screencap_only(name)
         return png, common.parse_nodes(common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb))
 
     def tap(self, x: int, y: int, wait: float = 1.1) -> None:
@@ -935,37 +939,49 @@ class OfflineVoiceAiDriver:
             else:
                 self.adb("shell input keyevent 4"); time.sleep(0.8)
 
-        # 2. Wheel -> Standard: tap mic and capture quickly inside the ~2.0s emulator SBG window.
+        # 2. Wheel -> Standard: rapid screencap-only burst across the ~2.8s emulator SBG window
+        # (SwiftShader's first animated frame arrives around ~1.8s, before uiautomator dump would time out).
         std_idle_png, std_idle_nodes = _wheel_select("standard", "wheel-pick-standard")
         std_mic = common.find_node(std_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Standard")
         before_std_ud = len(re.findall(r"ON_VOICE_START \[UD\]|VoiceInputManager\.startVoiceInput", self.adb("shell logcat -d")))
-        self.tap_node(std_mic, wait=0.05)
-        std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
-        std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
-        if std_consent:
-            self.tap_node(std_consent, wait=1.0)
-            std_listen_png, std_listen_nodes = self.snap("standard-after-consent")
-            std_retry_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
-            if std_retry_mic and not common.find_node(std_listen_nodes, r"exit_dictation_mode|Stop|Listening|Speak now", ("res", "desc", "text"), self.pkg):
-                std_idle_png = std_listen_png
-                self.tap_node(std_retry_mic, wait=0.05)
-                std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
-        std_wave_diff = compute_crop_diff(std_idle_png, std_listen_png, hdr_box)
+
+        def _rapid_std_burst(tag: str) -> tuple[str, dict, list[dict] | None]:
+            time.sleep(0.45)
+            last_png = ""
+            last_diff = {"crop_bounds": list(hdr_box), "pixels": 0, "changed_pixels": 0, "changed_fraction": 0.0, "mean_abs_delta": 0.0}
+            for i in range(1, 9):
+                probe_png = self.capture_screencap_only(f"standard-after-wheel-waveform-{tag}-probe-{i}")
+                last_png = probe_png
+                last_diff = compute_crop_diff(std_idle_png, probe_png, hdr_box)
+                if last_diff["changed_pixels"] > 0:
+                    self.step += 1
+                    wf_fname = f"{self.step:02d}-standard-after-wheel-waveform.png"
+                    wf_dst = os.path.join(self.screens_dir, wf_fname)
+                    shutil.copy2(probe_png, wf_dst)
+                    self.results["screenshots"].append(wf_fname)
+                    nodes_now = common.parse_nodes(common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb))
+                    return wf_dst, last_diff, nodes_now
+                if i < 8:
+                    time.sleep(0.2)
+            return last_png, last_diff, None
+
+        self.tap_node(std_mic, wait=0.0)
+        std_listen_png, std_wave_diff, std_listen_nodes = _rapid_std_burst("b1")
         if std_wave_diff["changed_pixels"] <= 0:
-            if common.find_node(std_listen_nodes, r"exit_dictation_mode|\bBack\b", ("res", "desc", "text"), self.pkg):
-                std_listen_png, std_listen_nodes, _, std_wave_diff = await_waveform_header_diff(
-                    std_idle_png, std_listen_png, std_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=4, retry_wait_s=0.4
-                )
-            else:
-                for attempt in range(1, 3):
-                    re_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
-                    if not re_mic:
-                        break
-                    self.tap_node(re_mic, wait=0.05)
-                    std_listen_png, std_listen_nodes = self.snap(f"standard-after-wheel-waveform-retry-{attempt}")
-                    std_wave_diff = compute_crop_diff(std_idle_png, std_listen_png, hdr_box)
-                    if std_wave_diff["changed_pixels"] > 0:
-                        break
+            std_listen_nodes = common.parse_nodes(common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb))
+            std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
+            if std_consent:
+                self.tap_node(std_consent, wait=1.0)
+                std_listen_png, std_listen_nodes = self.snap("standard-after-consent")
+                std_idle_png = std_listen_png
+            re_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+            if re_mic:
+                self.tap_node(re_mic, wait=0.0)
+                std_listen_png, std_wave_diff, burst2_nodes = _rapid_std_burst("b2")
+                if burst2_nodes is not None:
+                    std_listen_nodes = burst2_nodes
+        if std_listen_nodes is None:
+            std_listen_nodes = common.parse_nodes(common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb))
         self.results["checks"]["standard_waveform_header_diff"] = std_wave_diff
         if not std_wave_diff or std_wave_diff["changed_pixels"] <= 0:
             self.fail(f"Standard voice mode after radial wheel selection did not display animated waveform: {std_wave_diff}")
@@ -1448,6 +1464,11 @@ class OfflineVoiceAiDriver:
                 self.tap_node(lb, wait=0.8)
                 en_nodes = self.snap(f"bn-keypad-return-en-{idx}")[1]
         self.results["checks"]["bangla_localized_keypad_verified"] = True
+        guard_lc = getattr(self, "_xml_cache_guard_log", "") or self.adb("shell logcat -d -s RamblerXmlCacheGuard:I")
+        guard_ok = bool(re.search(r"RamblerXmlCacheGuard.*Purged stale Gboard XML caches for\s+\S+", guard_lc))
+        self.results["checks"]["xml_cache_guard_verified"] = guard_ok
+        if not guard_ok:
+            self.fail(f"RamblerXmlCacheGuard startup log missing from logcat: {guard_lc[-300:]!r}")
 
     def run(self) -> int:
         try:
@@ -1456,6 +1477,7 @@ class OfflineVoiceAiDriver:
             self.enable_ime_and_grant_mic()
             self.select_voice_mode(r"^Offline(?:\s*\(Beta\))?$", "offline")
             off_png, _, off_mic = self.inflate_normal_keyboard("ime-offline-mic-icon")
+            self._xml_cache_guard_log = self.adb("shell logcat -d -s RamblerXmlCacheGuard:I")
             self.results["checks"]["offline_mic_bounds"] = list(off_mic["b"])
             self.verify_offline_studio_and_download_primary()
             self.verify_all_real_audio_engines()

@@ -659,6 +659,13 @@ class RamblerEnhancementsPatchTest {
         assertEquals(1, countMethodCalls(stdWfTargets.standardVoiceLevelMethod!!, STANDARD_WAVEFORM_HOST_TYPE, "onStandardSpeechLevel"))
         assertEquals(1, countMethodCalls(stdWfTargets.standardVoiceStopMethod!!, STANDARD_WAVEFORM_HOST_TYPE, "onStandardVoiceStop"))
         assertEquals(1, countMethodCalls(stdWfTargets.standardVoiceDestroyMethod!!, STANDARD_WAVEFORM_HOST_TYPE, "onStandardVoiceStop"))
+
+        val baseApp = dexMutableClass("Leux;", superClass = "Landroid/app/Application;", methods = listOf(dexVoidMethod("Leux;", "onCreate", emptyList(), 2)))
+        val hiltApp = dexMutableClass("Lcom/google/android/apps/inputmethod/latin/HiltLatinApp;", superClass = "Leux;")
+        val byType = mapOf(baseApp.type to baseApp, hiltApp.type to hiltApp)
+        val mutables = mapOf(baseApp.type to baseApp, hiltApp.type to hiltApp)
+        repeat(2) { installXmlCacheGuardHook(byType) { mutables.getValue(it) } }
+        assertEquals(1, countMethodCalls(baseApp.methods.single(), XML_CACHE_GUARD_TYPE, "maybePurgeStaleCaches"))
     }
 
     @Test
