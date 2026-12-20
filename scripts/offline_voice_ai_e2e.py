@@ -85,6 +85,35 @@ def format_remote_shell_cmd(args: list[str]) -> str:
     return " ".join(shlex.quote(str(a)) for a in args)
 
 
+def await_waveform_header_diff(
+    idle_png: str,
+    listen_png: str,
+    listen_nodes: list[dict],
+    hdr_box: tuple[int, int, int, int],
+    pkg: str,
+    snap_retry_fn,
+    *,
+    diff_fn=compute_crop_diff,
+    sleep_fn=time.sleep,
+    max_retries: int = 3,
+    retry_wait_s: float = 0.7,
+) -> tuple[str, list[dict], dict | None, dict | None]:
+    muted_banner = common.find_node(listen_nodes, r"Mic is muted or in use", ("text", "desc"), pkg)
+    if muted_banner:
+        return listen_png, listen_nodes, muted_banner, None
+    wave_diff = diff_fn(idle_png, listen_png, hdr_box)
+    for attempt in range(1, max_retries + 1):
+        if wave_diff["changed_pixels"] > 0:
+            return listen_png, listen_nodes, None, wave_diff
+        sleep_fn(retry_wait_s)
+        listen_png, listen_nodes = snap_retry_fn(f"offline-normal-listening-retry-{attempt}")
+        muted_banner = common.find_node(listen_nodes, r"Mic is muted or in use", ("text", "desc"), pkg)
+        if muted_banner:
+            return listen_png, listen_nodes, muted_banner, wave_diff
+        wave_diff = diff_fn(idle_png, listen_png, hdr_box)
+    return listen_png, listen_nodes, None, wave_diff
+
+
 def find_nav_bar_top(nodes: list[dict], screen_h: int) -> int:
     min_y = int(screen_h * 0.85)
     tops = [
@@ -754,7 +783,9 @@ class OfflineVoiceAiDriver:
         if not proc_alive:
             self.fail(f"Isolated worker process {self.pkg}:offline_voice not alive after tapping Offline mic")
 
-        muted_banner = common.find_node(listen_nodes, r"Mic is muted or in use", ("text", "desc"), self.pkg)
+        listen_png, listen_nodes, muted_banner, wave_diff = await_waveform_header_diff(
+            idle_png, listen_png, listen_nodes, hdr_box, self.pkg, self.snap
+        )
         if not muted_banner:
             clutter = [
                 f"{n.get('text') or ''} {n.get('desc') or ''}".strip()
@@ -763,9 +794,8 @@ class OfflineVoiceAiDriver:
             ]
             if clutter:
                 self.fail(f"Unexpected cluttered overlay pill(s) rendered over Offline waveform: {clutter}")
-            wave_diff = compute_crop_diff(idle_png, listen_png, hdr_box)
             self.results["checks"]["offline_waveform_header_diff"] = wave_diff
-            if wave_diff["changed_pixels"] <= 0:
+            if not wave_diff or wave_diff["changed_pixels"] <= 0:
                 self.fail(f"Offline header waveform did not visibly animate/change over idle header: {wave_diff}")
             self.results["checks"]["offline_clean_waveform_verified"] = True
             # Wait for -noaudio emulator SilencedTracker banner (~2.25s) so we can verify banner & Cancel dismissal.
@@ -811,7 +841,14 @@ class OfflineVoiceAiDriver:
         self.results["checks"]["offline_mic_translate_tint_no_overlap_verified"] = True
         # Test live Mic long-press radial wheel direct Translate OFF toggle (drag straight down into Translate 0..90 deg sector).
         live_mic = tinted_mic
-        common.radial_wheel_gesture(live_mic["cx"], live_mic["cy"], live_mic["cx"], live_mic["cy"] + 180, hold_secs=0.40)
+        wheel_step_ref = [self.step]
+        common.radial_wheel_gesture(
+            live_mic["cx"], live_mic["cy"], live_mic["cx"], live_mic["cy"] + 180,
+            hold_secs=0.40, capture_name="offline-mic-wheel-open",
+            out_dir=self.screens_dir, step_ref=wheel_step_ref,
+        )
+        self.step = wheel_step_ref[0]
+        self.results["screenshots"].append(f"{self.step:02d}-offline-mic-wheel-open.png")
         time.sleep(0.9)
         after_wheel = self.snap("offline-mic-wheel-direct-toggle")[1]
         after_mic = common.find_node(after_wheel, r"key_pos_header_power_key", ("res",), self.pkg)

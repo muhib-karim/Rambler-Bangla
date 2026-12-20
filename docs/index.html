@@ -434,7 +434,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <li><h3>Fingerprint guard</h3><p>SHA-256 string hashes, method anchors, and register-alias checks verify the exact target build before patching starts.</p></li>
 <li><h3>Smali and Dexlib2 patch</h3><p>Applies all 70 Morphe 2.6 bytecode and resource patches cleanly while keeping stock strings as fail-safe inputs.</p></li>
 <li><h3>Policy and ML runtime</h3><p>Embeds <code>.rve</code> extensions for AI Studio 2.0, the 150k lexicon, <code>RBLM v5</code>, <code>RBLR v2</code>, Viterbi CRFs, 56 waveforms, Strip 2.0, and Calc 2.0.</p></li>
-<li><h3>Automated verification</h3><p>Runs Gradle Dexlib2 and Robolectric suites, 6,726-case benchmarks, Android Lint, 255 Python unit tests, and ART <code>VerifyError</code> checks.</p></li>
+<li><h3>Automated verification</h3><p>Runs Gradle Dexlib2 and Robolectric suites, 6,726-case benchmarks, Android Lint, 256 Python unit tests, and ART <code>VerifyError</code> checks.</p></li>
 </ol>
 <p class="abort"><b>Any mismatch at step 1:</b> <code>FAIL-CLOSED ABORT</code> with zero partial output. Full blueprint: <a href="https://github.com/muhib-karim/Rambler-Bangla/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
 </div>
@@ -450,7 +450,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <ul class="ticks">
 <li><b>6,726-case benchmarks (V37 to V40):</b> 46/46 hard production gates (0.00% pure-English FP, 100% NFC/idempotent, under 1 ms mean) plus 3,150 fuzz and 1,600 idempotency tests.</li>
 <li><b>Morphe and Android extensions:</b> <code>:patches:test</code>, capability wiring, Calculator 2.0, Gboard Patches, Rambler Enhancements Robolectric tests, and Android Lint.</li>
-<li><b>255 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, stats card, Orb &amp; Akkhor E2E guards, release parity, workflow SHA-pinning, and homepage contracts.</li>
+<li><b>256 Python unit tests (stdlib only):</b> patcher helpers, AXML UTF-16 safety, ML table sync, stats card, Orb &amp; Akkhor E2E guards, release parity, workflow SHA-pinning, and homepage contracts.</li>
 <li><b>Static suite, 22 checks:</b> 51 JVM policy assertions, zero-Google synthetic fixture APK build, fail-closed negative tests, v2 signing, and <code>verify_apk.sh</code>.</li>
 </ul>
 </div>
