@@ -1250,12 +1250,16 @@ internal object RamblerDynamicResolver {
         var sessionParamsPrimaryLangField = "b"; var sessionParamsSecondaryLangsField = "c"; var sessionParamsJetsonField = "n"
         var sessionParamsBuilderClass = "ktg"; var sessionParamsBuilderPrimaryField = "a"; var sessionParamsBuilderSecondaryField = "b"; var sessionParamsBuilderBuildMethod = "a"
         var languageTagClass = "sfc"; var languageTagFactoryMethod = "f"
-        val voiceImeUtilsDef = dex.classesWithString("com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils")
-            .firstOrNull { cls -> cls.containsClassString("com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils") }
-        val getSessionParamsDef = voiceImeUtilsDef?.methods?.firstOrNull { m ->
-            !m.isStatic && m.paramTypeList == listOf(TYPE_EDITOR_INFO, TYPE_OBJECT) && m.returnType.startsWith("L") &&
-                m.containsString("Unrecognized OnDeviceFallbackReason")
-        }
+        val voiceImeMatch = dex.classesWithString("com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils")
+            .firstNotNullOfOrNull { cls ->
+                val m = cls.methods.firstOrNull { m ->
+                    !m.isStatic && m.paramTypeList == listOf(TYPE_EDITOR_INFO, TYPE_OBJECT) && m.returnType.startsWith("L") &&
+                        m.containsString("Unrecognized OnDeviceFallbackReason")
+                }
+                if (m != null) cls to m else null
+            }
+        val voiceImeUtilsDef = voiceImeMatch?.first
+        val getSessionParamsDef = voiceImeMatch?.second
         if (voiceImeUtilsDef != null && getSessionParamsDef != null) {
             val paramsType = getSessionParamsDef.returnType
             val paramsDef = dex.byType[paramsType]
@@ -1322,15 +1326,19 @@ internal object RamblerDynamicResolver {
                 }
             }
         }
-        val vimWrapperDef = dex.classesWithString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper")
-            .firstOrNull { cls -> cls.containsClassString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper") }
-        val vimStopDef = vimWrapperDef?.methods?.firstOrNull { m ->
-            if (m.isStatic || m.returnType != "V" || m.parameterTypes.size != 1) false
-            else {
-                val pDef = dex.byType[m.parameterTypes[0].toString()]
-                pDef != null && pDef.containsClassString("SELECTION_CHANGE") && pDef.containsClassString("ABORT_COMPOSING")
+        val vimMatch = dex.classesWithString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper")
+            .firstNotNullOfOrNull { cls ->
+                val m = cls.methods.firstOrNull { m ->
+                    if (m.isStatic || m.returnType != "V" || m.parameterTypes.size != 1) false
+                    else {
+                        val pDef = dex.byType[m.parameterTypes[0].toString()]
+                        pDef != null && pDef.containsClassString("SELECTION_CHANGE") && pDef.containsClassString("ABORT_COMPOSING")
+                    }
+                }
+                if (m != null) cls to m else null
             }
-        }
+        val vimWrapperDef = vimMatch?.first
+        val vimStopDef = vimMatch?.second
         val voiceInputManagerStopEventMethod = if (vimWrapperDef != null && vimStopDef != null) {
             mutableClassDefBy(vimWrapperDef.type).methods.firstOrNull { it.matchesSig(vimStopDef.name, vimStopDef.paramTypeList, "V", static = false) }
         } else null

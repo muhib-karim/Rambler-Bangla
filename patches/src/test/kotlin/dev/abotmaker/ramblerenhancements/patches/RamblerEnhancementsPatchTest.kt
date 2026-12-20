@@ -975,11 +975,17 @@ class RamblerEnhancementsPatchTest {
                 m("Lalt/SessBuilder;", "<init>", listOf("Lalt/SessParams;"), "V", 2, "return-void", DEX_PUB or AccessFlags.CONSTRUCTOR.value),
                 m("Lalt/SessBuilder;", "mk", emptyList(), "Lalt/SessParams;", 2, "const/4 v0, 0x0\nreturn-object v0"),
             )),
+            dexClass("Lalt/VoiceImeUtilsDecoy;", methods = listOf(
+                m("Lalt/VoiceImeUtilsDecoy;", "log", emptyList(), "V", 1, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils\"\nreturn-void"),
+            )),
             dexClass("Lalt/VoiceImeUtils;", methods = listOf(
                 m("Lalt/VoiceImeUtils;", "sp", listOf(TYPE_EDITOR_INFO, TYPE_OBJECT), "Lalt/SessParams;", 4, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils\"\nconst-string v0, \"Unrecognized OnDeviceFallbackReason\"\nnew-instance v0, Lalt/SessBuilder;\ninvoke-virtual {v0}, Lalt/SessBuilder;->mk()Lalt/SessParams;\nmove-result-object v0\nreturn-object v0"),
             )),
             dexClass("Lalt/StopReason;", superClass = TYPE_ENUM, methods = listOf(
                 m("Lalt/StopReason;", "<clinit>", emptyList(), "V", 2, "const-string v0, \"SELECTION_CHANGE\"\nconst-string v1, \"ABORT_COMPOSING\"\nreturn-void", DEX_STATIC_CTOR),
+            )),
+            dexClass("Lalt/VimWrapDecoy;", methods = listOf(
+                m("Lalt/VimWrapDecoy;", "log", emptyList(), "V", 1, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper\"\nreturn-void"),
             )),
             dexClass("Lalt/VimWrap;", methods = listOf(
                 m("Lalt/VimWrap;", "onStop", listOf("Lalt/StopReason;"), "V", 3, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper\"\nreturn-void"),
