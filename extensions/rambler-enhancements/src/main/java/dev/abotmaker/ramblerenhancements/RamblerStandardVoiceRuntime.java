@@ -26,14 +26,14 @@ import java.util.Locale;
 
 /** Coordinates Standard Mode voice delivery (Live vs Insert-on-Stop) and {@code bn-XU} reliability. */
 public final class RamblerStandardVoiceRuntime {
-    static final long SELECTION_CHANGE_GRACE_MS = 2_000L;
+    static final long SELECTION_CHANGE_GRACE_MS = 2_000L, PENDING_START_GRACE_MS = 3_000L;
 
     private static final Object BUFFER_LOCK = new Object();
     private static final List<String> bufferedFinals = new ArrayList<>();
     private static String latestInterim = "";
     private static volatile Handler mainHandlerInstance;
     private static volatile boolean sessionActive;
-    private static volatile long sessionStartUptimeMs, lastVoiceEventUptimeMs, lastCommitUptimeMs;
+    private static volatile long sessionStartUptimeMs, lastVoiceEventUptimeMs, lastCommitUptimeMs, pendingStartUptimeMs;
     private static volatile int sessionLayout3;
     private static volatile WeakReference<InputMethodService> serviceRef = new WeakReference<>(null);
     private static volatile EditorInfo sessionEditorInfo;
@@ -66,6 +66,7 @@ public final class RamblerStandardVoiceRuntime {
 
     public static void onInputViewFinished() {
         sessionActive = false;
+        pendingStartUptimeMs = 0L;
         sessionEditorInfo = null;
         clearBuffer();
         serviceRef = new WeakReference<>(null);
@@ -74,6 +75,7 @@ public final class RamblerStandardVoiceRuntime {
     public static void onStandardVoiceStart(Context ctx) {
         long now = SystemClock.uptimeMillis();
         sessionActive = true;
+        pendingStartUptimeMs = 0L;
         sessionStartUptimeMs = now;
         lastVoiceEventUptimeMs = now;
         sessionLayout3 = GboardRamblerScriptFix.currentLayout3();
@@ -93,6 +95,7 @@ public final class RamblerStandardVoiceRuntime {
             latestInterim = "";
         }
         sessionActive = false;
+        pendingStartUptimeMs = 0L;
         sessionEditorInfo = null;
         if (combined.isEmpty() || svc == null) return;
         Context ctx = appContextOf(svc);
@@ -164,11 +167,8 @@ public final class RamblerStandardVoiceRuntime {
             Context ctx = resolveContext();
             if (ctx == null || !RamblerEnhancementsSettings.isStandardVoiceMode(ctx)) return sessionParams;
 
-            // Mark session active defensively in case VoiceInputManagerWrapper fires stop events before UI shows.
+            // Record a short startup grace timestamp without leaking sessionActive=true on idle eligibility probes.
             long now = SystemClock.uptimeMillis();
-            sessionActive = true;
-            sessionStartUptimeMs = now;
-            lastVoiceEventUptimeMs = now;
             if (editorInfo != null) sessionEditorInfo = editorInfo;
 
             Field primaryF = resolveField(paramsCls, RamblerDynamicConfig.SESSION_PARAMS_PRIMARY_LANG_FIELD, Object.class);
@@ -180,6 +180,9 @@ public final class RamblerStandardVoiceRuntime {
 
             boolean isBnXu = layout3 == 2 || primaryLower.contains("bn-xu");
             if (!isBnXu) return sessionParams;
+            pendingStartUptimeMs = now;
+            sessionStartUptimeMs = now;
+            lastVoiceEventUptimeMs = now;
 
             String targetPrimary = primaryLower.contains("bn-in") ? "bn-IN" : "bn-BD";
             ClassLoader cl = paramsCls.getClassLoader() != null ? paramsCls.getClassLoader() : RamblerStandardVoiceRuntime.class.getClassLoader();
@@ -224,7 +227,10 @@ public final class RamblerStandardVoiceRuntime {
     /** Bytecode hook target guarding {@code VoiceInputManagerWrapper.f(Lsgp;)V}. */
     public static boolean shouldIgnoreStopEvent(Object sgpReason) {
         if (sgpReason == null) return false;
-        if (!sessionActive && !RamblerStandardWaveformHost.isSessionActive()) return false;
+        long now = SystemClock.uptimeMillis();
+        boolean inPendingStart = pendingStartUptimeMs > 0L && (now - pendingStartUptimeMs) >= 0L
+                && (now - pendingStartUptimeMs) < PENDING_START_GRACE_MS;
+        if (!sessionActive && !RamblerStandardWaveformHost.isSessionActive() && !inPendingStart) return false;
         String name = sgpReason instanceof Enum<?> e ? e.name() : String.valueOf(sgpReason);
         if ("ABORT_COMPOSING".equals(name)) return true;
         if ("SELECTION_CHANGE".equals(name)) {
@@ -233,7 +239,7 @@ public final class RamblerStandardVoiceRuntime {
             if (lastVoiceEventUptimeMs > lastGuardMs) lastGuardMs = lastVoiceEventUptimeMs;
             if (lastCommitUptimeMs > lastGuardMs) lastGuardMs = lastCommitUptimeMs;
             if (lastGuardMs <= 0L) return false;
-            long delta = SystemClock.uptimeMillis() - lastGuardMs;
+            long delta = now - lastGuardMs;
             return delta >= 0L && delta < SELECTION_CHANGE_GRACE_MS;
         }
         return false;
@@ -273,7 +279,8 @@ public final class RamblerStandardVoiceRuntime {
                         if (raw.trim().isEmpty()) continue;
                         boolean isFinal = isTokenFinal(tok);
                         if (isFinal) {
-                            if (bufferedFinals.isEmpty() || !bufferedFinals.get(bufferedFinals.size() - 1).equals(raw)) {
+                            String trimmedRaw = raw.trim();
+                            if (bufferedFinals.isEmpty() || !bufferedFinals.get(bufferedFinals.size() - 1).trim().equals(trimmedRaw)) {
                                 bufferedFinals.add(raw);
                             }
                             latestInterim = "";
@@ -410,7 +417,7 @@ public final class RamblerStandardVoiceRuntime {
     }
     static void resetForTesting() {
         sessionActive = false;
-        sessionStartUptimeMs = lastVoiceEventUptimeMs = lastCommitUptimeMs = 0L;
+        sessionStartUptimeMs = lastVoiceEventUptimeMs = lastCommitUptimeMs = pendingStartUptimeMs = 0L;
         sessionLayout3 = 0;
         sessionEditorInfo = null;
         serviceRef = new WeakReference<>(null);

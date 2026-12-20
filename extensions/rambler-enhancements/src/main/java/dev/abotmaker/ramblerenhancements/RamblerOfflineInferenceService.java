@@ -262,8 +262,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                             boolean doVad = useVad && !partial;
                             RamblerSherpaAsrEngine bnEng = sherpaEngine, enEng = secondarySherpaEngine;
                             float[] floats = RamblerSherpaAsrEngine.pcm16ToFloats(pcm16, count);
-                            List<int[]> sharedRanges = doVad ? bnEng.extractVadRangesForFloats(floats) : null;
-                            List<int[]> effRanges = (sharedRanges != null && !sharedRanges.isEmpty()) ? sharedRanges : null;
+                            List<int[]> effRanges = doVad ? bnEng.extractVadRangesForFloats(floats) : null;
                             RamblerSherpaAsrEngine.TimedTranscript bnRes, enRes;
                             if (Runtime.getRuntime().availableProcessors() >= 4) {
                                 Future<RamblerSherpaAsrEngine.TimedTranscript> fBn = DUAL_ASR_POOL.submit(() -> bnEng.transcribeFloatPcmTimedWithRanges(floats, effRanges, doVad));

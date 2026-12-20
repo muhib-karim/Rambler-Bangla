@@ -105,11 +105,12 @@ public final class RamblerStandardVoiceRuntimeTest {
         RamblerStandardVoiceRuntime.onStandardVoiceStart(app);
 
         FakeLaaru first = new FakeLaaru(new FakeLaary("amar", true, false));
+        FakeLaaru firstWhitespace = new FakeLaaru(new FakeLaary("amar ", true, false));
         FakeLaaru second = new FakeLaaru(new FakeLaary("office e meeting", true, false));
         FakeLaaru interim = new FakeLaaru(new FakeLaary("ache", false, true));
 
         assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, first, null, "rd"));
-        assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, first, null, "rd")); // duplicate final deduped
+        assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, firstWhitespace, null, "rd")); // trimmed duplicate final deduped
         assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, second, null, "rd"));
         assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, interim, null, "rd"));
         assertEquals("", ime.ic.getText());
@@ -177,10 +178,25 @@ public final class RamblerStandardVoiceRuntimeTest {
         FakeSessionParams jetson = new FakeSessionParams(FakeLangTag.f("bn-XU"), Collections.emptyList(), true);
         assertSame(jetson, RamblerStandardVoiceRuntime.rewriteSessionParamsIfNeeded(jetson, ime.editorInfo));
 
-        // Non bn-XU standard session must stay untouched.
+        // Non bn-XU standard session must stay untouched and must not leak sessionActive.
+        RamblerStandardVoiceRuntime.resetForTesting();
+        RamblerStandardVoiceRuntime.onInputViewStarted(ime);
         GboardRamblerScriptFix.setActiveGboardKeyboard("en-US", "qwerty");
         FakeSessionParams en = new FakeSessionParams(FakeLangTag.f("en-US"), Collections.emptyList(), false);
         assertSame(en, RamblerStandardVoiceRuntime.rewriteSessionParamsIfNeeded(en, ime.editorInfo));
+        assertFalse(RamblerStandardVoiceRuntime.isSessionActiveForTesting());
+        assertFalse(RamblerStandardVoiceRuntime.shouldIgnoreStopEvent(FakeStopReason.ABORT_COMPOSING));
+    }
+
+    @Test public void rewriteSessionParamsBnXuGuardsStartupWindowWithoutLeakingSessionActive() {
+        GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "bengali_india_transliteration");
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(5_000L));
+        FakeSessionParams bnXu = new FakeSessionParams(FakeLangTag.f("bn-XU"), Collections.emptyList(), false);
+        assertNotNull(RamblerStandardVoiceRuntime.rewriteSessionParamsIfNeeded(bnXu, ime.editorInfo));
+        assertFalse(RamblerStandardVoiceRuntime.isSessionActiveForTesting());
+        assertTrue(RamblerStandardVoiceRuntime.shouldIgnoreStopEvent(FakeStopReason.ABORT_COMPOSING));
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(RamblerStandardVoiceRuntime.PENDING_START_GRACE_MS + 100L));
+        assertFalse(RamblerStandardVoiceRuntime.shouldIgnoreStopEvent(FakeStopReason.ABORT_COMPOSING));
     }
 
     @Test public void shouldIgnoreStopEventGuardsAbortComposingAndSelectionChangeWithin2s() {

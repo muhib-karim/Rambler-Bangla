@@ -48,6 +48,8 @@ public final class RamblerBilingualFusionEngine {
             "করে", "দিও", "থেকে", "যদি", "তাহলে", "সব", "কিছু", "আমি", "তুমি", "সে", "তার", "ভালো", "হবে", "হয়",
             "বলতে", "বলছি", "করছি", "করতে", "নাও", "এখন", "তাই", "যাই", "হোক", "কেন", "নাকি", "নতুন", "দেখি");
 
+    private static final Set<String> SHORT_BN_PARTICLES_ALIGNABLE_TO_EN = Set.of("এ", "ও", "ই");
+
     private static final Set<String> PROTECTED_BN_ANCHORS = Set.of(
             "বাংলা", "বাংলায়", "বাংলাতে", "বাংলাদেশ", "বাংলিশ", "রাম্বলার");
 
@@ -247,31 +249,42 @@ public final class RamblerBilingualFusionEngine {
         // Precompute how many Bangla words overlap each accepted span & which Bangla words get absorbed as adjacent echoes.
         int[] bnOwner = new int[nBn];
         Arrays.fill(bnOwner, -1);
+        boolean[] spanMatched = new boolean[accepted.size()];
         for (int bi = 0; bi < nBn; bi++) {
             for (int si = 0; si < accepted.size(); si++) {
                 EnSpan sp = accepted.get(si);
                 if (bnMidInRange(bnIv, bi, sp.startSec, sp.endSec)) {
                     bnOwner[bi] = si;
+                    spanMatched[si] = true;
                     break;
                 }
             }
         }
         // Absorb immediately adjacent uncovered Bangla words that phonetically echo the span boundary.
+        // When a span already matched an overlapping Bangla word, only absorb exact echo duplicates
+        // (and never swallow a distinct word carrying an overt Bangla clitic like ফাইলটা).
         for (int bi = 0; bi < nBn; bi++) {
             if (bnOwner[bi] >= 0) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (cleanBn.isEmpty()) continue;
+            String[] stemSuf = stripBnEnclitic(cleanBn);
+            boolean hasPreservedClitic = stemSuf != null && PRESERVED_CLITICS.contains(stemSuf[1]);
             float b0 = bnIv[bi][0], b1 = bnIv[bi][1];
             for (int si = 0; si < accepted.size(); si++) {
                 EnSpan sp = accepted.get(si);
+                boolean matchedAlready = spanMatched[si];
+                if (matchedAlready && hasPreservedClitic) continue;
                 boolean beforeNear = b1 <= sp.startSec && (sp.startSec - b1) <= ADJACENT_ECHO_GAP_SEC
                         && !isProtectedAnchorViolation(cleanBn, sp.firstEnClean)
-                        && matchesEchoOrLoanword(cleanBn, sp.firstEnClean, safeLex);
+                        && (matchedAlready ? isExactEchoMatch(cleanBn, sp.firstEnClean, safeLex)
+                                : matchesEchoOrLoanword(cleanBn, sp.firstEnClean, safeLex));
                 boolean afterNear = b0 >= sp.endSec && (b0 - sp.endSec) <= ADJACENT_ECHO_GAP_SEC
                         && !isProtectedAnchorViolation(cleanBn, sp.lastEnClean)
-                        && matchesEchoOrLoanword(cleanBn, sp.lastEnClean, safeLex);
+                        && (matchedAlready ? isExactEchoMatch(cleanBn, sp.lastEnClean, safeLex)
+                                : matchesEchoOrLoanword(cleanBn, sp.lastEnClean, safeLex));
                 if (beforeNear || afterNear) {
                     bnOwner[bi] = si;
+                    spanMatched[si] = true;
                     break;
                 }
             }
@@ -370,7 +383,7 @@ public final class RamblerBilingualFusionEngine {
         if (hasOovGibberishRunOverBangla(enWords, enIv, validEn, bnWords, bnIv, lex)) return false;
 
         int nativeBnNonLoanCount = 0;
-        boolean nativeParticleHit = false;
+        boolean strongNativeParticleHit = false;
         for (int bi = 0; bi < bnWords.size(); bi++) {
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (cleanBn.isEmpty()) continue;
@@ -390,16 +403,29 @@ public final class RamblerBilingualFusionEngine {
 
             if (!isValidBanglaWord(cleanBn, lex)) continue;
             boolean matchesAlignedEn = false;
+            boolean alignsShortEnArticle = false;
             for (int j = 0; j < enWords.size(); j++) {
                 if (!validEn[j] || enIv[j][1] < w0 || enIv[j][0] > w1) continue;
                 if (matchesEchoOrLoanword(cleanBn, enClean[j], lex)) { matchesAlignedEn = true; break; }
+                if (SHORT_BN_PARTICLES_ALIGNABLE_TO_EN.contains(cleanBn)
+                        && ("a".equals(enClean[j]) || "i".equals(enClean[j]) || "of".equals(enClean[j]) || "or".equals(enClean[j]))) {
+                    alignsShortEnArticle = true;
+                }
             }
-            if (matchesAlignedEn || isKnownLoanOutputSafe(cleanBn)) continue;
+            if (matchesAlignedEn || alignsShortEnArticle || isKnownLoanOutputSafe(cleanBn)) continue;
             nativeBnNonLoanCount++;
-            if (NATIVE_BN_PARTICLES.contains(cleanBn)) nativeParticleHit = true;
+            if (NATIVE_BN_PARTICLES.contains(cleanBn) && !SHORT_BN_PARTICLES_ALIGNABLE_TO_EN.contains(cleanBn)) {
+                strongNativeParticleHit = true;
+            }
         }
-        return !(nativeBnNonLoanCount >= 2
-                || (nativeBnNonLoanCount >= 1 && (bnWords.size() <= 4 || nativeParticleHit)));
+        if (strongNativeParticleHit) return false;
+        if (nativeBnNonLoanCount == 0) return true;
+        if (bnWords.size() <= 4) return false;
+        if (validRatio >= 0.90f && enWords.size() >= 4) {
+            // Tolerate stray Zipformer hallucinations (e.g. "বাফ" for "of") on a clearly valid English sentence.
+            return nativeBnNonLoanCount < 3 && nativeBnNonLoanCount * 3 <= bnWords.size();
+        }
+        return nativeBnNonLoanCount < 2;
     }
 
     private static String resolveProtectedAnchor(String cleanBn) {
@@ -547,8 +573,8 @@ public final class RamblerBilingualFusionEngine {
         ArrayList<EnSpan> subs = new ArrayList<>();
         int segStart = start;
         for (int k = start + 1; k < end; k++) {
-            if (isEdgeStopwordOverNativeBn(k, enIv, enClean, bnWords, bnIv, lex)
-                    || isProtectedAnchorConflict(k, enIv, enClean, bnWords, bnIv)) {
+            if (isProtectedAnchorConflict(k, enIv, enClean, bnWords, bnIv)
+                    || isInteriorStopwordOverStrongNativeBn(k, enIv, enClean, bnWords, bnIv, lex)) {
                 addSubSpan(subs, segStart, k - 1, enWords, enIv, enClean, contentEn);
                 segStart = k + 1;
             }
@@ -592,6 +618,28 @@ public final class RamblerBilingualFusionEngine {
                     && (NATIVE_BN_PARTICLES.contains(cleanBn) || lex.isBanglaWord(cleanBn))) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * Interior stopword splitting is stricter than edge trimming so Zipformer hallucinations (e.g. "বাফ" for "of")
+     * never fracture valid English phrases like "test of offline voice typing", while genuine native Bangla
+     * clause markers (like "টা" in "file টা email") still split cleanly.
+     */
+    private static boolean isInteriorStopwordOverStrongNativeBn(int idx, float[][] enIv, String[] enClean,
+            List<TimedWord> bnWords, float[][] bnIv, Lexicon lex) {
+        String lo = enClean[idx];
+        if (!EDGE_TRIM_STOPWORDS.contains(lo)) return false;
+        float s0 = Math.max(0f, enIv[idx][0] - SPAN_LEAD_PAD_SEC);
+        float s1 = enIv[idx][1] + SPAN_TRAIL_PAD_SEC;
+        for (int bi = 0; bi < bnWords.size(); bi++) {
+            if (!bnMidInRange(bnIv, bi, s0, s1)) continue;
+            String cleanBn = cleanBnWord(bnWords.get(bi).text);
+            if (cleanBn.isEmpty() || matchesEchoOrLoanword(cleanBn, lo, lex)) continue;
+            if (SHORT_BN_PARTICLES_ALIGNABLE_TO_EN.contains(cleanBn)
+                    && ("a".equals(lo) || "of".equals(lo) || "or".equals(lo))) continue;
+            if (NATIVE_BN_PARTICLES.contains(cleanBn)) return true;
         }
         return false;
     }
@@ -715,15 +763,31 @@ public final class RamblerBilingualFusionEngine {
         return stemSuf != null && matchesPhoneticTarget(stemSuf[0], g2p);
     }
 
+    private static boolean isExactEchoMatch(String bnWord, String enLower, Lexicon lex) {
+        if (bnWord == null || bnWord.isEmpty() || enLower == null || enLower.isEmpty()) return false;
+        Set<String> echoes = SHORT_EN_BN_ECHOES.get(enLower);
+        if (echoes != null) {
+            if (echoes.contains(bnWord)) return true;
+            String skBn = normalizeBnSkeleton(bnWord);
+            for (String e : echoes) if (skBn.equals(normalizeBnSkeleton(e))) return true;
+        }
+        if (enLower.length() < 3) return false;
+        String g2p = lex.englishToPhoneticBangla(enLower);
+        if (g2p == null || g2p.isEmpty()) return false;
+        String skBn = normalizeBnSkeleton(bnWord), skG2p = normalizeBnSkeleton(g2p);
+        return !skBn.isEmpty() && skBn.equals(skG2p);
+    }
+
     private static boolean matchesPhoneticTarget(String bnWord, String g2p) {
         String skBn = normalizeBnSkeleton(bnWord), skG2p = normalizeBnSkeleton(g2p);
         if (skBn.isEmpty() || skG2p.isEmpty()) return false;
         if (skBn.equals(skG2p)) return true;
         int minLen = Math.min(skBn.length(), skG2p.length());
-        if (minLen >= 2 && levenshtein(skBn, skG2p) <= Math.max(1, minLen / 3)) return true;
+        if (minLen >= 3 && levenshtein(skBn, skG2p) <= Math.max(1, minLen / 3)) return true;
         String cBn = foldConsonants(stripMatras(skBn)), cG2p = foldConsonants(stripMatras(skG2p));
         int cMin = Math.min(cBn.length(), cG2p.length());
-        return cMin >= 2 && (cBn.equals(cG2p) || levenshtein(cBn, cG2p) <= Math.max(1, cMin / 3));
+        if (cMin >= 3 && cBn.equals(cG2p)) return true;
+        return cMin >= 5 && levenshtein(cBn, cG2p) <= Math.max(1, cMin / 4);
     }
 
     static String normalizeBnSkeleton(String s) {

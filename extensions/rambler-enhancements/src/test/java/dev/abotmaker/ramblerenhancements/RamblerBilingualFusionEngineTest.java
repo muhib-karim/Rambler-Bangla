@@ -20,14 +20,15 @@ public final class RamblerBilingualFusionEngineTest {
             "speak", "english", "what", "happens", "testing", "offline", "mode", "right", "office", "meeting", "final",
             "file", "email", "mixed", "mix", "keyboard", "things", "coming", "format", "accuracy", "drop", "actually",
             "fast", "into", "automotive", "booster", "pic", "near", "can", "put", "ban", "label", "high", "shop", "keep",
-            "dictation", "softland", "wang", "language", "improve", "china", "bangle", "bangala", "but", "app", "phonetically");
+            "dictation", "softland", "wang", "language", "improve", "china", "bangle", "bangala", "but", "app", "phonetically",
+            "hello", "test", "voice", "fine", "cousin");
 
     private static final Set<String> TEST_BN = Set.of(
             "এখন", "পুরোটা", "বাংলায়", "বলতেছি", "দেখি", "বাংলা", "বুঝে", "নাকি", "সব", "কিছু", "সবকিছু", "বুঝলে", "তো",
             "ভালোই", "হয়", "ভাষা", "বলতে", "মোটামুটি", "বুঝতে", "পারে", "কিন্তু", "আরও", "বাড়াতে", "হবে", "অনেক",
             "মিস", "করতেছে", "আরে", "ভাই", "আমি", "দ্রুত", "কথা", "বলি", "যদি", "ঠিকমতো", "না", "ধরে", "তাহলে",
             "কোনো", "কাজই", "সেটা", "ইংলিশ", "মিশাই", "কাজ", "আজকে", "এ", "নতুন", "প্রজেক্ট", "নিয়ে", "আছে",
-            "টা", "করে", "দিও", "চলে", "আসতেছে", "আর", "বললে", "ড্রপ", "অ্যাকিউরেসি", "মুড", "অফলাইন");
+            "টা", "করে", "দিও", "চলে", "আসতেছে", "আর", "বললে", "ড্রপ", "অ্যাকিউরেসি", "মুড", "অফলাইন", "বাফ", "ফাইলটা");
 
     private static final Map<String, String> TEST_G2P = Map.ofEntries(
             Map.entry("offline", "অফলাইন"),
@@ -53,7 +54,14 @@ public final class RamblerBilingualFusionEngineTest {
             Map.entry("format", "ফরম্যাট"),
             Map.entry("app", "অ্যাপ"),
             Map.entry("bangala", "ব্যানগ্যালা"),
-            Map.entry("phonetically", "ফোনেটিক্যালি"));
+            Map.entry("phonetically", "ফোনেটিক্যালি"),
+            Map.entry("hello", "হেলো"),
+            Map.entry("this", "দিস"),
+            Map.entry("test", "টেস্ট"),
+            Map.entry("voice", "ভয়েস"),
+            Map.entry("typing", "টাইপিং"),
+            Map.entry("fine", "ফাইন"),
+            Map.entry("cousin", "কাজিন"));
 
     private static final RamblerBilingualFusionEngine.Lexicon LEX = new RamblerBilingualFusionEngine.Lexicon() {
         @Override public boolean isEnglishWord(String lower) { return TEST_EN.contains(lower); }
@@ -267,5 +275,39 @@ public final class RamblerBilingualFusionEngineTest {
         GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
         String phonetic = GboardRamblerScriptFix.processVoice(null, rescued);
         assertTrue("Expected phonetic মোড in: " + phonetic, phonetic.contains("অফলাইন") && phonetic.contains("মোড"));
+    }
+
+    @Test public void fusionV2PreservesOfInFullEnglishAndNeverSwallowsFiletaAfterFinal() {
+        // Regression from v44.1.0 E2E (50678234778): "of" must not be replaced by stray Zipformer "বাফ".
+        TimedTranscript bnEn = tt(
+                tw("হেলো", 0.0f, 0.35f), tw("দিস", 0.38f, 0.60f), tw("ইজ", 0.62f, 0.80f),
+                tw("এ", 0.82f, 0.96f), tw("টেস্ট", 0.98f, 1.30f), tw("বাফ", 1.32f, 1.55f),
+                tw("অফলাইন", 1.58f, 2.05f), tw("ভয়েস", 2.08f, 2.45f), tw("টাইপিং", 2.48f, 2.95f));
+        TimedTranscript enFull = tt(
+                tw("Hello", 0.0f, 0.35f), tw("This", 0.38f, 0.60f), tw("is", 0.62f, 0.80f),
+                tw("a", 0.82f, 0.96f), tw("test", 0.98f, 1.30f), tw("of", 1.32f, 1.55f),
+                tw("offline", 1.58f, 2.05f), tw("voice", 2.08f, 2.45f), tw("typing", 2.48f, 2.95f));
+        assertEquals(enFull.text, RamblerBilingualFusionEngine.fuse(bnEn, enFull, false, LEX));
+        assertEquals(enFull.text, RamblerBilingualFusionEngine.fuse(bnEn, enFull, true, LEX));
+
+        // Phonetic skeleton tightening: file/final, phone/fine, work/cousin, buff/of must never collide.
+        assertFalse(RamblerBilingualFusionEngine.matchesEnglishLoanword("ফাইল", "final", LEX));
+        assertFalse(RamblerBilingualFusionEngine.matchesEnglishLoanword("ফাইনাল", "file", LEX));
+        assertFalse(RamblerBilingualFusionEngine.matchesEnglishLoanword("ফোন", "fine", LEX));
+        assertFalse(RamblerBilingualFusionEngine.matchesEnglishLoanword("কাজ", "cousin", LEX));
+        assertTrue(RamblerBilingualFusionEngine.matchesEnglishLoanword("অফলাই", "offline", LEX));
+        assertTrue(RamblerBilingualFusionEngine.matchesEnglishLoanword("মুড", "mode", LEX));
+
+        // Regression from v44.1.0 E2E (50678234778): "Final ফাইলটা" must keep "ফাইলটা" when Parakeet omits "file".
+        TimedTranscript bnMix = tt(
+                tw("আজকে", 0.0f, 0.35f), tw("নিয়ে", 0.40f, 0.70f), tw("মিটিং", 0.72f, 1.05f),
+                tw("আছে", 1.08f, 1.35f), tw("ফাইনাল", 1.40f, 1.75f), tw("ফাইলটা", 1.92f, 2.30f),
+                tw("ইমেইল", 2.35f, 2.75f), tw("করে", 2.78f, 3.05f), tw("দিও", 3.08f, 3.40f));
+        TimedTranscript enMix = tt(
+                tw("meeting", 0.72f, 1.05f), tw("Final", 1.40f, 1.72f));
+        String fusedMix = RamblerBilingualFusionEngine.fuse(bnMix, enMix, true, LEX);
+        assertTrue("Expected Final preserved in: " + fusedMix, fusedMix.contains("Final"));
+        assertTrue("Expected ফাইলটা NOT swallowed in: " + fusedMix, fusedMix.contains("ফাইলটা"));
+        assertTrue("Expected meeting preserved in: " + fusedMix, fusedMix.contains("meeting"));
     }
 }

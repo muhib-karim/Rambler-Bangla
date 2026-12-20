@@ -240,7 +240,7 @@ public final class RamblerSherpaAsrEngine implements Closeable {
     }
 
     synchronized List<int[]> extractVadRangesForFloats(float[] samples) {
-        if (vad == null || samples == null || samples.length < VAD_WINDOW_SIZE) return Collections.emptyList();
+        if (vad == null || samples == null || samples.length < VAD_WINDOW_SIZE) return null;
         return extractVadSpeechRanges(vad, samples);
     }
 
