@@ -8,6 +8,7 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
@@ -25,12 +26,15 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Coordinates long-press voice-mode / Translate radial wheel on Gboard's header microphone key. */
 public final class RamblerMicWheelRuntime {
     public static final String OVERLAY_TAG = "rambler_mic_voice_wheel_overlay";
     public static final long HOLD_DELAY_MS = 220L, TINT_RESYNC_DELAY_MS = 80L;
-    private static final int TAG_TINT_STATE = 0x7f0b7f44;
+    private static final int TAG_TINT_STATE = 0x7f0b7f44, TAG_ICON_TINT_APPLIED = 0x7f0b7f45,
+            TAG_ICON_ORIG_TINT_LIST = 0x7f0b7f46, TAG_ICON_ORIG_TINT_MODE = 0x7f0b7f47;
     private static final String TRANSLATE_DESC_SUFFIX = ", Translate active";
 
     private static volatile Handler mainHandlerInstance;
@@ -365,12 +369,21 @@ public final class RamblerMicWheelRuntime {
             View prev = tintedMicRef.get();
             if (prev != null && prev != micKey) clearMicTint(prev);
             if (micKey == null) return;
-            ImageView icon = findFirstImageView(micKey);
             boolean active = RamblerVoiceTranslateSettings.snapshot(svc).enabled;
             if (active) {
                 RamblerKeyboardThemeSampler.KeyboardPalette pal =
                         RamblerKeyboardThemeSampler.sampleFromInputView(svc, decorGroup, null, false);
-                if (icon != null) icon.setColorFilter(new PorterDuffColorFilter(pal.accent, PorterDuff.Mode.SRC_IN));
+                for (ImageView iv : findTargetIconViews(micKey)) {
+                    if (!Boolean.TRUE.equals(iv.getTag(TAG_ICON_TINT_APPLIED))) {
+                        iv.setTag(TAG_ICON_TINT_APPLIED, Boolean.TRUE);
+                        iv.setTag(TAG_ICON_ORIG_TINT_LIST, iv.getImageTintList());
+                        iv.setTag(TAG_ICON_ORIG_TINT_MODE, iv.getImageTintMode());
+                    }
+                    iv.setColorFilter(new PorterDuffColorFilter(pal.accent, PorterDuff.Mode.SRC_IN));
+                    iv.setImageTintList(ColorStateList.valueOf(pal.accent));
+                    iv.setImageTintMode(PorterDuff.Mode.SRC_IN);
+                    iv.invalidate();
+                }
                 CharSequence desc = micKey.getContentDescription();
                 String cur = desc == null ? "" : desc.toString();
                 if (!cur.contains(TRANSLATE_DESC_SUFFIX)) {
@@ -387,8 +400,21 @@ public final class RamblerMicWheelRuntime {
     private static void clearMicTint(View micKey) {
         if (micKey == null) { tintedMicRef = new WeakReference<>(null); return; }
         try {
-            ImageView icon = findFirstImageView(micKey);
-            if (icon != null) icon.clearColorFilter();
+            List<ImageView> allIvs = new ArrayList<>();
+            collectAllImageViews(micKey, allIvs);
+            for (ImageView iv : allIvs) {
+                if (Boolean.TRUE.equals(iv.getTag(TAG_ICON_TINT_APPLIED))) {
+                    iv.clearColorFilter();
+                    iv.setImageTintList((ColorStateList) iv.getTag(TAG_ICON_ORIG_TINT_LIST));
+                    iv.setImageTintMode((PorterDuff.Mode) iv.getTag(TAG_ICON_ORIG_TINT_MODE));
+                    iv.setTag(TAG_ICON_TINT_APPLIED, null);
+                    iv.setTag(TAG_ICON_ORIG_TINT_LIST, null);
+                    iv.setTag(TAG_ICON_ORIG_TINT_MODE, null);
+                    iv.invalidate();
+                } else if (iv.getColorFilter() != null) {
+                    iv.clearColorFilter();
+                }
+            }
             if (Boolean.TRUE.equals(micKey.getTag(TAG_TINT_STATE))) {
                 micKey.setTag(TAG_TINT_STATE, null);
                 CharSequence desc = micKey.getContentDescription();
@@ -403,16 +429,24 @@ public final class RamblerMicWheelRuntime {
         if (tintedMicRef.get() == micKey) tintedMicRef = new WeakReference<>(null);
     }
 
-    private static ImageView findFirstImageView(View v) {
-        if (v == null) return null;
-        if (v instanceof ImageView iv) return iv;
-        if (v instanceof ViewGroup vg) {
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                ImageView hit = findFirstImageView(vg.getChildAt(i));
-                if (hit != null) return hit;
-            }
+    private static List<ImageView> findTargetIconViews(View micKey) {
+        List<ImageView> all = new ArrayList<>(), visibleWithDrawable = new ArrayList<>();
+        collectAllImageViews(micKey, all);
+        for (ImageView iv : all) {
+            if (iv.getVisibility() == View.VISIBLE && iv.getDrawable() != null) visibleWithDrawable.add(iv);
         }
-        return null;
+        if (!visibleWithDrawable.isEmpty()) return visibleWithDrawable;
+        List<ImageView> fallback = new ArrayList<>();
+        if (!all.isEmpty()) fallback.add(all.get(0));
+        return fallback;
+    }
+
+    private static void collectAllImageViews(View v, List<ImageView> out) {
+        if (v == null) return;
+        if (v instanceof ImageView iv) out.add(iv);
+        else if (v instanceof ViewGroup vg) {
+            for (int i = 0; i < vg.getChildCount(); i++) collectAllImageViews(vg.getChildAt(i), out);
+        }
     }
 
     private static View findMicKey(View root) {

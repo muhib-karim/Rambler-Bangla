@@ -832,19 +832,23 @@ class OfflineVoiceAiDriver:
             sheet_nodes = self.snap("offline-voice-translate-on")[1]
         done_vt = common.find_node(sheet_nodes, r"^Done$", ("text", "desc"), self.pkg) or self.fail("Voice Translate 'Done' button missing")
         self.tap_node(done_vt, wait=0.9)
-        badge_nodes = self.snap("offline-translate-mic-badge")[1]
+        badge_png, badge_nodes = self.snap("offline-translate-mic-badge")
         if common.find_node(badge_nodes, r"\u21c4\s*[A-Z]{2,3}", ("text", "desc"), self.pkg):
             self.fail("Obsolete overlapping inline translate pill (⇄ <LANG>) must not appear beside mic")
         tinted_mic = common.find_node(badge_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
         if not tinted_mic or "Translate active" not in str(tinted_mic.get("desc") or ""):
             self.fail(f"Header mic button missing 'Translate active' tint state when Voice Translate is ON: {tinted_mic!r}")
+        mic_tint_diff = compute_crop_diff(idle_png, badge_png, tuple(tinted_mic["b"]))
+        self.results["checks"]["offline_mic_translate_tint_pixel_diff"] = mic_tint_diff
+        if mic_tint_diff["changed_pixels"] <= 0:
+            self.fail(f"Header mic icon did not visibly change color when Voice Translate is ON: {mic_tint_diff}")
         self.results["checks"]["offline_mic_translate_tint_no_overlap_verified"] = True
         # Test live Mic long-press radial wheel direct Translate OFF toggle (drag straight down into Translate 0..90 deg sector).
         live_mic = tinted_mic
         wheel_step_ref = [self.step]
         common.radial_wheel_gesture(
             live_mic["cx"], live_mic["cy"], live_mic["cx"], live_mic["cy"] + 180,
-            hold_secs=0.40, capture_name="offline-mic-wheel-open",
+            hold_secs=0.85, capture_name="offline-mic-wheel-open",
             out_dir=self.screens_dir, step_ref=wheel_step_ref,
         )
         self.step = wheel_step_ref[0]

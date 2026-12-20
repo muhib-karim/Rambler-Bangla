@@ -4,11 +4,14 @@ import static org.junit.Assert.*;
 import static dev.abotmaker.ramblerenhancements.RamblerTestFixtures.*;
 
 import android.app.Application;
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -116,6 +119,12 @@ public final class RamblerMicWheelRuntimeTest {
             if (n >= 2) {
                 assertEquals(RamblerRadialWheelView.TYPE_LANGUAGE,
                         sectors.get(RamblerRadialWheelView.computeSectorIndex(-probe, 0f, dz, sectors)).type);
+            }
+            if (n <= 2) {
+                assertEquals(RamblerRadialWheelView.TYPE_FULL_KEYBOARD,
+                        sectors.get(RamblerRadialWheelView.computeSectorIndex(-221f, 180f, dz, sectors)).type);
+                assertEquals(RamblerRadialWheelView.TYPE_FULL_KEYBOARD,
+                        sectors.get(RamblerRadialWheelView.computeSectorIndex(221f, 180f, dz, sectors)).type);
             }
             float sweep = 0f;
             boolean hasMode = false, hasTr = false;
@@ -267,5 +276,54 @@ public final class RamblerMicWheelRuntimeTest {
         MotionEvent cancel = MotionEvent.obtain(t, t + 260L, MotionEvent.ACTION_CANCEL, mr.centerX(), mr.centerY(), 0);
         tb.dispatchTouchEvent(cancel);
         md.recycle(); cancel.recycle();
+    }
+
+    @Test public void micTintTargetsVisibleDrawableIconAndRestoresOriginalTintList() {
+        final int headerId = 0x7f0b7301, micId = 0x7f0b7302;
+        final String pkg = app.getPackageName();
+        Resources baseRes = app.getResources();
+        Resources fakeRes = new Resources(baseRes.getAssets(), baseRes.getDisplayMetrics(), baseRes.getConfiguration()) {
+            @Override public int getIdentifier(String name, String defType, String defPackage) {
+                if ("id".equals(defType) && pkg.equals(defPackage)) {
+                    if ("keyboard_header_view_holder".equals(name)) return headerId;
+                    if ("key_pos_header_power_key".equals(name)) return micId;
+                }
+                return super.getIdentifier(name, defType, defPackage);
+            }
+        };
+        FrameLayout decor = new FrameLayout(app);
+        FrameLayout header = new FrameLayout(app) { @Override public Resources getResources() { return fakeRes; } };
+        header.setId(headerId); header.setVisibility(View.VISIBLE);
+        FrameLayout micSlot = new FrameLayout(app); micSlot.setId(micId); micSlot.setContentDescription("Voice typing");
+        ImageView hiddenEmpty = new ImageView(app); hiddenEmpty.setVisibility(View.GONE);
+        ImageView visibleIcon = new ImageView(app); visibleIcon.setVisibility(View.VISIBLE);
+        visibleIcon.setImageDrawable(new ColorDrawable(Color.WHITE));
+        ColorStateList origTint = ColorStateList.valueOf(Color.DKGRAY);
+        visibleIcon.setImageTintList(origTint);
+        micSlot.addView(hiddenEmpty, new FrameLayout.LayoutParams(48, 48));
+        micSlot.addView(visibleIcon, new FrameLayout.LayoutParams(96, 96));
+        header.addView(micSlot, new FrameLayout.LayoutParams(120, 120, Gravity.END | Gravity.TOP));
+        decor.addView(header, new FrameLayout.LayoutParams(1080, 120, Gravity.TOP));
+        decor.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 1080, 2400);
+
+        FakeImeService svc = Robolectric.buildService(FakeImeService.class).create().get();
+        svc.dialog = new android.app.Dialog(app) { @Override public Window getWindow() { return new ForwardingWindow(app, super.getWindow(), decor); } };
+        RamblerMicWheelRuntime.onInputViewStarted(svc);
+
+        RamblerVoiceTranslateSettings.writeEnabled(app, true);
+        RamblerMicWheelRuntime.syncMicTranslateTint(svc);
+        assertNull("Hidden empty ImageView must not be tinted", hiddenEmpty.getColorFilter());
+        assertNull("Hidden empty ImageView tint list must stay null", hiddenEmpty.getImageTintList());
+        assertNotNull("Visible drawable ImageView must receive color filter", visibleIcon.getColorFilter());
+        assertNotNull("Visible drawable ImageView must receive imageTintList", visibleIcon.getImageTintList());
+        assertNotEquals(Color.DKGRAY, visibleIcon.getImageTintList().getDefaultColor());
+
+        RamblerVoiceTranslateSettings.writeEnabled(app, false);
+        RamblerMicWheelRuntime.syncMicTranslateTint(svc);
+        assertNull(visibleIcon.getColorFilter());
+        assertNotNull(visibleIcon.getImageTintList());
+        assertEquals(Color.DKGRAY, visibleIcon.getImageTintList().getDefaultColor());
     }
 }

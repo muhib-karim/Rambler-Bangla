@@ -227,6 +227,30 @@ public final class RamblerRadialWheelView extends View {
         String safeBadge = (translateTargetBadge == null || translateTargetBadge.trim().isEmpty()) ? "EN" : translateTargetBadge.trim();
         String trShort = translateOn ? (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) : "Translate";
         String trDetail = translateOn ? ("Translate ON (" + (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) + ")") : "Translate OFF";
+        if (!qa && n <= 2) {
+            List<Sector> res = new ArrayList<>(n + 5);
+            res.add(new Sector(TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 218f, 52f));
+            res.add(new Sector(TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, 52f));
+            if (n == 0) {
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 322f, 70f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 32f, 116f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 148f, 70f));
+            } else if (n == 1) {
+                RamblerVoiceOrbLanguageBridge.LanguageOption o0 = langs.get(0);
+                res.add(new Sector(TYPE_LANGUAGE, o0.badge, o0.displayName, o0, o0.active, 322f, 42f));
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 4f, 28f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 32f, 116f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 148f, 70f));
+            } else {
+                RamblerVoiceOrbLanguageBridge.LanguageOption o0 = langs.get(0), o1 = langs.get(1);
+                res.add(new Sector(TYPE_LANGUAGE, o0.badge, o0.displayName, o0, o0.active, 322f, 42f));
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 4f, 30f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 34f, 112f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 146f, 30f));
+                res.add(new Sector(TYPE_LANGUAGE, o1.badge, o1.displayName, o1, o1.active, 176f, 42f));
+            }
+            return Collections.unmodifiableList(res);
+        }
         List<Sector> res = new ArrayList<>(n + (qa ? 7 : 5));
         res.add(new Sector(TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 270f - ht, ht));
         res.add(new Sector(TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, ht));
