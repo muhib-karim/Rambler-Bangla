@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewStub;
 import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -158,9 +159,13 @@ public final class RamblerStandardWaveformHostTest {
         ImageView leftBtn = new ImageView(app); leftBtn.setId(leftId); leftBtn.setVisibility(View.VISIBLE); leftBtn.setAlpha(1f);
         ImageView rightMic = new ImageView(app); rightMic.setId(rightId); rightMic.setVisibility(View.VISIBLE); rightMic.setAlpha(1f);
         ImageView middleIcon = new ImageView(app); middleIcon.setVisibility(View.VISIBLE); middleIcon.setAlpha(1f);
+        View goneChild = new View(app); goneChild.setVisibility(View.GONE); goneChild.setAlpha(1f);
+        ViewStub stubChild = new ViewStub(app); stubChild.setVisibility(View.GONE);
         TextView speakNow = new TextView(app); speakNow.setText("Speak now"); speakNow.setVisibility(View.VISIBLE); speakNow.setAlpha(1f);
         inner.addView(leftBtn, new FrameLayout.LayoutParams(96, 120, Gravity.START));
         inner.addView(middleIcon, new FrameLayout.LayoutParams(96, 120, Gravity.CENTER_HORIZONTAL));
+        inner.addView(goneChild, new FrameLayout.LayoutParams(48, 48, Gravity.CENTER_HORIZONTAL));
+        inner.addView(stubChild, new FrameLayout.LayoutParams(48, 48, Gravity.CENTER_HORIZONTAL));
         inner.addView(rightMic, new FrameLayout.LayoutParams(96, 120, Gravity.END));
         header.addView(inner, new FrameLayout.LayoutParams(1080, 120, Gravity.TOP));
         header.addView(speakNow, new FrameLayout.LayoutParams(400, 80, Gravity.CENTER));
@@ -183,6 +188,9 @@ public final class RamblerStandardWaveformHostTest {
         assertEquals(1f, rightMic.getAlpha(), 0.001f);
         assertEquals(View.INVISIBLE, middleIcon.getVisibility());
         assertEquals(0f, middleIcon.getAlpha(), 0.001f);
+        assertEquals("GONE sibling must stay GONE", View.GONE, goneChild.getVisibility());
+        assertEquals("Uninflated ViewStub must stay GONE", View.GONE, stubChild.getVisibility());
+        assertSame("Uninflated ViewStub must not be prematurely inflated", inner, stubChild.getParent());
         assertEquals(View.INVISIBLE, speakNow.getVisibility());
         assertEquals(0f, speakNow.getAlpha(), 0.001f);
         assertTrue(inner.getBackground() instanceof LayerDrawable);
@@ -223,6 +231,9 @@ public final class RamblerStandardWaveformHostTest {
         assertEquals(1f, speakNow.getAlpha(), 0.001f);
         assertEquals(View.VISIBLE, listening.getVisibility());
         assertEquals(1f, listening.getAlpha(), 0.001f);
+        assertEquals(View.GONE, goneChild.getVisibility());
+        assertEquals(View.GONE, stubChild.getVisibility());
+        assertSame(inner, stubChild.getParent());
         assertSame(origInnerBg, inner.getBackground());
     }
 }

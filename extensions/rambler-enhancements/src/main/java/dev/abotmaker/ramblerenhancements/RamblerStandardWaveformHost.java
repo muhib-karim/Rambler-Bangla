@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewStub;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import java.lang.ref.WeakReference;
@@ -224,17 +225,7 @@ public final class RamblerStandardWaveformHost {
         boolean reachedHolder = false;
         while (cur instanceof ViewGroup vg) {
             for (int i = 0; i < vg.getChildCount(); i++) {
-                View c = vg.getChildAt(i);
-                if (c == null || c == waveHost || isAncestorOf(c, waveHost)
-                        || RamblerOfflineHeaderBarHost.OVERLAY_TAG.equals(c.getTag())
-                        || RamblerOfflineHeaderBarHost.isEdgeSlotView(c, lId, rId)) continue;
-                if (c.getVisibility() != View.INVISIBLE || c.getAlpha() > 0f) {
-                    if (!suppressedChildren.containsKey(c)) {
-                        suppressedChildren.put(c, new SavedChildState(c.getVisibility(), c.getAlpha()));
-                    }
-                    c.setAlpha(0f);
-                    c.setVisibility(View.INVISIBLE);
-                }
+                suppressChildIfVisible(vg.getChildAt(i), waveHost, lId, rId);
             }
             if (vg == holder) { reachedHolder = true; break; }
             ViewParent p = vg.getParent();
@@ -242,18 +233,23 @@ public final class RamblerStandardWaveformHost {
         }
         if (!reachedHolder && holder != null) {
             for (int i = 0; i < holder.getChildCount(); i++) {
-                View c = holder.getChildAt(i);
-                if (c == null || c == waveHost || isAncestorOf(c, waveHost)
-                        || RamblerOfflineHeaderBarHost.OVERLAY_TAG.equals(c.getTag())
-                        || RamblerOfflineHeaderBarHost.isEdgeSlotView(c, lId, rId)) continue;
-                if (c.getVisibility() != View.INVISIBLE || c.getAlpha() > 0f) {
-                    if (!suppressedChildren.containsKey(c)) {
-                        suppressedChildren.put(c, new SavedChildState(c.getVisibility(), c.getAlpha()));
-                    }
-                    c.setAlpha(0f);
-                    c.setVisibility(View.INVISIBLE);
-                }
+                suppressChildIfVisible(holder.getChildAt(i), waveHost, lId, rId);
             }
+        }
+    }
+
+    private static void suppressChildIfVisible(View c, View waveHost, int lId, int rId) {
+        if (c == null || c == waveHost || c instanceof ViewStub || isAncestorOf(c, waveHost)
+                || RamblerOfflineHeaderBarHost.OVERLAY_TAG.equals(c.getTag())
+                || RamblerOfflineHeaderBarHost.isEdgeSlotView(c, lId, rId)) return;
+        int vis = c.getVisibility();
+        if (vis == View.GONE) return;
+        if (vis == View.VISIBLE || (suppressedChildren.containsKey(c) && c.getAlpha() > 0f)) {
+            if (!suppressedChildren.containsKey(c)) {
+                suppressedChildren.put(c, new SavedChildState(vis, c.getAlpha()));
+            }
+            c.setAlpha(0f);
+            c.setVisibility(View.INVISIBLE);
         }
     }
 

@@ -927,10 +927,10 @@ class OfflineVoiceAiDriver:
         else:
             self.adb("shell input keyevent 4"); time.sleep(0.7)
 
-        # 2. Wheel -> Standard: tap mic and confirm Standard listening UI displays Rambler waveform.
+        # 2. Wheel -> Standard: tap mic and capture quickly inside the ~2.0s emulator SBG window.
         std_idle_png, std_idle_nodes = _wheel_select("standard", "wheel-pick-standard")
         std_mic = common.find_node(std_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Standard")
-        self.tap_node(std_mic, wait=0.7)
+        self.tap_node(std_mic, wait=0.05)
         std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
         std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
         if std_consent:
@@ -939,11 +939,24 @@ class OfflineVoiceAiDriver:
             std_retry_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
             if std_retry_mic and not common.find_node(std_listen_nodes, r"exit_dictation_mode|Stop|Listening|Speak now", ("res", "desc", "text"), self.pkg):
                 std_idle_png = std_listen_png
-                self.tap_node(std_retry_mic, wait=0.7)
+                self.tap_node(std_retry_mic, wait=0.05)
                 std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
-        std_listen_png, std_listen_nodes, _, std_wave_diff = await_waveform_header_diff(
-            std_idle_png, std_listen_png, std_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=5, retry_wait_s=0.7
-        )
+        std_wave_diff = compute_crop_diff(std_idle_png, std_listen_png, hdr_box)
+        if std_wave_diff["changed_pixels"] <= 0:
+            if common.find_node(std_listen_nodes, r"exit_dictation_mode|\bBack\b", ("res", "desc", "text"), self.pkg):
+                std_listen_png, std_listen_nodes, _, std_wave_diff = await_waveform_header_diff(
+                    std_idle_png, std_listen_png, std_listen_nodes, hdr_box, self.pkg, self.snap, max_retries=4, retry_wait_s=0.4
+                )
+            else:
+                for attempt in range(1, 3):
+                    re_mic = common.find_node(std_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
+                    if not re_mic:
+                        break
+                    self.tap_node(re_mic, wait=0.05)
+                    std_listen_png, std_listen_nodes = self.snap(f"standard-after-wheel-waveform-retry-{attempt}")
+                    std_wave_diff = compute_crop_diff(std_idle_png, std_listen_png, hdr_box)
+                    if std_wave_diff["changed_pixels"] > 0:
+                        break
         self.results["checks"]["standard_waveform_header_diff"] = std_wave_diff
         if not std_wave_diff or std_wave_diff["changed_pixels"] <= 0:
             self.fail(f"Standard voice mode after radial wheel selection did not display animated waveform: {std_wave_diff}")
