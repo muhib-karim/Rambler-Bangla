@@ -425,4 +425,12 @@ public final class RamblerVoiceTranslateAndOfflineSelectorTest {
         assertTrue(imp.success);
         assertTrue(RamblerVoiceTranslateSettings.snapshot(ctx).bidirectional);
     }
+
+    @Test public void voiceTranslateToolbarTileDefaultsVisibleWhileStripPillStaysDisabled() {
+        assertTrue(RamblerVoiceTranslateSettings.Snapshot.defaults().showButtonUnderStrip);
+        assertTrue(RamblerVoiceTranslateSettings.snapshot(ctx).showButtonUnderStrip);
+        assertTrue(RamblerToolbarAccessPoint.shouldIncludeVoiceTranslate(ctx));
+        RamblerVoiceTranslateSettings.writeEnabled(ctx, true);
+        assertFalse(RamblerVoiceTranslateStripOverlay.shouldShowOverlayPill(ctx));
+    }
 }

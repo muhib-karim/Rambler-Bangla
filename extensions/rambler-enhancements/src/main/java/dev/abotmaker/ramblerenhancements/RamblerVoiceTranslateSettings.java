@@ -57,7 +57,7 @@ public final class RamblerVoiceTranslateSettings {
             this.recentTargets = recentTargets == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(recentTargets));
         }
         public static Snapshot defaults() {
-            return new Snapshot(false, "auto", "en", false, ENGINE_AUTO, true, true, false, false, List.of("en", "bn", "es", "ar", "hi", "ja"), false);
+            return new Snapshot(false, "auto", "en", false, ENGINE_AUTO, true, true, true, false, List.of("en", "bn", "es", "ar", "hi", "ja"), false);
         }
     }
 
@@ -74,7 +74,7 @@ public final class RamblerVoiceTranslateSettings {
         if (!"auto".equals(src) && src.equalsIgnoreCase(dst)) src = "auto";
         return new Snapshot(p.getBoolean(PREF_KEY_ENABLED, false), src, dst, p.getBoolean(PREF_KEY_NEXT_ONLY, false),
                 normalizeEngine(p.getString(PREF_KEY_ENGINE, ENGINE_AUTO)), p.getBoolean(PREF_KEY_KEEP_STYLE, true),
-                p.getBoolean(PREF_KEY_UNDO_CHIP, true), p.getBoolean(PREF_KEY_UNDER_STRIP_BUTTON, false),
+                p.getBoolean(PREF_KEY_UNDO_CHIP, true), p.getBoolean(PREF_KEY_UNDER_STRIP_BUTTON, true),
                 p.getBoolean(PREF_KEY_ALWAYS_SHOW_UNDER_STRIP, false),
                 parseRecentTargets(p.getString(PREF_KEY_RECENT_TARGETS, "en,bn,es,ar,hi,ja")),
                 p.getBoolean(PREF_KEY_BIDIRECTIONAL, false));
