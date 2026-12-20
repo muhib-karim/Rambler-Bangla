@@ -1254,7 +1254,7 @@ internal object RamblerDynamicResolver {
             .firstNotNullOfOrNull { cls ->
                 val m = cls.methods.firstOrNull { m ->
                     !m.isStatic && m.paramTypeList == listOf(TYPE_EDITOR_INFO, TYPE_OBJECT) && m.returnType.startsWith("L") &&
-                        m.containsString("Unrecognized OnDeviceFallbackReason")
+                        m.hasInstruction { it.stringRefOrNull?.contains("Unrecognized OnDeviceFallbackReason") == true }
                 }
                 if (m != null) cls to m else null
             }
@@ -1327,12 +1327,17 @@ internal object RamblerDynamicResolver {
             }
         }
         val vimMatch = dex.classesWithString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper")
+            .filter { cls -> cls.containsClassString("VoiceInputManager.startVoiceInput") }
             .firstNotNullOfOrNull { cls ->
                 val m = cls.methods.firstOrNull { m ->
-                    if (m.isStatic || m.returnType != "V" || m.parameterTypes.size != 1) false
+                    if (m.isStatic || !AccessFlags.PUBLIC.isSet(m.accessFlags) || m.returnType != "V" || m.parameterTypes.size != 1) false
                     else {
                         val pDef = dex.byType[m.parameterTypes[0].toString()]
-                        pDef != null && pDef.containsClassString("SELECTION_CHANGE") && pDef.containsClassString("ABORT_COMPOSING")
+                        pDef != null && pDef.superclass == TYPE_ENUM &&
+                            pDef.containsClassString("SELECTION_CHANGE") &&
+                            pDef.containsClassString("ABORT_COMPOSING") &&
+                            !pDef.containsClassString("RECOGNITION_ERROR") &&
+                            !pDef.containsClassString("SHUTDOWN")
                     }
                 }
                 if (m != null) cls to m else null

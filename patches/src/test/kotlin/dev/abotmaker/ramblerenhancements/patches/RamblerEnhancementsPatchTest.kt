@@ -979,15 +979,19 @@ class RamblerEnhancementsPatchTest {
                 m("Lalt/VoiceImeUtilsDecoy;", "log", emptyList(), "V", 1, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils\"\nreturn-void"),
             )),
             dexClass("Lalt/VoiceImeUtils;", methods = listOf(
-                m("Lalt/VoiceImeUtils;", "sp", listOf(TYPE_EDITOR_INFO, TYPE_OBJECT), "Lalt/SessParams;", 4, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils\"\nconst-string v0, \"Unrecognized OnDeviceFallbackReason\"\nnew-instance v0, Lalt/SessBuilder;\ninvoke-virtual {v0}, Lalt/SessBuilder;->mk()Lalt/SessParams;\nmove-result-object v0\nreturn-object v0"),
+                m("Lalt/VoiceImeUtils;", "sp", listOf(TYPE_EDITOR_INFO, TYPE_OBJECT), "Lalt/SessParams;", 4, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceImeUtils\"\nconst-string v0, \"Unrecognized OnDeviceFallbackReason code: \"\nnew-instance v0, Lalt/SessBuilder;\ninvoke-virtual {v0}, Lalt/SessBuilder;->mk()Lalt/SessParams;\nmove-result-object v0\nreturn-object v0"),
             )),
             dexClass("Lalt/StopReason;", superClass = TYPE_ENUM, methods = listOf(
                 m("Lalt/StopReason;", "<clinit>", emptyList(), "V", 2, "const-string v0, \"SELECTION_CHANGE\"\nconst-string v1, \"ABORT_COMPOSING\"\nreturn-void", DEX_STATIC_CTOR),
             )),
+            dexClass("Lalt/BigStopReason;", superClass = TYPE_ENUM, methods = listOf(
+                m("Lalt/BigStopReason;", "<clinit>", emptyList(), "V", 2, "const-string v0, \"SELECTION_CHANGE\"\nconst-string v1, \"ABORT_COMPOSING\"\nconst-string v0, \"RECOGNITION_ERROR\"\nconst-string v1, \"SHUTDOWN\"\nreturn-void", DEX_STATIC_CTOR),
+            )),
             dexClass("Lalt/VimWrapDecoy;", methods = listOf(
-                m("Lalt/VimWrapDecoy;", "log", emptyList(), "V", 1, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper\"\nreturn-void"),
+                m("Lalt/VimWrapDecoy;", "d", listOf("Lalt/BigStopReason;"), "V", 3, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper\"\nreturn-void"),
             )),
             dexClass("Lalt/VimWrap;", methods = listOf(
+                m("Lalt/VimWrap;", "c", listOf("Lalt/BigStopReason;"), "V", 3, "const-string v0, \"VoiceInputManager.startVoiceInput\"\nreturn-void"),
                 m("Lalt/VimWrap;", "onStop", listOf("Lalt/StopReason;"), "V", 3, "const-string v0, \"com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManagerWrapper\"\nreturn-void"),
             )),
             dexClass("Lalt/VoiceIconMod;", fields = listOf(dexField("Lalt/VoiceIconMod;", "ctxF", TYPE_CONTEXT), dexField("Lalt/VoiceIconMod;", "stF", "I")), methods = listOf(
@@ -1016,6 +1020,8 @@ class RamblerEnhancementsPatchTest {
         assertEquals(1, countMethodCalls(getMutable("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;").methods.single { it.name == "vc" }, STANDARD_VOICE_RUNTIME_TYPE, "beforeStandardLatinVoiceResult"))
         assertEquals(1, countMethodCalls(getMutable("Lalt/VoiceImeUtils;").methods.single { it.name == "sp" }, STANDARD_VOICE_RUNTIME_TYPE, "rewriteSessionParamsIfNeeded"))
         assertEquals(1, countMethodCalls(getMutable("Lalt/VimWrap;").methods.single { it.name == "onStop" }, STANDARD_VOICE_RUNTIME_TYPE, "shouldIgnoreStopEvent"))
+        assertEquals(0, countMethodCalls(getMutable("Lalt/VimWrap;").methods.single { it.name == "c" }, STANDARD_VOICE_RUNTIME_TYPE, "shouldIgnoreStopEvent"))
+        assertEquals(0, countMethodCalls(getMutable("Lalt/VimWrapDecoy;").methods.single { it.name == "d" }, STANDARD_VOICE_RUNTIME_TYPE, "shouldIgnoreStopEvent"))
 
         val updMethod = t.voiceIconUpdateMethod!!; val updInsns = updMethod.insns
         assertEquals(OFFLINE_VOICE_SELECTOR_RUNTIME_TYPE, updInsns[0].methodRefOrNull?.definingClass); assertEquals("captureVoiceIconModule", updInsns[0].methodRefOrNull?.name)
