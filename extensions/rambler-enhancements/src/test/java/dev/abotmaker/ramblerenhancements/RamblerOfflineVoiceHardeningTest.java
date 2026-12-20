@@ -392,7 +392,8 @@ public final class RamblerOfflineVoiceHardeningTest {
             @Override public void stopAndRelease() {}
         });
         assertTrue(RamblerOfflineVoiceController.startSession(app, ims));
-        assertTrue("Explicit silenceAutoStopMs should auto-stop", fin.await(3, TimeUnit.SECONDS));
+        for (int i = 0; i < 60 && fin.getCount() > 0; i++) { idle(60L); Thread.sleep(15L); }
+        assertEquals("Explicit silenceAutoStopMs should auto-stop", 0L, fin.getCount());
         for (int i = 0; i < 60 && RamblerOfflineVoiceController.isSessionActive(); i++) { idle(20L); Thread.sleep(10L); }
         idle(30L);
         assertFalse(RamblerOfflineVoiceController.isSessionActive());
