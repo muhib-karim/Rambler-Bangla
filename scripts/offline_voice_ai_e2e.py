@@ -947,6 +947,16 @@ class OfflineVoiceAiDriver:
         self.results["checks"]["standard_waveform_header_diff"] = std_wave_diff
         if not std_wave_diff or std_wave_diff["changed_pixels"] <= 0:
             self.fail(f"Standard voice mode after radial wheel selection did not display animated waveform: {std_wave_diff}")
+        std_header_text_hits = [
+            (n.get("text") or n.get("desc") or "").strip()
+            for n in std_listen_nodes
+            if n.get("pkg") == self.pkg
+            and re.search(r"^(Speak now|Listening\.\.\.|Listening…)$", (n.get("text") or n.get("desc") or "").strip(), re.I)
+            and n.get("b") and n["b"][1] < hdr_box[3] + 40 and n["b"][3] > hdr_box[1] - 40
+        ]
+        self.results["checks"]["standard_header_clean_no_speak_now"] = not std_header_text_hits
+        if std_header_text_hits:
+            self.fail(f"Standard voice header still exposes overlapping notice text: {std_header_text_hits}")
         self.results["checks"]["mic_wheel_standard_waveform_verified"] = True
         std_stop = common.find_node(std_listen_nodes, r"exit_dictation_mode|key_pos_header_power_key|Stop|Back", ("res", "desc", "text"), self.pkg)
         if std_stop:

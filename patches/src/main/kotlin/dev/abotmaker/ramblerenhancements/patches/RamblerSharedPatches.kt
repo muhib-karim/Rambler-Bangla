@@ -140,18 +140,17 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(description = "Attach R
             if (vo.ramblerUiModeSelectMethod != null && vo.ramblerUiVkAreaEnumType != null && vo.ramblerUiVkAreaEnumField != null) installFloatingBottomBarSuppressionHook(vo.ramblerUiModeSelectMethod, vo.ramblerUiVkAreaEnumType, vo.ramblerUiVkAreaEnumField)
         }
         if (AT_MENTION_SUGGESTIONS in selected) state.nativeAtMentionTargets = installAtMentionLifecycleHooks(this)
-        if (selected.anyOf(ROW_SWIPE_UNDO, VOICE_ORB, PRODUCTIVITY_TOOLS)) {
-            val softKeyboardDef = RamblerDynamicResolver.dexIndex(this).byType[TYPE_SOFT_KEYBOARD_VIEW]
-            if (softKeyboardDef != null) { installRowSwipeTouchHook(mutableClassDefBy(softKeyboardDef.type)); state.rowSwipeTouchHookInstalled = true }
-            else if (ROW_SWIPE_UNDO in selected) failPatch("FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.")
-            if (ROW_SWIPE_UNDO in selected) (state.undoExtensionTargets ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also { state.undoExtensionTargets = it })?.let(::installRowSwipeUndoExtensionHook)
-        }
+        val softKeyboardDef = RamblerDynamicResolver.dexIndex(this).byType[TYPE_SOFT_KEYBOARD_VIEW]
+        if (softKeyboardDef != null) { installRowSwipeTouchHook(mutableClassDefBy(softKeyboardDef.type)); state.rowSwipeTouchHookInstalled = true }
+        else if (ROW_SWIPE_UNDO in selected) failPatch("FAIL-CLOSED: SoftKeyboardView not found; cannot install Row Swipe Undo & Redo touch hook.")
+        if (ROW_SWIPE_UNDO in selected) (state.undoExtensionTargets ?: RamblerDynamicResolver.resolveUndoExtensionTargets(this)?.also { state.undoExtensionTargets = it })?.let(::installRowSwipeUndoExtensionHook)
         if (selected.anyOf(VOICE_ORB, PRODUCTIVITY_TOOLS, BANGLA_PHONETIC, CUSTOM_INSTRUCTIONS, BANGLA_LITE_SCRIPT, RAMBLER_EXTRAS)) {
             (state.bluetoothAudioTargets ?: RamblerDynamicResolver.resolveBluetoothAudioTargets(this).also { state.bluetoothAudioTargets = it }).takeIf { it.hasAnyHook() }?.let(::installBluetoothAudioHooks)
         }
         if (selected.anyOf(PRODUCTIVITY_TOOLS, BANGLA_PHONETIC, ROW_SWIPE_UNDO, RAMBLER_EXTRAS)) {
             (state.perAppAutocorrectTargets ?: RamblerDynamicResolver.resolvePerAppAutocorrectTargets(this)?.also { state.perAppAutocorrectTargets = it })?.let { installPerAppAutocorrectHooks(it); state.perAppAutocorrectHookInstalled = true }
         }
+        runCatching { state.agenticTargets ?: RamblerDynamicResolver.resolveAgenticExtension(this).also { state.agenticTargets = it } }.getOrNull()?.let { installAgenticExtensionCaptureHook(it) }
         installVoiceOrbInputViewLifecycleHooks(this, state.voiceOrbTargets)
         installOfflineVoiceAndTranslateHooks(this, state.offlineVoiceTargets ?: RamblerDynamicResolver.resolveOfflineVoiceTargets(this).also { state.offlineVoiceTargets = it })
         rewriteDynamicConfigClinit(state)

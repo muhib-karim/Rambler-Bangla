@@ -79,8 +79,11 @@ public final class RamblerOfflineVoiceController {
         final long startUptimeMs = SystemClock.uptimeMillis();
         final AtomicBoolean stopRequested = new AtomicBoolean(false), cancelled = new AtomicBoolean(false), partialInFlight = new AtomicBoolean(false);
         final AtomicInteger segmentEpoch = new AtomicInteger(0);
-        volatile boolean startCuePlayed, wrotePartialComposing, processing, enqueuedAnySegment, committedAnySegment;
+        volatile boolean startCuePlayed, wrotePartialComposing, processing, enqueuedAnySegment;
         volatile String lastPartialText = "", lastAppliedPartialText = "";
+        private final List<String> bufferedRawSegments = new ArrayList<>();
+        private long bufferedAsrMs;
+        private int bufferedAudioSamples;
         short[] pcmBuffer = new short[SAMPLE_RATE_HZ * 10]; int sampleCount; long totalCapturedSamples;
 
         ActiveSession(Context appCtx, InputMethodService service, EditorInfo startInfo, HexOfflineSettings.Snapshot hexCfg) {
@@ -117,6 +120,18 @@ public final class RamblerOfflineVoiceController {
             shrinkBufferIfOversizedLocked();
             return out;
         }
+        synchronized void appendBufferedSegment(String rawSegment, long asrMs, int audioSamples) {
+            if (rawSegment == null) return;
+            String trimmed = rawSegment.trim();
+            if (trimmed.isEmpty()) return;
+            bufferedRawSegments.add(trimmed);
+            bufferedAsrMs += Math.max(0L, asrMs);
+            bufferedAudioSamples += Math.max(0, audioSamples);
+        }
+        synchronized List<String> snapshotBufferedSegments() { return new ArrayList<>(bufferedRawSegments); }
+        synchronized long totalBufferedAsrMs() { return bufferedAsrMs; }
+        synchronized int totalBufferedAudioSamples() { return bufferedAudioSamples; }
+        synchronized void clearBufferedSegments() { bufferedRawSegments.clear(); bufferedAsrMs = 0L; bufferedAudioSamples = 0; }
         private void shrinkBufferIfOversizedLocked() {
             int baseCap = SAMPLE_RATE_HZ * 10;
             if (pcmBuffer.length > baseCap * 4 && sampleCount <= baseCap) pcmBuffer = Arrays.copyOf(pcmBuffer, baseCap);
@@ -315,7 +330,7 @@ public final class RamblerOfflineVoiceController {
 
     public static void cancelActive() {
         ActiveSession s;
-        synchronized (SESSION_LOCK) { if ((s = currentSession) != null) { s.cancelled.set(true); s.stopRequested.set(true); currentSession = null; } }
+        synchronized (SESSION_LOCK) { if ((s = currentSession) != null) { s.cancelled.set(true); s.stopRequested.set(true); s.clearBufferedSegments(); currentSession = null; } }
         if (!backendExplicitlySetForTesting) try { RamblerOfflineVoiceBackendClient.getInstance().abortActiveJob(); } catch (Throwable ignored) {}
         runOnMain(() -> {
             if (s != null) { setKeepScreenOnMain(s.service, false); clearComposingSafely(s); if (RamblerVoiceOrbRuntime.isFloatingModeActive()) RamblerVoiceOrbRuntime.onVoiceStop(); }
@@ -474,13 +489,17 @@ public final class RamblerOfflineVoiceController {
         if (segAudio.length > 0) enqueueRollingSegment(s, backend, segAudio, segFirst, segLast);
     }
 
-    private static HexOfflineSettings.Snapshot withoutSignature(HexOfflineSettings.Snapshot cfg) {
-        if (cfg == null) return HexOfflineSettings.Snapshot.defaults();
-        if (cfg.signature.isEmpty()) return cfg;
-        return new HexOfflineSettings.Snapshot(cfg.style, cfg.language, cfg.recentLanguages, cfg.engine,
-                cfg.removeFillers, cfg.hedgeMode, cfg.smartLists, cfg.spokenNumbers, cfg.punctuationCommands,
-                cfg.voiceEditCommands, cfg.sentenceEnds, cfg.letterCase, cfg.frenchSpacing, "",
-                cfg.vadStreaming, cfg.vadPauseMs, cfg.silenceAutoStopMs, cfg.voiceOnlyBar, cfg.soundsEnabled, cfg.learnFromFixes);
+    static String joinBufferedSegments(List<String> segments) {
+        if (segments == null || segments.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String seg : segments) {
+            if (seg == null) continue;
+            String t = seg.trim();
+            if (t.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(t);
+        }
+        return sb.toString();
     }
 
     private static void enqueueRollingSegment(ActiveSession s, OfflineSpeechBackend backend, short[] segmentAudio, int firstSpeech, int lastSpeech) {
@@ -488,7 +507,6 @@ public final class RamblerOfflineVoiceController {
         s.enqueuedAnySegment = true;
         final short[] trimmed = SpeechEdgesTracker.trimSilenceWithPadding(segmentAudio, firstSpeech, lastSpeech, SAMPLE_RATE_HZ, SPEECH_TRIM_PADDING_MS);
         if (trimmed.length == 0) return;
-        final long segCapMs = Math.max(1L, SystemClock.uptimeMillis() - s.startUptimeMs);
         SEGMENT_WORKER.execute(() -> {
             if (s.cancelled.get()) return;
             long asrStart = SystemClock.uptimeMillis(); String raw;
@@ -502,12 +520,8 @@ public final class RamblerOfflineVoiceController {
                 return;
             }
             if (s.cancelled.get() || raw == null || raw.trim().isEmpty()) return;
-            long asrMs = Math.max(1L, SystemClock.uptimeMillis() - asrStart), postNs = System.nanoTime();
-            FormattedOfflineResult res = formatOfflineTranscript(s.appCtx, s.startInfo, withoutSignature(s.hexCfg), s.effectiveLanguage, raw);
-            long postMs = Math.max(0L, (System.nanoTime() - postNs) / 1_000_000L);
-            double rtf = (asrMs / 1000.0) / Math.max(0.1, trimmed.length / (double) SAMPLE_RATE_HZ);
-            HexOfflineSettings.recordLastSessionMetrics(s.appCtx, segCapMs, asrMs, postMs, rtf, HexOfflineSettings.displayEngineName(s.effectiveEngine), res.formattedText);
-            MAIN.post(() -> commitSegmentOnMain(s, raw, res));
+            long asrMs = Math.max(1L, SystemClock.uptimeMillis() - asrStart);
+            s.appendBufferedSegment(raw.trim(), asrMs, trimmed.length);
         });
     }
 
@@ -518,30 +532,30 @@ public final class RamblerOfflineVoiceController {
                 : new short[0];
         Future<?> fut = SEGMENT_WORKER.submit(() -> {
             if (s.cancelled.get()) return;
+            Throwable tailErr = null;
             if (hasTailSpeech && finalAudio.length > 0) {
-                long asrStart = SystemClock.uptimeMillis(); String raw;
-                try { raw = backend.transcribeFinal(s.appCtx, finalAudio, finalAudio.length, s.effectiveEngine, s.effectiveLanguage); }
-                catch (Throwable err) {
+                long asrStart = SystemClock.uptimeMillis();
+                try {
+                    String raw = backend.transcribeFinal(s.appCtx, finalAudio, finalAudio.length, s.effectiveEngine, s.effectiveLanguage);
+                    long tailAsrMs = Math.max(1L, SystemClock.uptimeMillis() - asrStart);
+                    if (s.cancelled.get()) return;
+                    if (raw != null && !raw.trim().isEmpty()) {
+                        s.appendBufferedSegment(raw.trim(), tailAsrMs, finalAudio.length);
+                    }
+                } catch (Throwable err) {
                     Log.w(TAG, "Offline final tail transcription failed: " + err.getMessage(), err);
-                    MAIN.post(() -> {
-                        if (s.cancelled.get()) return;
-                        if (s.committedAnySegment) finishAlreadyCommittedOnMain(s);
-                        else handleAsrFailure(s, err);
-                    });
-                    return;
-                }
-                long asrMs = Math.max(1L, SystemClock.uptimeMillis() - asrStart);
-                if (s.cancelled.get()) return;
-                if (raw != null && !raw.trim().isEmpty()) {
-                    formatAndCommitOnMain(s, raw, capMs, asrMs, finalAudio.length);
-                    return;
+                    tailErr = err;
                 }
             }
-            MAIN.post(() -> {
-                if (s.cancelled.get()) return;
-                if (s.committedAnySegment) finishAlreadyCommittedOnMain(s);
-                else finishCleanNoText(s);
-            });
+            if (s.cancelled.get()) return;
+            String combinedRaw = joinBufferedSegments(s.snapshotBufferedSegments());
+            if (!combinedRaw.isEmpty()) {
+                formatAndCommitOnMain(s, combinedRaw, capMs, Math.max(1L, s.totalBufferedAsrMs()), Math.max(1, s.totalBufferedAudioSamples()));
+            } else if (tailErr != null) {
+                handleAsrFailure(s, tailErr);
+            } else {
+                finishCleanNoText(s);
+            }
         });
         try { fut.get(); }
         catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
@@ -632,17 +646,13 @@ public final class RamblerOfflineVoiceController {
     }
 
     private static void commitFinalOnMain(ActiveSession s, String raw, String postBn, String committed, boolean clearedAll, int delWords, int imeAct) {
-        commitTextInternal(s, raw, postBn, committed, clearedAll, delWords, imeAct, true);
+        commitTextInternal(s, raw, postBn, committed, clearedAll, delWords, imeAct);
     }
 
-    private static void commitSegmentOnMain(ActiveSession s, String raw, FormattedOfflineResult res) {
-        commitTextInternal(s, raw, res.postBnText, res.formattedText, res.clearedAll, res.deletePrecedingWords, res.imeAction, false);
-    }
-
-    private static void commitTextInternal(ActiveSession s, String raw, String postBn, String committed, boolean clearedAll, int delWords, int imeAct, boolean isFinal) {
+    private static void commitTextInternal(ActiveSession s, String raw, String postBn, String committed, boolean clearedAll, int delWords, int imeAct) {
         boolean committedNonEmpty = false, handledCmd = false;
         try {
-            if (s.cancelled.get() || (!isFinal && currentSession != s)) return;
+            if (s.cancelled.get()) return;
             EditorInfo live = s.service.getCurrentInputEditorInfo();
             if (RamblerByokCleanupEngine.isSameEditorField(s.startInfo, live) && !RamblerTextPipeline.isSensitiveOrIncognitoField(live)) {
                 InputConnection ic = s.service.getCurrentInputConnection();
@@ -652,7 +662,7 @@ public final class RamblerOfflineVoiceController {
                     RamblerVoiceCommandRuntime.CommandResult cmd = RamblerVoiceCommandRuntime.tryExecuteStandaloneCommand(s.appCtx, s.service, null, live, raw, postBn);
                     if (cmd != null && cmd.handled) {
                         handledCmd = true;
-                        if (isFinal && s.hexCfg.soundsEnabled) playOfflineCue(s.appCtx, RamblerDictationSounds.Cue.DONE);
+                        if (s.hexCfg.soundsEnabled) playOfflineCue(s.appCtx, RamblerDictationSounds.Cue.DONE);
                         return;
                     }
                 }
@@ -668,7 +678,7 @@ public final class RamblerOfflineVoiceController {
                     } finally { ic.endBatchEdit(); }
                     if (!clearedAll && toCommit != null && !committed.isEmpty()) {
                         committedNonEmpty = true;
-                        if (isFinal && s.hexCfg.soundsEnabled) playOfflineCue(s.appCtx, RamblerDictationSounds.Cue.DONE);
+                        if (s.hexCfg.soundsEnabled) playOfflineCue(s.appCtx, RamblerDictationSounds.Cue.DONE);
                         RamblerVoiceCommandRuntime.recordDictationCommit(live, toCommit);
                         if (RamblerEnhancementsSettings.readStatsEnabled(s.appCtx)) RamblerDictationStats.onDictationCommitted(s.appCtx, committed);
                         String trimmed = committed.trim();
@@ -676,49 +686,17 @@ public final class RamblerOfflineVoiceController {
                         if (imeAct != 0) MAIN.postDelayed(() -> { try { ic.performEditorAction(imeAct); } catch (Throwable ignored) {} }, 35L);
                         RamblerVoiceTranslateRuntime.PendingTranslationUndo undo = RamblerVoiceTranslateRuntime.peekPendingUndo();
                         if (undo != null) RamblerAtMentionStripRuntime.onTranslationCommitted(s.service, undo);
-                        if (isFinal && s.hexCfg.learnFromFixes) recordPendingCommitObservation(s, live, ic, raw, committed, toCommit);
+                        if (s.hexCfg.learnFromFixes) recordPendingCommitObservation(s, live, ic, raw, committed, toCommit);
                     }
                 }
             }
-        } finally {
-            if (!isFinal) {
-                if (committedNonEmpty || handledCmd) s.committedAnySegment = true;
-                s.lastPartialText = "";
-                if (!RamblerVoiceOrbRuntime.isFloatingModeActive()) HEADER_HOST.setPartialText("");
-            } else {
-                setKeepScreenOnMain(s.service, false); synchronized (SESSION_LOCK) { if (currentSession == s) currentSession = null; }
-                if (committedNonEmpty || handledCmd || s.committedAnySegment) {
-                    if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
-                        HEADER_HOST.detach(); if (committedNonEmpty || s.committedAnySegment) RamblerVoiceOrbRuntime.onDictationCommitted(); else RamblerVoiceOrbRuntime.onVoiceStop();
-                    } else HEADER_HOST.triggerCommitAndDetach();
-                } else { if (RamblerVoiceOrbRuntime.isFloatingModeActive()) RamblerVoiceOrbRuntime.onVoiceStop(); HEADER_HOST.detach(); }
-            }
-        }
-    }
-
-    private static void finishAlreadyCommittedOnMain(ActiveSession s) {
-        try {
-            if (s.cancelled.get()) return;
-            String sig = s.hexCfg.signature;
-            if (sig != null && !sig.isEmpty()) {
-                EditorInfo live = s.service.getCurrentInputEditorInfo();
-                if (RamblerByokCleanupEngine.isSameEditorField(s.startInfo, live) && !RamblerTextPipeline.isSensitiveOrIncognitoField(live)) {
-                    InputConnection ic = s.service.getCurrentInputConnection();
-                    if (ic != null) {
-                        ic.beginBatchEdit();
-                        try {
-                            clearPreviousPartialSafely(s, ic);
-                            ic.finishComposingText();
-                            ic.commitText(Character.isWhitespace(sig.charAt(sig.length() - 1)) ? sig : (sig + " "), 1);
-                        } finally { ic.endBatchEdit(); }
-                    }
-                }
-            }
-            if (s.hexCfg.soundsEnabled) playOfflineCue(s.appCtx, RamblerDictationSounds.Cue.DONE);
         } finally {
             setKeepScreenOnMain(s.service, false); synchronized (SESSION_LOCK) { if (currentSession == s) currentSession = null; }
-            if (RamblerVoiceOrbRuntime.isFloatingModeActive()) { HEADER_HOST.detach(); RamblerVoiceOrbRuntime.onDictationCommitted(); }
-            else HEADER_HOST.triggerCommitAndDetach();
+            if (committedNonEmpty || handledCmd) {
+                if (RamblerVoiceOrbRuntime.isFloatingModeActive()) {
+                    HEADER_HOST.detach(); if (committedNonEmpty) RamblerVoiceOrbRuntime.onDictationCommitted(); else RamblerVoiceOrbRuntime.onVoiceStop();
+                } else HEADER_HOST.triggerCommitAndDetach();
+            } else { if (RamblerVoiceOrbRuntime.isFloatingModeActive()) RamblerVoiceOrbRuntime.onVoiceStop(); HEADER_HOST.detach(); }
         }
     }
 

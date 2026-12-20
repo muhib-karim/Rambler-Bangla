@@ -252,7 +252,7 @@ public final class RamblerOfflineHeaderBarHost {
         for (int i = 0; i < g.getChildCount(); i++) { View c = g.getChildAt(i); if (c != null && ((l != 0 && c.getId() == l) || (r != 0 && c.getId() == r))) return true; }
         return false;
     }
-    private static boolean isEdgeSlotView(View c, int l, int r) { return (l != 0 && (c.getId() == l || c.findViewById(l) != null)) || (r != 0 && (c.getId() == r || c.findViewById(r) != null)); }
+    static boolean isEdgeSlotView(View c, int l, int r) { return (l != 0 && (c.getId() == l || c.findViewById(l) != null)) || (r != 0 && (c.getId() == r || c.findViewById(r) != null)); }
 
     private void buildOverlayViews(Context ctx) {
         overlayRow = new LinearLayout(ctx); overlayRow.setTag(OVERLAY_TAG); overlayRow.setOrientation(LinearLayout.HORIZONTAL);
