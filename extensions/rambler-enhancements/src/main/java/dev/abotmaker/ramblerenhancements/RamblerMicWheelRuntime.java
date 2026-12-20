@@ -53,7 +53,10 @@ public final class RamblerMicWheelRuntime {
     private static final int[] TMP_OFFSET = new int[2], TMP_WIN_LOC = new int[2], TMP_DECOR_LOC = new int[2];
 
     private static final Runnable HOLD_RUNNABLE = RamblerMicWheelRuntime::openWheelOnHold;
-    private static final Runnable SYNC_TINT_RUNNABLE = () -> syncMicTranslateTint(resolveService());
+    private static final Runnable SYNC_TINT_RUNNABLE = () -> {
+        RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon();
+        syncMicTranslateTint(resolveService());
+    };
 
     private RamblerMicWheelRuntime() {}
 
@@ -347,6 +350,9 @@ public final class RamblerMicWheelRuntime {
         if (!RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(mode)
                 && RamblerOfflineVoiceController.isSessionActive()) {
             RamblerOfflineVoiceController.cancelActive();
+        }
+        if (!RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(mode)) {
+            RamblerStandardWaveformHost.onStandardVoiceStop();
         }
         RamblerEnhancementsSettings.writeVoiceTypingMode(ctx, mode);
         RamblerVoiceTranslateRuntime.notifySettingsChanged();

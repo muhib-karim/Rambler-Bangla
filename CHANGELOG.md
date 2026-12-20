@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.0.1] - 2026-12-20
+
+### Fixed
+- **Rambler+ Mic Activation (`v44.0.0` emergency regression):** Restored Rambler+ tap-to-dictate after selecting `Rambler+` from the Mic long-press radial wheel by stamping the access-point source marker (`mua.a`) on `-10217` events inside `RamblerOfflineVoiceSelectorRuntime.maybeInterceptVoiceEvent` (via `RamblerVoiceToolbarRuntime.stampAccessPointSourceForMic`) while keeping `DOWN`/`UP` cleared for smooth 220 ms wheel long-presses. Also refreshes the mic icon & translate tint asynchronously after switching modes.
+- **Standard Mode Waveform Animation:** Added `RamblerStandardWaveformHost` hooked dynamically onto Gboard's `UniversalDictationUiManager` (`showDictationUi`, live speech level, stop, destroy) so all 56 Rambler waveform styles and Floating Orb borders animate across **Rambler+**, **Standard**, and **Offline** voice modes with lossless header background restoration.
+
+### Testing
+- Added Robolectric tests for Rambler+ `-10217` source stamping and `RamblerStandardWaveformHost` header attachment/draw/restore/Floating Mode behavior.
+- Added Kotlin patch test verifying idempotent `installStandardVoiceWaveformHooks` injection (including high register counts).
+- Extended Android 15 KVM E2E (`scripts/offline_voice_ai_e2e.py`) to switch to `Rambler+` and `Standard` directly via the Mic long-press radial wheel and assert animated header pixel diffs in both modes.
+
 ## [44.0.0] - 2026-12-19
 
 ### Added
