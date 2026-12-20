@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Coordinates 100% offline voice typing across Keyboard Mic, Floating Orb/Toolbar, and Spacebar. */
 public final class RamblerOfflineVoiceController {
     private static final String TAG = "RamblerOfflineVoice";
-    private static final int SAMPLE_RATE_HZ = 16_000, READ_CHUNK_SAMPLES = 320,
+    private static final int SAMPLE_RATE_HZ = 16_000, READ_CHUNK_SAMPLES = 640,
             MIN_PARTIAL_SAMPLE_DELTA = 3_200, INITIAL_CALIBRATION_FRAMES = 5,
             MAX_RECORDER_REOPENS = 2;
     static final int PRE_SPEECH_KEEP_SAMPLES = SAMPLE_RATE_HZ * 2,

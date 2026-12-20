@@ -237,14 +237,11 @@ public final class RamblerBilingualFusionEngine {
         // Precompute how many Bangla words overlap each accepted span & which Bangla words get absorbed as adjacent echoes.
         int[] bnOwner = new int[nBn];
         Arrays.fill(bnOwner, -1);
-        int[] spanOvCount = new int[accepted.size()];
         for (int bi = 0; bi < nBn; bi++) {
-            float b0 = bnIv[bi][0], b1 = bnIv[bi][1];
             for (int si = 0; si < accepted.size(); si++) {
                 EnSpan sp = accepted.get(si);
-                if (b1 >= sp.startSec && b0 <= sp.endSec) {
+                if (bnMidInRange(bnIv, bi, sp.startSec, sp.endSec)) {
                     bnOwner[bi] = si;
-                    spanOvCount[si]++;
                     break;
                 }
             }
@@ -265,7 +262,6 @@ public final class RamblerBilingualFusionEngine {
                         && matchesEchoOrLoanword(cleanBn, sp.lastEnClean, safeLex);
                 if (beforeNear || afterNear) {
                     bnOwner[bi] = si;
-                    spanOvCount[si]++;
                     break;
                 }
             }
@@ -281,14 +277,9 @@ public final class RamblerBilingualFusionEngine {
                 if (!usedSpan[hit]) {
                     usedSpan[hit] = true;
                     EnSpan sp = accepted.get(hit);
-                    String emitted = sp.text;
-                    if (mixMode && sp.wordCount == 1 && spanOvCount[hit] == 1) {
-                        String[] stemSuf = stripBnEnclitic(cleanBnWord(bw.text));
-                        if (stemSuf != null && PRESERVED_CLITICS.contains(stemSuf[1])
-                                && matchesEchoOrLoanword(stemSuf[0], sp.firstEnClean, safeLex)) {
-                            emitted = sp.text + " " + stemSuf[1];
-                        }
-                    }
+                    String emitted = mixMode
+                            ? buildEmittedSpanText(sp, enWords, enClean, enIv, bnWords, bnIv, bnOwner, hit, safeLex)
+                            : sp.text;
                     out.add(emitted);
                 }
             } else {
@@ -472,6 +463,45 @@ public final class RamblerBilingualFusionEngine {
         }
     }
 
+    private static boolean bnMidInRange(float[][] bnIv, int bi, float s0, float s1) {
+        float mid = (bnIv[bi][0] + bnIv[bi][1]) * 0.5f;
+        return mid >= s0 && mid <= s1;
+    }
+
+    private static String buildEmittedSpanText(EnSpan sp, List<TimedWord> enWords, String[] enClean, float[][] enIv,
+            List<TimedWord> bnWords, float[][] bnIv, int[] bnOwner, int spanIdx, Lexicon lex) {
+        StringBuilder sb = new StringBuilder();
+        for (int k = sp.startIdx; k <= sp.endIdx; k++) {
+            String raw = enWords.get(k).text.trim();
+            if (raw.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(stripTrailingClausePunct(raw));
+            String enLo = enClean[k];
+            if (enLo.isEmpty()) continue;
+            float w0 = Math.max(0f, enIv[k][0] - SPAN_LEAD_PAD_SEC);
+            float w1 = enIv[k][1] + SPAN_TRAIL_PAD_SEC;
+            for (int bi = 0; bi < bnWords.size(); bi++) {
+                if (bnOwner[bi] != spanIdx || !bnMidInRange(bnIv, bi, w0, w1)) continue;
+                String[] stemSuf = stripBnEnclitic(cleanBnWord(bnWords.get(bi).text));
+                if (stemSuf != null && PRESERVED_CLITICS.contains(stemSuf[1])
+                        && matchesEchoOrLoanword(stemSuf[0], enLo, lex)
+                        && !nextUncoveredMatches(bnWords, bnOwner, bi, stemSuf[1])) {
+                    sb.append(' ').append(stemSuf[1]);
+                    break;
+                }
+            }
+        }
+        return sb.length() > 0 ? sb.toString() : sp.text;
+    }
+
+    private static boolean nextUncoveredMatches(List<TimedWord> bnWords, int[] bnOwner, int bi, String suf) {
+        for (int j = bi + 1; j < bnWords.size(); j++) {
+            if (bnOwner[j] >= 0) continue;
+            return suf.equals(cleanBnWord(bnWords.get(j).text));
+        }
+        return false;
+    }
+
     private static boolean hasOovGibberishRunOverBangla(List<TimedWord> enWords, float[][] enIv,
             boolean[] validEn, List<TimedWord> bnWords, float[][] bnIv, Lexicon lex) {
         int i = 0;
@@ -484,7 +514,7 @@ public final class RamblerBilingualFusionEngine {
                 float s1 = enIv[j - 1][1] + SPAN_TRAIL_PAD_SEC;
                 int bnValid = 0;
                 for (int bi = 0; bi < bnWords.size(); bi++) {
-                    if (bnIv[bi][1] >= s0 && bnIv[bi][0] <= s1 && isValidBanglaWord(bnWords.get(bi).text, lex)) bnValid++;
+                    if (bnMidInRange(bnIv, bi, s0, s1) && isValidBanglaWord(bnWords.get(bi).text, lex)) bnValid++;
                 }
                 if (bnValid >= 2) return true;
             }
@@ -546,7 +576,7 @@ public final class RamblerBilingualFusionEngine {
         float s0 = Math.max(0f, enIv[idx][0] - SPAN_LEAD_PAD_SEC);
         float s1 = enIv[idx][1] + SPAN_TRAIL_PAD_SEC;
         for (int bi = 0; bi < bnWords.size(); bi++) {
-            if (bnIv[bi][1] < s0 || bnIv[bi][0] > s1) continue;
+            if (!bnMidInRange(bnIv, bi, s0, s1)) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (!cleanBn.isEmpty() && !matchesEchoOrLoanword(cleanBn, lo, lex)
                     && (NATIVE_BN_PARTICLES.contains(cleanBn) || lex.isBanglaWord(cleanBn))) {
@@ -562,7 +592,7 @@ public final class RamblerBilingualFusionEngine {
         float s0 = Math.max(0f, enIv[idx][0] - SPAN_LEAD_PAD_SEC);
         float s1 = enIv[idx][1] + SPAN_TRAIL_PAD_SEC;
         for (int bi = 0; bi < bnWords.size(); bi++) {
-            if (bnIv[bi][1] < s0 || bnIv[bi][0] > s1) continue;
+            if (!bnMidInRange(bnIv, bi, s0, s1)) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (!cleanBn.isEmpty() && isProtectedAnchorViolation(cleanBn, lo)) return true;
         }
@@ -577,7 +607,7 @@ public final class RamblerBilingualFusionEngine {
         float s1 = enIv[idx][1] + SPAN_TRAIL_PAD_SEC;
         int ov = 0;
         for (int bi = 0; bi < bnWords.size(); bi++) {
-            if (bnIv[bi][1] < s0 || bnIv[bi][0] > s1) continue;
+            if (!bnMidInRange(bnIv, bi, s0, s1)) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (cleanBn.isEmpty()) continue;
             ov++;
@@ -591,7 +621,7 @@ public final class RamblerBilingualFusionEngine {
         ArrayList<String> ovBn = new ArrayList<>();
         int bnOov = 0, bnNativeValid = 0, loanMatches = 0;
         for (int bi = 0; bi < bnWords.size(); bi++) {
-            if (bnIv[bi][1] < sp.startSec || bnIv[bi][0] > sp.endSec) continue;
+            if (!bnMidInRange(bnIv, bi, sp.startSec, sp.endSec)) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
             if (cleanBn.isEmpty()) continue;
             ovBn.add(cleanBn);

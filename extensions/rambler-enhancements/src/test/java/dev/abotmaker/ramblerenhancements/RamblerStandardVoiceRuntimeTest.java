@@ -184,6 +184,7 @@ public final class RamblerStandardVoiceRuntimeTest {
     }
 
     @Test public void shouldIgnoreStopEventGuardsAbortComposingAndSelectionChangeWithin2s() {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(5_000L));
         long now = android.os.SystemClock.uptimeMillis();
         RamblerStandardVoiceRuntime.setSessionTimesForTesting(true, now, now, 0L);
         assertTrue(RamblerStandardVoiceRuntime.shouldIgnoreStopEvent(FakeStopReason.ABORT_COMPOSING));
@@ -216,7 +217,7 @@ public final class RamblerStandardVoiceRuntimeTest {
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceBufferedMode(app));
 
         String json = RamblerBackupManager.exportJson(app);
-        assertTrue(json.contains("\"standardVoiceDeliveryMode\":\"on_stop\""));
+        assertEquals("on_stop", new org.json.JSONObject(json).getJSONObject("behavior").getString("standardVoiceDeliveryMode"));
         assertTrue(RamblerEnhancementsSettings.writeStandardVoiceDeliveryMode(app, RamblerEnhancementsSettings.STANDARD_DELIVERY_LIVE));
         assertTrue(RamblerBackupManager.importJson(app, json).success);
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceBufferedMode(app));

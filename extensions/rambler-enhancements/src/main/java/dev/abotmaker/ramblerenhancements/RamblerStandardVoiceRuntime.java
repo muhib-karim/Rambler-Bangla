@@ -228,7 +228,11 @@ public final class RamblerStandardVoiceRuntime {
         String name = sgpReason instanceof Enum<?> e ? e.name() : String.valueOf(sgpReason);
         if ("ABORT_COMPOSING".equals(name)) return true;
         if ("SELECTION_CHANGE".equals(name)) {
-            long lastGuardMs = Math.max(sessionStartUptimeMs, Math.max(lastVoiceEventUptimeMs, lastCommitUptimeMs));
+            long lastGuardMs = 0L;
+            if (sessionStartUptimeMs > lastGuardMs) lastGuardMs = sessionStartUptimeMs;
+            if (lastVoiceEventUptimeMs > lastGuardMs) lastGuardMs = lastVoiceEventUptimeMs;
+            if (lastCommitUptimeMs > lastGuardMs) lastGuardMs = lastCommitUptimeMs;
+            if (lastGuardMs <= 0L) return false;
             long delta = SystemClock.uptimeMillis() - lastGuardMs;
             return delta >= 0L && delta < SELECTION_CHANGE_GRACE_MS;
         }
