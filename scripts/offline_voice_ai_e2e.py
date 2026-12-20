@@ -910,7 +910,8 @@ class OfflineVoiceAiDriver:
             self.tap_node(get_started, wait=1.2)
             rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-get-started")
             rp_retry_mic = common.find_node(rp_listen_nodes, r"key_pos_header_power_key", ("res",), self.pkg)
-            if rp_retry_mic and not common.find_node(rp_listen_nodes, r"Stop|Cancel|Exit|Listening", ("desc", "text"), self.pkg):
+            rp_already_listening = bool(common.find_node(rp_listen_nodes, r"Stop|Cancel|Exit|Listening|Dismiss|Done|Finish|Close|Tap", ("desc", "text"), self.pkg)) or compute_crop_diff(rp_idle_png, rp_listen_png, hdr_box)["changed_pixels"] > 0
+            if rp_retry_mic and not rp_already_listening:
                 rp_idle_png = rp_listen_png
                 self.tap_node(rp_retry_mic, wait=0.7)
                 rp_listen_png, rp_listen_nodes = self.snap("rambler-plus-after-wheel-listening")
@@ -921,15 +922,23 @@ class OfflineVoiceAiDriver:
         if not rp_wave_diff or rp_wave_diff["changed_pixels"] <= 0:
             self.fail(f"Rambler+ mic tap after radial wheel selection did not activate listening UI/waveform: {rp_wave_diff}")
         self.results["checks"]["mic_wheel_rambler_plus_dictation_verified"] = True
-        rp_stop = common.find_node(rp_listen_nodes, r"key_pos_header_power_key|Stop|Cancel|Exit", ("res", "desc", "text"), self.pkg)
+        rp_stop = common.find_node(rp_listen_nodes, r"Cancel|Dismiss|Close|Stop|Exit|Done|Finish|key_pos_header_power_key", ("desc", "text", "res"), self.pkg)
         if rp_stop:
             self.tap_node(rp_stop, wait=0.8)
         else:
             self.adb("shell input keyevent 4"); time.sleep(0.7)
+        _, after_rp_stop = self.snap("after-rambler-plus-stop")
+        if not common.find_node(after_rp_stop, r"open features menu", ("desc", "text"), self.pkg):
+            rp_stop2 = common.find_node(after_rp_stop, r"Cancel|Dismiss|Close|Stop|Exit|Done|Finish|key_pos_header_power_key", ("desc", "text", "res"), self.pkg)
+            if rp_stop2:
+                self.tap_node(rp_stop2, wait=0.8)
+            else:
+                self.adb("shell input keyevent 4"); time.sleep(0.8)
 
         # 2. Wheel -> Standard: tap mic and capture quickly inside the ~2.0s emulator SBG window.
         std_idle_png, std_idle_nodes = _wheel_select("standard", "wheel-pick-standard")
         std_mic = common.find_node(std_idle_nodes, r"key_pos_header_power_key", ("res",), self.pkg) or self.fail("Mic missing after wheel -> Standard")
+        before_std_ud = len(re.findall(r"ON_VOICE_START \[UD\]|VoiceInputManager\.startVoiceInput", self.adb("shell logcat -d")))
         self.tap_node(std_mic, wait=0.05)
         std_listen_png, std_listen_nodes = self.snap("standard-after-wheel-waveform")
         std_consent = common.find_node(std_listen_nodes, r"^(Got it|Continue|OK|Allow)$", ("text", "desc"))
@@ -960,6 +969,11 @@ class OfflineVoiceAiDriver:
         self.results["checks"]["standard_waveform_header_diff"] = std_wave_diff
         if not std_wave_diff or std_wave_diff["changed_pixels"] <= 0:
             self.fail(f"Standard voice mode after radial wheel selection did not display animated waveform: {std_wave_diff}")
+        after_std_ud = len(re.findall(r"ON_VOICE_START \[UD\]|VoiceInputManager\.startVoiceInput", self.adb("shell logcat -d")))
+        std_logcat_ok = after_std_ud > before_std_ud
+        self.results["checks"]["standard_mode_logcat_verified"] = std_logcat_ok
+        if not std_logcat_ok:
+            self.fail(f"Standard voice mode did not fire ON_VOICE_START [UD] / VoiceInputManager.startVoiceInput (before={before_std_ud}, after={after_std_ud})")
         std_header_text_hits = [
             (n.get("text") or n.get("desc") or "").strip()
             for n in std_listen_nodes
