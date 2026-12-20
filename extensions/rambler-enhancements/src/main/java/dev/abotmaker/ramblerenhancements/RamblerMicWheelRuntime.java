@@ -115,9 +115,16 @@ public final class RamblerMicWheelRuntime {
         serviceRef = new WeakReference<>(null);
     }
 
+    private static boolean isAnyVoiceSessionActive() {
+        return RamblerOfflineVoiceController.isSessionActive()
+                || RamblerStandardWaveformHost.isSessionActive()
+                || RamblerSpacebarTrigger.isActiveRamblerSessionFast();
+    }
+
     public static boolean onKeyboardTouchEvent(View keyboardView, MotionEvent event) {
         if (keyboardView == null || event == null || syntheticallyCancelling) return false;
         if (RamblerVoiceOrbRuntime.isFloatingModeActive() || RamblerOfflineVoiceController.isSessionActive()
+                || RamblerStandardWaveformHost.isSessionActive()
                 || HexInlineMenuView.isShowing() || RamblerVoiceTranslateSheet.isShowing()
                 || RamblerBanglaAiSheet.isShowing()) {
             if (tracking || wheelOpen) dismiss();
@@ -130,6 +137,7 @@ public final class RamblerMicWheelRuntime {
             if (event.getPointerCount() != 1 || keyboardView.getVisibility() != View.VISIBLE) return false;
             View micKey = findMicKey(keyboardView);
             if (micKey == null || !isPointInView(keyboardView, micKey, event.getX(), event.getY())) return false;
+            if (RamblerSpacebarTrigger.isActiveRamblerSessionFast()) return false;
             tracking = true;
             activePointerId = event.getPointerId(0);
             downX = lastEventX = event.getX();
@@ -192,7 +200,7 @@ public final class RamblerMicWheelRuntime {
         InputMethodService svc = resolveService();
         FrameLayout decor = HexInlineMenuView.resolveDecorFrame(svc);
         if (svc == null || decor == null) { cancelHoldTracking(); return; }
-        if (RamblerVoiceOrbRuntime.isFloatingModeActive() || RamblerOfflineVoiceController.isSessionActive()
+        if (RamblerVoiceOrbRuntime.isFloatingModeActive() || isAnyVoiceSessionActive()
                 || HexInlineMenuView.isShowing() || RamblerVoiceTranslateSheet.isShowing()
                 || RamblerBanglaAiSheet.isShowing()) {
             cancelHoldTracking(); return;

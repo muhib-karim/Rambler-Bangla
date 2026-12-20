@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.0.2] - 2026-12-20
+
+### Fixed
+- **Rambler+ Dictation Text Insertion (urgent `v44.0.1` hotfix):** Fixed a double-`fhv.C()` session abort when tapping the active Rambler+ checkmark (`✓`, `push_to_ramble`) that aborted the in-flight recognition session before it could commit text. `RamblerOfflineVoiceSelectorRuntime` now tags only the rewritten idle header Mic `PRESS (-10217)` action with `RAMBLER_MIC_PRESS_MARKER` (`"rambler_mic_press"`) and stamps `mua.a` only for that marker, leaving native `✓` (`push_to_ramble`) `PRESS (-10217)` untouched so only `UP (-10225)` stops recording cleanly and commits the transcript. Standard mode access points without `DOWN`/`UP` are returned completely untouched, and `REWRITTEN_VOICE_DEFS` uses distinct cache keys across Offline / Rambler+ / Standard.
+- **Mic Radial Wheel Active-Session Guard:** Added `RamblerStandardWaveformHost.isSessionActive()` and zero-load `RamblerSpacebarTrigger.isActiveRamblerSessionFast()` guards so `RamblerMicWheelRuntime` never intercepts or cancels taps/holds on `key_pos_header_power_key` (`✓` / active voice icon) while Rambler+ or Standard dictation is active or processing.
+
+### Testing
+- Expanded `RamblerVoiceTranslateAndOfflineSelectorTest` to verify marker-scoped idle Mic stamping, untouched `✓` (`push_to_ramble`) `PRESS`/`DOWN`/`UP` events, Standard pass-through, and cache invalidation across mode switches.
+- Added `micWheelDoesNotInterceptActiveRamblerPlusOrStandardVoiceSession` in `RamblerMicWheelRuntimeTest`.
+
 ## [44.0.1] - 2026-12-20
 
 ### Fixed
