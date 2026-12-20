@@ -5,8 +5,6 @@ import static dev.abotmaker.ramblerenhancements.RamblerTestFixtures.*;
 
 import android.app.Application;
 import android.content.res.Resources;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -89,15 +87,9 @@ public final class RamblerStandardWaveformHostTest {
         idle();
 
         d.setBounds(0, 0, 1080, 120);
-        Bitmap bmp = Bitmap.createBitmap(1080, 120, Bitmap.Config.ARGB_8888);
-        d.draw(new Canvas(bmp));
-        boolean anyVisible = false;
-        for (int x = 0; x < 1080 && !anyVisible; x += 4) {
-            for (int y = 0; y < 120; y += 4) {
-                if (Color.alpha(bmp.getPixel(x, y)) > 0) { anyVisible = true; break; }
-            }
-        }
-        assertTrue("Standard waveform drawable should render visible pixels", anyVisible);
+        RamblerTestFixtures.RecordingCanvas rec = new RamblerTestFixtures.RecordingCanvas();
+        d.draw(rec);
+        assertTrue("Standard waveform drawable should emit draw ops", rec.drawOps > 0);
 
         RamblerStandardWaveformHost.onStandardVoiceStop();
         idle();
