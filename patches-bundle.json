@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-20T14:10:54",
+  "created_at": "2026-12-20T15:11:26",
   "description": "Rambler Bangla v44.0.2 \u2014 Urgent hotfix fixing Rambler+ text insertion by preventing double-toggle session abort on checkmark stop (marker-scoped idle Mic source stamping) and guarding the Mic long-press radial wheel during active Rambler+ and Standard voice sessions.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.0.2/patches-44.0.2.mpp",
   "signature_download_url": "",
