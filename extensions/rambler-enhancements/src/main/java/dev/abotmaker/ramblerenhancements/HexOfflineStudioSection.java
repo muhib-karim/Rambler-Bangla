@@ -71,7 +71,7 @@ final class HexOfflineStudioSection {
 
         RamblerUiFactory.addSectionHeader(act, root, "Essentials", pal);
         String activeModelSum = HexOfflineSettings.ENGINE_AUTO.equals(hex.engine)
-                ? "Auto (Follows keyboard) \u00B7 English \u2192 Parakeet \u00B7 Bangla \u2192 Zipformer Bangla"
+                ? "Auto (Follows keyboard) \u00B7 English \u2192 Parakeet \u00B7 Bangla \u2192 Zipformer (install both for offline Mix BN+EN & phonetic English-in-Bangla)"
                 : (HexOfflineSettings.LANG_AUTO.equals(hex.language)
                         ? HexOfflineSettings.displayEngineName(hex.engine) + " (switches automatically when keyboard language changes)"
                         : HexOfflineSettings.displayEngineName(hex.engine));

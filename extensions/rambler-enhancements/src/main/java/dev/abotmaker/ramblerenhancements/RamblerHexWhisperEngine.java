@@ -87,8 +87,24 @@ public final class RamblerHexWhisperEngine implements Closeable {
         return mask != 0L ? Math.max(2, Math.min(4, Long.bitCount(mask))) : RamblerSherpaAsrEngine.resolvePerformanceThreads();
     }
 
-    /** Enforces the Whisper 99-language allowlist; unknown/invalid codes map safely to {@code "auto"}. */
+    /** Enforces the Whisper 99-language allowlist, preserving up to 3 comma-separated valid codes (e.g. {@code "bn,en"}). */
     public static String normalizeWhisperLanguage(String rawLang) {
+        if (rawLang == null) return "auto";
+        String trimmed = rawLang.trim();
+        if (trimmed.isEmpty()) return "auto";
+        if (trimmed.indexOf(',') < 0) return normalizeSingleWhisperLanguage(trimmed);
+        ArrayList<String> valid = new ArrayList<>(3);
+        for (String part : trimmed.split(",")) {
+            String single = normalizeSingleWhisperLanguage(part);
+            if (!"auto".equals(single) && !valid.contains(single)) {
+                valid.add(single);
+                if (valid.size() >= 3) break;
+            }
+        }
+        return valid.isEmpty() ? "auto" : String.join(",", valid);
+    }
+
+    private static String normalizeSingleWhisperLanguage(String rawLang) {
         if (rawLang == null) return "auto";
         String c = rawLang.trim().toLowerCase(Locale.US).replace('_', '-');
         if (c.isEmpty() || "auto".equals(c) || "detect".equals(c)) return "auto";

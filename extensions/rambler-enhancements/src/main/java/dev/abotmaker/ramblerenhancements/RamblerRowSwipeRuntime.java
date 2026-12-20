@@ -141,6 +141,7 @@ public final class RamblerRowSwipeRuntime {
                 || checkCachedClassName(DISALLOWED_SURFACE_CACHE, keyboardView, "WidgetSoftKeyboardView", "RamblerAlWidget")) {
             return false;
         }
+        if (RamblerMicWheelRuntime.onKeyboardTouchEvent(keyboardView, event)) return true;
         int topRowOutcome = invokeTopRowTouch(keyboardView, event);
         if (topRowOutcome == TOP_ROW_SWIPE_SWALLOW) return true;
         if (topRowOutcome == TOP_ROW_SWIPE_TRIGGER_FLIP) {

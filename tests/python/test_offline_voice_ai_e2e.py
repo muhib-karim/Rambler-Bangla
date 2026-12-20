@@ -78,6 +78,14 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
         self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
+        self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "formattedTranscript": "আজকে office এ meeting আছে"}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bad_bn_only", {**base, "formattedTranscript": "আজকে অফিসে মিটিং আছে"}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bad_en_only", {**base, "formattedTranscript": "today office meeting"}, "bn_mix")
+        self.e2e.validate_selftest_result("dual_en_on_bangla", {**base, "formattedTranscript": "হ্যালো দিস ইজ এ টেস্ট"}, "bn_phonetic")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_en_on_bangla_bad", {**base, "formattedTranscript": "Hello this is a test"}, "bn_phonetic")
         self.assertEqual(self.e2e.VISIBLE_ASR_PACKS, ("Zipformer Bangla", "Parakeet English", "Whisper Small (99 Languages)"))
         self.assertEqual(len(self.e2e.ENGINE_SPECS), 5)
         self.assertEqual(self.e2e.NMT_SECTION_TITLE, "On-Device NMT packs (optional)")
@@ -213,6 +221,56 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
 
         lc_llm = "12-19 05:46:00.000  3050  3178 W RamblerOfflineNative: java.lang.UnsatisfiedLinkError: dlopen failed: library \"libhexllm.so\" not found\n"
         self.assertEqual(len(self.e2e.scan_offline_logcat_errors(lc_llm, "com.aidev2024.ramblerbangla.dev")["art_errors"]), 1)
+
+    def test_await_waveform_header_diff_retries_past_swapbuffers_davey(self):
+        pkg = "com.aidev2024.ramblerbangla"
+        hdr = (119, 1517, 961, 1633)
+        zero = {"crop_bounds": list(hdr), "pixels": 100, "changed_pixels": 0, "changed_fraction": 0.0, "mean_abs_delta": 0.0}
+        live = {"crop_bounds": list(hdr), "pixels": 100, "changed_pixels": 4200, "changed_fraction": 0.42, "mean_abs_delta": 10.2}
+
+        # 1. Immediate changed_pixels > 0 returns without retrying.
+        calls, sleeps = [], []
+        png, nodes, muted, diff = self.e2e.await_waveform_header_diff(
+            "idle.png", "listen0.png", [], hdr, pkg,
+            lambda lbl: calls.append(lbl) or (f"{lbl}.png", []),
+            diff_fn=lambda _a, _b, _box: live, sleep_fn=sleeps.append,
+        )
+        self.assertEqual((png, nodes, muted, diff, calls, sleeps), ("listen0.png", [], None, live, [], []))
+
+        # 2. Initial 0-pixel frame retries until SwapBuffers finishes on attempt 2.
+        calls, sleeps = [], []
+        diffs = {"listen0.png": zero, "offline-normal-listening-retry-1.png": zero, "offline-normal-listening-retry-2.png": live}
+        png, nodes, muted, diff = self.e2e.await_waveform_header_diff(
+            "idle.png", "listen0.png", [], hdr, pkg,
+            lambda lbl: calls.append(lbl) or (f"{lbl}.png", []),
+            diff_fn=lambda _a, b, _box: diffs[b], sleep_fn=sleeps.append,
+        )
+        self.assertEqual(calls, ["offline-normal-listening-retry-1", "offline-normal-listening-retry-2"])
+        self.assertEqual(sleeps, [0.7, 0.7])
+        self.assertEqual((png, muted, diff), ("offline-normal-listening-retry-2.png", None, live))
+
+        # 3. Stops early and returns muted_banner when it appears on retry 1.
+        calls, sleeps = [], []
+        muted_node = {"pkg": pkg, "text": "Mic is muted or in use by another app", "desc": ""}
+        png, nodes, muted, diff = self.e2e.await_waveform_header_diff(
+            "idle.png", "listen0.png", [], hdr, pkg,
+            lambda lbl: calls.append(lbl) or (f"{lbl}.png", [muted_node]),
+            diff_fn=lambda _a, _b, _box: zero, sleep_fn=sleeps.append,
+        )
+        self.assertEqual(calls, ["offline-normal-listening-retry-1"])
+        self.assertEqual(sleeps, [0.7])
+        self.assertEqual((png, muted, diff), ("offline-normal-listening-retry-1.png", muted_node, zero))
+
+        # 4. Exhausts max_retries and returns 0-pixel diff when waveform never renders.
+        calls, sleeps = [], []
+        png, nodes, muted, diff = self.e2e.await_waveform_header_diff(
+            "idle.png", "listen0.png", [], hdr, pkg,
+            lambda lbl: calls.append(lbl) or (f"{lbl}.png", []),
+            diff_fn=lambda _a, _b, _box: zero, sleep_fn=sleeps.append, max_retries=3, retry_wait_s=0.5,
+        )
+        self.assertEqual(calls, [f"offline-normal-listening-retry-{i}" for i in (1, 2, 3)])
+        self.assertEqual(sleeps, [0.5, 0.5, 0.5])
+        self.assertEqual((png, muted, diff["changed_pixels"]), ("offline-normal-listening-retry-3.png", None, 0))
 
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")

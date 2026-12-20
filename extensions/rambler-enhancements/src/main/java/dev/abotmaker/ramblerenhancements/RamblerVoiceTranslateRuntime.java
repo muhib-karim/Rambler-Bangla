@@ -112,8 +112,9 @@ public final class RamblerVoiceTranslateRuntime {
         }
         String finalOut = res.translatedText;
         if (tCfg.applyStyleAfterTranslate && hexCfg != null) {
+            String effTarget = res.effectiveTargetLang.isEmpty() ? tCfg.targetLang : res.effectiveTargetLang;
             HexOfflineSettings.Snapshot targetHexCfg = new HexOfflineSettings.Snapshot(
-                    hexCfg.style, tCfg.targetLang, hexCfg.recentLanguages, hexCfg.engine, false, hexCfg.hedgeMode,
+                    hexCfg.style, effTarget, hexCfg.recentLanguages, hexCfg.engine, false, hexCfg.hedgeMode,
                     false, false, false, false, hexCfg.sentenceEnds, hexCfg.letterCase, hexCfg.frenchSpacing, hexCfg.signature,
                     hexCfg.vadStreaming, hexCfg.vadPauseMs, hexCfg.silenceAutoStopMs, hexCfg.voiceOnlyBar, hexCfg.soundsEnabled, hexCfg.learnFromFixes);
             finalOut = HexSpokenText.format(finalOut, targetHexCfg, null, null, false).text;

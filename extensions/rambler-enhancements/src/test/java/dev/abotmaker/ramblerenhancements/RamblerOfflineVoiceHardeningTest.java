@@ -192,7 +192,7 @@ public final class RamblerOfflineVoiceHardeningTest {
 
         act.openSectionForTesting(RamblerEnhancementsActivity.SECTION_VOICE_TRANSLATE); idle();
         View vtRoot = act.findViewById(android.R.id.content); String vtText = collectVisibleText(vtRoot);
-        for (String want : new String[]{"Auto Translation", "Auto-translate voice dictation", "Translation engine", "Show badge beside mic when ON", "On-Device NMT packs (optional)"}) assertTrue(want, vtText.contains(want));
+        for (String want : new String[]{"Auto Translation", "Auto-translate voice dictation", "Bidirectional (A \u21C4 B)", "Translation engine", "Show Translate shortcut in toolbar", "On-Device NMT packs (optional)"}) assertTrue(want, vtText.contains(want));
         vtRoot.findViewWithTag(RamblerVoiceTranslateSheet.TAG_NMT_TOGGLE_ROW).performClick(); idle(); assertTrue(HexOfflineStudioSection.isTranslatePacksExpanded(act));
         String exp = collectVisibleText(act.findViewById(android.R.id.content)); assertTrue(exp.contains("Offline NMT: Bangla -> English") && exp.contains("Offline NMT: English -> Bangla"));
         act.openSectionForTesting(RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE); idle();

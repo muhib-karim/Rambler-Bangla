@@ -70,7 +70,9 @@ public final class RamblerFloatingVoiceToolbarView extends View {
 
     private final Runnable reorderHoldRunnable = () -> { if (touchActive && !dragging && !wheelOpen && !shrunk && !reorderMode && isReorderHoldTriggerButton(pressedButton)) enterReorderModeInternal(pressedButton == BTN_DRAG_HANDLE ? BTN_NONE : pressedButton); };
     private final Runnable reorderIdleExitRunnable = () -> { if (reorderMode && reorderDraggedButton == BTN_NONE) exitReorderMode(); };
-    private final Runnable orbWheelRunnable = () -> openWheelOnHold(true), langWheelRunnable = () -> openWheelOnHold(false);
+    private final Runnable orbWheelRunnable = () -> openWheelFor(RamblerRadialWheelView.MODE_ORB_WHEEL),
+            langWheelRunnable = () -> openWheelFor(RamblerRadialWheelView.MODE_LANGUAGES_ONLY),
+            micWheelRunnable = () -> openWheelFor(RamblerRadialWheelView.MODE_MIC_VOICE_WHEEL);
     private final Runnable backspaceRepeatRunnable = new Runnable() { @Override public void run() { if (touchActive && !dragging && !wheelOpen && !shrunk && pressedButton == BTN_BACKSPACE) { backspaceRepeated = true; if (listener != null) listener.onBackspaceDeleteOne(); mainHandler.postDelayed(this, BACKSPACE_REPEAT_INTERVAL_MS); } } };
 
     public RamblerFloatingVoiceToolbarView(Context ctx) {
@@ -82,11 +84,13 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         setClickable(true); setFocusable(true); refreshTheme(); updateContentDescription();
     }
 
-    private void openWheelOnHold(boolean forOrb) {
-        if (!touchActive || dragging || wheelOpen || shrunk != forOrb || (!forOrb && pressedButton != BTN_LANGUAGE) || listener == null) return;
-        float ax = currentBaseCoord(true) + (forOrb ? currentEffectiveDim(true) * 0.5f : buttonRects[BTN_LANGUAGE].centerX());
-        float ay = currentBaseCoord(false) + (forOrb ? currentEffectiveDim(false) * 0.5f : buttonRects[BTN_LANGUAGE].centerY());
-        if (!listener.onOpenRadialWheel(forOrb ? RamblerRadialWheelView.MODE_ORB_WHEEL : RamblerRadialWheelView.MODE_LANGUAGES_ONLY, ax, ay, downOverlayX + (lastRawX - downRawX), downOverlayY + (lastRawY - downRawY))) return;
+    private void openWheelFor(int mode) {
+        boolean forOrb = mode == RamblerRadialWheelView.MODE_ORB_WHEEL, forLang = mode == RamblerRadialWheelView.MODE_LANGUAGES_ONLY, forMic = mode == RamblerRadialWheelView.MODE_MIC_VOICE_WHEEL;
+        if (!touchActive || dragging || wheelOpen || shrunk != forOrb || (forLang && pressedButton != BTN_LANGUAGE) || (forMic && pressedButton != BTN_MIC) || listener == null) return;
+        RectF btnRect = forLang ? buttonRects[BTN_LANGUAGE] : buttonRects[BTN_MIC];
+        float ax = currentBaseCoord(true) + (forOrb ? currentEffectiveDim(true) * 0.5f : btnRect.centerX());
+        float ay = currentBaseCoord(false) + (forOrb ? currentEffectiveDim(false) * 0.5f : btnRect.centerY());
+        if (!listener.onOpenRadialWheel(mode, ax, ay, downOverlayX + (lastRawX - downRawX), downOverlayY + (lastRawY - downRawY))) return;
         wheelOpen = true; if (forOrb) orbPressed = false; haptic(HapticFeedbackConstants.LONG_PRESS); invalidate();
     }
 
@@ -120,7 +124,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     }
     private void scheduleReorderIdleExit() { mainHandler.removeCallbacks(reorderIdleExitRunnable); if (reorderMode) mainHandler.postDelayed(reorderIdleExitRunnable, REORDER_IDLE_TIMEOUT_MS); }
     private static boolean isReorderableButton(int id) { return id >= BTN_MIC && id <= BTN_SETTINGS; }
-    private static boolean isReorderHoldTriggerButton(int id) { return id == BTN_DRAG_HANDLE || (isReorderableButton(id) && id != BTN_BACKSPACE && id != BTN_LANGUAGE); }
+    private static boolean isReorderHoldTriggerButton(int id) { return id == BTN_DRAG_HANDLE || (isReorderableButton(id) && id != BTN_BACKSPACE && id != BTN_LANGUAGE && id != BTN_MIC); }
     private static int[] sanitizeButtonOrder(int[] raw) {
         int[] out = new int[DEFAULT_BUTTON_ORDER.length]; boolean[] used = new boolean[9]; int n = 0;
         if (raw != null) for (int id : raw) if (isReorderableButton(id) && !used[id] && n < out.length) { used[id] = true; out[n++] = id; }
@@ -214,6 +218,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
         }
         if (pressedButton == BTN_BACKSPACE) mainHandler.postDelayed(backspaceRepeatRunnable, BACKSPACE_INITIAL_DELAY_MS);
         else if (pressedButton == BTN_LANGUAGE) mainHandler.postDelayed(langWheelRunnable, LONG_PRESS_DELAY_MS);
+        else if (pressedButton == BTN_MIC) mainHandler.postDelayed(micWheelRunnable, LONG_PRESS_DELAY_MS);
         else if (isReorderHoldTriggerButton(pressedButton)) mainHandler.postDelayed(reorderHoldRunnable, REORDER_HOLD_DELAY_MS);
         invalidate(); return true;
     }
@@ -309,7 +314,7 @@ public final class RamblerFloatingVoiceToolbarView extends View {
     private int viewSize(boolean w) { int v = w ? getWidth() : getHeight(); return v > 0 ? v : (w ? getMeasuredWidth() : getMeasuredHeight()); }
     private int currentBaseCoord(boolean xAxis) { int fb = xAxis ? getLeft() : getTop(); if (getLayoutParams() instanceof ViewGroup.MarginLayoutParams m) { int v = xAxis ? m.leftMargin : m.topMargin; if (isLayoutRequested() || (fb == 0 && v != 0)) return v; } return fb; }
     private int currentEffectiveDim(boolean w) { int c = w ? getWidth() : getHeight(); if (!isLayoutRequested() && c > 0) return c; computePreferredSizePx(sizeScratch); return sizeScratch[w ? 0 : 1]; }
-    private void cancelPendingRunnables() { mainHandler.removeCallbacks(orbWheelRunnable); mainHandler.removeCallbacks(langWheelRunnable); mainHandler.removeCallbacks(backspaceRepeatRunnable); mainHandler.removeCallbacks(reorderHoldRunnable); }
+    private void cancelPendingRunnables() { mainHandler.removeCallbacks(orbWheelRunnable); mainHandler.removeCallbacks(langWheelRunnable); mainHandler.removeCallbacks(micWheelRunnable); mainHandler.removeCallbacks(backspaceRepeatRunnable); mainHandler.removeCallbacks(reorderHoldRunnable); }
     private void haptic(int c) { try { performHapticFeedback(c); } catch (Throwable ignored) {} }
 
     @Override protected void onDraw(Canvas c) {

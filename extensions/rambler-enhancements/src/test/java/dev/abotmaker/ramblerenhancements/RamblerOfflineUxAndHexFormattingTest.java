@@ -544,13 +544,8 @@ public final class RamblerOfflineUxAndHexFormattingTest {
 
         RamblerVoiceTranslateSettings.writeEnabled(app, true);
         RamblerVoiceTranslateStripOverlay.sync(svc);
-        View stripBefore = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripBefore); assertSame(decor, stripBefore.getParent());
-        assertEquals(2, col.getChildCount());
-        FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) stripBefore.getLayoutParams();
-        assertTrue("Expected pill inside headerHolder Y bounds, got " + slp.topMargin, slp.topMargin >= 120 && slp.topMargin < 240);
-        assertTrue("Expected pill left of rightSlot, got rightMargin=" + slp.rightMargin, slp.rightMargin >= 120);
-        assertTrue(((TextView) stripBefore).getText().toString().startsWith("\u21C4 "));
+        assertFalse(RamblerVoiceTranslateStripOverlay.shouldShowOverlayPill(app));
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
         assertNull(headerHolder.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         AtomicInteger menuClicks = new AtomicInteger(), cancelClicks = new AtomicInteger(), stopClicks = new AtomicInteger();
@@ -578,12 +573,11 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         assertEquals(1, menuClicks.get()); assertEquals(1, cancelClicks.get()); assertEquals(1, stopClicks.get());
 
         host.detach();
-        View stripAfter = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripAfter); assertSame(decor, stripAfter.getParent());
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
         RamblerVoiceOrbRuntime.enterFloatingMode(app); idle();
         assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
         RamblerVoiceOrbRuntime.exitFloatingMode(); idle();
-        assertNotNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         assertTrue(RamblerVoiceTranslateSheet.show(svc));
         RamblerVoiceTranslateSettings.writeEnabled(app, false);
@@ -591,12 +585,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
         RamblerVoiceTranslateRuntime.notifySettingsChanged(); idle();
         assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
         RamblerVoiceTranslateSheet.dismiss(); idle(200L);
-        View stripAfterSheet = decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG);
-        assertNotNull(stripAfterSheet); assertEquals(View.VISIBLE, stripAfterSheet.getVisibility());
-        FrameLayout.LayoutParams sheetLp = (FrameLayout.LayoutParams) stripAfterSheet.getLayoutParams();
-        assertTrue("Expected pill inside headerHolder Y bounds, got " + sheetLp.topMargin, sheetLp.topMargin >= 120 && sheetLp.topMargin < 240);
-        assertTrue("Expected pill left of rightSlot, got rightMargin=" + sheetLp.rightMargin, sheetLp.rightMargin >= 120);
-        assertTrue(((TextView) stripAfterSheet).getText().toString().startsWith("\u21C4 "));
+        assertNull(decor.findViewWithTag(RamblerVoiceTranslateStripOverlay.PILL_TAG));
 
         assertTrue(HexInlineMenuView.show(svc, null));
         InputMethodService.Insets shownInsets = new InputMethodService.Insets();

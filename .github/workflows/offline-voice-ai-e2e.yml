@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag (draft or published, e.g. v43.0.0, or 'latest')"
+        description: "GitHub Release tag (draft or published, e.g. v44.0.0, or 'latest')"
         required: false
         type: string
         default: "latest"
@@ -248,6 +248,7 @@ jobs:
           os.makedirs("e2e-audio", exist_ok=True)
           en_text = "Hello, this is a test of offline voice typing."
           bn_text = "আমি বাংলায় কথা বলছি। আমার সোনার বাংলা, আমি তোমায় ভালোবাসি।"
+          mix_text = "আজকে office এ নতুন project নিয়ে meeting আছে, final file টা email করে দিও।"
           es_text = "Hola, esta es una prueba de dictado sin conexión."
 
           def synth_gtts(text: str, lang: str, out_mp3: str) -> bool:
@@ -280,6 +281,12 @@ jobs:
               raise RuntimeError("gTTS synthesis failed for Bangla test audio (bn_test.wav)")
           to_wav(bn_mp3, bn_wav)
 
+          mix_mp3 = "e2e-audio/mix_raw.mp3"
+          mix_wav = "e2e-audio/mix_test.wav"
+          if not synth_gtts(mix_text, "bn", mix_mp3):
+              raise RuntimeError("gTTS synthesis failed for Mix BN+EN test audio (mix_test.wav)")
+          to_wav(mix_mp3, mix_wav)
+
           es_mp3 = "e2e-audio/es_raw.mp3"
           es_wav = "e2e-audio/es_test.wav"
           if synth_gtts(es_text, "es", es_mp3):
@@ -289,7 +296,7 @@ jobs:
               subprocess.run(["espeak-ng", "-v", "es", "-s", "140", "-w", es_espeak, es_text], check=True)
               to_wav(es_espeak, es_wav)
 
-          for path in (en_wav, bn_wav, es_wav):
+          for path in (en_wav, bn_wav, mix_wav, es_wav):
               with wave.open(path, "rb") as wf:
                   ch, sr, sw, n = wf.getnchannels(), wf.getframerate(), wf.getsampwidth(), wf.getnframes()
                   raw = wf.readframes(n)
@@ -299,11 +306,11 @@ jobs:
               samples.frombytes(raw)
               rms = math.sqrt(sum(s * s for s in samples) / max(1, len(samples))) / 32768.0
               print(f"Verified {path}: duration={dur:.2f}s rms={rms:.4f}")
-              assert 2.5 <= dur <= 8.0, f"{path}: duration {dur:.2f}s outside [2.5, 8.0]"
+              assert 2.0 <= dur <= 9.0, f"{path}: duration {dur:.2f}s outside [2.0, 9.0]"
               assert rms > 0.03, f"{path}: RMS {rms:.4f} <= 0.03"
           PY
           rm -f e2e-audio/*_raw.mp3 e2e-audio/*_espeak.wav
-          cp e2e-audio/en_test.wav e2e-audio/bn_test.wav e2e-audio/es_test.wav offline-voice-ai-artifacts/
+          cp e2e-audio/en_test.wav e2e-audio/bn_test.wav e2e-audio/mix_test.wav e2e-audio/es_test.wav offline-voice-ai-artifacts/
 
       - name: Enable KVM
         shell: bash

@@ -204,6 +204,7 @@ public final class RamblerVoiceOrbRuntime {
 
     private static void teardownInputSession(final boolean hidden) {
         try {
+            RamblerMicWheelRuntime.dismiss();
             RamblerBluetoothAudioRuntime.onInputViewClosed(); notifyVoiceCommandEditorChangedSafely(null); cancelAllPendingRunnables();
             if (hidden) { detachInputViewGuard(); backspaceChipAutoActive = false; clearEditorTracking(); lastEditorTapWakeUptimeMs = Long.MIN_VALUE; }
             activeVoiceStage = RamblerBorderWaveformRenderer.STAGE_IDLE; latestSpeechLevel = 0; radialWheelOpen = orbDragging = false;
@@ -234,7 +235,8 @@ public final class RamblerVoiceOrbRuntime {
     }
 
     private static boolean isAnyModalSheetShowing() {
-        return HexInlineMenuView.isShowing() || RamblerVoiceTranslateSheet.isShowing() || RamblerBanglaAiSheet.isShowing();
+        return HexInlineMenuView.isShowing() || RamblerVoiceTranslateSheet.isShowing()
+                || RamblerBanglaAiSheet.isShowing() || RamblerMicWheelRuntime.isShowing();
     }
 
     /** Bytecode hook invoked before every {@code return-void} of {@code InputMethodService.onComputeInsets(Insets)}. Zero-allocation hot path. */
@@ -446,8 +448,21 @@ public final class RamblerVoiceOrbRuntime {
             @Override public void onReorderModeChanged(boolean act) { if (act) showCommandFeedbackPillOnMain("Drag buttons \u00b7 tap \u2713 when done", null, null, 2400L); else { dismissPillOnMain(SLOT_FEEDBACK_DISMISS, true); relayoutOverlay(); } }
             @Override public boolean onOpenRadialWheel(int mode, float ax, float ay, float px, float py) {
                 dismissWheelAndPills(true); Context c = tb.getContext(); RectF safe = computeSafeBounds(c, resolveOverlayDecor());
-                if (!wheel.open(mode, RamblerVoiceOrbLanguageBridge.getEnabledLanguages(c), ax, ay, px, py, safe,
-                        mode == RamblerRadialWheelView.MODE_ORB_WHEEL && RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(c))) { syncBackspaceChipOnMain(c, false); return false; }
+                boolean opened;
+                if (mode == RamblerRadialWheelView.MODE_MIC_VOICE_WHEEL) {
+                    RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(c);
+                    opened = wheel.openMicVoiceWheel(RamblerEnhancementsSettings.readVoiceTypingMode(c), tCfg.enabled,
+                            RamblerMicWheelRuntime.formatWheelTranslateBadge(tCfg), ax, ay, px, py, safe);
+                } else if (mode == RamblerRadialWheelView.MODE_ORB_WHEEL) {
+                    RamblerVoiceTranslateSettings.Snapshot tCfg = RamblerVoiceTranslateSettings.snapshot(c);
+                    opened = wheel.openOrbWithVoiceControls(RamblerVoiceOrbLanguageBridge.getEnabledLanguages(c),
+                            RamblerEnhancementsSettings.readRadialWheelQuickActionsEnabled(c),
+                            RamblerEnhancementsSettings.readVoiceTypingMode(c), tCfg.enabled,
+                            RamblerMicWheelRuntime.formatWheelTranslateBadge(tCfg), ax, ay, px, py, safe);
+                } else {
+                    opened = wheel.open(mode, RamblerVoiceOrbLanguageBridge.getEnabledLanguages(c), ax, ay, px, py, safe, false);
+                }
+                if (!opened) { syncBackspaceChipOnMain(c, false); return false; }
                 radialWheelOpen = true; wakeOrbFromIdleDimOnMain(c); relayoutOverlay(); return true;
             }
             @Override public void onUpdateRadialWheelPointer(float ox, float oy) { wheel.updatePointer(ox, oy); }
@@ -485,6 +500,15 @@ public final class RamblerVoiceOrbRuntime {
                 performEnterOrEditorAction(svc); showCommandFeedbackPill(act == EditorInfo.IME_ACTION_SEARCH ? "\ud83d\udd0d Search" : "\u21b5 Enter", null); schedulePostEditorActionSync(uiCtx);
             }
             case RamblerRadialWheelView.TYPE_LANGUAGE -> { if (s.languageOption != null) { wakeOrbFromIdleDimOnMain(uiCtx); boolean ok = RamblerVoiceOrbLanguageBridge.switchTo(uiCtx, s.languageOption); applySwitchedLanguageOnMain(uiCtx, tb, ok ? s.languageOption : null, ok); } }
+            case RamblerRadialWheelView.TYPE_VOICE_MODE_RAMBLER_PLUS -> RamblerMicWheelRuntime.switchVoiceMode(uiCtx, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS, "Rambler+");
+            case RamblerRadialWheelView.TYPE_VOICE_MODE_STANDARD -> RamblerMicWheelRuntime.switchVoiceMode(uiCtx, RamblerEnhancementsSettings.VOICE_MODE_STANDARD, "Standard");
+            case RamblerRadialWheelView.TYPE_VOICE_MODE_OFFLINE -> RamblerMicWheelRuntime.switchVoiceMode(uiCtx, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE, "Offline (Beta)");
+            case RamblerRadialWheelView.TYPE_CYCLE_VOICE_MODE -> RamblerMicWheelRuntime.cycleVoiceMode(uiCtx);
+            case RamblerRadialWheelView.TYPE_TOGGLE_TRANSLATE -> showCommandFeedbackPill(RamblerMicWheelRuntime.toggleTranslateDirect(uiCtx, activeService.get()), null);
+            case RamblerRadialWheelView.TYPE_VOICE_SETTINGS -> {
+                if (RamblerEnhancementsSettings.isOfflineVoiceMode(uiCtx)) HexInlineMenuView.openOfflineStudio(uiCtx);
+                else HexInlineMenuView.openVoiceTranslateSettings(uiCtx);
+            }
             default -> {}
         }
     }

@@ -16,10 +16,12 @@ import java.util.List;
 
 /** GTA 5-style circular radial selection wheel hosted inside the floating voice overlay. */
 public final class RamblerRadialWheelView extends View {
-    public static final int MODE_ORB_WHEEL = 0, MODE_LANGUAGES_ONLY = 1;
+    public static final int MODE_ORB_WHEEL = 0, MODE_LANGUAGES_ONLY = 1, MODE_MIC_VOICE_WHEEL = 2;
     public static final int TYPE_LANGUAGE = 0, TYPE_EXPAND_TOOLBAR = 1, ACTION_EXPAND_TOOLBAR = 1,
             TYPE_FULL_KEYBOARD = 2, ACTION_FULL_KEYBOARD = 2, ACTION_UNDO_LAST = 3, ACTION_SEND_ENTER = 4,
-            TYPE_OPEN_SETTINGS = 5, ACTION_OPEN_SETTINGS = 5, TYPE_ADD_LANGUAGES = 6, ACTION_ADD_LANGUAGES = 6;
+            TYPE_OPEN_SETTINGS = 5, ACTION_OPEN_SETTINGS = 5, TYPE_ADD_LANGUAGES = 6, ACTION_ADD_LANGUAGES = 6,
+            TYPE_VOICE_MODE_RAMBLER_PLUS = 7, TYPE_VOICE_MODE_STANDARD = 8, TYPE_VOICE_MODE_OFFLINE = 9,
+            TYPE_TOGGLE_TRANSLATE = 10, TYPE_VOICE_SETTINGS = 11, TYPE_CYCLE_VOICE_MODE = 12;
     public static final float OUTER_RADIUS_DP = 112f, INNER_HUB_RADIUS_DP = 34f, HOVER_POP_DP = 6f,
             EDGE_MARGIN_DP = 8f, NORMAL_ARM_DRAG_DP = 10f, EDGE_ARM_DRAG_DP = 15f;
     public static final long BLOOM_DURATION_MS = 160L;
@@ -95,8 +97,23 @@ public final class RamblerRadialWheelView extends View {
     public boolean open(int m, List<RamblerVoiceOrbLanguageBridge.LanguageOption> l, float ax, float ay, float px, float py, RectF b) { return open(m, l, ax, ay, px, py, b, false); }
     public boolean open(int m, float ax, float ay, float px, float py, List<RamblerVoiceOrbLanguageBridge.LanguageOption> l, String activeId, boolean qa) { return open(m, applyActiveLanguageId(l, activeId), ax, ay, px, py, null, qa); }
     public boolean open(int mode, List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs, float ax, float ay, float px, float py, RectF bounds, boolean qa) {
+        return openWithSectors(buildSectors(mode, langs, qa), ax, ay, px, py, bounds);
+    }
+
+    public boolean openMicVoiceWheel(String activeVoiceMode, boolean translateOn, String translateTargetBadge,
+            float ax, float ay, float px, float py, RectF bounds) {
+        return openWithSectors(buildMicVoiceSectors(activeVoiceMode, translateOn, translateTargetBadge), ax, ay, px, py, bounds);
+    }
+
+    public boolean openOrbWithVoiceControls(List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs, boolean qa,
+            String activeVoiceMode, boolean translateOn, String translateTargetBadge,
+            float ax, float ay, float px, float py, RectF bounds) {
+        return openWithSectors(buildOrbSectorsWithVoiceControls(langs, qa, activeVoiceMode, translateOn, translateTargetBadge), ax, ay, px, py, bounds);
+    }
+
+    private boolean openWithSectors(List<Sector> built, float ax, float ay, float px, float py, RectF bounds) {
         if (keyboardPalette == null) refreshTheme(); else reduceMotion = RamblerWaveformPrimitives.isReduceMotion(getContext());
-        List<Sector> built = buildSectors(mode, langs, qa); if (built.isEmpty()) return false;
+        if (built == null || built.isEmpty()) return false;
         sectors = built; hoveredIndex = -1;
         if (bounds != null && bounds.width() > 0f && bounds.height() > 0f) safeBounds.set(bounds);
         else safeBounds.set(0f, 0f, getWidth() > 0 ? getWidth() : dp(360f), getHeight() > 0 ? getHeight() : dp(640f));
@@ -180,6 +197,91 @@ public final class RamblerRadialWheelView extends View {
         return Collections.unmodifiableList(res);
     }
 
+    public static List<Sector> buildMicVoiceSectors(String activeVoiceMode, boolean translateOn, String translateTargetBadge) {
+        String norm = normalizeVoiceModeKey(activeVoiceMode);
+        boolean isOff = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(norm),
+                isStd = RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(norm),
+                isRp = !isOff && !isStd;
+        String safeBadge = (translateTargetBadge == null || translateTargetBadge.trim().isEmpty()) ? "EN" : translateTargetBadge.trim();
+        List<Sector> res = new ArrayList<>(5);
+        res.add(new Sector(TYPE_VOICE_MODE_RAMBLER_PLUS, "Rambler+", "Rambler+ Voice", null, isRp, 180f, 60f));
+        res.add(new Sector(TYPE_VOICE_MODE_STANDARD, "Standard", "Standard Voice", null, isStd, 240f, 60f));
+        res.add(new Sector(TYPE_VOICE_MODE_OFFLINE, "Offline", "Offline (Beta)", null, isOff, 300f, 60f));
+        res.add(new Sector(TYPE_TOGGLE_TRANSLATE, translateOn ? (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) : "Translate",
+                translateOn ? ("Translate ON (" + (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) + ")") : "Translate OFF", null, translateOn, 0f, 90f));
+        res.add(new Sector(TYPE_VOICE_SETTINGS, "Settings", "Voice Settings", null, false, 90f, 90f));
+        return Collections.unmodifiableList(res);
+    }
+
+    public static List<Sector> buildOrbSectorsWithVoiceControls(List<RamblerVoiceOrbLanguageBridge.LanguageOption> raw,
+            boolean qa, String activeVoiceMode, boolean translateOn, String translateTargetBadge) {
+        List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs = new ArrayList<>();
+        if (raw != null) for (RamblerVoiceOrbLanguageBridge.LanguageOption o : raw) if (o != null && langs.size() < MAX_WHEEL_LANGUAGES) langs.add(o);
+        int n = langs.size(), ti = Math.min(n, QA_TOP_SWEEP.length - 1), qai = qa ? 1 : 0, right = (n + 1) / 2, left = n - right;
+        float topSw = (qa ? QA_TOP_SWEEP : STD_TOP_SWEEP)[ti], botSw = (qa ? QA_BOT_SWEEP : STD_BOT_SWEEP)[ti], ht = topSw * 0.5f, hb = botSw * 0.5f, arc = 180f - ht - hb;
+        String norm = normalizeVoiceModeKey(activeVoiceMode);
+        String modeShort = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(norm) ? "Offline"
+                : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(norm) ? "Std" : "Rambler+");
+        String modeDetail = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(norm) ? "Mode: Offline"
+                : (RamblerEnhancementsSettings.VOICE_MODE_STANDARD.equals(norm) ? "Mode: Standard" : "Mode: Rambler+");
+        String safeBadge = (translateTargetBadge == null || translateTargetBadge.trim().isEmpty()) ? "EN" : translateTargetBadge.trim();
+        String trShort = translateOn ? (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) : "Translate";
+        String trDetail = translateOn ? ("Translate ON (" + (safeBadge.contains("\u21C4") ? safeBadge : ("\u21C4 " + safeBadge)) + ")") : "Translate OFF";
+        if (!qa && n <= 2) {
+            List<Sector> res = new ArrayList<>(n + 5);
+            res.add(new Sector(TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 218f, 52f));
+            res.add(new Sector(TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, 52f));
+            if (n == 0) {
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 322f, 70f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 32f, 116f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 148f, 70f));
+            } else if (n == 1) {
+                RamblerVoiceOrbLanguageBridge.LanguageOption o0 = langs.get(0);
+                res.add(new Sector(TYPE_LANGUAGE, o0.badge, o0.displayName, o0, o0.active, 322f, 42f));
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 4f, 28f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 32f, 116f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 148f, 70f));
+            } else {
+                RamblerVoiceOrbLanguageBridge.LanguageOption o0 = langs.get(0), o1 = langs.get(1);
+                res.add(new Sector(TYPE_LANGUAGE, o0.badge, o0.displayName, o0, o0.active, 322f, 42f));
+                res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, 4f, 30f));
+                res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 34f, 112f));
+                res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, 146f, 30f));
+                res.add(new Sector(TYPE_LANGUAGE, o1.badge, o1.displayName, o1, o1.active, 176f, 42f));
+            }
+            return Collections.unmodifiableList(res);
+        }
+        List<Sector> res = new ArrayList<>(n + (qa ? 7 : 5));
+        res.add(new Sector(TYPE_EXPAND_TOOLBAR, "Toolbar", "Expand Toolbar", null, false, 270f - ht, ht));
+        res.add(new Sector(TYPE_OPEN_SETTINGS, "Settings", "Orb Settings", null, false, 270f, ht));
+        float rStart = normalizeDegrees(270f + ht), rStep = arc / (right + 1 + qai);
+        for (int i = 0; i < right; i++) {
+            RamblerVoiceOrbLanguageBridge.LanguageOption o = langs.get(i);
+            res.add(new Sector(TYPE_LANGUAGE, o.badge, o.displayName, o, o.active, rStart + i * rStep, rStep));
+        }
+        res.add(new Sector(TYPE_TOGGLE_TRANSLATE, trShort, trDetail, null, translateOn, rStart + right * rStep, qa ? rStep : (arc - right * rStep)));
+        if (qa) res.add(new Sector(ACTION_SEND_ENTER, "Enter", "Enter / Submit", null, false, rStart + (right + 1) * rStep, arc - (right + 1) * rStep));
+        res.add(new Sector(TYPE_FULL_KEYBOARD, "Keyboard", "Full Keyboard", null, false, 90f - hb, botSw));
+        float lStart = normalizeDegrees(90f + hb), lStep = arc / (left + 1 + qai);
+        int lOff = 0;
+        if (qa) res.add(new Sector(ACTION_UNDO_LAST, "Undo", "Undo Last", null, false, lStart + (lOff++) * lStep, lStep));
+        res.add(new Sector(TYPE_CYCLE_VOICE_MODE, modeShort, modeDetail, null, false, lStart + (lOff++) * lStep, left == 0 ? (arc - (lOff - 1) * lStep) : lStep));
+        for (int i = 0; i < left; i++) {
+            RamblerVoiceOrbLanguageBridge.LanguageOption o = langs.get(right + i);
+            int sl = i + lOff;
+            res.add(new Sector(TYPE_LANGUAGE, o.badge, o.displayName, o, o.active, lStart + sl * lStep, i == left - 1 ? (arc - sl * lStep) : lStep));
+        }
+        return Collections.unmodifiableList(res);
+    }
+
+    private static String normalizeVoiceModeKey(String raw) {
+        if (raw == null) return RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS;
+        String t = raw.trim().toLowerCase(java.util.Locale.US);
+        if ("offline".equals(t) || "hex".equals(t)) return RamblerEnhancementsSettings.VOICE_MODE_OFFLINE;
+        if ("standard".equals(t) || "traditional".equals(t) || "basic".equals(t)) return RamblerEnhancementsSettings.VOICE_MODE_STANDARD;
+        return RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS;
+    }
+
     private static void addSideSectors(List<Sector> out, List<RamblerVoiceOrbLanguageBridge.LanguageOption> langs, int off, int count, float st, float step, float arc, boolean qa, boolean undoFirst) {
         int qOff = (qa && undoFirst) ? 1 : 0;
         if (qa && undoFirst) out.add(new Sector(ACTION_UNDO_LAST, "Undo", "Undo Last", null, false, st, count == 0 ? arc : step));
@@ -205,7 +307,8 @@ public final class RamblerRadialWheelView extends View {
         for (int pass = 0; pass < 2; pass++) for (int i = 0; i < sectors.size(); i++) {
             boolean hov = i == hoveredIndex; if (hov != (pass == 1)) continue;
             Sector s = sectors.get(i); float wOutR = hov ? outR + pop : outR;
-            int fill = hov ? p.accent : ((s.type == TYPE_EXPAND_TOOLBAR || s.type == TYPE_ADD_LANGUAGES) ? expBg : ((s.type == TYPE_OPEN_SETTINGS || s.type == ACTION_UNDO_LAST || s.type == ACTION_SEND_ENTER) ? qaBg : idleBg));
+            int fill = hov ? p.accent : (isActiveVoiceOrTranslate(s) ? RamblerWaveformPrimitives.blendColor(idleBg, p.accent, p.dark ? 0.28f : 0.18f)
+                    : ((s.type == TYPE_EXPAND_TOOLBAR || s.type == TYPE_ADD_LANGUAGES) ? expBg : ((s.type == TYPE_OPEN_SETTINGS || s.type == TYPE_VOICE_SETTINGS || s.type == ACTION_UNDO_LAST || s.type == ACTION_SEND_ENTER) ? qaBg : idleBg)));
             wedgeFillPaint.setColor(RamblerWaveformPrimitives.applyAlpha(fill, af)); drawAnnulusWedge(c, s.startDeg, s.sweepDeg, inR + dp(1.5f), wOutR, wedgeFillPaint);
             wedgeStrokePaint.setColor(RamblerWaveformPrimitives.applyAlpha(hov ? (p.dark ? 0xCCFFFFFF : 0x99FFFFFF) : p.border, af)); wedgeStrokePaint.setStrokeWidth(hov ? dp(2f) : dp(1.25f));
             drawAnnulusWedge(c, s.startDeg, s.sweepDeg, inR + dp(1.5f), wOutR, wedgeStrokePaint);
@@ -232,14 +335,23 @@ public final class RamblerRadialWheelView extends View {
             iconStrokePaint.setColor(fg); iconStrokePaint.setStrokeWidth(dp(1.75f)); iconFillPaint.setColor(fg);
             switch (s.type) {
                 case TYPE_EXPAND_TOOLBAR -> { iconStrokePaint.setStrokeWidth(dp(1.7f)); float w = sz * 1.15f, h = sz * 0.68f, dR = dp(1.5f); iconRect.set(cx - w, iy - h, cx + w, iy + h); c.drawRoundRect(iconRect, h, h, iconStrokePaint); c.drawCircle(cx - w * 0.45f, iy, dR, iconFillPaint); c.drawCircle(cx, iy, dR * 1.2f, iconFillPaint); c.drawCircle(cx + w * 0.45f, iy, dR, iconFillPaint); }
-                case TYPE_OPEN_SETTINGS -> RamblerWaveformPrimitives.drawSettingsGearIcon(c, cx, iy, sz, dp(1.65f), fg, iconStrokePaint);
+                case TYPE_OPEN_SETTINGS, TYPE_VOICE_SETTINGS -> RamblerWaveformPrimitives.drawSettingsGearIcon(c, cx, iy, sz, dp(1.65f), fg, iconStrokePaint);
                 case TYPE_ADD_LANGUAGES -> { float arm = sz * 0.42f; c.drawCircle(cx, iy, sz * 0.80f, iconStrokePaint); c.drawLine(cx - arm, iy, cx + arm, iy, iconStrokePaint); c.drawLine(cx, iy - arm, cx, iy + arm, iconStrokePaint); }
                 case TYPE_FULL_KEYBOARD -> RamblerWaveformPrimitives.drawKeyboardIcon(c, cx, iy, sz * 1.12f, sz * 0.78f, dp(2.4f), dp(1.05f), dp(1.55f), fg, iconFillPaint, iconStrokePaint, iconRect);
                 case ACTION_UNDO_LAST -> drawUndoIcon(c, cx, iy, sz);
                 case ACTION_SEND_ENTER -> RamblerWaveformPrimitives.drawEnterOrSearchIcon(c, cx, iy, sz, dp(1.75f), false, fg, iconStrokePaint, iconPath);
+                case TYPE_VOICE_MODE_RAMBLER_PLUS, TYPE_VOICE_MODE_STANDARD, TYPE_VOICE_MODE_OFFLINE, TYPE_CYCLE_VOICE_MODE ->
+                        RamblerWaveformPrimitives.drawMicWithBadge(c, cx, iy, sz * 0.92f, dp(1.45f), fg, iconFillPaint, iconStrokePaint, iconRect, iconPath,
+                                s.type != TYPE_VOICE_MODE_OFFLINE && !(s.type == TYPE_CYCLE_VOICE_MODE && "Offline".equals(s.shortLabel)));
+                case TYPE_TOGGLE_TRANSLATE -> drawSwapArrowsIcon(c, cx, iy, sz * 0.95f);
                 default -> {}
             }
-            labelPaint.setColor(fg); labelPaint.setTextSize(dp(s.sweepDeg < 46f ? 9.4f : 10.5f)); c.drawText(s.shortLabel, cx, cy + dp(12f), labelPaint); return;
+            labelPaint.setColor(fg); labelPaint.setTextSize(dp(s.sweepDeg < 46f ? 9.4f : 10.5f)); c.drawText(s.shortLabel, cx, cy + dp(12f), labelPaint);
+            if (isActiveVoiceOrTranslate(s)) {
+                activeDotPaint.setColor(RamblerWaveformPrimitives.applyAlpha(hov ? p.onAccent : p.accent, af));
+                c.drawCircle(cx, cy + dp(18.5f), dp(2.5f), activeDotPaint);
+            }
+            return;
         }
         String badge = s.shortLabel != null ? s.shortLabel : "";
         if (RamblerFloatingVoiceToolbarView.isMixedBadge(badge)) {
@@ -260,6 +372,21 @@ public final class RamblerRadialWheelView extends View {
         p.setTextSize(desPx); float mw = p.measureText(badge); if (mw <= 0f || midR <= 0f) return desPx;
         float maxW = Math.max(minPx, 2f * midR * (float) Math.sin(Math.toRadians(Math.min(160.0, Math.max(1.0, sweepDeg)) * 0.5)) - Math.max(0f, padPx));
         return mw <= maxW ? desPx : Math.max(minPx, desPx * (maxW / mw));
+    }
+
+    private static boolean isActiveVoiceOrTranslate(Sector s) {
+        return s.activeLanguage && (s.type == TYPE_VOICE_MODE_RAMBLER_PLUS || s.type == TYPE_VOICE_MODE_STANDARD
+                || s.type == TYPE_VOICE_MODE_OFFLINE || s.type == TYPE_TOGGLE_TRANSLATE);
+    }
+
+    private void drawSwapArrowsIcon(Canvas c, float cx, float cy, float sz) {
+        float w = sz * 0.85f, dy = sz * 0.34f, hd = sz * 0.30f;
+        iconPath.reset();
+        iconPath.moveTo(cx - w, cy - dy); iconPath.lineTo(cx + w, cy - dy);
+        iconPath.moveTo(cx + w - hd, cy - dy - hd); iconPath.lineTo(cx + w, cy - dy); iconPath.lineTo(cx + w - hd, cy - dy + hd);
+        iconPath.moveTo(cx + w, cy + dy); iconPath.lineTo(cx - w, cy + dy);
+        iconPath.moveTo(cx - w + hd, cy + dy - hd); iconPath.lineTo(cx - w, cy + dy); iconPath.lineTo(cx - w + hd, cy + dy + hd);
+        c.drawPath(iconPath, iconStrokePaint);
     }
 
     private void drawUndoIcon(Canvas c, float cx, float cy, float sz) {
