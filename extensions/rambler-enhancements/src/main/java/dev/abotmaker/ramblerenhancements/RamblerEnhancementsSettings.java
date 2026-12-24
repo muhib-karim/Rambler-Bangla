@@ -940,7 +940,7 @@ public final class RamblerEnhancementsSettings {
         return ok;
     }
 
-    public static boolean readBanglaKeyboardStandardVoice(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, false); }
+    public static boolean readBanglaKeyboardStandardVoice(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, true); }
     public static boolean writeBanglaKeyboardStandardVoice(Context ctx, boolean enabled) {
         boolean ok = putBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, enabled);
         applyEffectiveVoiceBackend(ctx);

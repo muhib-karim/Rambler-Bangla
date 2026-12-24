@@ -672,7 +672,7 @@ public final class RamblerBackupManager {
 
     private static void importHexOffline(Context context, JSONObject obj) {
         writeIfStr(obj, "voiceTypingMode", MAX_SHORT_LEN, v -> writeVoiceTypingMode(context, v));
-        if (obj.has("banglaKeyboardStandardVoice")) RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(context, obj.optBoolean("banglaKeyboardStandardVoice", false));
+        if (obj.has("banglaKeyboardStandardVoice")) RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(context, obj.optBoolean("banglaKeyboardStandardVoice", true));
         importSlots(context, obj, HEX_OFFLINE_FIELDS);
         JSONArray recentArr = obj.optJSONArray("recentLanguages");
         if (recentArr != null) {
