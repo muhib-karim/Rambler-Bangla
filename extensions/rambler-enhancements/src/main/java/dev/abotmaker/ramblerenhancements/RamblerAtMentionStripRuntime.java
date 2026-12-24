@@ -1659,6 +1659,22 @@ public final class RamblerAtMentionStripRuntime {
                 if (!specs.isEmpty()) return new ResolvedCandidates(key.toString(), 0, specs);
             }
         }
+        if (ai.contextSuggestionsEnabled && beforeCursor != null && beforeCursor.length() > 0
+                && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3() == 3) {
+            List<RamblerBanglaContextSuggester.ContextSuggestion> phrases = RamblerEnglishPhraseSuggester.suggest(beforeCursor, cap);
+            if (phrases != null && !phrases.isEmpty()) {
+                List<CandidateSpec> specs = new ArrayList<>(cap); StringBuilder key = new StringBuilder("en-phrase");
+                for (RamblerBanglaContextSuggester.ContextSuggestion cand : phrases) {
+                    if (specs.size() >= cap || cand == null) continue;
+                    String chipLabel = (cand.label != null && !cand.label.isEmpty()) ? cand.label : cand.commitText;
+                    String commit = (cand.commitText != null && !cand.commitText.isEmpty()) ? cand.commitText : chipLabel;
+                    if (chipLabel == null || chipLabel.isEmpty() || commit == null || commit.isEmpty()) continue;
+                    specs.add(new CandidateSpec(chipLabel, NativeMentionTag.contextSuggestion(chipLabel, commit, cand.deleteCount), false));
+                    key.append('|').append(commit);
+                }
+                if (!specs.isEmpty()) return new ResolvedCandidates(key.toString(), 0, specs);
+            }
+        }
         if (ai.contextSuggestionsEnabled && beforeCursor != null && beforeCursor.length() > 0 && RamblerBanglaContextSuggester.hasTriggerContext(beforeCursor)) {
             List<RamblerBanglaContextSuggester.ContextSuggestion> ctxSugs = RamblerBanglaContextSuggester.suggest(context, beforeCursor, cap);
             if (ctxSugs != null && !ctxSugs.isEmpty()) {

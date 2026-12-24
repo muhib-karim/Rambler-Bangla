@@ -11,6 +11,7 @@ All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
 ### Added
 - Optional **Use Standard voice on Bangla keyboards**: with Rambler+ selected, `বাংলা` and `abc → বাংলা` use Gboard Standard voice and English (US) keeps Rambler+ (issue #236).
+- Optional English phrase chips on the suggestion strip when **Context-Aware Suggestions** is on, for example `I wanted to` → `say that` (issue #236).
 
 ## [44.0.3] - 2026-12-20
 
