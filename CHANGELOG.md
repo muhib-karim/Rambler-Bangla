@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## Unreleased
+
+### Improved
+- Normalize three reported Bengali ASR spellings for sovereignty, discipline, and license in Bangla voice text while preserving user dictionary overrides (issue #235; full transcription quality remains under investigation).
+
+### Testing
+- Added a regression for the reported Bengali words and user-dictionary opt-out.
+
 ## [44.0.3] - 2026-12-20
 
 ### Fixed
