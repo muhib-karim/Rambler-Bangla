@@ -260,6 +260,27 @@ public final class RamblerBanglaAiUiIntegrationTest {
         assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
         assertNull(RamblerVoiceTranslateRuntime.peekPendingUndo());
 
+        ic.setText(trans + " ");
+        undo = new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 1500L);
+        try {
+            java.lang.reflect.Field f = RamblerVoiceTranslateRuntime.class.getDeclaredField("pendingUndo");
+            f.setAccessible(true); f.set(null, undo);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        RamblerAtMentionStripRuntime.onTranslationCommitted(ime, undo); RamblerTestFixtures.idle();
+        assertTrue(RamblerAtMentionStripRuntime.trySupplyNativeCandidatesFromDelegate(del, 5));
+        FakeCandidate retryCand = (FakeCandidate) bundle.k.s.lastShown.get(0);
+        ic.selected = "selected";
+        assertTrue(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(RamblerAtMentionStripRuntime.KEYCODE_SELECT_TEXT_CANDIDATE, retryCand))));
+        assertEquals(trans + " ", ic.getText());
+        assertNotNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertNotNull(RamblerVoiceTranslateRuntime.peekPendingUndo());
+        ic.selected = "";
+        assertTrue(RamblerAtMentionStripRuntime.tryHandleNativeCandidateEvent(ime, new FakeEvent(new FakeKeyData(RamblerAtMentionStripRuntime.KEYCODE_SELECT_TEXT_CANDIDATE, retryCand))));
+        RamblerTestFixtures.idle();
+        assertEquals(orig + " ", ic.getText());
+        assertNull(RamblerAtMentionStripRuntime.peekTranslationUndoForTesting());
+        assertNull(RamblerVoiceTranslateRuntime.peekPendingUndo());
+
         // 2. Typing 'H' (with SwiftKey OFF) clears Undo chip and does not block Gboard typing candidates.
         ic.setText(trans + " ");
         undo = new RamblerVoiceTranslateRuntime.PendingTranslationUndo(orig, trans, 2000L);

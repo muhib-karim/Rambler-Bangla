@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## Unreleased
+
+### Fixed
+- Preserve the translation Undo chip and pending text when a candidate selection cannot revert the editor, allowing a retry after the selection clears (issue #238).
+- Keep clipboard card backgrounds opaque when frosted-glass key opacity is active so text remains legible (issue #237).
+
+### Testing
+- Added regression coverage for retrying failed translation Undo and for clipboard card opacity under frosted glass.
+
 ## [44.0.3] - 2026-12-20
 
 ### Fixed

@@ -524,11 +524,11 @@ public final class RamblerAtMentionStripRuntime {
     }
 
     private static void handleNativeSelect(InputMethodService service, NativeMentionTag tag) {
+        if (tag.isTranslationUndo) { RamblerVoiceTranslateRuntime.revertPendingUndo(service); return; }
         boolean committedStripCase = false;
         try {
-            if (tag.isTranslationUndo || tag.isAiRewriteUndo) {
-                if (tag.isTranslationUndo) { activeTranslationUndo = null; RamblerVoiceTranslateRuntime.revertPendingUndo(service); }
-                else { PendingAiRewriteUndo aiUndo = activeAiRewriteUndo; activeAiRewriteUndo = null; revertPendingAiRewriteUndo(service, aiUndo); }
+            if (tag.isAiRewriteUndo) {
+                PendingAiRewriteUndo aiUndo = activeAiRewriteUndo; activeAiRewriteUndo = null; revertPendingAiRewriteUndo(service, aiUndo);
                 synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
                 triggerNativeStripUpdate(service, false);
                 return;
