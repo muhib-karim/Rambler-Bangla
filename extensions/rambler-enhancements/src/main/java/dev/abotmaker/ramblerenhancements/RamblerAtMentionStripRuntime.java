@@ -527,9 +527,17 @@ public final class RamblerAtMentionStripRuntime {
         boolean committedStripCase = false;
         try {
             if (tag.isTranslationUndo || tag.isAiRewriteUndo) {
-                if (tag.isTranslationUndo) { activeTranslationUndo = null; RamblerVoiceTranslateRuntime.revertPendingUndo(service); }
-                else { PendingAiRewriteUndo aiUndo = activeAiRewriteUndo; activeAiRewriteUndo = null; revertPendingAiRewriteUndo(service, aiUndo); }
-                synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
+                boolean undone;
+                if (tag.isTranslationUndo) undone = RamblerVoiceTranslateRuntime.revertPendingUndo(service);
+                else {
+                    PendingAiRewriteUndo aiUndo = activeAiRewriteUndo;
+                    undone = revertPendingAiRewriteUndo(service, aiUndo);
+                    if (undone) activeAiRewriteUndo = null;
+                }
+                if (undone) {
+                    if (tag.isTranslationUndo) activeTranslationUndo = null;
+                    synchronized (LOCK) { clearPendingLocked(); clearActiveStripLocked(false); }
+                }
                 triggerNativeStripUpdate(service, false);
                 return;
             }
@@ -951,7 +959,10 @@ public final class RamblerAtMentionStripRuntime {
         if (service == null || committedText == null || committedText.isEmpty()) return false;
         InputConnection ic = service.getCurrentInputConnection();
         if (ic == null) return true;
-        if (hasActiveSelection(ic)) return false;
+        if (hasActiveSelection(ic)) {
+            CharSequence selected = ic.getSelectedText(0);
+            return selected != null && isUndoTailStillMatching(selected, committedText, allowTrailingSpace);
+        }
         CharSequence before = ic.getTextBeforeCursor(Math.max(TEXT_LOOKBACK, committedText.length() + 4), 0);
         if (before == null) return false;
         String beforeStr = before.toString();

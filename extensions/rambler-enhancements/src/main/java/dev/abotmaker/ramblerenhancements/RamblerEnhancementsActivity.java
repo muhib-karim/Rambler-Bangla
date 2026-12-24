@@ -756,6 +756,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerEnhancementsSettings.writeAutoPunctuationMode(this, chosen); RamblerEnhancementsSettings.writeAutoPunctuationEnabled(this, !RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_OFF.equals(chosen)); showToast("Auto-punctuation: " + RamblerUiFactory.findOpt(OPT_AUTO_PUNCT, chosen).badge);
         });
         addBool("Also mix Bangla on English (US) keyboard", "Off by default so English (US) stays 100% English / phonetic Latin even when you speak Bangla. Turn ON only if you want English (US) to also convert Bangla into Bengali script.", GboardRamblerLayoutPair::isToggleOn, GboardRamblerLayoutPair::setToggleOn);
+        addBool("Use Standard voice on Bangla keyboards", "Off by default. When Rambler+ is selected, বাংলা and abc → বাংলা use Gboard Standard voice, and English (US) keeps Rambler+. Turn this on once instead of changing Voice typing for each language.", RamblerEnhancementsSettings::readBanglaKeyboardStandardVoice, RamblerEnhancementsSettings::writeBanglaKeyboardStandardVoice);
         addSectionHeader("Status");
         String layers = "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
                 + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")

@@ -218,7 +218,7 @@ public final class GboardRamblerScriptFix {
                     if (trace) addStep(traceSteps, "Phrase Join & Numeric Clitics", pre, curr, cliticExpanded ? "Expanded Bangla numeric clitics" : (curr.equals(pre) ? "Unchanged" : "Joined split phrase"), t0);
                     long tConv = trace ? System.nanoTime() : 0L; String beforeConv = curr;
                     if (voiceMultilingual) {
-                        curr = GboardRamblerSegmentLock.process(curr);
+                        curr = convertRemainingBanglishLatin(GboardRamblerSegmentLock.process(curr));
                         if (trace) addStep(traceSteps, "Mixed SegmentLock", beforeConv, curr, curr.equals(beforeConv) ? "English/protected kept" : "Converted Bangla spans", tConv);
                     } else {
                         LatinPassResult pass = convertLatinTokens(curr, banglaOnly, isVoice);
@@ -264,6 +264,26 @@ public final class GboardRamblerScriptFix {
             if (trace) { traceSteps.add(new StageStep("Voice Pipeline Error", raw, raw, th.getClass().getSimpleName(), false, (System.nanoTime() - totalStartNs) / 1000L)); return raw; }
             logw(th); return curr;
         } finally { if (voiceEntered) { GboardRamblerLoanSpell.exitVoice(); GboardRamblerScriptFixSettings.setSuppressSideEffectsForCurrentThread(prevSuppress); } }
+    }
+
+    /** Converts leftover Banglish tokens that mixed-mode kept as Latin, and the reported Ziaur Rahman name phrase. */
+    static String convertRemainingBanglishLatin(String text) {
+        if (text == null || text.isEmpty() || !containsLatin(text)) return text;
+        String named = text.replaceAll("(?i)\\bPresident\\s+Ziaur\\s+Rahman\\b", "প্রেসিডেন্ট জিয়াউর রহমান");
+        if (!containsBengali(named) && named.equals(text)) return text;
+        StringBuilder out = null; int last = 0;
+        for (int i = 0; i < named.length(); ) {
+            if (!isLatinLetter(named.charAt(i))) { i++; continue; }
+            int end = i + 1; while (end < named.length() && isLatinLetter(named.charAt(end))) end++;
+            String tok = named.substring(i, end), lo = fastLowerAscii(tok, true);
+            String mapped = "bangladesher".equals(lo) ? "বাংলাদেশের" : ((ENGLISH != null && ENGLISH.contains(lo)) ? null : GboardRamblerLoanSpell.banglish(lo));
+            if (mapped != null && !mapped.isEmpty()) {
+                if (out == null) out = new StringBuilder(named.length() + 8);
+                out.append(named, last, i).append(mapped); last = end;
+            }
+            i = end;
+        }
+        return out == null ? named : out.append(named, last, named.length()).toString();
     }
 
     private static LatinPassResult convertLatinTokens(String text, boolean banglaOnlyLayout, boolean isVoice) {

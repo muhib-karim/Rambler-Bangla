@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## Unreleased
+
+### Fixed
+- Keep clipboard text cards opaque when Frosted Glass key opacity is on, so Recent text stays readable beside image cards (issue #237).
+- Make translation Undo restore the original text when the editor tail or selection matches the translation, including a trailing space, and keep the Undo chip if the first tap cannot replace the text (issue #238).
+- Repair the reported mixed-mode dictation spellings `সারবভৌমত্তো`, `শরিনখলা`, and `লিকেন্স`, convert leftover `Bangladesher`, and restore the reported Ziaur Rahman sentence collocations (issue #235).
+
+### Added
+- Optional **Use Standard voice on Bangla keyboards**: with Rambler+ selected, `বাংলা` and `abc → বাংলা` use Gboard Standard voice and English (US) keeps Rambler+ (issue #236).
+
 ## [44.0.3] - 2026-12-20
 
 ### Fixed

@@ -79,6 +79,7 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK = "pref_rambler_custom_instruction_fallback_ce";
     public static final String PREF_KEY_UPDATE_API_ETAG = "pref_rambler_update_api_etag";
     public static final String PREF_KEY_VOICE_TYPING_MODE = "pref_rambler_voice_typing_mode";
+    public static final String PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE = "pref_rambler_bangla_keyboard_standard_voice";
     public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
@@ -934,26 +935,47 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeVoiceTypingMode(Context ctx, String mode) {
         String norm = normalizeVoiceTypingMode(ctx, mode);
-        boolean ok = putStr(ctx, PREF_KEY_VOICE_TYPING_MODE, norm), isStandard = VOICE_MODE_STANDARD.equals(norm);
+        boolean ok = putStr(ctx, PREF_KEY_VOICE_TYPING_MODE, norm);
+        applyEffectiveVoiceBackend(ctx);
+        return ok;
+    }
+
+    public static boolean readBanglaKeyboardStandardVoice(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, false); }
+    public static boolean writeBanglaKeyboardStandardVoice(Context ctx, boolean enabled) {
+        boolean ok = putBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, enabled);
+        applyEffectiveVoiceBackend(ctx);
+        return ok;
+    }
+
+    /** Saved Rambler+ stays Rambler+ on English; Bangla and mixed keyboards can use Standard when the follow-keyboard switch is on. */
+    public static String readEffectiveVoiceTypingMode(Context ctx) {
+        String saved = readVoiceTypingMode(ctx);
+        if (!VOICE_MODE_RAMBLER_PLUS.equals(saved) || !readBanglaKeyboardStandardVoice(ctx)) return saved;
+        int layout = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3();
+        return (layout == 1 || layout == 2) ? VOICE_MODE_STANDARD : saved;
+    }
+
+    public static void applyEffectiveVoiceBackend(Context ctx) {
+        if (ctx == null) return;
+        boolean isStandard = VOICE_MODE_STANDARD.equals(readEffectiveVoiceTypingMode(ctx));
         try {
-            SharedPreferences gb = ctx == null ? null : ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
+            SharedPreferences gb = ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
             if (gb != null) {
                 String backend = isStandard ? "advanced" : "rambler";
                 gb.edit().putBoolean("pref_advanced_voice_typing_enabled", !isStandard).putString("pref_advanced_voice_backend", backend)
                         .putBoolean("gbpatches_advanced_voice_enabled", !isStandard).putString("gbpatches_advanced_voice_backend", backend).commit();
             }
         } catch (Throwable ignored) {}
-        ClassLoader cl = ctx != null ? ctx.getClassLoader() : RamblerEnhancementsSettings.class.getClassLoader();
+        ClassLoader cl = ctx.getClassLoader() != null ? ctx.getClassLoader() : RamblerEnhancementsSettings.class.getClassLoader();
         RamblerReflect.invokeStatic(RamblerReflect.classOrNull(ADV_VOICE_CLS, cl), "invalidateCachedSnapshot", null);
         RamblerReflect.invokeStatic(RamblerReflect.classOrNull(OFFICIAL_VOICE_CLS, cl), "updateOfficialSelection", new Class<?>[]{boolean.class}, Boolean.valueOf(!isStandard));
-        if (ctx != null) writeGboardBoolean(ctx, "enable_jetson", !isStandard);
+        writeGboardBoolean(ctx, "enable_jetson", !isStandard);
         try { RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon(); } catch (Throwable ignored) {}
-        return ok;
     }
 
     public static boolean isOfflineVoiceMode(Context ctx) { return isOfflineVoiceAvailable(ctx) && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx)); }
-    public static boolean isStandardVoiceMode(Context ctx) { return VOICE_MODE_STANDARD.equals(readVoiceTypingMode(ctx)); }
-    public static boolean isRamblerPlusVoiceMode(Context ctx) { return VOICE_MODE_RAMBLER_PLUS.equals(readVoiceTypingMode(ctx)); }
+    public static boolean isStandardVoiceMode(Context ctx) { return VOICE_MODE_STANDARD.equals(readEffectiveVoiceTypingMode(ctx)); }
+    public static boolean isRamblerPlusVoiceMode(Context ctx) { return VOICE_MODE_RAMBLER_PLUS.equals(readEffectiveVoiceTypingMode(ctx)); }
     public static boolean clearSeededContacts(Context ctx) { return commitEdit(preferencesCredentialOnlyOrNull(ctx), ed -> ed.remove(PREF_KEY_SEEDED_CONTACTS), "Failed to clear seeded contact history"); }
 
     static Handler mainHandler() {
