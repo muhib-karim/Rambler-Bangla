@@ -218,6 +218,7 @@ public final class GboardRamblerScriptFix {
                     if (trace) addStep(traceSteps, "Phrase Join & Numeric Clitics", pre, curr, cliticExpanded ? "Expanded Bangla numeric clitics" : (curr.equals(pre) ? "Unchanged" : "Joined split phrase"), t0);
                     long tConv = trace ? System.nanoTime() : 0L; String beforeConv = curr;
                     if (voiceMultilingual) {
+                        curr = repairReportedZiaurRahmanName(curr);
                         curr = convertRemainingBanglishLatin(GboardRamblerSegmentLock.process(curr));
                         if (trace) addStep(traceSteps, "Mixed SegmentLock", beforeConv, curr, curr.equals(beforeConv) ? "English/protected kept" : "Converted Bangla spans", tConv);
                     } else {
@@ -267,10 +268,15 @@ public final class GboardRamblerScriptFix {
         } finally { if (voiceEntered) { GboardRamblerLoanSpell.exitVoice(); GboardRamblerScriptFixSettings.setSuppressSideEffectsForCurrentThread(prevSuppress); } }
     }
 
+    static String repairReportedZiaurRahmanName(String text) {
+        if (text == null || text.isEmpty()) return text;
+        return text.replaceAll("(?i)\\bPresident\\s+Ziaur\\s+Rahman\\b", "প্রেসিডেন্ট জিয়াউর রহমান");
+    }
+
     /** Converts leftover Banglish tokens that mixed-mode kept as Latin, and the reported Ziaur Rahman name phrase. */
     static String convertRemainingBanglishLatin(String text) {
         if (text == null || text.isEmpty() || !containsLatin(text)) return text;
-        String named = text.replaceAll("(?i)\\bPresident\\s+Ziaur\\s+Rahman\\b", "প্রেসিডেন্ট জিয়াউর রহমান");
+        String named = repairReportedZiaurRahmanName(text);
         if (!containsBengali(named) && named.equals(text)) return text;
         StringBuilder out = null; int last = 0;
         for (int i = 0; i < named.length(); ) {
