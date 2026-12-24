@@ -30,16 +30,15 @@ public final class RamblerEnglishPhraseSuggester {
         String last = text.substring(start, end);
         if (last.isEmpty() || !isAsciiWord(last)) return out;
         String prev = previousWord(text, start);
+        String prev2 = prev.isEmpty() ? "" : previousWord(text, wordStart(text, start));
         String[] continuations = null;
-        String key = null;
-        if (!prev.isEmpty()) {
-            key = (prev + " " + last).toLowerCase(Locale.US);
-            continuations = PHRASES.get(key);
+        if (!prev.isEmpty() && !prev2.isEmpty()) {
+            continuations = PHRASES.get((prev2 + " " + prev + " " + last).toLowerCase(Locale.US));
         }
-        if (continuations == null) {
-            key = last.toLowerCase(Locale.US);
-            continuations = PHRASES.get(key);
+        if (continuations == null && !prev.isEmpty()) {
+            continuations = PHRASES.get((prev + " " + last).toLowerCase(Locale.US));
         }
+        if (continuations == null) continuations = PHRASES.get(last.toLowerCase(Locale.US));
         if (continuations == null) return out;
         for (String phrase : continuations) {
             if (out.size() >= limit) break;
@@ -50,11 +49,18 @@ public final class RamblerEnglishPhraseSuggester {
         return out;
     }
 
-    private static String previousWord(String text, int lastStart) {
-        int end = lastStart;
+    private static int wordStart(String text, int wordEnd) {
+        int end = wordEnd;
         while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
         int start = end;
         while (start > 0 && isWordChar(text.charAt(start - 1))) start--;
+        return start;
+    }
+
+    private static String previousWord(String text, int lastStart) {
+        int end = lastStart;
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
+        int start = wordStart(text, end);
         String word = text.substring(start, end);
         return isAsciiWord(word) ? word : "";
     }

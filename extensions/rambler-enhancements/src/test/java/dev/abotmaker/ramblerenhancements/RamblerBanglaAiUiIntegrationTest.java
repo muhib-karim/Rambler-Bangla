@@ -78,7 +78,7 @@ public final class RamblerBanglaAiUiIntegrationTest {
             String afterRw = RamblerTestFixtures.collectText(act.findViewById(android.R.id.content)); assertTrue(afterRw.contains("Default rewrite mode") && afterRw.contains("Show Bangla AI toolbar button"));
             toggleRow(act.findViewById(android.R.id.content), "Bangla Smart Replies (Short / Polite / Formal)"); assertTrue(RamblerBanglaAiSettings.readSmartRepliesEnabled(act));
             Switch clipSw = RamblerTestFixtures.findSwitchForRowText(act.findViewById(android.R.id.content), "Use safe clipboard text as reply prompt"); assertNotNull(clipSw); assertFalse(clipSw.isChecked());
-            toggleRow(act.findViewById(android.R.id.content), "Context-Aware Bangla Suggestions"); assertTrue(RamblerBanglaAiSettings.readContextSuggestionsEnabled(act));
+            toggleRow(act.findViewById(android.R.id.content), "Context-Aware Suggestions"); assertTrue(RamblerBanglaAiSettings.readContextSuggestionsEnabled(act));
             assertTrue(RamblerTestFixtures.collectText(act.findViewById(android.R.id.content)).contains("Prioritize Bangla context chips"));
             toggleRow(act.findViewById(android.R.id.content), "Personal Writing-Style Learning"); assertTrue(RamblerBanglaAiSettings.readStyleLearningEnabled(act));
 

@@ -259,6 +259,7 @@ public final class GboardRamblerScriptFix {
                 if (shouldLogAndInc) logi("converted inLen=" + raw.length() + " outLen=" + curr.length());
                 GboardRamblerScriptFixSettings.incrementConverted(ctx);
             }
+            if (voiceMultilingual && curr != null) curr = curr.replaceAll("(?i)\\bPresident\\s+Ziaur\\s+Rahman\\b", "প্রেসিডেন্ট জিয়াউর রহমান");
             return curr;
         } catch (Throwable th) {
             if (trace) { traceSteps.add(new StageStep("Voice Pipeline Error", raw, raw, th.getClass().getSimpleName(), false, (System.nanoTime() - totalStartNs) / 1000L)); return raw; }
