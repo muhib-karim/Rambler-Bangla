@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.1.1] - 2026-12-25
+
+### Fixed
+- **Bengali Long-Press Currency (`৳` instead of `₹`):** Fixed the QWERTY `d`-key long-press hint on `abc → বাংলা` / `BN • EN` (`res/7Aq.xml`) so `bn-XU`, `bn-BD`, `bn-IN`, and `bn-Latn` map to Taka (`৳`) while non-Bengali Indian locales (`en-IN`, `hi`, etc.) keep `₹`.
+- **Issue #235 Follow-up (Mixed Bangla Repairs):** Added `অখন্নতা → অখণ্ডতা`, `স্রিনখলা → শৃঙ্খলা`, `রক্কাকারি → রক্ষাকারী`, `শৃঙ্খলা রাখা করার জন্য → শৃঙ্খলা রক্ষা করার জন্য`, and `যা করার প্রয়োজন টা করতে → যা করার প্রয়োজন, তা করতে`, preserving user-dictionary overrides and ordinary Bangla contexts.
+- **Pure Bangla on `abc → বাংলা` (Issue #236):** Added opt-in `Pure Bangla on abc → বাংলা` toggle (`pref_rambler_pure_bangla_on_mixed`, backed up) to dictate pure Bengali script on the mixed keyboard without changing voice routing.
+- **Per-Language Voice Mode Entry & Wheel Routing:** Added `Per-language voice mode` to Gboard's Voice typing settings via `rambler_voice_routing`; mic-wheel mode changes now update the active keyboard's override when one is set, and the first override preserves the implicit global mode.
+- **English Phrase Completion & Translation Undo Reliability:** English phrase chips append only the missing suffix (never duplicating typed prefixes), support contractions/boundaries, and Undo selection handling replaces only the selected translated text without affecting unrelated composing spans.
+
 ## [44.1.0] - 2026-12-25
 
 ### Added
