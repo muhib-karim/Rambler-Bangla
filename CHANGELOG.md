@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.2.0] - 2026-12-26
+
+### Fixed
+- **SwiftKey Punctuation Isolation (Issue #256):** SwiftKey Mode no longer touches the `InputConnection` on punctuation presses unless **Smart space trim before punctuation** or **Auto-capitalize standalone "I"** is enabled. This removes the last remaining Rambler code path during stock Gboard suggestion → punctuation input in web/JS editors. Smart space trim now calls `finishComposingText()` before deleting the separator space so editors cannot fold the trailing space into the word's last glyph.
+- **Rambler Patch-Page Scroll Restore (Issue #258):** Scroll positions are preserved across async screen re-renders (feature refreshes, status blocks, voice-language queries) and re-applied after global layout instead of being lost when a rebuilt page is not yet tall enough. User touch cancels any pending restore.
+
 ## [44.1.2] - 2026-12-25
 
 ### Fixed

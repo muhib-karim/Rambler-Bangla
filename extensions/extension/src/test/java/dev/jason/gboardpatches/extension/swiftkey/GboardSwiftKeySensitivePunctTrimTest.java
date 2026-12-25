@@ -43,12 +43,36 @@ import java.util.concurrent.atomic.AtomicBoolean;
     }
     @Test public void punctTrimStillWorksInNormalTextEditors() {
         EditText editText = new EditText(app); editText.setText("hello "); editText.setSelection(6);
-        InputConnection ic = new BaseInputConnection(editText, true) {
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        InputConnection spyIc = new BaseInputConnection(editText, true) {
             @Override public Editable getEditable() { return editText.getText(); }
+            @Override public boolean finishComposingText() { calls.add("finish"); return super.finishComposingText(); }
+            @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) { calls.add("delete"); return super.deleteSurroundingText(beforeLength, afterLength); }
         };
-        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, ic, normalInfo);
+        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, spyIc, normalInfo);
         GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "."); assertEquals("hello", editText.getText().toString());
+        assertEquals(java.util.Arrays.asList("finish", "delete"), calls);
         assertTrue(GboardSwiftKeyRuntime.isSensitiveField(null));
+    }
+    @Test public void punctuationDoesNotTouchInputConnectionWhenAssistiveTogglesAreOff() {
+        GboardSwiftKeySettings.writePunctTrimEnabled(app, false); GboardSwiftKeySettings.writeAutoCapIEnabled(app, false);
+        java.util.concurrent.atomic.AtomicInteger icCalls = new java.util.concurrent.atomic.AtomicInteger();
+        InputConnection unwiredIc = new BaseInputConnection(new EditText(app), true) {
+            @Override public Editable getEditable() { icCalls.incrementAndGet(); return null; }
+            @Override public CharSequence getSelectedText(int flags) { icCalls.incrementAndGet(); return null; }
+        };
+        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT;
+        InputMethodService ims = new InputMethodService() {
+            { attachBaseContext(app); }
+            @Override public Context getApplicationContext() { return app; }
+            @Override public InputConnection getCurrentInputConnection() { icCalls.incrementAndGet(); return unwiredIc; }
+            @Override public EditorInfo getCurrentInputEditorInfo() { return normalInfo; }
+        };
+        GboardSwiftKeyRuntime.invalidateCache();
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, ".");
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_COMMA, ",");
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_SPACE, null);
+        assertEquals("SwiftKey punctuation must not touch the InputConnection when both assistive toggles are off", 0, icCalls.get());
     }
     private static InputMethodService fakeIme(Context base, InputConnection ic, EditorInfo info) {
         return new InputMethodService() {

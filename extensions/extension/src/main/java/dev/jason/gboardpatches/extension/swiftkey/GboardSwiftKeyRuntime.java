@@ -81,12 +81,17 @@ public final class GboardSwiftKeyRuntime {
                 if (caseMode != CASE_NONE) setCaseMode(ims, CASE_NONE, caseMode != CASE_UPPER);
                 return true;
             }
-            if (press && nonSensitive) {
+            if (press && nonSensitive && (cfg.autoCapIEnabled || cfg.punctTrimEnabled)) {
                 char punct = extractTrimPunctuation(code, payload);
                 InputConnection ic = punct != 0 ? ims.getCurrentInputConnection() : null;
                 if (ic != null && isNoSelection(ic)) {
                     if (cfg.autoCapIEnabled) tryAutoCapStandaloneI(ic);
-                    if (cfg.punctTrimEnabled && shouldTrimSpaceBeforePunctuation(ic.getTextBeforeCursor(4, 0), punct)) ic.deleteSurroundingText(1, 0);
+                    if (cfg.punctTrimEnabled && shouldTrimSpaceBeforePunctuation(ic.getTextBeforeCursor(4, 0), punct)) {
+                        // Finish any composing region (e.g. a just-applied suggestion) before trimming the
+                        // separator, so web/JS editors never fold the trailing space into the word's last glyph.
+                        ic.finishComposingText();
+                        ic.deleteSurroundingText(1, 0);
+                    }
                 }
             }
             if (press && code == KeyEvent.KEYCODE_SPACE && shiftDownDepth == 0 && nonSensitive) {
