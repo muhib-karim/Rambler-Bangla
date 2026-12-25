@@ -93,7 +93,8 @@ public final class RamblerVoiceTranslateRuntime {
     static boolean replaceTranslatedTail(InputConnection ic, String translatedText, String originalText) {
         if (ic == null || translatedText == null || translatedText.isEmpty() || originalText == null || originalText.isEmpty()) return false;
         String translated = Normalizer.normalize(translatedText, Normalizer.Form.NFC);
-        String original = Normalizer.normalize(originalText, Normalizer.Form.NFC);
+        // Normalize for comparison only; Undo should restore the original code units.
+        String original = originalText;
         CharSequence selected = ic.getSelectedText(0);
         if (selected != null && selected.length() > 0) {
             String selectedNfc = Normalizer.normalize(selected.toString(), Normalizer.Form.NFC);
@@ -113,9 +114,7 @@ public final class RamblerVoiceTranslateRuntime {
             if (!form.equals(beforeNfc) && !form.equals(before.toString())) continue;
             String replacement = form.endsWith(" ") && !original.endsWith(" ") ? original + " " : original;
             if (form.equals(replacement)) return false;
-            ic.beginBatchEdit();
-            try { return ic.deleteSurroundingText(before.length(), 0) && ic.commitText(replacement, 1); }
-            finally { ic.endBatchEdit(); }
+            return RamblerByokCleanupEngine.replaceEditorTail(ic, before.toString(), replacement);
         }
         return false;
     }
