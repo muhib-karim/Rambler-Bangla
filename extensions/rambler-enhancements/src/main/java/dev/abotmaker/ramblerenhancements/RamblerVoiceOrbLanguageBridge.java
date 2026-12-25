@@ -53,7 +53,22 @@ public final class RamblerVoiceOrbLanguageBridge {
         catch (Throwable err) { RamblerWaveformPrimitives.logWarningSafely(TAG, "Failed to read enabled languages", err); return Collections.emptyList(); }
     }
     public static LanguageOption getActiveLanguage(Context c) { try { return backend.getActiveLanguage(c); } catch (Throwable e) { RamblerWaveformPrimitives.logWarningSafely(TAG, "Failed to read active language", e); return null; } }
-    public static boolean switchTo(Context c, LanguageOption o) { if (o == null) return false; try { boolean ok = backend.switchTo(c, o); if (ok) syncScriptFix(o); return ok; } catch (Throwable e) { RamblerWaveformPrimitives.logWarningSafely(TAG, "Failed to switch keyboard language", e); return false; } }
+    public static boolean switchTo(Context c, LanguageOption o) {
+        if (o == null) return false;
+        try {
+            if (!backend.switchTo(c, o)) return false;
+            syncScriptFix(o);
+            RamblerEnhancementsSettings.applyEffectiveVoiceBackend(c, false);
+            return true;
+        } catch (Throwable e) { RamblerWaveformPrimitives.logWarningSafely(TAG, "Failed to switch keyboard language", e); return false; }
+    }
+
+    static void syncVoiceKeyboard(Context c) {
+        LanguageOption current = getActiveLanguage(c);
+        if (current == null || !current.active) return;
+        syncScriptFix(current);
+        RamblerEnhancementsSettings.applyEffectiveVoiceBackend(c, false);
+    }
     public static LanguageOption cycleNextLanguage(Context c) { return cycleLanguage(c, 1); }
     public static LanguageOption cycleLanguage(Context c, int delta) {
         List<LanguageOption> en = getEnabledLanguages(c); int sz = en.size(); if (sz < 2) return null;
@@ -105,7 +120,7 @@ public final class RamblerVoiceOrbLanguageBridge {
                 Object mgr = resolveImeManager(ctx, ld), src = mgr != null ? resolveSwitchSource(ld) : null;
                 Method sm = src != null ? findSwitchMethod(mgr.getClass(), RamblerDynamicConfig.VOICE_ORB_IME_MANAGER_SWITCH_METHOD, opt.nativeEntry.getClass(), src.getClass()) : null;
                 if (sm == null) return false;
-                sm.invoke(mgr, opt.nativeEntry, src); syncScriptFix(opt); return true;
+                sm.invoke(mgr, opt.nativeEntry, src); return true;
             } catch (Throwable err) { RamblerWaveformPrimitives.logWarningSafely(TAG, "Failed to invoke Gboard IME language switch", err); return false; }
         }
 
