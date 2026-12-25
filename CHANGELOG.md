@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.3.0] - 2026-12-26
+
+### Added
+- **Clipboard History Search (Issue #253):** A Search button in the clipboard panel header opens clipboard history search. Results filter live as you type, and tapping a result copies it back to the clipboard.
+
+### Fixed
+- **Gboard Theme Picker Marking (Issue #259):** When System Day/Night custom themes are active, Gboard's theme collection now ticks the Rambler slot theme that is actually drawn for the current day/night mode instead of a stale stock or Rboard theme, and follows system day/night changes.
+
 ## [44.2.0] - 2026-12-26
 
 ### Fixed
