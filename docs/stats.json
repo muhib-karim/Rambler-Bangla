@@ -1,26 +1,21 @@
 {
   "repo": "muhib-karim/Rambler-Bangla",
-  "generated_at": "2026-12-25T15:21:35Z",
+  "generated_at": "2026-12-25T22:20:41Z",
   "stars": 16,
   "forks": 0,
-  "published_releases": 95,
-  "total_downloads": 19753,
-  "mpp_downloads": 17722,
-  "apk_downloads": 1155,
-  "other_downloads": 876,
-  "latest_tag": "v44.1.2",
+  "published_releases": 96,
+  "total_downloads": 20166,
+  "mpp_downloads": 18114,
+  "apk_downloads": 1165,
+  "other_downloads": 887,
+  "latest_tag": "v44.2.0",
   "latest_downloads": 11,
-  "issues_closed": 19,
-  "issues_open": 1,
-  "issues_total": 20,
-  "issue_resolution_pct": 95,
+  "issues_closed": 22,
+  "issues_open": 2,
+  "issues_total": 24,
+  "issue_resolution_pct": 92,
   "patch_count": 70,
   "recent_releases": [
-    {
-      "tag": "v44.0.0",
-      "date": "2026-12-20",
-      "downloads": 561
-    },
     {
       "tag": "v44.0.1",
       "date": "2026-12-20",
@@ -39,20 +34,25 @@
     {
       "tag": "v44.1.0-dev.1",
       "date": "2026-12-25",
-      "downloads": 24
+      "downloads": 31
     },
     {
       "tag": "v44.1.0",
       "date": "2026-12-25",
-      "downloads": 494
+      "downloads": 495
     },
     {
       "tag": "v44.1.1",
       "date": "2026-12-25",
-      "downloads": 111
+      "downloads": 115
     },
     {
       "tag": "v44.1.2",
+      "date": "2026-12-25",
+      "downloads": 399
+    },
+    {
+      "tag": "v44.2.0",
       "date": "2026-12-25",
       "downloads": 11
     }
