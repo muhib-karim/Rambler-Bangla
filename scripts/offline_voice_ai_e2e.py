@@ -1435,25 +1435,25 @@ class OfflineVoiceAiDriver:
             self.fail("Could not locate EditText field to open Bangla keypad")
         nodes = self.snap("bn-keypad-open")[1]
 
+        def node_labels(cur_nodes: list[dict]) -> set[str]:
+            # Gboard exposes key labels through content-desc on the emulator, not text.
+            return {(n.get(field) or "").strip() for n in cur_nodes if n.get("pkg") == self.pkg
+                    for field in ("text", "desc")}
+
         def has_bangla_prime(cur_nodes: list[dict]) -> bool:
-            return any(
-                n.get("pkg") == self.pkg and (
-                    "?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or "")
-                    or (n.get("text") or "").strip() in ("ক", "আ", "ধ", "র")
-                )
-                for n in cur_nodes
-            )
+            labels = node_labels(cur_nodes)
+            return ("?১২৩" in labels or bool(labels & {"ক", "আ", "ধ", "র"})
+                    or any(any("\u0980" <= ch <= "\u09FF" for ch in v) for v in labels if 1 <= len(v) <= 2))
 
         def has_pure_bangla_prime(cur_nodes: list[dict]) -> bool:
-            return any(
-                n.get("pkg") == self.pkg and (n.get("text") or "").strip() in ("ক", "আ", "ধ", "র")
-                for n in cur_nodes
-            )
+            labels = node_labels(cur_nodes)
+            bengali = {v for v in labels if 1 <= len(v) <= 2 and all("\u0980" <= ch <= "\u09FF" for ch in v)}
+            latin = {v.lower() for v in labels if len(v) == 1 and v.lower() in common.QWERTY_LETTERS}
+            return len(bengali) >= 10 and len(latin) < 15
 
         def has_bn_xu_prime(cur_nodes: list[dict]) -> bool:
             # count_qwerty_keys also counts Bengali letters, so it can't distinguish these layouts.
-            latin = {(n.get(field) or "").strip().lower() for n in cur_nodes if n.get("pkg") == self.pkg
-                     for field in ("text", "desc")} & common.QWERTY_LETTERS
+            latin = {v.lower() for v in node_labels(cur_nodes)} & common.QWERTY_LETTERS
             return len(latin) >= 15 and any(
                 n.get("pkg") == self.pkg and ("?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or ""))
                 for n in cur_nodes
