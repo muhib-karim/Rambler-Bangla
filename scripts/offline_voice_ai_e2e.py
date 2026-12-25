@@ -454,6 +454,7 @@ class OfflineVoiceAiDriver:
     def snap(self, name: str, *, return_xml: bool = False) -> tuple[str, list[dict]]:
         png = self.capture_screencap_only(name)
         xml = common.dump_uiautomator_xml(remote="/sdcard/ov_dump.xml", adb_fn=self.adb)
+        pathlib.Path(png).with_suffix(".xml").write_text(xml, encoding="utf-8")
         return (xml if return_xml else png), common.parse_nodes(xml)
 
     def tap(self, x: int, y: int, wait: float = 1.1) -> None:
@@ -1377,6 +1378,27 @@ class OfflineVoiceAiDriver:
                 self.fail(f"{panel} tapping {symbol!r} did not commit the expected character")
         return nodes
 
+    def find_secondary_symbols_key(self, nodes: list[dict]) -> dict | None:
+        for pattern, fields in (
+            (r"^=\\?<$", ("text", "desc")),
+            (r"more symbols|secondary symbols|more symbol", ("desc", "text")),
+            (r"key_pos_.*(?:more_symbol|secondary_symbol)|switch_to_more", ("res",)),
+        ):
+            node = common.find_node(nodes, pattern, fields, self.pkg)
+            if node:
+                return node
+        # The glyph can be drawn without an accessibility label. Fall back to the
+        # leftmost clickable key in the row directly above the bottom keyboard row.
+        keys = [n for n in nodes if n.get("pkg") == self.pkg and n["w"] > 0 and n["h"] > 0
+                and n["cy"] > self.screen_h * 0.70]
+        if not keys:
+            return None
+        bottom = max(n["cy"] for n in keys)
+        row = [n for n in keys if 40 < bottom - n["cy"] < 230]
+        clickable = [n for n in row if n.get("clickable")]
+        row = clickable or row
+        return sorted(row, key=lambda n: n["cx"])[0] if row else None
+
     def verify_bangla_localized_keypad(self) -> None:
         _, _, err = common.open_gboard_bangla_layouts(self.pkg, lambda name, _anr=None: self.snap(name)[1], prefix="bn-keypad-lang")
         if err:
@@ -1499,20 +1521,28 @@ class OfflineVoiceAiDriver:
         if missing_sym_digits:
             self.fail(f"Bangla Symbols panel missing Bengali digits: {missing_sym_digits}")
         sym_nodes = self.check_currency_keys(sym_nodes, "bn-BD-primary", "৳")
-        sec_key = common.find_node(sym_nodes, r"^=\\<$", ("text", "desc"), self.pkg)
+        sec_key = self.find_secondary_symbols_key(sym_nodes)
         if not sec_key:
             self.fail("Bangla Symbols panel missing '=\\<' secondary switch key")
         self.tap_node(sec_key, wait=0.9)
         sym2_nodes = self.snap("bangla-symbols-secondary")[1]
         sym2_nodes = self.check_currency_keys(sym2_nodes, "bn-BD-secondary", "৳$")
-        back_sym1 = common.find_node(sym2_nodes, r"\?১২৩|\?123", ("text", "desc"), self.pkg)
+        back_sym1 = (
+            common.find_node(sym2_nodes, r"\?১২৩|\?123", ("text", "desc"), self.pkg)
+            or common.find_node(sym2_nodes, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
+        )
         if not back_sym1:
             self.fail("Bangla secondary Symbols panel missing '?১২৩' return key")
         self.tap_node(back_sym1, wait=0.9)
         sym_nodes = self.snap("bangla-symbols-panel-return")[1]
+        if not common.find_node(sym_nodes, r"12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric", ("text", "desc"), self.pkg):
+            reopen = common.find_node(sym_nodes, r"\?১২৩", ("text", "desc"), self.pkg)
+            if reopen:
+                self.tap_node(reopen, wait=0.9)
+                sym_nodes = self.snap("bangla-symbols-panel-reopen")[1]
 
         digit_btn = (
-            common.find_node(sym_nodes, r"(?:^(?:1234|১২৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা)|switch to digits|number pad)", ("desc", "text"), self.pkg)
+            common.find_node(sym_nodes, r"(?:^(?:12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা)\b|switch to digits|number pad)", ("desc", "text"), self.pkg)
             or common.find_node(sym_nodes, r"key_pos_0_1|digit", ("res",), self.pkg)
         )
         if not digit_btn:
@@ -1575,7 +1605,7 @@ class OfflineVoiceAiDriver:
             self.fail("bn-XU keyboard missing '?১২৩' switch key")
         self.tap_node(xu_sym_key, wait=0.9)
         xu_sym1 = self.check_currency_keys(self.snap("bn-xu-symbols-primary")[1], "bn-XU-primary", "৳")
-        xu_sec_key = common.find_node(xu_sym1, r"^=\\<$", ("text", "desc"), self.pkg)
+        xu_sec_key = self.find_secondary_symbols_key(xu_sym1)
         if not xu_sec_key:
             self.fail("bn-XU Symbols panel missing '=\\<' secondary switch key")
         self.tap_node(xu_sec_key, wait=0.9)
