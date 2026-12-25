@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.1.0-dev.1] - 2026-12-25 (Separate Dev Build — `com.aidev2024.ramblerbangla.dev`)
+
+### Added
+- **Follow-Keyboard Standard Voice on Bangla Keyboards (Issue #236):** Added `"Use Standard voice on Bangla keyboards"` (default ON, backed up in JSON export/import). With **Rambler+** selected, confirmed `বাংলা` and `abc → বাংলা` keyboards use Gboard Standard voice while English (US) keeps Rambler+; Offline Mode is unaffected.
+- **Offline English Next-Phrase Suggestions (Issue #236):** Added `RamblerEnglishPhraseSuggester` for short phrase continuations (e.g., `"I wanted to"` → `"say that"`) on confirmed English (US) keyboards, respecting incognito, sensitive, and phone fields.
+
+### Fixed
+- **Offline Mixed Bangla-English Dictation & Bilingual Fusion (`dev`):** Fixed standalone SentencePiece word boundaries in `RamblerSherpaAsrEngine`, stopped trusting inactive orb language options and unified `bn-XU` subtype classification, preserved Bangla output when secondary Parakeet decode throws, added `GboardRamblerLoanSpell.restoreOfflineMixedLoans` with standalone Bangla suffixes (`এ`, `এই`, `এর`), gated Bengali digit conversion to layout 1 only, aligned self-test formatting with production, protected multiword spans against consuming protected Bangla anchors (`বাংলা`, `বাংলাদেশ`), prevented duplicate clitic emission, guarded shared VAD with energy check, cached `TX_PREWARM_PACK` only on confirmed load with a 30 s TTL, and tightened `RamblerStandardVoiceRuntime` unknown-layout, `commitText` return, and trigger-only action handling.
+- **Clipboard Card Contrast Under Frosted Glass (Issue #237):** Removed `.keyboard-clipboard-item` from `GboardFrostedGlassRuntime.KEY_TOKENS` so clipboard text cards remain opaque.
+- **Auto Translation "Undo to raw" Reliability (Issue #238):** Added NFC-normalized selection and trailing-space replacement in `RamblerVoiceTranslateRuntime.replaceTranslatedTail` and preserved the Undo chip on failed reverts / active selections so taps remain retryable.
+- **Reported Mixed-Mode Dictation Spellings & Collocations (Issue #235):** Normalized `সারবভৌমত্তো` → `সার্বভৌমত্ব`, `শরিনখলা` → `শৃঙ্খলা`, `লিকেন্স` → `লাইসেন্স`, `শান্তি শৃঙ্খলা` → `শান্তি ও শৃঙ্খলা`, `আইন শৃঙ্খলা` → `আইন-শৃঙ্খলা`, and `প্রয়োজন টা টা করার` → `প্রয়োজন, তা করার` (preserving user-dictionary overrides), plus leftover `Bangladesher` → `বাংলাদেশের` and the reported `President Ziaur Rahman` phrase before mixed SegmentLock.
+
+### Deferred (tracked on Issue #236)
+- Bypassing Google proofread/rephrase refusals on sensitive political keywords (server-side Google safety filter).
+- Upgrading patch target from Gboard `18.5.4` to `18.8.3` (requires stock `18.8.3` APK and full fingerprint port).
+
 ## [44.1.0] - 2026-12-20
 
 ### Added

@@ -14,6 +14,8 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * English loanword spelling for Bangla voice dictation output only; typing and paste never call it.
@@ -54,7 +56,7 @@ public final class GboardRamblerLoanSpell {
     static final HashSet<String> BRAND = wordSet("whatsapp facebook youtube instagram iphone netflix");
     private static final String[] LOAN_BN_INFLECT_SUFFIXES = {
         "গুলোতে", "গুলোকে", "গুলোর", "গুলো", "গুলা", "টাকে", "টাতে", "টার", "টায়", "টাই", "টাও", "টা", "টি",
-        "দের", "য়ের", "য়ে", "তে", "কে", "ের", "ে", "র", "য়", "ও", "ই"
+        "দের", "য়ের", "য়ে", "তে", "কে", "ের", "েই", "ে", "র", "য়", "ও", "ই"
     };
     private static final String[] BAD_ED_PAIRS = {"শট", "শড", "চট", "চড", "ফট", "ফড", "সট", "সড", "পট", "পড", "কট", "কড", "ক্সট", "ক্সড", "ষ্ট", "শড", "শ্ট", "শড", "চ্ট", "চড", "ফ্ট", "ফড", "স্ট", "সড"};
 
@@ -75,6 +77,52 @@ public final class GboardRamblerLoanSpell {
     }
 
     public static boolean isCuratedLoanOutput(String word) { return word != null && CURATED_OUTPUTS.contains(word) && !NATIVE_BN_HOMOGRAPHS.contains(word); }
+
+    // Only reverse unambiguous work/tech terms. The full pronunciation table also
+    // contains ordinary Bangla words (কল, বাস, কার) and names; never invert it.
+    private static final class MixedLoans {
+        static final Pattern WORD = Pattern.compile("[\u0980-\u09ff]+");
+        static final HashMap<String, String> EN = kvMap("ফাইনাল=final ইমেল=email মেইল=mail ডাউনলোড=download আপলোড=upload লিংক=link লিঙ্ক=link সার্ভার=server");
+        static {
+            for (String en : ("password message account email schedule website project office meeting phone video photo file app apps online offline "
+                    + "laptop battery internet report camera keyboard voice package settings clipboard version connection uninstall delete "
+                    + "text dictation spelling update updates feature features option options button patch patches release software network "
+                    + "mobile manager client business GitHub Android WhatsApp Facebook YouTube Google").split(" ")) {
+                String key = en.toLowerCase(Locale.US);
+                String bn = OVERRIDE.getOrDefault(key, CURATED_BANGLA_LOANS.get(key));
+                if (bn != null && !NATIVE_BN_HOMOGRAPHS.contains(bn)) EN.put(bn, en);
+            }
+        }
+    }
+
+    public static String mixedSuffix(String suffix) {
+        return switch (suffix) {
+            case "ে", "য়ে" -> "এ";
+            case "েই" -> "এই";
+            case "ের", "য়ের" -> "এর";
+            default -> suffix;
+        };
+    }
+
+    /** Recover exact Zipformer loan spellings when the English decoder missed or stuttered on a switch. */
+    public static String restoreOfflineMixedLoans(String text) {
+        Matcher m = MixedLoans.WORD.matcher(text);
+        StringBuffer out = null;
+        while (m.find()) {
+            String word = m.group(), en = MixedLoans.EN.get(word);
+            if (en == null) {
+                for (String suffix : LOAN_BN_INFLECT_SUFFIXES) {
+                    if (!word.endsWith(suffix)) continue;
+                    String stem = MixedLoans.EN.get(word.substring(0, word.length() - suffix.length()));
+                    if (stem != null) { en = stem + " " + mixedSuffix(suffix); break; }
+                }
+            }
+            if (en == null) continue;
+            if (out == null) out = new StringBuffer(text.length());
+            m.appendReplacement(out, en);
+        }
+        return out == null ? text : m.appendTail(out).toString();
+    }
 
     public static boolean isKnownLoanOutput(String word) {
         if (word == null || NATIVE_BN_HOMOGRAPHS.contains(word)) return false;

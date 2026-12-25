@@ -106,6 +106,19 @@ public final class RamblerBilingualFusionEngineTest {
         assertEquals(0.9f, enWords.get(3).endSec, 0.001f);
     }
 
+    @Test public void standaloneWordBoundariesDoNotJoinWordsOrStealTheirStartTimes() {
+        List<TimedWord> words = RamblerSherpaAsrEngine.groupTokensToWords(
+                new String[] {"▁ফাইল", "টা", "▁", "পাঠাও", " ", "now"},
+                new float[] {0f, .2f, .3f, .4f, .6f, .7f}, 0f);
+        assertEquals(3, words.size());
+        assertEquals("ফাইলটা", words.get(0).text);
+        assertEquals(0f, words.get(0).startSec, .001f);
+        assertEquals("পাঠাও", words.get(1).text);
+        assertEquals(.4f, words.get(1).startSec, .001f);
+        assertEquals("now", words.get(2).text);
+        assertEquals(.7f, words.get(2).startSec, .001f);
+    }
+
     @Test public void dualPayloadRoundTripsLosslessly() {
         TimedTranscript bn = tt(tw("আজকে", 0.1f, 0.4f), tw("অফিসে", 0.45f, 0.8f));
         TimedTranscript en = tt(tw("office", 0.44f, 0.78f));
@@ -309,5 +322,84 @@ public final class RamblerBilingualFusionEngineTest {
         assertTrue("Expected Final preserved in: " + fusedMix, fusedMix.contains("Final"));
         assertTrue("Expected ফাইলটা NOT swallowed in: " + fusedMix, fusedMix.contains("ফাইলটা"));
         assertTrue("Expected meeting preserved in: " + fusedMix, fusedMix.contains("meeting"));
+        assertEquals("আজকে নিয়ে meeting আছে Final ফাইলটা ইমেইল করে দিও", fusedMix);
+    }
+
+    @Test public void englishSpansLeaveBanglaBetweenAndBesideThemInPlace() {
+        TimedTranscript bn = tt(tw("মিটিং", 0f, .35f), tw("নিয়ে", .4f, .7f), tw("ফাইনাল", .75f, 1f),
+                tw("ফাইলটা", 1.02f, 1.18f), tw("ইমেইল", 1.2f, 1.5f), tw("করে", 1.55f, 1.85f));
+        TimedWord meeting = tw("meeting", 0f, .35f), last = tw("final", .75f, 1f), email = tw("email", 1.2f, 1.5f);
+        // A gap and a plausible English hallucination on the same native word must both keep it.
+        for (TimedTranscript en : List.of(tt(meeting, last, email), tt(meeting, tw("near", .4f, .7f), last, email))) {
+            assertEquals("meeting নিয়ে final ফাইলটা email করে", RamblerBilingualFusionEngine.fuse(bn, en, true, LEX));
+        }
+    }
+
+    @Test public void cliticSurvivesWholeEnglishShortcutAndAdjacentEchoCleanup() {
+        TimedTranscript en = tt(tw("final", 0f, .3f), tw("file", .35f, .65f));
+        TimedWord last = tw("ফাইনাল", 0f, .3f);
+        assertEquals("final file টা", RamblerBilingualFusionEngine.fuse(
+                tt(last, tw("ফাইলটা", .35f, .65f)), en, true, LEX));
+        assertEquals("final file ফাইলটা করে", RamblerBilingualFusionEngine.fuse(
+                tt(last, tw("ফাইল", .35f, .65f), tw("ফাইলটা", .8f, 1.1f), tw("করে", 1.15f, 1.4f)), en, true, LEX));
+    }
+
+    @Test public void missingEnglishDictionaryEntryNeedsAlignedPhoneticEvidence() {
+        TimedTranscript bn = tt(tw("আমি", 0f, .25f), tw("ভয়েস", .3f, .6f), tw("টাইপিং", .65f, .95f),
+                tw("করছি", 1f, 1.3f));
+        TimedWord voice = tw("voice", .3f, .6f);
+        assertEquals("আমি voice typing করছি", RamblerBilingualFusionEngine.fuse(
+                bn, tt(voice, tw("typing", .65f, .95f)), true, LEX));
+        assertEquals("আমি voice টাইপিং করছি", RamblerBilingualFusionEngine.fuse(
+                bn, tt(voice, tw("typing", 1.6f, 1.9f)), true, LEX));
+    }
+
+    @Test public void caseMarkersOnMatchedLoansUseStandaloneBanglaVowels() {
+        TimedTranscript bn = tt(tw("অফিসে", 0f, .4f), tw("ফাইলের", .45f, .8f), tw("মিটিং", .85f, 1.2f));
+        TimedTranscript en = tt(tw("office", 0f, .4f), tw("file", .45f, .8f), tw("meeting", .85f, 1.2f));
+        assertEquals("office এ file এর meeting", RamblerBilingualFusionEngine.fuse(bn, en, true, LEX));
+        assertEquals("office এই", RamblerBilingualFusionEngine.fuse(
+                tt(tw("অফিসেই", 0f, .4f)), tt(tw("office", 0f, .4f)), true, LEX));
+    }
+
+    @Test public void replayOfflineRecognizerSwitchesWithProductionLexicon() {
+        // Timed Zipformer + Parakeet hypotheses from the offline smoke clips, without VAD.
+        TimedTranscript bn = tt(
+                tw("আজকে", 0f, .32f), tw("অফিসেই", .48f, 1.08f), tw("নতুন", 1.24f, 1.24f),
+                tw("প্রজেক্ট", 1.6f, 2.08f), tw("নিয়ে", 2.2f, 2.2f), tw("মিটিং", 2.4f, 2.8f),
+                tw("আছে", 3f, 3f), tw("ফাইনাল", 3.56f, 4f), tw("ফাইলটা", 4.16f, 4.52f),
+                tw("ইমেইল", 4.72f, 5.12f), tw("করে", 5.28f, 5.28f), tw("দিও", 5.64f, 5.84f));
+        TimedTranscript en = tt(
+                tw("Achke", .16f, .56f), tw("offffice", .8f, .96f), tw("a", 1.12f, 1.12f),
+                tw("Notoon", 1.36f, 1.68f), tw("proroject", 1.84f, 2.08f), tw("name", 2.24f, 2.24f),
+                tw("meeting", 2.56f, 2.8f), tw("Ach,", 2.96f, 3.68f), tw("Fal", 3.84f, 4.08f),
+                tw("fileta", 4.24f, 4.64f), tw("email", 4.88f, 5.04f), tw("Koreio", 5.2f, 5.92f));
+        String mixed = RamblerBilingualFusionEngine.fuse(bn, en, true);
+        assertTrue(mixed, mixed.contains("নিয়ে meeting আছে"));
+        assertTrue(mixed, mixed.contains("ফাইলটা"));
+        assertTrue(mixed, mixed.endsWith("করে দিও"));
+        assertFalse(mixed, mixed.contains("name"));
+
+        TimedTranscript noisy = tt(tw("হ্যালো,সেস্ট", 0f, 1.44f), tw("বাফ", 1.64f, 1.84f),
+                tw("লাইন,", 1.96f, 2.24f), tw("ওয়েস্ট", 2.4f, 2.52f), tw("হাইপিং।", 2.72f, 3.6f));
+        TimedTranscript clean = tt(tw("Hello,", .32f, .72f), tw("this", .96f, .96f), tw("is", 1.12f, 1.12f),
+                tw("a", 1.28f, 1.28f), tw("test", 1.44f, 1.52f), tw("of", 1.68f, 1.68f),
+                tw("offline", 1.84f, 2.24f), tw("voice", 2.48f, 2.72f), tw("typing", 2.88f, 3.12f));
+        for (boolean mix : new boolean[] {true, false}) {
+            String english = RamblerBilingualFusionEngine.fuse(noisy, clean, mix);
+            assertEquals("Hello this is a test of offline voice typing", english.replace(",", ""));
+        }
+    }
+
+    @Test public void cliticEmittedAtMostOnceAndMultiwordSpanPreservesProtectedBanglaAnchor() {
+        TimedTranscript bnClitic = tt(tw("আমি", 0f, .2f), tw("ফাইলটা", .53f, .63f), tw("ফাইল", .65f, .75f));
+        TimedTranscript enClitic = tt(tw("file", .5f, .6f), tw("file", .6f, .7f), tw("zzzz", 2f, 2.1f));
+        String cliticOut = RamblerBilingualFusionEngine.fuse(bnClitic, enClitic, true, LEX);
+        assertFalse("Expected clitic টা at most once in: " + cliticOut, cliticOut.contains("টা file টা"));
+
+        TimedTranscript bnAnchor = tt(tw("বাংলা", .5f, 1.5f));
+        TimedTranscript enSpan = tt(tw("app", .4f, .6f), tw("mix", 1.4f, 1.6f), tw("app", 1.8f, 2f), tw("zzzz", 2.2f, 2.4f));
+        String anchorOut = RamblerBilingualFusionEngine.fuse(bnAnchor, enSpan, true, LEX);
+        assertEquals("বাংলা mix app", anchorOut);
     }
 }

@@ -384,6 +384,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerAutoUpdater.checkForUpdateAsync(this, false, (latest, newer, err) -> { if (RamblerUiFactory.isUsable(this) && latest != null && newer) { availableUpdateInfo = latest; refreshUi(); } });
     }
     private void triggerManualUpdateCheck() {
+        if (RamblerDynamicConfig.OFFLINE_VOICE_DEV_BUILD) { showToast("Dev builds update separately. Install the next Dev APK from GitHub."); return; }
         if (checkingForUpdates) { showToast("Already checking GitHub for updates..."); return; }
         checkingForUpdates = true; refreshUi();
         RamblerAutoUpdater.checkForUpdateAsync(this, true, (latest, newer, err) -> {
@@ -761,6 +762,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerEnhancementsSettings.writeAutoPunctuationMode(this, chosen); RamblerEnhancementsSettings.writeAutoPunctuationEnabled(this, !RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_OFF.equals(chosen)); showToast("Auto-punctuation: " + RamblerUiFactory.findOpt(OPT_AUTO_PUNCT, chosen).badge);
         });
         addBool("Also mix Bangla on English (US) keyboard", "Off by default so English (US) stays 100% English / phonetic Latin even when you speak Bangla. Turn ON only if you want English (US) to also convert Bangla into Bengali script.", GboardRamblerLayoutPair::isToggleOn, GboardRamblerLayoutPair::setToggleOn);
+        addBool("Use Standard voice on Bangla keyboards", "On by default. When Rambler+ is selected, বাংলা and abc → বাংলা use Gboard Standard voice, and English (US) keeps Rambler+. Turn this off to keep Rambler+ on the Bangla keyboards (Offline Mode is unaffected).", RamblerEnhancementsSettings::readBanglaKeyboardStandardVoice, RamblerEnhancementsSettings::writeBanglaKeyboardStandardVoice);
         addSectionHeader("Status");
         String layers = "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
                 + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")
@@ -1168,18 +1170,14 @@ public final class RamblerEnhancementsActivity extends Activity {
         String effEngine = (engine != null && !engine.trim().isEmpty()) ? engine.trim() : cfg.engine;
         String rawLang = lang == null ? "" : lang.trim();
         boolean overrideKb = "bn-mix".equalsIgnoreCase(rawLang) || "bn-dual".equalsIgnoreCase(rawLang);
-        boolean hadExplicitKb = overrideKb && com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.hasExplicitActiveKeyboard();
+        int layout = overrideKb ? ("bn-mix".equalsIgnoreCase(rawLang) ? 2 : 1)
+                : com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3();
         String effLang = overrideKb ? "bn" : (!rawLang.isEmpty() ? HexOfflineSettings.normalizeLanguage(rawLang) : cfg.language);
         JSONObject ping = new JSONObject();
         String packId = "", rawTranscript = "", formattedTranscript = "", translatedText = "", errMsg = "";
         int sampleCount = 0; long asrMs = 0L, translateMs = 0L; boolean ok = false;
         File outFile = null;
         try {
-            if ("bn-mix".equalsIgnoreCase(rawLang)) {
-                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "bengali_transliteration");
-            } else if ("bn-dual".equalsIgnoreCase(rawLang)) {
-                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
-            }
             if (appCtx == null) throw new IllegalStateException("Context is null.");
             File filesDir = appCtx.getFilesDir();
             String safeOut = (outRel == null || outRel.trim().isEmpty()) ? "offline-selftest-result.json" : outRel;
@@ -1199,17 +1197,12 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(appCtx, effEngine, effLang);
                 if (pack != null) packId = pack.id;
                 long t0 = SystemClock.uptimeMillis();
-                String raw = RamblerOfflineVoiceBackendClient.getInstance().transcribeFinal(appCtx, pcm, pcm.length, effEngine, effLang);
+                String raw = RamblerOfflineVoiceBackendClient.getInstance().transcribeFinal(appCtx, pcm, pcm.length, effEngine, effLang, layout);
                 asrMs = Math.max(0L, SystemClock.uptimeMillis() - t0);
                 rawTranscript = raw == null ? "" : raw;
                 boolean explicitTranslate = trDst != null && !trDst.trim().isEmpty();
-                HexOfflineSettings.Snapshot effCfg = effLang.equals(cfg.language) ? cfg : new HexOfflineSettings.Snapshot(
-                        cfg.style, effLang, cfg.recentLanguages, cfg.engine, cfg.removeFillers, cfg.hedgeMode,
-                        cfg.smartLists, cfg.spokenNumbers, cfg.punctuationCommands, cfg.voiceEditCommands,
-                        cfg.sentenceEnds, cfg.letterCase, cfg.frenchSpacing, cfg.signature, cfg.vadStreaming,
-                        cfg.vadPauseMs, cfg.silenceAutoStopMs, cfg.voiceOnlyBar, cfg.soundsEnabled, cfg.learnFromFixes);
                 formattedTranscript = rawTranscript.isEmpty() ? "" : RamblerOfflineVoiceController
-                        .formatOfflineTranscript(appCtx, null, effCfg, effLang, rawTranscript, !explicitTranslate).formattedText;
+                        .formatOfflineTranscript(appCtx, null, cfg, effLang, rawTranscript, !explicitTranslate, layout).formattedText;
                 if (explicitTranslate) {
                     String src = (trSrc != null && !trSrc.trim().isEmpty()) ? trSrc.trim() : effLang;
                     String trIn = !formattedTranscript.isEmpty() ? formattedTranscript : rawTranscript;
@@ -1225,10 +1218,6 @@ public final class RamblerEnhancementsActivity extends Activity {
         } catch (Throwable err) {
             errMsg = errMsg.isEmpty() ? safeSelfTestError(err) : (errMsg + "; " + safeSelfTestError(err));
             ok = false;
-        } finally {
-            if (overrideKb && !hadExplicitKb) {
-                com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
-            }
         }
         JSONObject result = new JSONObject();
         try {

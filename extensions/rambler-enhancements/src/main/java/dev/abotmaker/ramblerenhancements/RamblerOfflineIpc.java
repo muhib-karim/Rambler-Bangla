@@ -35,6 +35,7 @@ public final class RamblerOfflineIpc {
             throw new IllegalStateException("LLM engine unavailable");
         }
         default void onPrewarmPack(String packId, String language) {}
+        default boolean onPrewarmPackConfirmed(String packId, String language) { onPrewarmPack(packId, language); return false; }
     }
 
     private interface ParcelWriter { void write(Parcel p); }
@@ -74,8 +75,8 @@ public final class RamblerOfflineIpc {
                     }
                     case TX_PREWARM_PACK -> {
                         String pid = data.readString(), lang = data.readString();
-                        h.onPrewarmPack(pid, lang);
-                        if (reply != null) reply.writeNoException();
+                        boolean ready = h.onPrewarmPackConfirmed(pid, lang);
+                        if (reply != null) { reply.writeNoException(); reply.writeInt(ready ? 1 : 0); }
                     }
                     default -> { return super.onTransact(code, data, reply, flags); }
                 }
@@ -131,9 +132,11 @@ public final class RamblerOfflineIpc {
             p.writeFloat(temperature);
         }, Parcel::readString);
     }
-    public static void prewarmPack(IBinder remote, String packId, String language) throws RemoteException {
-        if (remote == null || packId == null || packId.isEmpty()) return;
-        call(remote, TX_PREWARM_PACK, p -> { p.writeString(packId); p.writeString(language == null ? "" : language); }, null);
+    public static boolean prewarmPack(IBinder remote, String packId, String language) throws RemoteException {
+        if (remote == null || packId == null || packId.isEmpty()) return false;
+        Boolean ok = call(remote, TX_PREWARM_PACK, p -> { p.writeString(packId); p.writeString(language == null ? "" : language); },
+                p -> p.dataAvail() > 0 && p.readInt() != 0);
+        return Boolean.TRUE.equals(ok);
     }
 
     public static byte[] shortsToLittleEndianBytes(short[] pcm, int off, int cnt) {

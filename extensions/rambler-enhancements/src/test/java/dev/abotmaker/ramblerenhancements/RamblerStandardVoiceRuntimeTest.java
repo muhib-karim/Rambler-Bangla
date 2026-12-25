@@ -157,12 +157,18 @@ public final class RamblerStandardVoiceRuntimeTest {
         assertFalse(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, new FakeLaaru(enTok), null, "rd"));
         assertEquals("ami offline", enTok.c);
 
-        // Rambler+ mode stays untouched.
+        // Rambler+ mode stays untouched when follow-keyboard Standard voice is disabled.
+        RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(app, false);
         RamblerEnhancementsSettings.writeVoiceTypingMode(app, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
         GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
         FakeLaary rpTok = new FakeLaary("ami offline", true, false);
         assertFalse(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, new FakeLaaru(rpTok), null, "rd"));
         assertEquals("ami offline", rpTok.c);
+        // With follow-keyboard Standard voice enabled (default), Bangla uses Standard while English keeps Rambler+.
+        RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(app, true);
+        assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(app));
+        GboardRamblerScriptFix.setActiveGboardKeyboard("en-US", "qwerty");
+        assertTrue(RamblerEnhancementsSettings.isRamblerPlusVoiceMode(app));
     }
 
     @Test public void rewriteSessionParamsRemapsBnXuToBnBdPlusEnUsAndSkipsRamblerPlus() {
@@ -181,11 +187,27 @@ public final class RamblerStandardVoiceRuntimeTest {
         // Non bn-XU standard session must stay untouched and must not leak sessionActive.
         RamblerStandardVoiceRuntime.resetForTesting();
         RamblerStandardVoiceRuntime.onInputViewStarted(ime);
+        GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        FakeSessionParams enUnknown = new FakeSessionParams(FakeLangTag.f("en-US"), Collections.emptyList(), false);
+        assertSame(enUnknown, RamblerStandardVoiceRuntime.rewriteSessionParamsIfNeeded(enUnknown, ime.editorInfo));
         GboardRamblerScriptFix.setActiveGboardKeyboard("en-US", "qwerty");
         FakeSessionParams en = new FakeSessionParams(FakeLangTag.f("en-US"), Collections.emptyList(), false);
         assertSame(en, RamblerStandardVoiceRuntime.rewriteSessionParamsIfNeeded(en, ime.editorInfo));
         assertFalse(RamblerStandardVoiceRuntime.isSessionActiveForTesting());
         assertFalse(RamblerStandardVoiceRuntime.shouldIgnoreStopEvent(FakeStopReason.ABORT_COMPOSING));
+    }
+
+    @Test public void bufferedModeSkipsSuccessSideEffectsWhenCommitIsRejected() {
+        RamblerEnhancementsSettings.writeStandardVoiceDeliveryMode(app, RamblerEnhancementsSettings.STANDARD_DELIVERY_ON_STOP);
+        GboardRamblerScriptFix.setActiveGboardKeyboard("en-US", "qwerty");
+        ime.ic.rejectNextCommit = true;
+        int beforeHist = RamblerTextPipeline.readHistory(app).size();
+        RamblerStandardVoiceRuntime.onStandardVoiceStart(app);
+        assertTrue(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, new FakeLaaru(new FakeLaary("hello", true, false)), null, "rd"));
+        RamblerStandardVoiceRuntime.onStandardVoiceStop();
+        idle();
+        assertEquals("", ime.ic.getText());
+        assertEquals(beforeHist, RamblerTextPipeline.readHistory(app).size());
     }
 
     @Test public void rewriteSessionParamsBnXuGuardsStartupWindowWithoutLeakingSessionActive() {

@@ -225,6 +225,9 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
         raise AssertionError(f"[{label}] selftest failed: ok={data.get('ok')!r} error={data.get('error')!r}")
 
     transcript = str(data.get("formattedTranscript") or data.get("rawTranscript") or data.get("transcript") or "").strip()
+    if label.startswith("dual_"):
+        if data.get("engine") != "auto" or data.get("packId") != "zipformer-bn-v2-int8":
+            raise AssertionError(f"[{label}] expected Auto with Zipformer primary, got {data.get('engine')}/{data.get('packId')}")
     if mode == "en":
         low = transcript.lower()
         hits = [w for w in EN_KEYWORDS if w in low]
@@ -257,6 +260,11 @@ def validate_selftest_result(label: str, data: dict, mode: str) -> None:
             raise AssertionError(
                 f"[{label}] Mix BN+EN fusion must contain both Bengali and English words (bn_chars={len(bn_chars)}, en_words={en_words}): {transcript!r}"
             )
+        # A bilingual-looking result can still drop a whole word at a switch.
+        if label == "dual_mix_bn_en" and not re.search(r"আজকে.*office.*নতুন.*project.*নিয়ে.*meeting.*আছে.*final\s+file\s*টা.*email.*করে.*দিও", transcript, re.I):
+            raise AssertionError(f"[{label}] missing or reordered mixed words: {transcript!r}")
+        if label == "dual_switch" and not re.search(r"আমি.*আজকে.*office.*যাব.*তারপর.*online.*meeting.*কর", transcript, re.I):
+            raise AssertionError(f"[{label}] native words lost around switches: {transcript!r}")
     elif mode == "bn_phonetic":
         bn_chars = re.findall(r"[\u0980-\u09FF]", transcript)
         if len(bn_chars) < 4:
@@ -744,9 +752,14 @@ class OfflineVoiceAiDriver:
             self._run_engine_selftest(label, engine_id, lang, wav_name, mode, t_src, t_dst, timeout_s=timeout_s)
         # Ensure Parakeet English is installed so interactive English QWERTY mic testing and dual-engine fusion work.
         self._ensure_studio_pack_installed("Parakeet English", is_nmt=False, timeout_s=300.0)
-        if os.path.isfile(os.path.join(self.audio_dir, "mix_test.wav")):
-            self._push_selftest_audio("mix_test.wav")
-            self._run_engine_selftest("dual_mix_bn_en", "auto", "bn-mix", "mix_test.wav", "bn_mix", None, None, timeout_s=180.0)
+        self._push_selftest_audio("mix_test.wav")
+        self._push_selftest_audio("switch_test.wav")
+        self._run_engine_selftest("dual_mix_bn_en", "auto", "bn-mix", "mix_test.wav", "bn_mix")
+        self._run_engine_selftest("dual_switch", "auto", "bn-mix", "switch_test.wav", "bn_mix")
+        self._run_engine_selftest("dual_mix_english", "auto", "bn-mix", "en_test.wav", "en")
+        self._run_engine_selftest("dual_mix_bangla", "auto", "bn-mix", "bn_test.wav", "bn")
+        self._run_engine_selftest("auto_en", "auto", "en", "en_test.wav", "en")
+        self._run_engine_selftest("dual_bn", "auto", "bn-dual", "bn_test.wav", "bn")
         self._run_engine_selftest("dual_en_on_bangla", "auto", "bn-dual", "en_test.wav", "bn_phonetic", None, None, timeout_s=180.0)
 
     def _wait_offline_process(self, timeout_s: float = 2.0) -> bool:
@@ -1294,7 +1307,7 @@ class OfflineVoiceAiDriver:
         if rc != 0 or "Success" not in out:
             self.fail(f"Failed installing main coexistence APK: rc={rc} out={out.strip()[:200]} err={err.strip()[:200]}")
         pkgs = self.adb("shell pm list packages")
-        both_ok = (f"package:{MAIN_PKG}" in pkgs) and (f"package:{self.pkg}" in pkgs)
+        both_ok = {f"package:{MAIN_PKG}", f"package:{self.pkg}"}.issubset(pkgs.splitlines())
         if not both_ok:
             self.fail(f"Expected both {MAIN_PKG} and {self.pkg} installed side by side")
         if not common.wait_and_enable_ime(pkg=MAIN_PKG, retries=20, interval=2.0, clear_logcat=False, post_set_sleep=1.5):

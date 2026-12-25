@@ -127,18 +127,16 @@ public final class RamblerSherpaAsrEngine implements Closeable {
             int startIdx = 0;
             while (startIdx < tok.length() && (tok.charAt(startIdx) == ' ' || tok.charAt(startIdx) == '\u2581')) startIdx++;
             String clean = startIdx > 0 ? tok.substring(startIdx) : tok;
-            if (clean.isEmpty()) continue;
+            // SentencePiece can emit a boundary by itself, before the next word's first token.
             if (isNew && cur.length() > 0) {
                 String w = normalizeText(cur.toString());
                 if (!w.isEmpty()) out.add(new TimedWord(w, tStart, tEnd));
                 cur.setLength(0);
-                cur.append(clean);
-                tStart = tEnd = ts;
-            } else {
-                if (cur.length() == 0) tStart = ts;
-                cur.append(clean);
-                tEnd = Math.max(tStart, ts);
             }
+            if (clean.isEmpty()) continue;
+            if (cur.length() == 0) tStart = ts;
+            cur.append(clean);
+            tEnd = Math.max(tStart, ts);
         }
         if (cur.length() > 0) {
             String w = normalizeText(cur.toString());

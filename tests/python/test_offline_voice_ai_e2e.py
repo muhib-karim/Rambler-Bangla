@@ -78,7 +78,13 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.e2e.validate_selftest_result("tiny_bn_bad", {**base, "formattedTranscript": "xyz random noise 123"}, "bn_or_romanized")
         self.e2e.validate_selftest_result("nmt", {**base, "formattedTranscript": "আমি বাংলায় কথা বলছি।", "translatedText": "I am speaking Bengali."}, "nmt")
-        self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "formattedTranscript": "আজকে office এ meeting আছে"}, "bn_mix")
+        base = {**base, "engine": "auto", "packId": "zipformer-bn-v2-int8"}
+        mixed = "আজকে office এ নতুন project নিয়ে meeting আছে Final file টা email করে দিও।"
+        self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "formattedTranscript": mixed}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "formattedTranscript": mixed.replace("file টা ", "")}, "bn_mix")
+        with self.assertRaises(AssertionError):
+            self.e2e.validate_selftest_result("dual_mix_bn_en", {**base, "engine": "zipformer_bn", "formattedTranscript": mixed}, "bn_mix")
         with self.assertRaises(AssertionError):
             self.e2e.validate_selftest_result("dual_mix_bad_bn_only", {**base, "formattedTranscript": "আজকে অফিসে মিটিং আছে"}, "bn_mix")
         with self.assertRaises(AssertionError):

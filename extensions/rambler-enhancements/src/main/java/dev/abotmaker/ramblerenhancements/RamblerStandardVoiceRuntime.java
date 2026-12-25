@@ -116,7 +116,7 @@ public final class RamblerStandardVoiceRuntime {
             String processed = combined;
             if (layout == 1 || layout == 2) {
                 try {
-                    String fx = GboardRamblerScriptFix.processVoice(appCtx, processed);
+                    String fx = GboardRamblerScriptFix.processVoice(appCtx, processed, layout);
                     if (fx != null && !fx.isEmpty()) processed = fx;
                 } catch (Throwable ignored) {}
             }
@@ -130,26 +130,33 @@ public final class RamblerStandardVoiceRuntime {
                 }
             } catch (Throwable ignored) {}
             String trimmed = processed.trim();
-            if (trimmed.isEmpty()) return;
+            final int actionToTrigger = imeAct;
+            if (trimmed.isEmpty()) {
+                if (actionToTrigger != 0) {
+                    mainHandler().postDelayed(() -> { try { ic.performEditorAction(actionToTrigger); } catch (Throwable ignored) {} }, 35L);
+                }
+                return;
+            }
 
             CharSequence before = null, after = null;
             try { before = ic.getTextBeforeCursor(1, 0); after = ic.getTextAfterCursor(1, 0); } catch (Throwable ignored) {}
             CharSequence adjusted = RamblerFlagRuntime.adjustAppendSpacing(before, after, trimmed);
             String toCommit = adjusted == null ? trimmed : adjusted.toString();
 
+            boolean committed;
             ic.beginBatchEdit();
             try {
                 ic.finishComposingText();
-                ic.commitText(toCommit, 1);
+                committed = ic.commitText(toCommit, 1);
             } finally {
                 ic.endBatchEdit();
             }
+            if (!committed) return;
             lastCommitUptimeMs = SystemClock.uptimeMillis();
             RamblerVoiceCommandRuntime.recordDictationCommit(liveInfo, toCommit);
             if (RamblerEnhancementsSettings.readStatsEnabled(appCtx)) RamblerDictationStats.onDictationCommitted(appCtx, trimmed);
             RamblerTextPipeline.recordHistory(appCtx, pkg, trimmed, System.currentTimeMillis());
-            if (imeAct != 0) {
-                final int actionToTrigger = imeAct;
+            if (actionToTrigger != 0) {
                 mainHandler().postDelayed(() -> { try { ic.performEditorAction(actionToTrigger); } catch (Throwable ignored) {} }, 35L);
             }
             RamblerVoiceTranslateRuntime.schedulePostCommitTranslate(appCtx, svc, liveInfo, toCommit);
@@ -178,7 +185,7 @@ public final class RamblerStandardVoiceRuntime {
             int layout3 = GboardRamblerScriptFix.currentLayout3();
             sessionLayout3 = layout3;
 
-            boolean isBnXu = layout3 == 2 || primaryLower.contains("bn-xu");
+            boolean isBnXu = (GboardRamblerScriptFix.hasExplicitActiveKeyboard() && layout3 == 2) || primaryLower.contains("bn-xu");
             if (!isBnXu) return sessionParams;
             pendingStartUptimeMs = now;
             sessionStartUptimeMs = now;
