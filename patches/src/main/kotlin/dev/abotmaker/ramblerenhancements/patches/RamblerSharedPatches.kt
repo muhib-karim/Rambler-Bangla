@@ -57,6 +57,7 @@ internal const val TOOLBAR_ACCESS_POINT_TYPE = "$EXT_PKG/RamblerToolbarAccessPoi
 internal const val SPACEBAR_TRIGGER_TYPE = "$EXT_PKG/RamblerSpacebarTrigger;"
 internal const val AT_MENTION_STRIP_RUNTIME_TYPE = "$EXT_PKG/RamblerAtMentionStripRuntime;"
 internal const val VOICE_ORB_RUNTIME_TYPE = "$EXT_PKG/RamblerVoiceOrbRuntime;"
+internal const val VOICE_ORB_LANGUAGE_BRIDGE_TYPE = "$EXT_PKG/RamblerVoiceOrbLanguageBridge;"
 internal const val VOICE_TOOLBAR_RUNTIME_TYPE = "$EXT_PKG/RamblerVoiceToolbarRuntime;"
 internal const val ROW_SWIPE_UNDO_RUNTIME_TYPE = "$EXT_PKG/RamblerRowSwipeRuntime;"
 internal const val BLUETOOTH_AUDIO_RUNTIME_TYPE = "$EXT_PKG/RamblerBluetoothAudioRuntime;"
@@ -272,6 +273,13 @@ internal fun installInputViewLifecycleHooksOnClass(imeClass: MutableClass) {
     imeClass.methods.firstOrNull { it.matchesSig("onUpdateSelection", listOf("I", "I", "I", "I", "I", "I"), "V") }?.let { imeClass.installDirectImeHelperHook(it, "ramblerBanglaVoiceOrbSelection", listOf("I", "I"), 3, "{p0, p3, p4}", "invoke-static {p0, p1, p2}, $VOICE_ORB_RUNTIME_TYPE->onSelectionUpdated(Ljava/lang/Object;II)V\nreturn-void") }
     imeClass.methods.firstOrNull { it.matchesSig("onViewClicked", listOf("Z"), "V") }?.let { imeClass.installDirectImeHelperHook(it, "ramblerBanglaVoiceOrbViewClicked", listOf("Z"), 2, "{p0, p1}", "invoke-static {p0, p1}, $VOICE_ORB_RUNTIME_TYPE->onEditorViewClicked(Ljava/lang/Object;Z)V\nreturn-void") }
     imeClass.methods.firstOrNull { it.matchesSig("onShowInputRequested", listOf("I", "Z"), "Z") }?.let { imeClass.installDirectImeHelperHook(it, "ramblerBanglaVoiceOrbShowRequested", listOf("Z"), 2, "{p0, p2}", "invoke-static {p0, p1}, $VOICE_ORB_RUNTIME_TYPE->onShowInputRequested(Ljava/lang/Object;Z)V\nreturn-void") }
+    imeClass.methods.firstOrNull { it.matchesSig("onCurrentInputMethodSubtypeChanged", listOf("Landroid/view/inputmethod/InputMethodSubtype;"), "V") }?.let { m ->
+        val ins = m.implementation?.instructions ?: return@let
+        if (!m.hasMethodRefContaining("RamblerVoiceOrbLanguageBridge;->onGboardSubtypeChanged")) {
+            val idx = findLeadingInvokeInsertIndex(ins, skipStatic = true, skipDirect = true)
+            m.addInstructions(idx, "invoke-static/range {p0 .. p1}, $VOICE_ORB_LANGUAGE_BRIDGE_TYPE->onGboardSubtypeChanged(Ljava/lang/Object;Landroid/view/inputmethod/InputMethodSubtype;)V")
+        }
+    }
 }
 internal fun installAtMentionLifecycleHooksOnClass(imeClass: MutableClass, inputViewFieldRef: String) {
     installInputViewLifecycleHooksOnClass(imeClass); val onUpdate = imeClass.methods.single { it.matchesSig("onUpdateSelection", listOf("I", "I", "I", "I", "I", "I"), "V") }.also { it.requireImpl("onUpdateSelection") }

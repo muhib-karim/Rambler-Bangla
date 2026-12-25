@@ -201,6 +201,7 @@ public final class RamblerAtMentionStripRuntime {
     public static void onInputViewStarted(Object receiver, EditorInfo info) {
         try {
             Context fieldCtx = receiver instanceof Context ctx ? ctx : null;
+            RamblerVoiceOrbLanguageBridge.onGboardInputViewStarted(fieldCtx);
             RamblerHiddenFlagOverrideRuntime.ensurePostUnlockMigrationIfNeeded(fieldCtx);
             RamblerLearnedFixesTracker.onFieldChanged(fieldCtx, info);
             RamblerVoiceOrbRuntime.onInputViewStarted(receiver, info);

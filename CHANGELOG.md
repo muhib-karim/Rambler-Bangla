@@ -2,6 +2,11 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.1.2] - 2026-12-25
+
+### Fixed
+- **Per-Language Voice Mode Follows Globe / Keyboard Switches:** Hooked Gboard's `onCurrentInputMethodSubtypeChanged` and input-view start so the active keyboard locale/layout is refreshed immediately when switching via the globe key or language picker. The effective per-language voice backend (`Standard`, `Rambler+`, or `Offline (Beta)`) is re-applied and the Gboard mic access-point icon is refreshed for the new keyboard without reopening the app.
+
 ## [44.1.1] - 2026-12-25
 
 ### Fixed

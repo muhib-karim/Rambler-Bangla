@@ -128,6 +128,8 @@ public final class GboardRamblerScriptFix {
     }
 
     public static boolean hasExplicitActiveKeyboard() { return (activeGboardLocale != null && !activeGboardLocale.isEmpty()) || (activeGboardLayout != null && !activeGboardLayout.isEmpty()); }
+    public static String getActiveLocaleTag() { return activeGboardLocale; }
+    public static String getActiveLayoutDescriptor() { return activeGboardLayout; }
 
     public static boolean isEnglishUsKeyboard() {
         String tag = activeGboardLocale;
