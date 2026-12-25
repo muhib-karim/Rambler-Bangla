@@ -1536,14 +1536,14 @@ class OfflineVoiceAiDriver:
             self.fail("Bangla secondary Symbols panel missing '?১২৩' return key")
         self.tap_node(back_sym1, wait=0.9)
         sym_nodes = self.snap("bangla-symbols-panel-return")[1]
-        if not common.find_node(sym_nodes, r"12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric", ("text", "desc"), self.pkg):
+        if not common.find_node(sym_nodes, r"12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা", ("text", "desc"), self.pkg):
             reopen = common.find_node(sym_nodes, r"\?১২৩", ("text", "desc"), self.pkg)
             if reopen:
                 self.tap_node(reopen, wait=0.9)
                 sym_nodes = self.snap("bangla-symbols-panel-reopen")[1]
 
         digit_btn = (
-            common.find_node(sym_nodes, r"(?:^(?:12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা)\b|switch to digits|number pad)", ("desc", "text"), self.pkg)
+            common.find_node(sym_nodes, r"(?:^(?:12\s*34|১২\s*৩৪|Numbers|Number pad|Digits|Numeric|সংখ্যা)|switch to digits|number pad)", ("desc", "text"), self.pkg)
             or common.find_node(sym_nodes, r"key_pos_0_1|digit", ("res",), self.pkg)
         )
         if not digit_btn:
@@ -1551,7 +1551,10 @@ class OfflineVoiceAiDriver:
             abc_btn = common.find_node(sym_nodes, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
             if abc_btn:
                 row_btns = sorted(
-                    [n for n in sym_nodes if n.get("pkg") == self.pkg and abs(n["cy"] - abc_btn["cy"]) <= 80 and n["cx"] > abc_btn["cx"]],
+                    [n for n in sym_nodes if n.get("pkg") == self.pkg and n.get("clickable")
+                     and abs(n["cy"] - abc_btn["cy"]) <= 80 and n["cx"] > abc_btn["cx"] + 20
+                     and (n.get("text") or "").strip() not in (",", ".", "।")
+                     and (n.get("desc") or "").strip() not in (",", ".", "।")],
                     key=lambda n: n["cx"],
                 )
                 digit_btn = row_btns[0] if row_btns else None
