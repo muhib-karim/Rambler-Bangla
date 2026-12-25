@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-25T21:30:00",
+  "created_at": "2026-12-25T22:20:24",
   "description": "Rambler Bangla v44.2.0 — SwiftKey punctuation isolation (no InputConnection reads on punctuation unless Smart space trim or Auto-capitalize I is on; composing is committed before space trimming) and preserved Rambler patch-page scroll positions across async re-renders, plus v44.1.2 per-language voice mode globe/subtype sync.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.2.0/patches-44.2.0.mpp",
   "signature_download_url": "",
