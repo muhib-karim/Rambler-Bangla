@@ -161,6 +161,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),
             se("Also mix Bangla on English (US) keyboard", "Optional layout pairing to allow Bangla conversion on the English (US) keyboard.", SECTION_BANGLA, "mix english us layout pair banglish keyboard"),
+            se("Per-language voice mode (opt-in)", "Optionally route বাংলা, abc→বাংলা, or English (US) to Standard, Rambler+, or Offline instead of your global mode.", SECTION_BANGLA, "per language voice mode routing override standard rambler offline bangla mixed english opt in"),
             se("Optional Cloud AI (API Key)", "Plug in your own Gemini or OpenAI/Whisper API key for BYOK cleanup or Direct ASR.", SECTION_AI_ENGINE, "cloud ai gemini openai whisper api key byok direct asr cleanup"),
             se("Live Dictation Playground", "Test Pure Bangla, Mixed abc→বাংলা & English live with stage trace and 1-tap Fix & Learn.", SECTION_PLAYGROUND, "playground test live trace debug fix learn simulator"),
             se("Voice animations", "56 live styles: Full-Area Matrix, Plasma, 3D Spheres, AI Themes & Classic visualizers.", SECTION_WAVEFORM, "voice animations waveform hex dot scope android wave liquid ribbon spectrum bars aurora filament particle perplexity sonar liquid claude spark gemini starlight aurora siri apple intelligence liquid glass matrix plasma sphere comet orbit prism shimmer color glow full bar halo listening processing"),
@@ -659,7 +660,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (isSectionAvailable(SECTION_VOICE_TRANSLATE)) {
             RamblerVoiceTranslateSettings.Snapshot vt = RamblerVoiceTranslateSettings.snapshot(this);
-            boolean off = RamblerEnhancementsSettings.isOfflineVoiceMode(this);
+            boolean off = RamblerEnhancementsSettings.isOfflineVoiceAvailable(this) && RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(RamblerEnhancementsSettings.readVoiceTypingMode(this));
             String vtBadge = !vt.enabled ? "Off" : (RamblerVoiceTranslateSettings.formatCompactBadge(this) + " \u00B7 "
                     + RamblerVoiceTranslateSettings.displayEngineName(RamblerVoiceTranslateSettings.effectiveEngine(this, off), off));
             addNavRow("Auto Translation", "Translate voice dictation across Rambler+, Standard & Offline", vtBadge, SECTION_VOICE_TRANSLATE);
@@ -762,7 +763,21 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerEnhancementsSettings.writeAutoPunctuationMode(this, chosen); RamblerEnhancementsSettings.writeAutoPunctuationEnabled(this, !RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_OFF.equals(chosen)); showToast("Auto-punctuation: " + RamblerUiFactory.findOpt(OPT_AUTO_PUNCT, chosen).badge);
         });
         addBool("Also mix Bangla on English (US) keyboard", "Off by default so English (US) stays 100% English / phonetic Latin even when you speak Bangla. Turn ON only if you want English (US) to also convert Bangla into Bengali script.", GboardRamblerLayoutPair::isToggleOn, GboardRamblerLayoutPair::setToggleOn);
-        addBool("Use Standard voice on Bangla keyboards", "On by default. When Rambler+ is selected, বাংলা and abc → বাংলা use Gboard Standard voice, and English (US) keeps Rambler+. Turn this off to keep Rambler+ on the Bangla keyboards (Offline Mode is unaffected).", RamblerEnhancementsSettings::readBanglaKeyboardStandardVoice, RamblerEnhancementsSettings::writeBanglaKeyboardStandardVoice);
+        addSectionHeader("Per-language voice mode (opt-in)");
+        boolean offAvail = RamblerEnhancementsSettings.isOfflineVoiceAvailable(this);
+        RamblerUiFactory.ChoiceOption[] perLangOpts = voiceModeOverrideOptions(offAvail);
+        addOptRow("\u09AC\u09BE\u0982\u09B2\u09BE keyboard voice mode", perLangOpts, RamblerEnhancementsSettings.readVoiceModeOverrideBangla(this),
+                "\u09AC\u09BE\u0982\u09B2\u09BE voice mode", "Default follows your global Gboard voice mode. Choose another engine only if you want per-language routing.", false,
+                chosen -> { RamblerEnhancementsSettings.writeVoiceModeOverrideBangla(this, chosen); showToast("\u09AC\u09BE\u0982\u09B2\u09BE voice: " + RamblerUiFactory.findOpt(perLangOpts, chosen).badge); });
+        addOptRow("abc \u2192 \u09AC\u09BE\u0982\u09B2\u09BE keyboard voice mode", perLangOpts, RamblerEnhancementsSettings.readVoiceModeOverrideMixed(this),
+                "abc \u2192 \u09AC\u09BE\u0982\u09B2\u09BE voice mode", "Default follows your global Gboard voice mode. Choose another engine only if you want per-language routing.", false,
+                chosen -> { RamblerEnhancementsSettings.writeVoiceModeOverrideMixed(this, chosen); showToast("Mixed voice: " + RamblerUiFactory.findOpt(perLangOpts, chosen).badge); });
+        addOptRow("English keyboard voice mode", perLangOpts, RamblerEnhancementsSettings.readVoiceModeOverrideEnglish(this),
+                "English voice mode", "Default follows your global Gboard voice mode. Choose another engine only if you want per-language routing.", false,
+                chosen -> { RamblerEnhancementsSettings.writeVoiceModeOverrideEnglish(this, chosen); showToast("English voice: " + RamblerUiFactory.findOpt(perLangOpts, chosen).badge); });
+        if (RamblerEnhancementsSettings.readBanglaKeyboardStandardVoice(this)) {
+            addBool("Legacy: Standard voice on Bangla keyboards", "Deprecated shortcut from an earlier preview. Turn off and use the per-language pickers above instead.", RamblerEnhancementsSettings::readBanglaKeyboardStandardVoice, RamblerEnhancementsSettings::writeBanglaKeyboardStandardVoice);
+        }
         addSectionHeader("Status");
         String layers = "Active mode: " + GboardRamblerScriptFix.activeModeSummary() + "\n"
                 + (RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT ? "Lite prompt policy: ACTIVE\n" : "Lite prompt policy: not patched\n")
@@ -771,6 +786,22 @@ public final class RamblerEnhancementsActivity extends Activity {
         addRow("Active Bangla layers", layers, enabled ? "Active" : "Paused", false, null);
         boolean cloudOn = RamblerEnhancementsSettings.readByokCleanupEnabled(this) || RamblerEnhancementsSettings.readDirectAsrEnabled(this);
         addNavRow("Optional Cloud AI (API Key)", "Not needed for offline Bangla. Only open this if you want to plug in your own Gemini or OpenAI/Whisper API key.", cloudOn ? "Active" : "Off", SECTION_AI_ENGINE);
+    }
+
+    private static RamblerUiFactory.ChoiceOption[] voiceModeOverrideOptions(boolean offlineAvail) {
+        if (offlineAvail) {
+            return new RamblerUiFactory.ChoiceOption[]{
+                    opt(RamblerEnhancementsSettings.VOICE_MODE_OVERRIDE_DEFAULT, "Default", "Follow global voice typing mode (Default).", "Default (Global mode)", "Uses whichever voice mode you selected in Gboard Voice Typing settings."),
+                    opt(RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS, "Rambler+", "Always use Rambler+ on this keyboard.", "Rambler+", "Uses Rambler+ whenever this keyboard is active."),
+                    opt(RamblerEnhancementsSettings.VOICE_MODE_STANDARD, "Standard", "Always use Gboard Standard voice on this keyboard.", "Standard", "Uses Google Standard voice typing whenever this keyboard is active."),
+                    opt(RamblerEnhancementsSettings.VOICE_MODE_OFFLINE, "Offline", "Always use Offline Voice (Beta) on this keyboard.", "Offline (Beta)", "Uses on-device Offline Voice whenever this keyboard is active.")
+            };
+        }
+        return new RamblerUiFactory.ChoiceOption[]{
+                opt(RamblerEnhancementsSettings.VOICE_MODE_OVERRIDE_DEFAULT, "Default", "Follow global voice typing mode (Default).", "Default (Global mode)", "Uses whichever voice mode you selected in Gboard Voice Typing settings."),
+                opt(RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS, "Rambler+", "Always use Rambler+ on this keyboard.", "Rambler+", "Uses Rambler+ whenever this keyboard is active."),
+                opt(RamblerEnhancementsSettings.VOICE_MODE_STANDARD, "Standard", "Always use Gboard Standard voice on this keyboard.", "Standard", "Uses Google Standard voice typing whenever this keyboard is active.")
+        };
     }
 
     private void buildAiEngineSection() {

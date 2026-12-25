@@ -80,9 +80,14 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_UPDATE_API_ETAG = "pref_rambler_update_api_etag";
     public static final String PREF_KEY_VOICE_TYPING_MODE = "pref_rambler_voice_typing_mode";
     public static final String PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE = "pref_rambler_bangla_keyboard_standard_voice";
+    public static final String PREF_KEY_VOICE_MODE_OVERRIDE_BANGLA = "pref_rambler_voice_mode_override_bangla";
+    public static final String PREF_KEY_VOICE_MODE_OVERRIDE_MIXED = "pref_rambler_voice_mode_override_mixed";
+    public static final String PREF_KEY_VOICE_MODE_OVERRIDE_ENGLISH = "pref_rambler_voice_mode_override_english";
+    public static final String VOICE_MODE_OVERRIDE_DEFAULT = "";
     public static final String VOICE_MODE_RAMBLER_PLUS = "rambler_plus";
     public static final String VOICE_MODE_STANDARD = "standard";
     public static final String VOICE_MODE_OFFLINE = "offline";
+    private static volatile String lastAppliedEffectiveVoiceMode = "";
     public static final String PREF_KEY_STANDARD_VOICE_DELIVERY_MODE = "pref_rambler_standard_voice_delivery_mode";
     public static final String STANDARD_DELIVERY_LIVE = "live";
     public static final String STANDARD_DELIVERY_ON_STOP = "on_stop";
@@ -944,27 +949,67 @@ public final class RamblerEnhancementsSettings {
         return ok;
     }
 
-    public static boolean readBanglaKeyboardStandardVoice(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, true); }
+    public static boolean readBanglaKeyboardStandardVoice(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, false); }
     public static boolean writeBanglaKeyboardStandardVoice(Context ctx, boolean enabled) {
         boolean ok = putBool(ctx, PREF_KEY_BANGLA_KEYBOARD_STANDARD_VOICE, enabled);
         applyEffectiveVoiceBackend(ctx, true);
         return ok;
     }
 
-    /** Saved Rambler+ stays Rambler+ on English; confirmed Bangla/mixed keyboards can use Standard when enabled. */
+    public static String normalizeVoiceModeOverride(Context ctx, String raw) {
+        if (raw == null) return VOICE_MODE_OVERRIDE_DEFAULT;
+        return switch (raw.trim().toLowerCase(Locale.US)) {
+            case "", "default", "global", "auto" -> VOICE_MODE_OVERRIDE_DEFAULT;
+            case VOICE_MODE_STANDARD, "traditional", "basic" -> VOICE_MODE_STANDARD;
+            case VOICE_MODE_RAMBLER_PLUS, "rambler", "jetson" -> VOICE_MODE_RAMBLER_PLUS;
+            case VOICE_MODE_OFFLINE, "hex" -> isOfflineVoiceAvailable(ctx) ? VOICE_MODE_OFFLINE : VOICE_MODE_OVERRIDE_DEFAULT;
+            default -> VOICE_MODE_OVERRIDE_DEFAULT;
+        };
+    }
+
+    public static String readVoiceModeOverrideBangla(Context ctx) { return normalizeVoiceModeOverride(ctx, getStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_BANGLA, VOICE_MODE_OVERRIDE_DEFAULT)); }
+    public static boolean writeVoiceModeOverrideBangla(Context ctx, String mode) {
+        boolean ok = putStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_BANGLA, normalizeVoiceModeOverride(ctx, mode));
+        applyEffectiveVoiceBackend(ctx, true);
+        return ok;
+    }
+    public static String readVoiceModeOverrideMixed(Context ctx) { return normalizeVoiceModeOverride(ctx, getStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_MIXED, VOICE_MODE_OVERRIDE_DEFAULT)); }
+    public static boolean writeVoiceModeOverrideMixed(Context ctx, String mode) {
+        boolean ok = putStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_MIXED, normalizeVoiceModeOverride(ctx, mode));
+        applyEffectiveVoiceBackend(ctx, true);
+        return ok;
+    }
+    public static String readVoiceModeOverrideEnglish(Context ctx) { return normalizeVoiceModeOverride(ctx, getStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_ENGLISH, VOICE_MODE_OVERRIDE_DEFAULT)); }
+    public static boolean writeVoiceModeOverrideEnglish(Context ctx, String mode) {
+        boolean ok = putStr(ctx, PREF_KEY_VOICE_MODE_OVERRIDE_ENGLISH, normalizeVoiceModeOverride(ctx, mode));
+        applyEffectiveVoiceBackend(ctx, true);
+        return ok;
+    }
+
+    /** Returns the active voice mode after applying opt-in per-language routing (defaults to global mode). */
     public static String readEffectiveVoiceTypingMode(Context ctx) {
         String saved = readVoiceTypingMode(ctx);
-        if (!VOICE_MODE_RAMBLER_PLUS.equals(saved) || !readBanglaKeyboardStandardVoice(ctx)) return saved;
         if (!com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.hasExplicitActiveKeyboard()) return saved;
         int layout = com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix.currentLayout3();
-        return (layout == 1 || layout == 2) ? VOICE_MODE_STANDARD : saved;
+        String override = switch (layout) {
+            case 1 -> readVoiceModeOverrideBangla(ctx);
+            case 2 -> readVoiceModeOverrideMixed(ctx);
+            case 3 -> readVoiceModeOverrideEnglish(ctx);
+            default -> VOICE_MODE_OVERRIDE_DEFAULT;
+        };
+        if (!override.isEmpty()) return override;
+        if (VOICE_MODE_RAMBLER_PLUS.equals(saved) && readBanglaKeyboardStandardVoice(ctx) && (layout == 1 || layout == 2)) {
+            return VOICE_MODE_STANDARD;
+        }
+        return saved;
     }
 
     public static void applyEffectiveVoiceBackend(Context ctx) { applyEffectiveVoiceBackend(ctx, true); }
 
     public static void applyEffectiveVoiceBackend(Context ctx, boolean force) {
         if (ctx == null) return;
-        boolean isStandard = VOICE_MODE_STANDARD.equals(readEffectiveVoiceTypingMode(ctx));
+        String effectiveMode = readEffectiveVoiceTypingMode(ctx);
+        boolean isStandard = VOICE_MODE_STANDARD.equals(effectiveMode);
         try {
             SharedPreferences gb = ctx.getSharedPreferences(GBOARD_PATCHES_PREF_FILE, Context.MODE_PRIVATE);
             if (gb != null) {
@@ -975,11 +1020,12 @@ public final class RamblerEnhancementsSettings {
                         && gb.contains("gbpatches_advanced_voice_enabled")
                         && gb.getBoolean("gbpatches_advanced_voice_enabled", true) == !isStandard
                         && backend.equals(gb.getString("gbpatches_advanced_voice_backend", ""));
-                if (!force && already) return;
+                if (!force && already && effectiveMode.equals(lastAppliedEffectiveVoiceMode)) return;
                 gb.edit().putBoolean("pref_advanced_voice_typing_enabled", !isStandard).putString("pref_advanced_voice_backend", backend)
                         .putBoolean("gbpatches_advanced_voice_enabled", !isStandard).putString("gbpatches_advanced_voice_backend", backend).commit();
             }
         } catch (Throwable ignored) {}
+        lastAppliedEffectiveVoiceMode = effectiveMode;
         ClassLoader cl = ctx.getClassLoader() != null ? ctx.getClassLoader() : RamblerEnhancementsSettings.class.getClassLoader();
         RamblerReflect.invokeStatic(RamblerReflect.classOrNull(ADV_VOICE_CLS, cl), "invalidateCachedSnapshot", null);
         RamblerReflect.invokeStatic(RamblerReflect.classOrNull(OFFICIAL_VOICE_CLS, cl), "updateOfficialSelection", new Class<?>[]{boolean.class}, Boolean.valueOf(!isStandard));
@@ -987,7 +1033,7 @@ public final class RamblerEnhancementsSettings {
         try { RamblerOfflineVoiceSelectorRuntime.refreshVoiceMicIcon(); } catch (Throwable ignored) {}
     }
 
-    public static boolean isOfflineVoiceMode(Context ctx) { return isOfflineVoiceAvailable(ctx) && VOICE_MODE_OFFLINE.equals(readVoiceTypingMode(ctx)); }
+    public static boolean isOfflineVoiceMode(Context ctx) { return isOfflineVoiceAvailable(ctx) && VOICE_MODE_OFFLINE.equals(readEffectiveVoiceTypingMode(ctx)); }
     public static boolean isStandardVoiceMode(Context ctx) { return VOICE_MODE_STANDARD.equals(readEffectiveVoiceTypingMode(ctx)); }
     public static boolean isRamblerPlusVoiceMode(Context ctx) { return VOICE_MODE_RAMBLER_PLUS.equals(readEffectiveVoiceTypingMode(ctx)); }
     public static String normalizeStandardVoiceDeliveryMode(String raw) {

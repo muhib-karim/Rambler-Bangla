@@ -157,18 +157,31 @@ public final class RamblerStandardVoiceRuntimeTest {
         assertFalse(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, new FakeLaaru(enTok), null, "rd"));
         assertEquals("ami offline", enTok.c);
 
-        // Rambler+ mode stays untouched when follow-keyboard Standard voice is disabled.
-        RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(app, false);
+        // Rambler+ mode stays untouched by default (per-language routing is strictly opt-in).
+        assertFalse(RamblerEnhancementsSettings.readBanglaKeyboardStandardVoice(app));
+        assertEquals("", RamblerEnhancementsSettings.readVoiceModeOverrideBangla(app));
+        assertEquals("", RamblerEnhancementsSettings.readVoiceModeOverrideMixed(app));
+        assertEquals("", RamblerEnhancementsSettings.readVoiceModeOverrideEnglish(app));
         RamblerEnhancementsSettings.writeVoiceTypingMode(app, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS);
         GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", "bengali_bangladesh");
+        assertTrue(RamblerEnhancementsSettings.isRamblerPlusVoiceMode(app));
         FakeLaary rpTok = new FakeLaary("ami offline", true, false);
         assertFalse(RamblerStandardVoiceRuntime.beforeStandardLatinVoiceResult(ime, new FakeLaaru(rpTok), null, "rd"));
         assertEquals("ami offline", rpTok.c);
-        // With follow-keyboard Standard voice enabled (default), Bangla uses Standard while English keeps Rambler+.
-        RamblerEnhancementsSettings.writeBanglaKeyboardStandardVoice(app, true);
+        // Opt-in per-language routing: Bangla=Standard, Mixed=Offline, English=Default(Rambler+).
+        RamblerEnhancementsSettings.writeVoiceModeOverrideBangla(app, RamblerEnhancementsSettings.VOICE_MODE_STANDARD);
+        RamblerEnhancementsSettings.writeVoiceModeOverrideMixed(app, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE);
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(app));
+        GboardRamblerScriptFix.setActiveGboardKeyboard("bn-XU", "bengali_india_transliteration");
+        assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(app));
         GboardRamblerScriptFix.setActiveGboardKeyboard("en-US", "qwerty");
         assertTrue(RamblerEnhancementsSettings.isRamblerPlusVoiceMode(app));
+        // Unknown keyboard ignores per-language overrides and uses global saved mode.
+        GboardRamblerScriptFix.setActiveGboardKeyboard(null, null);
+        assertTrue(RamblerEnhancementsSettings.isRamblerPlusVoiceMode(app));
+        // Cleanup overrides so subsequent tests see clean defaults.
+        RamblerEnhancementsSettings.writeVoiceModeOverrideBangla(app, "");
+        RamblerEnhancementsSettings.writeVoiceModeOverrideMixed(app, "");
     }
 
     @Test public void rewriteSessionParamsRemapsBnXuToBnBdPlusEnUsAndSkipsRamblerPlus() {
@@ -254,10 +267,24 @@ public final class RamblerStandardVoiceRuntimeTest {
         assertTrue(RamblerEnhancementsSettings.writeStandardVoiceDeliveryMode(app, RamblerEnhancementsSettings.STANDARD_DELIVERY_ON_STOP));
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceBufferedMode(app));
 
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideBangla(app, RamblerEnhancementsSettings.VOICE_MODE_STANDARD));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideMixed(app, RamblerEnhancementsSettings.VOICE_MODE_OFFLINE));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideEnglish(app, RamblerEnhancementsSettings.VOICE_MODE_RAMBLER_PLUS));
         String json = RamblerBackupManager.exportJson(app);
         assertEquals("on_stop", new org.json.JSONObject(json).getJSONObject("behavior").getString("standardVoiceDeliveryMode"));
+        org.json.JSONObject hexObj = new org.json.JSONObject(json).getJSONObject("hexOffline");
+        assertEquals("standard", hexObj.getString("voiceModeOverrideBangla"));
+        assertEquals("offline", hexObj.getString("voiceModeOverrideMixed"));
+        assertEquals("rambler_plus", hexObj.getString("voiceModeOverrideEnglish"));
+        assertFalse(hexObj.getBoolean("banglaKeyboardStandardVoice"));
         assertTrue(RamblerEnhancementsSettings.writeStandardVoiceDeliveryMode(app, RamblerEnhancementsSettings.STANDARD_DELIVERY_LIVE));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideBangla(app, ""));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideMixed(app, ""));
+        assertTrue(RamblerEnhancementsSettings.writeVoiceModeOverrideEnglish(app, ""));
         assertTrue(RamblerBackupManager.importJson(app, json).success);
         assertTrue(RamblerEnhancementsSettings.isStandardVoiceBufferedMode(app));
+        assertEquals("standard", RamblerEnhancementsSettings.readVoiceModeOverrideBangla(app));
+        assertEquals("offline", RamblerEnhancementsSettings.readVoiceModeOverrideMixed(app));
+        assertEquals("rambler_plus", RamblerEnhancementsSettings.readVoiceModeOverrideEnglish(app));
     }
 }
