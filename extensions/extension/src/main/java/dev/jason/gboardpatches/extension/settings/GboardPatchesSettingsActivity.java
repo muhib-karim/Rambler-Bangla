@@ -99,6 +99,8 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
     private GboardSettingsSearchFeature searchFeature;
     private String pendingSearchHighlightTitle, pendingSafToken;
     private int restartPendingCount, requestedScrollYOnNextScreenApply = 0, pendingBinaryDocumentLimit = Integer.MAX_VALUE, offlineSpeechLanguageQueryGeneration;
+    private int scrollYBeforeScreenApply = NO_SCROLL_POSITION_REQUESTED, pendingScrollRestoreY = NO_SCROLL_POSITION_REQUESTED;
+    private ViewTreeObserver.OnGlobalLayoutListener pendingScrollRestoreListener;
     private float searchMorphProgress;
     private boolean searchMorphOpen, toolbarScrolledState, toolbarTitleShown, toolbarTitleForced;
     private boolean featuresInitialized, initialFeatureFromIntentHandled, featureLifecycleEnabled;
@@ -173,7 +175,7 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
         setRestartButtonPending(false);
         if (searchMorphAnimator != null) { searchMorphAnimator.cancel(); searchMorphAnimator = null; }
         if (toolbarColorAnimator != null) { toolbarColorAnimator.cancel(); toolbarColorAnimator = null; }
-        dismissOpenDialogs(); cancelDeferredRender(); cancelOfflineSpeechLanguageQuery();
+        dismissOpenDialogs(); cancelDeferredRender(); cancelOfflineSpeechLanguageQuery(); cancelPendingScrollRestore();
         unregisterBackCallback(); detachKeyboardPreviewSafely();
         screenBuildExecutor.shutdownNow(); backgroundStateExecutor.shutdownNow(); boundedDocumentExecutor.shutdownNow();
         if (isFinishing() && !isChangingConfigurations()) clearPendingSafToken();
@@ -960,6 +962,7 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
         panelContainer = vCol(); panelContainer.setLayoutParams(lpWrapMatch()); contentColumn.addView(panelContainer);
         contentScrollView.addView(contentColumn);
         contentScrollView.setOnScrollChangeListener((v, sx, sy, osx, osy) -> updateToolbarChrome(sy > dp(TOOLBAR_SCROLLED_THRESHOLD_DP)));
+        contentScrollView.setOnTouchListener((v, event) -> { if (event.getActionMasked() == MotionEvent.ACTION_DOWN) cancelPendingScrollRestore(); return false; });
         shell.addView(contentScrollView);
         screenActionContainer = vCol(); screenActionContainer.setPadding(dp(16), dp(8), dp(16), dp(16)); screenActionContainer.setVisibility(View.GONE);
         screenActionContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateScreenActionObstruction());
@@ -1608,6 +1611,7 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
     private void renderCurrentScreenSafely() { initializeFeaturesAndRenderSafely(); }
 
     private void applyScreen(GboardPatchesSettingsContract.Screen screen) {
+        scrollYBeforeScreenApply = currentScrollY();
         syncSearchChrome();
         if (isSearching()) {
             toolbarTitleView.setText(screen.getToolbarTitle()); applyToolbarActions(screen.getToolbarActions());
@@ -1659,6 +1663,7 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
     private void finishScreenApply() {
         int requestedScrollY = consumeRequestedScrollPositionOnNextScreenApply();
         if (requestedScrollY >= 0) scrollContentToPositionAfterLayout(requestedScrollY);
+        else if (scrollYBeforeScreenApply > 0) scrollContentToPositionAfterLayout(scrollYBeforeScreenApply);
         updateToolbarChrome(currentScrollY() > dp(TOOLBAR_SCROLLED_THRESHOLD_DP));
         applySearchHighlight();
     }
@@ -1793,8 +1798,34 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
     private int consumeRequestedScrollPositionOnNextScreenApply() { int y = requestedScrollYOnNextScreenApply; requestedScrollYOnNextScreenApply = NO_SCROLL_POSITION_REQUESTED; return y; }
     private void scrollContentToPositionAfterLayout(int scrollY) {
         if (contentScrollView == null) return;
-        int y = Math.max(0, scrollY); contentScrollView.scrollTo(0, y);
-        contentScrollView.post(() -> { if (contentScrollView != null) contentScrollView.scrollTo(0, y); });
+        final ScrollView target = contentScrollView;
+        pendingScrollRestoreY = Math.max(0, scrollY);
+        target.scrollTo(0, pendingScrollRestoreY);
+        detachPendingScrollRestoreListener();
+        ViewTreeObserver.OnGlobalLayoutListener listener = () -> {
+            if (target != contentScrollView || pendingScrollRestoreY < 0) return;
+            target.scrollTo(0, pendingScrollRestoreY);
+            View child = target.getChildCount() > 0 ? target.getChildAt(0) : null;
+            if (child != null && child.getHeight() - target.getHeight() >= pendingScrollRestoreY) {
+                pendingScrollRestoreY = NO_SCROLL_POSITION_REQUESTED;
+                detachPendingScrollRestoreListener();
+            }
+        };
+        pendingScrollRestoreListener = listener;
+        target.getViewTreeObserver().addOnGlobalLayoutListener(listener);
+        target.post(() -> { if (target == contentScrollView && pendingScrollRestoreY >= 0) target.scrollTo(0, pendingScrollRestoreY); });
+    }
+
+    private void detachPendingScrollRestoreListener() {
+        ViewTreeObserver.OnGlobalLayoutListener listener = pendingScrollRestoreListener;
+        pendingScrollRestoreListener = null;
+        if (listener == null || contentScrollView == null) return;
+        try { contentScrollView.getViewTreeObserver().removeOnGlobalLayoutListener(listener); } catch (Throwable ignored) {}
+    }
+
+    private void cancelPendingScrollRestore() {
+        pendingScrollRestoreY = NO_SCROLL_POSITION_REQUESTED;
+        detachPendingScrollRestoreListener();
     }
     private void cancelScheduledScreenRefresh() { screenRefreshHandler.removeCallbacks(screenRefreshRunnable); }
 
