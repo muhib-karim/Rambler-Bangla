@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.jason.gboardpatches.extension.R;
+import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 
 /** Settings-hosted clipboard history search; tapping an item copies it back to the clipboard. */
 public final class GboardClipboardSearchView {
@@ -49,7 +50,7 @@ public final class GboardClipboardSearchView {
         root.setPadding(pad, pad / 2, pad, pad);
 
         queryField = new EditText(context);
-        queryField.setHint(R.string.gboard_clipboard_search_hint);
+        queryField.setHint(GboardSettingsText.get(context, R.string.gboard_clipboard_search_hint));
         queryField.setSingleLine(true);
         queryField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         queryField.setTextSize(16f);
@@ -62,7 +63,7 @@ public final class GboardClipboardSearchView {
         root.addView(queryField);
 
         emptyView = new TextView(context);
-        emptyView.setText(R.string.gboard_clipboard_search_empty);
+        emptyView.setText(GboardSettingsText.get(context, R.string.gboard_clipboard_search_empty));
         emptyView.setTextSize(14f);
         emptyView.setPadding(gap, pad, gap, pad);
         emptyView.setVisibility(View.GONE);
@@ -134,8 +135,9 @@ public final class GboardClipboardSearchView {
 
     private void select(String text) {
         ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-        if (manager != null) manager.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.gboard_clipboard_search_title), text));
-        Toast.makeText(context, R.string.gboard_clipboard_search_copied, Toast.LENGTH_SHORT).show();
+        String label = GboardSettingsText.get(context, R.string.gboard_clipboard_search_title);
+        if (manager != null) manager.setPrimaryClip(ClipData.newPlainText(label, text));
+        Toast.makeText(context, GboardSettingsText.get(context, R.string.gboard_clipboard_search_copied), Toast.LENGTH_SHORT).show();
         if (context instanceof Activity activity) activity.finish();
     }
 
