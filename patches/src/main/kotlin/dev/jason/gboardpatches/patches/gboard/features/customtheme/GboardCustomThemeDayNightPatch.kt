@@ -118,16 +118,16 @@ internal fun resolveKeyBorderReaderMethod(context: BytecodePatchContext, themeSp
     resolveKeyBorderReaderMethodFromClasses(collectClasses(context), themeSpecType, context::mutableClassDefBy)
 
 internal fun resolveThemeItemSpecCurrentMethodFromClasses(classes: Iterable<ClassDef>, mutableClassLookup: (String) -> MutableClass): MutableMethod {
-    val specClass = classes.singleOrNull { cls ->
-        cls.methods.any { it.containsAllStrings("files:user_theme_", "files:downloaded_theme_") }
-    } ?: fail("Expected exactly 1 ThemeItemSpec holder class")
-    val matches = specClass.methods.filter { m ->
-        m.isPublicStatic() && m.returnType == specClass.type && m.params() == listOf(TYPE_CONTEXT) &&
-            (m.implementation?.instructions ?: emptyList()).any { insn ->
-                insn.methodRef()?.let { r -> r.definingClass == "Landroid/text/TextUtils;" && r.name == "isEmpty" } == true
-            }
+    val holders = classes.filter { cls -> cls.methods.any { it.containsAllStrings("files:user_theme_", "files:downloaded_theme_") } }
+    val matches = holders.flatMap { cls ->
+        cls.methods.filter { m ->
+            m.isPublicStatic() && m.returnType == cls.type && m.params() == listOf(TYPE_CONTEXT) &&
+                (m.implementation?.instructions ?: emptyList()).any { insn ->
+                    insn.methodRef()?.let { r -> r.definingClass == "Landroid/text/TextUtils;" && r.name == "isEmpty" } == true
+                }
+        }.map { cls to it }
     }
-    val method = matches.singleOrNull() ?: fail("Expected exactly 1 ThemeItemSpec current-theme resolver, found ${matches.size}")
+    val (specClass, method) = matches.singleOrNull() ?: fail("Expected exactly 1 ThemeItemSpec current-theme resolver, found ${matches.size}")
     return mutableClassLookup(specClass.type).methods.single { it.name == method.name && it.returnType == method.returnType && it.parameterTypes == method.parameterTypes }
 }
 
