@@ -40,11 +40,13 @@ public final class RamblerEnglishPhraseSuggester {
         }
         if (continuations == null) continuations = PHRASES.get(last.toLowerCase(Locale.US));
         if (continuations == null) return out;
+        // After a separator the editor has no active word to replace. Append only the phrase.
+        boolean append = end < text.length();
         for (String phrase : continuations) {
             if (out.size() >= limit) break;
             if (phrase == null || phrase.isEmpty()) continue;
-            String commit = last + " " + phrase;
-            out.add(new RamblerBanglaContextSuggester.ContextSuggestion(phrase, commit, last.length()));
+            String commit = append ? phrase : last + " " + phrase;
+            out.add(new RamblerBanglaContextSuggester.ContextSuggestion(phrase, commit, append ? 0 : last.length()));
         }
         return out;
     }
