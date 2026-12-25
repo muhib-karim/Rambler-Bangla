@@ -22,11 +22,13 @@ public final class GboardClipboardSearchFeature implements GboardPatchesSettings
 
     @Override public GboardPatchesSettingsContract.Screen buildScreen(GboardPatchesSettingsContract.FeatureHost host) {
         Context ctx = host.getContext();
-        if (ctx instanceof Activity activity) {
-            activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        }
-        GboardPatchesSettingsContract.Row row = new GboardPatchesSettingsContract.CustomViewRow(
-                h -> new GboardClipboardSearchView(h.getContext()).build());
+        GboardPatchesSettingsContract.Row row = new GboardPatchesSettingsContract.CustomViewRow(h -> {
+            Context viewContext = h.getContext();
+            if (viewContext instanceof Activity activity) {
+                activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            }
+            return new GboardClipboardSearchView(viewContext).build();
+        });
         return new GboardPatchesSettingsContract.Screen(title, GboardSettingsText.get(ctx, R.string.gboard_patches_header_badge), title, summary,
                 Collections.emptyList(), Collections.singletonList(new GboardPatchesSettingsContract.Section(null, Collections.singletonList(row))));
     }
