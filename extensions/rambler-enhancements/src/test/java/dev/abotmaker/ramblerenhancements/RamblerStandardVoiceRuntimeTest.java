@@ -208,18 +208,18 @@ public final class RamblerStandardVoiceRuntimeTest {
 
             // Gboard manager entry path supplies the full layout descriptor.
             FakeLanguageBackend backend = new FakeLanguageBackend(sampleLanguages(3));
-            backend.active = backend.options.stream().filter(o -> "bn-BD".equals(o.languageTag)).findFirst().orElse(null);
+            backend.active = backend.options.stream().filter(o -> "bn-BD".equals(o.languageTag)).findFirst().map(o -> o.withActive(true)).orElse(null);
             RamblerVoiceOrbLanguageBridge.setBackendForTesting(backend);
             RamblerVoiceOrbLanguageBridge.onGboardSubtypeTagForTesting(app, "bn-BD");
             assertEquals("ime_bengali_bangladesh", GboardRamblerScriptFix.getActiveLayoutDescriptor());
             assertTrue(RamblerEnhancementsSettings.isStandardVoiceMode(app));
 
-            backend.active = backend.options.stream().filter(o -> "bn-XU".equals(o.languageTag)).findFirst().orElse(null);
+            backend.active = backend.options.stream().filter(o -> "bn-XU".equals(o.languageTag)).findFirst().map(o -> o.withActive(true)).orElse(null);
             RamblerVoiceOrbLanguageBridge.onGboardInputViewStarted(app);
             assertEquals("bn-XU", GboardRamblerScriptFix.getActiveLocaleTag());
             assertTrue(RamblerEnhancementsSettings.isOfflineVoiceMode(app));
 
-            backend.active = backend.options.stream().filter(o -> "en-US".equals(o.languageTag)).findFirst().orElse(null);
+            backend.active = backend.options.stream().filter(o -> "en-US".equals(o.languageTag)).findFirst().map(o -> o.withActive(true)).orElse(null);
             RamblerVoiceOrbLanguageBridge.onGboardInputViewStarted(app);
             assertTrue(RamblerEnhancementsSettings.isRamblerPlusVoiceMode(app));
             assertEquals("en-US", GboardRamblerScriptFix.getActiveLocaleTag());
