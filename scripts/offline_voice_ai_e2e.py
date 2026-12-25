@@ -1611,11 +1611,19 @@ class OfflineVoiceAiDriver:
         self.tap_node(xu_sec_key, wait=0.9)
         xu_sym2 = self.check_currency_keys(self.snap("bn-xu-symbols-secondary")[1], "bn-XU-secondary", "৳$")
         self.results["checks"]["bn_xu_currency_verified"] = True
-        xu_abc = common.find_node(xu_sym2, r"^(?:ABC|abc|কখগ)$", ("text", "desc"), self.pkg)
-        if not xu_abc:
+        xu_back = (
+            common.find_node(xu_sym2, r"\?১২৩|\?123", ("text", "desc"), self.pkg)
+            or common.find_node(xu_sym2, r"^(?:ABC|abc|কখগ)$", ("text", "desc"), self.pkg)
+        )
+        if not xu_back:
             self.fail("Cannot return from the bn-XU Symbols panel")
-        self.tap_node(xu_abc, wait=0.7)
+        self.tap_node(xu_back, wait=0.7)
         en_nodes = self.snap("bn-xu-back-prime")[1]
+        if common.find_node(en_nodes, r"^(?:12\s*34|১২\s*৩৪)$", ("text", "desc"), self.pkg):
+            letters_back = common.find_node(en_nodes, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
+            if letters_back:
+                self.tap_node(letters_back, wait=0.7)
+                en_nodes = self.snap("bn-xu-back-letters")[1]
         for idx in range(6):
             if common.count_qwerty_keys(en_nodes, pkg=self.pkg) >= 15 and not has_bangla_prime(en_nodes):
                 break
