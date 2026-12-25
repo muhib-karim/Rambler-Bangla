@@ -1381,16 +1381,17 @@ class OfflineVoiceAiDriver:
     def find_secondary_symbols_key(self, nodes: list[dict]) -> dict | None:
         for pattern, fields in (
             (r"^=\\?<$", ("text", "desc")),
-            (r"more symbols|secondary symbols|more symbol", ("desc", "text")),
+            (r"more symbols|secondary symbols|more symbol|আরও প্রতীক|অতিরিক্ত প্রতীক", ("desc", "text")),
             (r"key_pos_.*(?:more_symbol|secondary_symbol)|switch_to_more", ("res",)),
         ):
             node = common.find_node(nodes, pattern, fields, self.pkg)
             if node:
                 return node
         # The glyph can be drawn without an accessibility label. Fall back to the
-        # leftmost clickable key in the row directly above the bottom keyboard row.
+        # leftmost clickable key in the row directly above the bottom keyboard row
+        # (excluding the nav bar below the keyboard).
         keys = [n for n in nodes if n.get("pkg") == self.pkg and n["w"] > 0 and n["h"] > 0
-                and n["cy"] > self.screen_h * 0.70]
+                and self.screen_h * 0.70 < n["cy"] < self.screen_h * 0.95]
         if not keys:
             return None
         bottom = max(n["cy"] for n in keys)

@@ -43,7 +43,9 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         driver.results = {"checks": {}, "errors": []}
         driver._xml_cache_guard_log = "RamblerXmlCacheGuard Purged stale Gboard XML caches for keyboard"
         driver.log = Mock()
-        driver.capture_screencap_only = Mock(return_value="screenshot.png")
+        artifact_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(artifact_dir.cleanup)
+        driver.capture_screencap_only = Mock(return_value=os.path.join(artifact_dir.name, "screenshot.png"))
         driver.tap_node = Mock()
 
         def screen(keys, text=""):
@@ -54,7 +56,7 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
 
         pure = [*"কখগঘঙচছজঝঞটঠডঢণতথদধন", "?১২৩", "next language"]
         latin = list("qwertyuiopasdfghjklzxcvbnm")
-        first = [*"০১২৩৪৫৬৭৮৯৳", "=\\<", "1234"]
+        first = [*"০১২৩৪৫৬৭৮৯৳", "আরও প্রতীক", "1234"]
         second = ["৳", "$", "?১২৩", "ABC"]
         pad = [*"০১২৩৪৫৬৭৮৯", "কখগ"]
         typed = "৳৳$১২৩০"
