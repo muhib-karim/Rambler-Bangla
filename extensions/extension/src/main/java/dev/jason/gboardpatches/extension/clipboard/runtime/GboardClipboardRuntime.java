@@ -60,7 +60,7 @@ public final class GboardClipboardRuntime {
                 if (clip == null || GboardClipboardRuntimeSupport.isHeaderOrNull(h, clip)) continue;
                 Object model = h.clipModelField.get(clip);
                 Object raw = model == null ? null : h.clipModelTextField.get(model);
-                if (!(raw instanceof CharSequence) || raw.length() == 0) continue;
+                if (!(raw instanceof CharSequence)) continue;
                 String text = raw.toString();
                 if (text.trim().isEmpty()) continue;
                 if (!needle.isEmpty() && !text.toLowerCase(Locale.ROOT).contains(needle)) continue;
