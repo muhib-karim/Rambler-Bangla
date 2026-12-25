@@ -1623,8 +1623,8 @@ class OfflineVoiceAiDriver:
             self.fail("Cannot return from the bn-XU Symbols panel")
         self.tap_node(xu_back, wait=0.7)
         en_nodes = self.snap("bn-xu-back-prime")[1]
-        if common.find_node(en_nodes, r"^(?:12\s*34|১২\s*৩৪)$", ("text", "desc"), self.pkg):
-            letters_back = common.find_node(en_nodes, r"^(?:কখগ|ABC|abc)$", ("text", "desc"), self.pkg)
+        if common.find_node(en_nodes, r"সংখ্যা|12\s*34|Numbers|Number pad|Digits|Numeric", ("text", "desc"), self.pkg):
+            letters_back = common.find_node(en_nodes, r"key_pos_back_to_prime|^(?:কখগ|ABC|abc)$", ("res", "text", "desc"), self.pkg)
             if letters_back:
                 self.tap_node(letters_back, wait=0.7)
                 en_nodes = self.snap("bn-xu-back-letters")[1]
