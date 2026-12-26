@@ -68,6 +68,7 @@ public final class GboardClipboardInlineSearch {
     private static final long REATTACH_CHECK_DELAY_MS = 140L;
     private static final String SEARCH_FIELD_NAME = "clipboard_search";
 
+    private static final int[] TMP_OVERLAY_LOC = new int[2], TMP_DECOR_LOC = new int[2];
     private static volatile InlineSearch activeSearch;
     private static volatile InputTargetBridge testBridge;
 
@@ -124,6 +125,27 @@ public final class GboardClipboardInlineSearch {
     public static boolean isShowing(View anchor) {
         InlineSearch search = activeSearch;
         return search != null && search.alive && search.overlay != null && search.overlay.getParent() != null;
+    }
+
+    /**
+     * Top Y coordinate of the active search sheet relative to {@code decor}, or {@code -1} when
+     * no search sheet is visible. Used by {@code onComputeInsets} so touches on the sheet above
+     * the keyboard are routed to the IME instead of falling through to the host app.
+     */
+    public static int getOverlayTopInDecor(View decor) {
+        InlineSearch search = activeSearch;
+        if (search == null || !search.alive) return -1;
+        View ov = search.overlay;
+        if (ov == null || ov.getParent() == null || ov.getVisibility() != View.VISIBLE) return -1;
+        int h = ov.getHeight() > 0 ? ov.getHeight() : ov.getMeasuredHeight();
+        if (h <= 0) return -1;
+        ov.getLocationInWindow(TMP_OVERLAY_LOC);
+        int decorTop = 0;
+        if (decor != null) {
+            decor.getLocationInWindow(TMP_DECOR_LOC);
+            decorTop = TMP_DECOR_LOC[1];
+        }
+        return Math.max(0, TMP_OVERLAY_LOC[1] - decorTop);
     }
 
     public static void dismiss(View anchor) {
@@ -455,7 +477,7 @@ public final class GboardClipboardInlineSearch {
         private FrameLayout overlay;
         private EditText searchInput;
         private TextView clearButton, emptyView;
-        private ScrollView resultsScroll;
+        private MaxHeightScrollView resultsScroll;
         private LinearLayout resultsView;
         private boolean loaded, alive = true, providerAttached;
         private int foreground = Color.WHITE;
@@ -617,20 +639,21 @@ public final class GboardClipboardInlineSearch {
             panel.addView(emptyView, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            resultsScroll = new ScrollView(context);
+            resultsScroll = new MaxHeightScrollView(context, listHeight());
             resultsScroll.setFillViewport(false);
             resultsView = new LinearLayout(context);
             resultsView.setOrientation(LinearLayout.VERTICAL);
             resultsScroll.addView(resultsView, new ScrollView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             panel.addView(resultsScroll, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, listHeight()));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             overlayParams.gravity = Gravity.BOTTOM;
             overlayParams.bottomMargin = computeBottomMargin();
             host.addView(overlay, overlayParams);
+            host.requestLayout();
             if (keyboardHolder != null) keyboardHolder.addOnLayoutChangeListener(layoutListener);
             host.addOnLayoutChangeListener(layoutListener);
 
@@ -683,13 +706,12 @@ public final class GboardClipboardInlineSearch {
             if (changed) {
                 lp.bottomMargin = margin;
                 overlay.setLayoutParams(lp);
+                host.requestLayout();
             }
-            if (resultsScroll != null) {
-                ViewGroup.LayoutParams scrollParams = resultsScroll.getLayoutParams();
-                if (scrollParams != null && scrollParams.height != nextHeight) {
-                    scrollParams.height = nextHeight;
-                    resultsScroll.setLayoutParams(scrollParams);
-                }
+            if (resultsScroll != null && resultsScroll.maxHeight != nextHeight) {
+                resultsScroll.maxHeight = nextHeight;
+                resultsScroll.requestLayout();
+                host.requestLayout();
             }
         }
 
@@ -742,6 +764,8 @@ public final class GboardClipboardInlineSearch {
                 emptyView.setVisibility(loaded && matches.isEmpty() ? View.VISIBLE : View.GONE);
             }
             if (resultsScroll != null) resultsScroll.scrollTo(0, 0);
+            if (overlay != null) overlay.requestLayout();
+            host.requestLayout();
         }
 
         private View buildRow(String text) {
@@ -831,6 +855,7 @@ public final class GboardClipboardInlineSearch {
                 try { searchInput.clearFocus(); } catch (Throwable ignored) { }
             }
             if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
+            host.requestLayout();
             overlay = null;
             searchInput = null;
             clearButton = null;
@@ -838,6 +863,18 @@ public final class GboardClipboardInlineSearch {
             resultsScroll = null;
             resultsView = null;
             if (activeSearch == this) activeSearch = null;
+        }
+    }
+
+    /** ScrollView that shrinks to content height (e.g. 1 filtered row) while capping scroll area. */
+    private static final class MaxHeightScrollView extends ScrollView {
+        int maxHeight;
+        MaxHeightScrollView(Context context, int maxHeight) { super(context); this.maxHeight = maxHeight; }
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int capped = maxHeight > 0
+                    ? MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST)
+                    : heightMeasureSpec;
+            super.onMeasure(widthMeasureSpec, capped);
         }
     }
 }
