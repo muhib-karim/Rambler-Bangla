@@ -2,6 +2,16 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.3.1] - 2026-12-26
+
+### Fixed
+- **Clipboard Panel Header Buttons (Issue #253 follow-up):** The Search button in the clipboard panel header now responds to taps and opens clipboard history search. The tap fix also repairs the Select-all button in the same header, which previously only reacted to programmatic clicks. The header now delivers the initial press to its own buttons (so they get a real press/click sequence), and hiding the Select-all button no longer cancels an in-flight Search tap.
+- **Also fixed in this build:** all Patches-tab toggles, custom theming, Web Clipboard sync and option rows verified on the Android 15 emulator.
+
+### Testing
+- Added `GboardClipboardHeaderTapTest` (Robolectric): search tap launches the settings activity with `EXTRA_CLIPBOARD_SEARCH`, search tap still works after the Select-all button was created and hidden, and Select-all tap invokes selection.
+- Added `clipboard-search-e2e.yml` + `scripts/clip_search_e2e.py` (Android 15 emulator): taps header Search, filters live, taps a result, pastes it back.
+
 ## [44.3.0] - 2026-12-26
 
 ### Added

@@ -121,7 +121,7 @@ public final class GboardClipboardHeaderActions {
                 if (visible && button == null) createButton();
                 if (button != null) {
                     if (visible) {
-                        if (!cur.equals(settings)) { dismissExplanation(); cancelTouch(null); }
+                        if (!cur.equals(settings)) { dismissExplanation(); cancelButtonTouch(); }
                         settings = cur; button.setAlpha(enabled ? 1f : 0.38f);
                         button.setContentDescription(enabled ? settings.selectLabel() : settings.selectLabel() + "\n" + settings.emptyMessage());
                         button.setTooltipText(enabled ? settings.selectLabel() : settings.emptyMessage());
@@ -129,7 +129,7 @@ public final class GboardClipboardHeaderActions {
                     }
                     button.setVisibility(visible ? View.VISIBLE : View.GONE); button.setEnabled(enabled);
                     if (!visible || enabled) dismissExplanation();
-                    if (!visible) cancelTouch(null);
+                    if (!visible) cancelButtonTouch();
                 }
             } catch (Throwable failure) { failSafely(failure); }
         }
@@ -241,6 +241,7 @@ public final class GboardClipboardHeaderActions {
                     if (searchBounds.contains(x, y)) {
                         gesture = true; gestureButton = searchButton; gestureBounds.set(searchBounds);
                         explainEmpty = false; downX = event.getX(); downY = event.getY();
+                        forwardTouch(event);
                     }
                 }
                 if (!gesture && button != null && button.isShown()) {
@@ -251,6 +252,7 @@ public final class GboardClipboardHeaderActions {
                         if (button != null && button.isShown()) {
                             gesture = true; gestureButton = button; gestureBounds.set(bounds);
                             explainEmpty = !button.isEnabled(); downX = event.getX(); downY = event.getY();
+                            forwardTouch(event);
                         }
                     }
                 }
@@ -261,8 +263,7 @@ public final class GboardClipboardHeaderActions {
             if (explainEmpty && action == MotionEvent.ACTION_MOVE && (Math.abs(event.getX() - downX) > touchSlop || Math.abs(event.getY() - downY) > touchSlop)) cancelTouch(event);
             if (!active || gestureButton == null || !gestureButton.isShown() || event.getPointerCount() > 1 || action == MotionEvent.ACTION_POINTER_DOWN) cancelTouch(event);
             else if (!cancelled) {
-                MotionEvent local = MotionEvent.obtain(event); local.offsetLocation(-gestureBounds.left, -gestureBounds.top);
-                try { gestureButton.dispatchTouchEvent(local); } finally { local.recycle(); }
+                forwardTouch(event);
             }
             if (action == MotionEvent.ACTION_UP && explainEmpty && !cancelled && gestureButton != null && gestureButton.isShown() && !gestureButton.isEnabled()) {
                 try { showEmptyExplanation(); } catch (WindowManager.BadTokenException closed) { dismissExplanation(); }
@@ -277,6 +278,13 @@ public final class GboardClipboardHeaderActions {
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             try { gestureButton.dispatchTouchEvent(cancel); } finally { cancel.recycle(); }
         }
+
+        private void forwardTouch(MotionEvent event) {
+            MotionEvent local = MotionEvent.obtain(event); local.offsetLocation(-gestureBounds.left, -gestureBounds.top);
+            try { gestureButton.dispatchTouchEvent(local); } finally { local.recycle(); }
+        }
+
+        private void cancelButtonTouch() { if (gestureButton == button) cancelTouch(null); }
 
         public void onViewAttachedToWindow(View v) {
             if (!active) return;
