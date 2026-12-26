@@ -61,18 +61,18 @@ def open_toolbar_items_screen(label):
     return ui(f"{label}-customize-open")
 
 
-def set_web_search_visible(visible, label):
+def set_sticker_visible(visible, label):
     ns = open_toolbar_items_screen(label)
-    row = audit.row_switch(ns, "Web Search")
+    row = audit.row_switch(ns, "Sticker")
     if row is None:
-        fail(2, "Web Search visibility switch not found on Customize toolbar items: " +
+        fail(2, "Sticker visibility switch not found on Customize toolbar items: " +
              repr([(n["cls"].split(".")[-1], n["text"], n["desc"]) for n in ns if n["pkg"] == PKG and (n["text"] or n["desc"])][:60]))
     before = row["checked"]
     if before != visible:
         tap_node(row["node"], wait=1.0)
         ns2 = ui(f"{label}-toggled")
-        after = audit.row_switch(ns2, "Web Search")
-        if after is None or after["checked"] == before: fail(2, f"Web Search switch did not change (wanted {visible})")
+        after = audit.row_switch(ns2, "Sticker")
+        if after is None or after["checked"] == before: fail(2, f"Sticker switch did not change (wanted {visible})")
     return before
 
 
@@ -93,24 +93,24 @@ def main():
     if not common.wait_and_enable_ime(PKG): fail(2, "IME not registered")
     common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=audit.STEP, log_fn=log, attempts=4, sleep_s=1.5)
 
-    before = set_web_search_visible(False, "hide")
-    RESULTS["web_search_checked_before"] = before
+    before = set_sticker_visible(False, "hide")
+    RESULTS["sticker_checked_before"] = before
     ns = open_features_menu()
     RESULTS["menu_nodes"] = [(n["text"], n["desc"]) for n in ns if n["pkg"] == PKG and (n["text"] or n["desc"])]
-    hidden_ok = not find(ns, r"^Web Search$", fields=("text",), pkg=PKG)
-    sticker_ok = any(find(ns, r"^Sticker$", fields=("text",), pkg=PKG) for _ in [0])
-    RESULTS["web_search_hidden_from_menu"] = hidden_ok
-    RESULTS["other_menu_item_present"] = sticker_ok
-    if not hidden_ok: fail(1, "Web Search still appears in the features menu after hiding it")
-    if not sticker_ok: fail(1, "Features menu did not open properly (Sticker missing)")
+    hidden_ok = not find(ns, r"^Sticker$", fields=("text",), pkg=PKG)
+    other_ok = bool(find(ns, r"^Theme$", fields=("text",), pkg=PKG))
+    RESULTS["sticker_hidden_from_menu"] = hidden_ok
+    RESULTS["other_menu_item_present"] = other_ok
+    if not hidden_ok: fail(1, "Sticker still appears in the features menu after hiding it")
+    if not other_ok: fail(1, "Features menu did not open properly (Theme missing)")
     common.press_back(wait=0.8)
 
-    set_web_search_visible(True, "restore")
+    set_sticker_visible(True, "restore")
     ns = open_features_menu()
     RESULTS["menu_nodes_after_restore"] = [(n["text"], n["desc"]) for n in ns if n["pkg"] == PKG and (n["text"] or n["desc"])]
-    restored_ok = bool(find(ns, r"^Web Search$", fields=("text",), pkg=PKG))
-    RESULTS["web_search_visible_after_restore"] = restored_ok
-    if not restored_ok: fail(1, "Web Search did not come back in the features menu after re-enabling it")
+    restored_ok = bool(find(ns, r"^Sticker$", fields=("text",), pkg=PKG))
+    RESULTS["sticker_visible_after_restore"] = restored_ok
+    if not restored_ok: fail(1, "Sticker did not come back in the features menu after re-enabling it")
     log("RESULT PASS")
     finish(0)
 
