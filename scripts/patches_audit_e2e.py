@@ -270,7 +270,7 @@ def audit_toggles(screen_label, max_scrolls=10):
                 ns3 = ui(f"{screen_label}-tog-back-{len(seen)}")
                 row3 = row_switch(ns3, title)
                 if row3 is not None and row3["checked"] != before:
-                    tap_node(row3, wait=1.0)
+                    tap_node(row3["node"], wait=1.0)
                     ui(f"{screen_label}-tog-dialog-restore-{len(seen)}")
                 RESULTS.setdefault("toggles_with_dialog", []).append(f"{screen_label}: {title}")
                 continue
@@ -278,7 +278,7 @@ def audit_toggles(screen_label, max_scrolls=10):
                 failures.append(f"{screen_label}: toggle '{title}' state did not change")
                 common.press_back(0.4)
                 continue
-            tap_node(after_row, wait=1.0)
+            tap_node(after_row["node"], wait=1.0)
             ns3 = ui(f"{screen_label}-untog-{len(seen)}")
             row3 = row_switch(ns3, title)
             restored = bool(row3 and row3["checked"] == before)
@@ -311,7 +311,7 @@ def set_row_state(screen_label, title, wanted):
         return False
     if row["checked"] == wanted:
         return True
-    tap_node(row, wait=1.0)
+    tap_node(row["node"], wait=1.0)
     ns2 = ui(f"{screen_label}-set-{title}")
     row2 = row_switch(ns2, title)
     return bool(row2 and row2["checked"] == wanted)
