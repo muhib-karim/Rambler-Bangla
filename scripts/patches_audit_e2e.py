@@ -129,7 +129,8 @@ def looks_like_patches_root(ns):
 
 
 def open_patches_home():
-    ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home")
+    ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home",
+                                   tap_fn=lambda b, _l: tap_node(b, wait=2.0))
     w, h = W, H
     for attempt in range(9):
         row = common.find_node(ns, r"^Patches$", ("text",), PKG)
