@@ -45,7 +45,17 @@ def fail(code, why):
     finish(code)
 
 
+def dismiss_anr(label):
+    ns = ui(label)
+    for attempt in range(3):
+        if not common.find_node(ns, r"isn't responding"): break
+        common.dismiss_system_dialogs(ns, prefix=f"{label}-{attempt}", max_attempts=2, snap_fn=lambda name: ui(name))
+        ns = ui(f"{label}-after-{attempt}")
+    return ns
+
+
 def open_toolbar_items_screen(label):
+    dismiss_anr(f"{label}-start")
     home = audit.open_patches_home()
     if not home or audit.looks_like_patches_root(home) is False:
         # open_patches_home already returns the Patches landing page
@@ -77,6 +87,7 @@ def set_sticker_visible(visible, label):
 
 
 def open_features_menu():
+    dismiss_anr("before-menu")
     field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=audit.STEP, log_fn=log, attempts=8, sleep_s=2.0)
     if field is None: fail(2, "could not open sample text field")
     ns = []
@@ -95,6 +106,7 @@ def open_features_menu():
 def main():
     os.makedirs(OUT, exist_ok=True)
     if not common.wait_and_enable_ime(PKG): fail(2, "IME not registered")
+    dismiss_anr("startup")
     common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=audit.STEP, log_fn=log, attempts=4, sleep_s=1.5)
 
     before = set_sticker_visible(False, "hide")
