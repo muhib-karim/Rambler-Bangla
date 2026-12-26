@@ -135,6 +135,22 @@ jobs:
             --report extensions/rambler-enhancements/build/reports/production_benchmark_v39_spoken_bd.json
           python3 scripts/score_production_benchmark_v40.py \
             --report extensions/rambler-enhancements/build/reports/production_benchmark_v40_real_asr.json
+      - name: Regenerate settings search index (maintenance)
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon :extensions:extension:testDebugUnitTest --tests '*GboardSettingsSearchIndexSnapshotTest*' -PupdateSettingsSearchIndex=true
+      - name: Upload regenerated settings search index (maintenance)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-search-index-data
+          path: extensions/extension/src/main/java/dev/jason/gboardpatches/extension/settings/search/GboardSettingsSearchIndexData.java
+          retention-days: 7
+
       - name: Run full Gboard extension unit test suite
         env:
           GITHUB_ACTOR: ${{ github.actor }}
