@@ -96,7 +96,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-jobs:
   toolbar:
     runs-on: ubuntu-latest
     timeout-minutes: 35
