@@ -83,6 +83,10 @@ jobs:
           script: |
             mkdir -p toolbar-artifacts
             adb wait-for-device
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            adb shell input keyevent 224
+            adb shell wm dismiss-keyguard
+            sleep 20
             adb install --no-streaming -r -t "$APK_PATH" | tee toolbar-artifacts/install.txt
             grep -F -q "Success" toolbar-artifacts/install.txt
             python3 scripts/toolbar_visibility_e2e.py
