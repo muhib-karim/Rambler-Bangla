@@ -8,6 +8,7 @@ import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -15,7 +16,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -50,17 +50,16 @@ public final class GboardClipboardInlineSearch {
 
     public static boolean show(View anchor, View body, ColorStateList textColors) {
         if (anchor == null) return false;
-        View rootView = anchor.getRootView();
-        if (!(rootView instanceof ViewGroup root)) return false;
         ViewGroup panel = findPanelContainer(anchor, body != null ? body : anchor);
-        int panelHeight = panel != null ? panel.getHeight() : 0;
+        if (panel == null) return false;
+        int panelHeight = panel.getHeight();
         if (panelHeight <= 0 && body != null) panelHeight = body.getHeight();
         if (panelHeight <= 0 && anchor instanceof ViewGroup) panelHeight = anchor.getHeight();
         if (panelHeight <= 0) return false;
         try {
-            Log.i(LOG_TAG, "show root=" + root.getClass().getName() + " panelH=" + panelHeight);
+            Log.i(LOG_TAG, "show panel=" + panel.getClass().getName() + " panelH=" + panelHeight);
             dismiss(null);
-            return new InlineSearch(anchor.getContext(), root, panelHeight, textColors).attach();
+            return new InlineSearch(anchor.getContext(), panel, panelHeight, textColors).attach();
         }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
@@ -154,6 +153,11 @@ public final class GboardClipboardInlineSearch {
             activeOverlay = new WeakReference<>(overlay);
             overlay.setBackgroundColor(background);
             overlay.setElevation(dp(context, 12));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                overlay.getViewTreeObserver().addOnWindowVisibilityChangedListener(visibility -> {
+                    if (visibility != View.VISIBLE) close();
+                });
+            }
 
             LinearLayout panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
@@ -214,7 +218,7 @@ public final class GboardClipboardInlineSearch {
 
             panel.addView(buildKeypad(foreground), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx, Gravity.BOTTOM);
+            FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx, Gravity.TOP);
             container.addView(overlay, overlayParams);
             overlay.bringToFront();
             updateQuery();
