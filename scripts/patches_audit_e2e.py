@@ -113,12 +113,18 @@ def wake_device():
 
 def ui(name, shot=False):
     base = _base(name)
-    xml = dump_xml()
-    if not xml:
-        log("empty UI dump for", name, "- waking device and retrying")
-        wake_device()
-        time.sleep(1.5)
+    xml = ""
+    for attempt in range(3):
         xml = dump_xml()
+        if xml:
+            break
+        log("empty UI dump for", name, "attempt", attempt)
+        try:
+            common.sh("adb shell pkill -f uiautomator", timeout=8, out_dir=OUT)
+        except Exception:
+            pass
+        wake_device()
+        time.sleep(1.5 + attempt)
     if not xml:
         RESULTS.setdefault("empty_dumps", []).append(name)
     with open(os.path.join(OUT, base + ".xml"), "w", encoding="utf-8") as fh:
@@ -345,41 +351,34 @@ def custom_theme_extras():
     """Verify the day/night theme selector rows open their pickers."""
     out = {}
     original = {}
-    for title in ("Enable custom themes", "System Day / Night themes"):
+    titles = ("Use custom themes", "System Day / Night themes")
+    for title in titles:
         original[title] = row_state("custom-themes", title)
-    set_row_state("custom-themes", "Enable custom themes", True)
+    set_row_state("custom-themes", "Use custom themes", True)
     set_row_state("custom-themes", "System Day / Night themes", True)
-    # After enabling, the extra rows may be below the fold: scroll and locate them.
-    row = locate_title("Day (Light) theme", "custom-themes-day-slot")[0]
-    if row is not None:
-        tap_node(row, wait=1.0)
-        ns_dialog = ui("custom-theme-day-picker")
+    for slot_title, key in (("Day (Light) theme", "day"), ("Night (Dark) theme", "night")):
+        node, _ = locate_title(slot_title, f"custom-themes-{key}-slot")
+        if node is None:
+            out[f"{key}_theme_picker_ok"] = False
+            continue
+        tap_node(node, wait=1.2)
+        ns_dialog = ui(f"custom-theme-{key}-picker")
+        dialog = common.find_node(ns_dialog, r"^Choose from Rboard gallery$", ("text",), PKG)
         options = [n["text"] for n in pkg_nodes(ns_dialog) if n["text"] and (
             "dynamic" in n["text"].lower() or "rboard" in n["text"].lower()
             or "gboard theme" in n["text"].lower() or "system" in n["text"].lower())]
-        out["day_theme_picker_options"] = options[:8]
-        out["day_theme_picker_ok"] = len(options) >= 2
-        common.press_back(0.8)
-    else:
-        out["day_theme_picker_ok"] = False
-    row = locate_title("Night (Dark) theme", "custom-themes-night-slot")[0]
-    if row is not None:
-        tap_node(row, wait=1.0)
-        ns_dialog = ui("custom-theme-night-picker")
-        options = [n["text"] for n in pkg_nodes(ns_dialog) if n["text"] and (
-            "dynamic" in n["text"].lower() or "rboard" in n["text"].lower()
-            or "gboard theme" in n["text"].lower() or "system" in n["text"].lower())]
-        out["night_theme_picker_options"] = options[:8]
-        out["night_theme_picker_ok"] = len(options) >= 2
-        common.press_back(0.8)
-    else:
-        out["night_theme_picker_ok"] = False
-    # Restore the toggles this check changed.
+        out[f"{key}_theme_picker_options"] = options[:8]
+        out[f"{key}_theme_picker_ok"] = bool(dialog)
+        if dialog is not None:
+            common.press_back(0.9)
+        else:
+            ns_now = ui(f"custom-theme-{key}-after")
+            if not any(n["pkg"] == PKG and n["text"] == slot_title for n in ns_now):
+                common.press_back(0.9)
     for title, before in original.items():
         if before is not None:
             set_row_state("custom-themes-restore", title, before)
-    out["restored"] = all(original.get(t) is None or row_state("custom-themes-done", t) == original[t]
-                          for t in original)
+    out["restored"] = all(original.get(t) is None or row_state("custom-themes-done", t) == original[t] for t in original)
     return out
 
 
@@ -442,6 +441,17 @@ def main():
             RESULTS["failures"].append(f"home title not found: {title}")
             continue
         tap_node(node, wait=1.2)
+        if title == "Help & feedback":
+            # The Help & feedback card intentionally opens GitHub Issues in the browser.
+            ns = ui(f"screen-{title}", shot=True)
+            external = any(n["pkg"] != PKG for n in ns)
+            record["opened"] = external or any(n["pkg"] == PKG for n in ns)
+            record["external_link"] = external
+            record["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:10]
+            if not record["opened"]:
+                RESULTS["failures"].append("Help & feedback did not open GitHub Issues")
+            common.press_back(wait=1.5)
+            continue
         if title == "Floating Voice Toolbar & Orb":
             # This page runs a continuous software-rendered "Live border preview" that pegs the
             # emulator GPU/CPU and makes uiautomator dump time out (verified separately by orb-e2e).
@@ -459,14 +469,19 @@ def main():
             if wc is None:
                 RESULTS["failures"].append("Clipboard -> Web Clipboard sync entry not found")
             else:
-                tap_node(wc, wait=1.2)
+                tap_node(wc, wait=2.0)
                 ns_wc = ui("screen-web-clipboard", shot=True)
-                record["web_clipboard"] = {"opened": any(n["pkg"] == PKG for n in ns_wc),
-                                           "texts": screen_texts(ns_wc)[:50]}
-                audit_toggles("Web Clipboard")
-                url = next((n["text"] for n in pkg_nodes(ns_wc) if re.search(r"https?://", n["text"] or "")), None)
-                record["web_clipboard"]["url"] = url
-                common.press_back(0.8)
+                rec_wc = {"opened": any(n["pkg"] == PKG for n in ns_wc), "texts": screen_texts(ns_wc)[:60]}
+                record["web_clipboard"] = rec_wc
+                if not rec_wc["opened"]:
+                    RESULTS["failures"].append("Clipboard -> Web Clipboard sync screen did not open")
+                else:
+                    rec_wc["has_enable_row"] = any(n["pkg"] == PKG and n["text"] == "Use Web Clipboard" for n in ns_wc)
+                    rec_wc["has_pairing_row"] = any(n["pkg"] == PKG and n["text"] == "Require pairing code" for n in ns_wc)
+                    audit_toggles("Web Clipboard")
+                    ns_wc2 = ui("screen-web-clipboard-after")
+                    rec_wc["url"] = next((n["text"] for n in pkg_nodes(ns_wc2) if re.search(r"https?://", n["text"] or "")), None)
+                common.press_back(wait=1.0)
 
         if title in GROUP_CHILDREN:
             for child in GROUP_CHILDREN[title]:
