@@ -154,7 +154,7 @@ public final class GboardClipboardInlineSearch {
         boolean attach() {
             int foreground = textColors != null ? textColors.getDefaultColor() : 0xFFFFFFFF;
             int background = luminance(foreground) > 150 ? 0xFF1F2125 : 0xFFF4F4F6;
-            int pad = dp(context, 8), gap = dp(context, 6);
+            int pad = dp(context, 6), gap = dp(context, 6);
             overlay = new FrameLayout(context);
             overlay.setTag(OVERLAY_TAG);
             overlay.setBackgroundColor(background);
@@ -174,7 +174,7 @@ public final class GboardClipboardInlineSearch {
             fieldBackground.setCornerRadius(dp(context, 10));
             fieldBackground.setColor((foreground & 0x00ffffff) | 0x22000000);
             queryBox.setBackground(fieldBackground);
-            queryBox.setPadding(gap, dp(context, 8), gap, dp(context, 8));
+            queryBox.setPadding(gap, dp(context, 6), gap, dp(context, 6));
             searchRow.addView(queryBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             queryView = new TextView(context);
@@ -195,11 +195,11 @@ public final class GboardClipboardInlineSearch {
 
             TextView backspace = searchAction("\u232b", "Backspace", foreground);
             backspace.setOnClickListener(v -> backspace());
-            searchRow.addView(backspace, new LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)));
+            searchRow.addView(backspace, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
 
             TextView close = searchAction("\u2715", "Close search", foreground);
             close.setOnClickListener(v -> close());
-            searchRow.addView(close, new LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)));
+            searchRow.addView(close, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
 
             emptyView = new TextView(context);
             emptyView.setText(GboardSettingsText.get(context, R.string.gboard_clipboard_search_empty));
@@ -257,7 +257,7 @@ public final class GboardClipboardInlineSearch {
         private void refreshKeypad(LinearLayout keypad, int foreground) {
             keypad.removeAllViews();
             String[] rows = bangla ? BN_ROWS : EN_ROWS;
-            int keyHeight = dp(context, 28), margin = dp(context, 1);
+            int keyHeight = dp(context, 24), margin = dp(context, 1);
             for (int r = 0; r < rows.length; r++) {
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -355,7 +355,7 @@ public final class GboardClipboardInlineSearch {
         }
 
         private View buildRow(String text) {
-            int pad = dp(context, 10);
+            int pad = dp(context, 8);
             TextView row = new TextView(context);
             row.setText(preview(text));
             row.setTextSize(15f);
