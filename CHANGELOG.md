@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.0] - 2026-12-26
+
+### Added
+- **Inline Clipboard Search:** The Search button in the clipboard panel now opens a search bar, live scrollable results and a compact search keypad (English and Bangla pages) inside the keyboard area. No new window opens; tap a result to copy it back to the clipboard.
+- **Customize Toolbar Items (Issue #266):** New page under Patches → Layout & Toolbar with a visibility switch for every toolbar/four-dot menu item (stock Gboard entries plus Rambler, Snippets & Scripts, Bangla AI, Voice Toolbar, Voice Translate and Second toolbar) and Reset to defaults. Hidden items disappear from the toolbar row and the four-dot menu; re-enabling restores them without a restart.
+
+### Fixed
+- **Clipboard Suggestion Contrast (Issue #271):** The clipboard suggestion pill and its ✕ button in the suggestion strip keep their normal contrast; Frosted Glass key opacity no longer fades suggestion chip backgrounds.
+- **Ridmik-style Spacebar Swipe:** The opt-in swipe now matches Ridmik's LatinIME gesture (80% of the spacebar width, switch on release; slow slides are kept). Off by default.
+
+### Testing
+- Added access-point visibility runtime/settings tests, updated Frosted Glass and clipboard header/search tests, and clipboard/toolbar Android 15 emulator E2E coverage.
+
 ## [44.3.2] - 2026-12-26
 
 ### Fixed

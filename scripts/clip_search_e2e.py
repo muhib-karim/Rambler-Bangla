@@ -5,7 +5,7 @@ Opens the clipboard panel, taps the Search button in the header, verifies the
 search screen opens, filters live while typing, and copies a tapped result back
 to the clipboard.
 """
-import os, pathlib, sys, time
+import os, pathlib, re, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import adb_e2e_common as common  # noqa: E402
@@ -54,26 +54,35 @@ def main():
     RESULTS["search_button"] = bool(search)
     if not search: fail(2, "search button not found in clipboard header: " + repr(RESULTS["header_nodes"]))
     log("search button bounds", search["b"])
-    tap(search["cx"], search["cy"]); time.sleep(2.0)
+    tap(search["cx"], search["cy"]); time.sleep(1.6)
     ns = nodes(snap("after-search-tap"))
     RESULTS["after_tap_nodes"] = [(n["pkg"], n["text"], n["desc"], n["cls"].split(".")[-1], n["b"]) for n in ns if n["pkg"] == PKG and (n["text"] or n["desc"] or n["cls"].endswith("EditText"))]
     RESULTS["focus_after_tap"] = common.sh("shell dumpsys window | grep -m2 -E 'mCurrentFocus|mFocusedApp'")
-    query = next((n for n in ns if n["pkg"] == PKG and n["cls"].endswith("EditText")), None) or find(ns, r"type to search clipboard history", fields=("text", "desc"), pkg=PKG) or find(ns, r"^search clipboard$", fields=("text",), pkg=PKG)
-    RESULTS["search_screen_opened"] = bool(query)
-    if not query: fail(1, "search screen did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
+    hint = find(ns, r"type to search clipboard history", fields=("text", "desc"), pkg=PKG)
+    RESULTS["search_screen_opened"] = bool(hint)
+    RESULTS["search_bar_bounds"] = hint["b"] if hint else None
+    # Inline search must not leave the keyboard window / open another app page.
+    RESULTS["activity_started"] = common.sh("shell dumpsys activity activities | grep -m1 -E 'mResumedActivity'")
+    if not hint: fail(1, "inline search did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
+    # The overlay must sit inside the keyboard area (bottom of the screen), not a new page.
+    if hint["b"][1] < 1200: fail(1, "search bar is not inside the keyboard area: " + repr(hint["b"]))
 
-    # Filter live: type a query and verify only the matching clip remains.
-    tap(query["cx"], query["cy"]); time.sleep(0.6)
-    common.adb("shell input text alpha"); time.sleep(1.5)
+    # Filter live: type "alpha" on the built-in search keypad inside the overlay.
+    for ch in "alpha":
+        ns_key = ime_nodes()
+        key = next((n for n in ns_key if n["pkg"] == PKG and n["text"] == ch and n["clickable"]), None)
+        if not key: fail(1, f"search key '{ch}' not found inside the keyboard area: " + repr([(n['text'], n['desc'], n['clickable'], n['b']) for n in ns_key if n['pkg'] == PKG and n['text']])[:600])
+        tap(key["cx"], key["cy"]); time.sleep(0.45)
+    time.sleep(0.8)
     ns2 = nodes(snap("search-filtered"))
     RESULTS["filtered_nodes"] = [(n["text"], n["desc"]) for n in ns2 if n["pkg"] == PKG and (n["text"] or n["desc"])]
-    has_match = bool(find(ns2, r"^alphaclip$", pkg=PKG))
-    others = [c for c in CLIPS if c != "alphaclip" and find(ns2, f"^{c}$", pkg=PKG)]
+    has_match = bool(find(ns2, r"^alphaclip$", fields=("text",), pkg=PKG))
+    others = [c for c in CLIPS if c != "alphaclip" and find(ns2, f"^{c}$", fields=("text",), pkg=PKG)]
     RESULTS["filter_match_visible"] = has_match; RESULTS["filter_other_visible"] = others
     if not has_match or others: fail(1, f"live filter mismatch: match={has_match} others={others}")
 
     # Tap the result: it must copy and return to the app.
-    row = find(ns2, r"^alphaclip$", pkg=PKG)
+    row = find(ns2, r"^alphaclip$", fields=("text",), pkg=PKG)
     tap(row["cx"], row["cy"]); time.sleep(1.5)
     ns3 = nodes(snap("after-result-tap"))
     ime_back = any(n["pkg"] == PKG for n in ns3)
