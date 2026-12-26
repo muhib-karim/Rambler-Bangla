@@ -56,13 +56,15 @@ public final class GboardClipboardInlineSearch {
         if (panelHeight <= 0 && anchor instanceof ViewGroup) panelHeight = anchor.getHeight();
         if (panelHeight <= 0) return false;
         try {
-            Log.i(LOG_TAG, "show panel=" + panel.getClass().getName() + " panelH=" + panelHeight);
+            View rootView = anchor.getRootView();
+            if (!(rootView instanceof ViewGroup root)) return false;
+            Log.i(LOG_TAG, "show root=" + root.getClass().getName() + " panelH=" + panelHeight);
             dismiss(null);
             anchor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) { }
                 @Override public void onViewDetachedFromWindow(View v) { dismiss(null); }
             });
-            return new InlineSearch(anchor.getContext(), panel, panelHeight, textColors).attach();
+            return new InlineSearch(anchor.getContext(), root, panelHeight, textColors).attach();
         }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
