@@ -77,14 +77,14 @@ def set_sticker_visible(visible, label):
 
 
 def open_features_menu():
-    ns = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=audit.STEP, log_fn=log, attempts=8, sleep_s=2.0)
-    if ns is None: fail(2, "could not open sample text field")
-    time.sleep(1.0)
-    ns = ui("keyboard")
-    for attempt in range(5):
+    field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=audit.STEP, log_fn=log, attempts=8, sleep_s=2.0)
+    if field is None: fail(2, "could not open sample text field")
+    ns = []
+    for attempt in range(8):
+        time.sleep(1.0)
+        ns = ui(f"keyboard-{attempt}")
         if any(n["pkg"] == PKG for n in ns): break
-        time.sleep(1.2)
-        ns = ui(f"keyboard-retry-{attempt}")
+        if field: common.tap(field["cx"], field["cy"], wait=1.2)
     if not any(n["pkg"] == PKG for n in ns): fail(2, "patched keyboard not visible")
     menu = find(ns, r"open features menu", fields=("desc",), pkg=PKG) or find(ns, r"features menu", fields=("desc",), pkg=PKG)
     if menu is None: fail(2, "features menu button not found: " + repr([(n['text'], n['desc']) for n in ns if n['pkg'] == PKG and n['desc']][:40]))

@@ -72,7 +72,7 @@ def main():
         ns_key = ime_nodes()
         key = next((n for n in ns_key if n["pkg"] == PKG and n["text"] == ch and n["clickable"]), None)
         if not key: fail(1, f"search key '{ch}' not found inside the keyboard area: " + repr([(n['text'], n['desc'], n['clickable'], n['b']) for n in ns_key if n['pkg'] == PKG and n['text']])[:600])
-        tap(key["cx"], key["cy"], wait=0.45)
+        tap(key["cx"], key["cy"]); time.sleep(0.45)
     time.sleep(0.8)
     ns2 = nodes(snap("search-filtered"))
     RESULTS["filtered_nodes"] = [(n["text"], n["desc"]) for n in ns2 if n["pkg"] == PKG and (n["text"] or n["desc"])]
