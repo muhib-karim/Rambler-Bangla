@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Clipboard header search end-to-end check (emulator only).
 
-Opens the clipboard panel, taps the Search button in the header, verifies the
-search screen opens, filters live while typing, and copies a tapped result back
-to the clipboard.
+Opens the clipboard panel, taps Search, verifies the clipboard panel closes to
+reveal Gboard's normal full-size keyboard, types the query on those real keys,
+checks the live-filtered results, and verifies a tapped result is pasted
+directly into the host field.
 """
 import os, pathlib, re, sys, time
 
@@ -61,17 +62,32 @@ def main():
     hint = find(ns, r"type to search clipboard history", fields=("text", "desc"), pkg=PKG)
     RESULTS["search_screen_opened"] = bool(hint)
     RESULTS["search_bar_bounds"] = hint["b"] if hint else None
-    # Inline search must not leave the keyboard window / open another app page.
+    # Search must stay inside the IME (no new activity/app page).
     RESULTS["activity_started"] = common.sh("shell dumpsys activity activities | grep -m1 -E 'mResumedActivity'")
-    if not hint: fail(1, "inline search did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
-    # The overlay must sit inside the keyboard area (bottom of the screen), not a new page.
-    if hint["b"][1] < 1200: fail(1, "search bar is not inside the keyboard area: " + repr(hint["b"]))
+    if not hint: fail(1, "clipboard search did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
 
-    # Filter live: type "alpha" on the built-in search keypad inside the overlay.
+    # The clipboard panel must give way to Gboard's normal, full-size keyboard.
+    key_alpha = None
+    for _ in range(12):
+        ns_key = ime_nodes()
+        key_alpha = next((n for n in ns_key if n["pkg"] == PKG and n["clickable"]
+                          and (n["desc"] or "").upper() == "A" and not n["cls"].endswith("ImageButton")), None)
+        if key_alpha and key_alpha["b"][3] - key_alpha["b"][1] >= 100:
+            break
+        time.sleep(0.5)
+    if not key_alpha: fail(1, "normal full-size keyboard was not restored: " + repr([(n['text'], n['desc'], n['b']) for n in ns_key if n['pkg'] == PKG and n['desc']])[:800])
+    RESULTS["keyboard_a_bounds"] = key_alpha["b"]
+    if key_alpha["b"][3] - key_alpha["b"][1] < 100: fail(1, "keyboard keys are too small: " + repr(key_alpha["b"]))
+    if hint["b"][3] > key_alpha["b"][1]: fail(1, "search sheet must sit above the keyboard: hint=" + repr(hint["b"]) + " key=" + repr(key_alpha["b"]))
+    RESULTS["search_above_keyboard"] = True
+
+    # Filter live by tapping the real keyboard keys for "alpha".
     for ch in "alpha":
         ns_key = ime_nodes()
-        key = next((n for n in ns_key if n["pkg"] == PKG and n["text"] == ch and n["clickable"]), None)
-        if not key: fail(1, f"search key '{ch}' not found inside the keyboard area: " + repr([(n['text'], n['desc'], n['clickable'], n['b']) for n in ns_key if n['pkg'] == PKG and n['text']])[:600])
+        keys = [n for n in ns_key if n["pkg"] == PKG and n["clickable"] and (n["desc"] or "").upper() == ch.upper()
+                and not n["cls"].endswith("ImageButton")]
+        if not keys: fail(1, f"keyboard key '{ch}' not found: " + repr([(n['text'], n['desc'], n['clickable'], n['b']) for n in ns_key if n['pkg'] == PKG and n['desc']])[:800])
+        key = keys[0]
         tap(key["cx"], key["cy"]); time.sleep(0.45)
     time.sleep(0.8)
     ns2 = nodes(snap("search-filtered"))
@@ -80,21 +96,17 @@ def main():
     others = [c for c in CLIPS if c != "alphaclip" and find(ns2, f"^{c}$", fields=("text",), pkg=PKG)]
     RESULTS["filter_match_visible"] = has_match; RESULTS["filter_other_visible"] = others
     if not has_match or others: fail(1, f"live filter mismatch: match={has_match} others={others}")
+    RESULTS["query_visible"] = [n["text"] for n in ns2 if n["pkg"] == PKG and n["text"] == "alpha"]
 
-    # Tap the result: it must copy and return to the app.
-    row = find(ns2, r"^alphaclip$", fields=("text",), pkg=PKG)
+    # Tap the result: it must paste directly into the host field (no clipboard round trip).
+    row = find(ns2, r"^alphaclip$", fields=("text",), pkg=PKG) or find(ns2, r"^alphaclip$", fields=("desc",), pkg=PKG)
     tap(row["cx"], row["cy"]); time.sleep(1.5)
     ns3 = nodes(snap("after-result-tap"))
-    ime_back = any(n["pkg"] == PKG for n in ns3)
-    RESULTS["ime_visible_after_copy"] = ime_back
-    # Confirm the tap copied the result: paste it back into the app field.
-    field2 = find(ns3, r"^first name$", fields=("text",), pkg=None) or next((n for n in ns3 if n["cls"].endswith("EditText") and n["pkg"] != PKG), None)
-    if field2: tap(field2["cx"], field2["cy"])
-    common.adb("shell input keycombination 113 50"); time.sleep(1.2)  # Ctrl+V paste
-    ns4 = nodes(snap("after-paste"))
-    pasted = next((n["text"] for n in ns4 if n["cls"].endswith("EditText") and n["pkg"] != PKG and n.get("text")), "")
+    RESULTS["ime_visible_after_paste"] = any(n["pkg"] == PKG for n in ns3)
+    pasted = next((n["text"] for n in ns3 if n["cls"].endswith("EditText") and n["pkg"] != PKG and n.get("text")), "")
     RESULTS["pasted_text"] = pasted[:200]
-    if "alphaclip" not in pasted: fail(1, "tapped result was not copied to the clipboard; pasted=" + repr(pasted[:200]))
+    RESULTS["search_closed_after_paste"] = not any(n["pkg"] == PKG and (n["text"] or "") == "type to search clipboard history" for n in ns3)
+    if "alphaclip" not in pasted: fail(1, "tapped result was not pasted into the host field; field=" + repr(pasted[:200]))
     log("RESULT PASS"); finish(0)
 
 if __name__ == "__main__":

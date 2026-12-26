@@ -3,6 +3,7 @@ package dev.jason.gboardpatches.extension.shiftdelete;
 import android.content.Context;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import dev.jason.gboardpatches.extension.clipboard.GboardClipboardInlineSearch;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 import dev.jason.gboardpatches.extension.swiftkey.GboardSwiftKeyRuntime;
 
@@ -15,7 +16,16 @@ public final class GboardShiftDeleteRuntime {
     private GboardShiftDeleteRuntime() {}
 
     public static Object remapInput(Object service, Object event) {
-        if (event == null || failure != null || !(service instanceof Context context)) return event;
+        if (event == null) return event;
+        try {
+            if (service instanceof Context && GboardClipboardInlineSearch.isCapturingKeys()) {
+                GboardShiftDeleteEventBinding resolved = bindingFor(event.getClass());
+                Object captured = resolved.observeSoftKey(event,
+                        (action, code, payload) -> GboardClipboardInlineSearch.onSoftKeyEvent(service, action, code, payload));
+                if (captured != null && captured != event) return captured;
+            }
+        } catch (Throwable ignored) { }
+        if (failure != null || !(service instanceof Context context)) return event;
         try {
             boolean swiftKey = false;
             try { swiftKey = GboardSwiftKeyRuntime.shouldObserveSoftKeys(service); } catch (Throwable ignored) {}

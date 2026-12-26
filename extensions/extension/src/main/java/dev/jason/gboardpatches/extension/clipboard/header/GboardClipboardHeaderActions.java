@@ -296,7 +296,7 @@ public final class GboardClipboardHeaderActions {
         }
 
         void dispose() {
-            active = false; runCleanup(() -> GboardClipboardInlineSearch.dismiss(header)); onViewDetachedFromWindow(header);
+            active = false; onViewDetachedFromWindow(header);
             runCleanup(() -> header.removeOnAttachStateChangeListener(this)); runCleanup(() -> recycler.removeOnAttachStateChangeListener(this));
             if (button != null) { runCleanup(() -> button.setOnClickListener(null)); runCleanup(() -> icons.removeView(button)); }
             if (searchButton != null) { runCleanup(() -> searchButton.setOnClickListener(null)); runCleanup(() -> icons.removeView(searchButton)); }
