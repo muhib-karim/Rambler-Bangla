@@ -479,7 +479,10 @@ public final class GboardClipboardInlineSearch {
             }
         };
 
-        private final Runnable attachRunnable = () -> {
+        private final Runnable attachRunnable = this::runAttach;
+        private final Runnable reattachCheckRunnable = this::runReattachCheck;
+
+        private void runAttach() {
             if (!alive || searchInput == null) return;
             updateBottomMargin();
             try {
@@ -489,15 +492,15 @@ public final class GboardClipboardInlineSearch {
             if (service != null) {
                 providerAttached = bridge.attach(service, searchInput) || providerAttached;
             }
-        };
+        }
 
-        private final Runnable reattachCheckRunnable = () -> {
+        private void runReattachCheck() {
             if (!alive || searchInput == null || service == null) return;
             updateBottomMargin();
             if (bridge.shouldReattach(service, searchInput)) {
                 providerAttached = bridge.attach(service, searchInput) || providerAttached;
             }
-        };
+        }
 
         InlineSearch(Context context, ViewGroup host, View keyboardHolder, InputMethodService service,
                      ColorStateList textColors, InputTargetBridge bridge) {
@@ -719,6 +722,7 @@ public final class GboardClipboardInlineSearch {
                     render(currentQuery());
                 });
             });
+            executor.shutdown();
         }
 
         private void render(String query) {

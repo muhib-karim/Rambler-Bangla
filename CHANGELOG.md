@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.1] - 2026-12-26
+
+### Changed
+- **Native Full-Keyboard Clipboard Search:** Replaced the cramped miniature keypad inside the clipboard panel with Gboard's own `EditTextOnKeyboard` and `InputConnection`-provider swap (`phr.ab(pdb, false)`). Tapping Search now closes the clipboard panel to restore Gboard's full, real keyboard, pins a scrollable results sheet directly above it, and types into a real `EditTextOnKeyboard` with native Bangla phonetic composing, English swipe typing, autocorrect, voice input, key popups, haptics, and hold-backspace. Tapping a result restores the host app's `InputConnection` and commits directly into it (clipboard copy + toast fallback only if direct commit fails).
+
+### Fixed
+- **English-Layout Bangla AI Chip Guard (Issue #268):** Hardened the layout guard so Bangla AI smart replies and context chips never appear on English US even when EN/BN multilingual pairing is enabled, nor on non-US English (`en-GB`, etc.) or `bn-XA` Latin layouts, while keeping Bangla layouts (including Akkhor) working normally.
+- **Clipboard Search Executor Cleanup:** Shuts down the single-thread loader executor immediately after queuing the clipboard history scan so searches do not leave parked threads behind.
+
 ## [44.4.0] - 2026-12-26
 
 ### Added
