@@ -185,6 +185,22 @@ def open_patches_home():
     return None
 
 
+def return_to_patches_home(label):
+    """Walk back to the Patches landing page without relaunching Gboard when possible."""
+    for i in range(3):
+        ns = ui(f"{label}-{i}")
+        if looks_like_patches_root(ns):
+            return ns
+        row = common.find_node(ns, r"^Patches$", ("text",), PKG)
+        if row is not None and common.find_node(ns, r"^Restart Rambler Bangla$", ("desc",), PKG) is None:
+            tap_node(row, wait=1.5)
+            ns = ui(f"{label}-reopen-{i}")
+            if pkg_nodes(ns):
+                return ns
+        common.press_back(wait=0.9)
+    return open_patches_home()
+
+
 def scroll_to_top(label):
     prev = None
     ns = None
@@ -398,16 +414,15 @@ def main():
 
     # Home completeness: collect every title on the Patches landing page.
     ns = open_patches_home() or fail(2, "could not open Gboard settings -> Patches")
-    seen_titles, prev = [], None
+    seen_titles = []
     for i in range(10):
-        ns = ui(f"patches-home-text-{i}")
         for n in pkg_nodes(ns):
             if n["text"] and n["text"] not in seen_titles and n["b"][1] > 280:
                 seen_titles.append(n["text"])
         prev = fingerprint(ns)
         swipe_up(0.7)
-        nxt = ui(f"patches-home-text-next-{i}")
-        if fingerprint(nxt) == prev:
+        ns = ui(f"patches-home-text-next-{i}")
+        if fingerprint(ns) == prev:
             break
     RESULTS["home_texts"] = seen_titles[:120]
     missing_home = [t for t in HOME_TITLES if t not in seen_titles]
@@ -418,8 +433,8 @@ def main():
     for title in HOME_TITLES:
         record = {"title": title, "group": title in GROUP_CHILDREN, "children": {}}
         RESULTS["screens"][title] = record
-        home = open_patches_home()
-        if home is None:
+        home = return_to_patches_home(f"root-home-{title}")
+        if home is None or not pkg_nodes(home):
             fail(2, f"could not reopen Patches home before '{title}'")
         node, _ = locate_title(title, f"root-{title}")
         if node is None:
