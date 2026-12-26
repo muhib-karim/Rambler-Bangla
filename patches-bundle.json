@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-26T20:28:27",
-  "description": "Rambler Bangla v44.4.0 — in-keyboard clipboard search, per-item toolbar customization, clearer clipboard suggestions and Ridmik-parity opt-in spacebar swipe.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.0/patches-44.4.0.mpp",
+  "description": "Rambler Bangla v44.4.1 — native full-keyboard clipboard history search powered by Gboard's EditTextOnKeyboard and tightened English-layout guard for Bangla AI chips (#268).",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.1/patches-44.4.1.mpp",
   "signature_download_url": "",
-  "version": "44.4.0"
+  "version": "44.4.1"
 }

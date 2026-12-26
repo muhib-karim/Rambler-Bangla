@@ -30,20 +30,29 @@ public final class GboardClipboardHeaderTapTest {
     private final Object keyboard = new Object();
     private final Harness harness = new Harness();
     private Activity activity;
-    private FrameLayout header;
+    private FrameLayout inputArea, header;
     private LinearLayout icons;
     private View anchor, recycler;
 
     @Before public void setUp() {
         activity = Robolectric.buildActivity(Activity.class).setup().get();
+        inputArea = new FrameLayout(activity);
+        inputArea.setId(android.R.id.inputArea);
         header = new FrameLayout(activity); icons = new LinearLayout(activity);
+        View hideButton = new View(activity);
+        hideButton.setClickable(true);
         anchor = new View(activity); icons.addView(anchor); recycler = new View(activity);
-        header.addView(icons); header.addView(recycler); activity.setContentView(header);
+        header.addView(hideButton); header.addView(icons); header.addView(recycler);
+        inputArea.addView(header); activity.setContentView(inputArea);
         GboardClipboardHeaderActions.attach(keyboard, header, icons, anchor, null, recycler, harness, harness);
         layout();
     }
 
-    @After public void tearDown() { GboardClipboardHeaderActions.close(keyboard); activity.finish(); }
+    @After public void tearDown() {
+        GboardClipboardInlineSearch.dismiss(header);
+        GboardClipboardHeaderActions.close(keyboard);
+        activity.finish();
+    }
 
     @Test public void searchTapOpensInlineClipboardSearchInsideKeyboard() {
         ImageButton search = button(SEARCH);

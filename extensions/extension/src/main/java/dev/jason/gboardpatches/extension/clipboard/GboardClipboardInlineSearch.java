@@ -3,75 +3,127 @@ package dev.jason.gboardpatches.extension.clipboard;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.AttributeSet;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.jason.gboardpatches.extension.R;
+import dev.jason.gboardpatches.extension.core.GboardReflect;
 import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
+import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowFloatingPanelRuntime;
 
-/** In-keyboard clipboard search: search bar, live scrollable results and a compact search keypad. */
+/**
+ * Clipboard history search backed by Gboard's own {@code EditTextOnKeyboard}.
+ *
+ * <p>Tapping Search in the clipboard header closes the clipboard panel to restore Gboard's full,
+ * real keyboard, shows a search bar and scrollable results sheet pinned directly above it, and
+ * switches Gboard's active InputConnection provider to the sheet's {@code EditTextOnKeyboard}
+ * (the same mechanism Gboard's own {@code EditableKeyboard} / {@code SearchKeyboard} uses).
+ * That gives native Bangla phonetic composing, English swipe typing, autocorrect, voice input,
+ * cursor editing, paste, key popups, haptics, and hold-backspace without touching the host app's
+ * field. Tapping a result restores the host app's InputConnection and commits directly into it.</p>
+ */
 public final class GboardClipboardInlineSearch {
     public static final String OVERLAY_TAG = "gboard_clipboard_inline_search";
+    static final String EDIT_TEXT_ON_KEYBOARD_CLASS =
+            "com.google.android.libraries.inputmethod.widgets.EditTextOnKeyboard";
     private static final String LOG_TAG = "GboardClipboardSearch";
-    private static final int MAX_ROWS = 60, MAX_LOADED = 300;
+    private static final int MAX_ROWS = 80, MAX_LOADED = 300;
+    private static final long REATTACH_CHECK_DELAY_MS = 140L;
+    private static final String SEARCH_FIELD_NAME = "clipboard_search";
+
     private static volatile InlineSearch activeSearch;
-    private static final String[] EN_ROWS = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
-    private static final String[] BN_ROWS = {
-            "\u0985\u0986\u0987\u0988\u0989\u098a\u098f\u0990\u0993\u0994",
-            "\u0995\u0996\u0997\u0998\u0999\u099a\u099b\u099c\u099d\u099e",
-            "\u099f\u09a0\u09a1\u09a2\u09a3\u09a4\u09a5\u09a6\u09a7\u09a8",
-            "\u09aa\u09ab\u09ac\u09ad\u09ae\u09b0\u09b2\u09b6\u09b7\u09b8",
-            "\u09b9\u09af\u09df\u09ce\u0982\u0983\u0981\u09cd"
-    };
+    private static volatile InputTargetBridge testBridge;
+
     private GboardClipboardInlineSearch() { }
+
+    /** Seam for JVM/Robolectric tests without Gboard's obfuscated {@code phr}/{@code pdb} classes. */
+    interface InputTargetBridge {
+        boolean attach(Object service, Object provider);
+        boolean shouldReattach(Object service, Object provider);
+        void detachIfOwned(Object service, Object provider);
+        InputConnection hostInputConnection(Object service, Object ownedProvider);
+        InputConnection providerInputConnection(Object provider);
+    }
+
+    static void setBridgeForTesting(InputTargetBridge bridge) { testBridge = bridge; }
+
+    private static InputTargetBridge bridge() {
+        InputTargetBridge custom = testBridge;
+        return custom != null ? custom : GBOARD_BRIDGE;
+    }
 
     public static boolean show(View anchor, View body, ColorStateList textColors) {
         if (anchor == null) return false;
-        ViewGroup panel = findPanelContainer(anchor, body != null ? body : anchor);
-        if (panel == null) return false;
-        int panelHeight = panel.getHeight();
-        if (panelHeight <= 0 && body != null) panelHeight = body.getHeight();
-        if (panelHeight <= 0 && anchor instanceof ViewGroup) panelHeight = anchor.getHeight();
-        if (panelHeight <= 0) return false;
         try {
-            Log.i(LOG_TAG, "show panel=" + panel.getClass().getName() + " panelH=" + panelHeight);
+            View root = anchor.getRootView();
+            if (root == null) return false;
+            View hideButton = findHideButton(root, anchor);
+            View rawInputArea = root.findViewById(android.R.id.inputArea);
+            if (hideButton == null || !(rawInputArea instanceof FrameLayout inputArea)) {
+                Log.w(LOG_TAG, "clipboard search host unavailable: hideButton=" + (hideButton != null)
+                        + " inputArea=" + (rawInputArea != null ? rawInputArea.getClass().getName() : "null"));
+                return false;
+            }
+            Context context = anchor.getContext();
+            View keyboardHolder = findViewByResourceName(root, context, "keyboard_holder");
+            InputMethodService service = resolveInputMethodService(context);
             dismiss(null);
-            anchor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View v) { }
-                @Override public void onViewDetachedFromWindow(View v) { dismiss(null); }
-            });
-            InlineSearch search = new InlineSearch(anchor.getContext(), panel, panelHeight, textColors);
+            InlineSearch search = new InlineSearch(context, inputArea, keyboardHolder, service, textColors, bridge());
+            if (!search.attach()) return false;
             activeSearch = search;
-            if (!search.attach()) { activeSearch = null; return false; }
+            // Exit clipboard mode so Gboard's normal full-size keyboard is visible beneath the sheet.
+            hideButton.post(hideButton::performClick);
+            // Switch Gboard's InputConnection target to EditTextOnKeyboard after clipboard closes.
+            search.scheduleAttachInputTarget();
+            Log.i(LOG_TAG, "clipboard search shown above keyboard");
             return true;
+        } catch (Throwable failure) {
+            Log.w(LOG_TAG, "clipboard search failed", failure);
+            dismiss(null);
+            return false;
         }
-        catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
 
     public static boolean isShowing(View anchor) {
         InlineSearch search = activeSearch;
-        return search != null && search.overlay != null && search.overlay.getParent() != null;
+        return search != null && search.alive && search.overlay != null && search.overlay.getParent() != null;
     }
 
     public static void dismiss(View anchor) {
@@ -80,19 +132,12 @@ public final class GboardClipboardInlineSearch {
         if (search != null) search.close();
     }
 
-    /** Picks the clipboard panel view that contains both the header row and the list. */
-    static ViewGroup findPanelContainer(View anchor, View body) {
-        if (anchor == null || body == null) return anchor instanceof ViewGroup g ? g : null;
-        java.util.Set<View> headerAncestors = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (View current = anchor; current != null; current = current.getParent() instanceof View parent ? parent : null) {
-            headerAncestors.add(current);
-        }
-        for (View current = body; current != null; current = current.getParent() instanceof View parent ? parent : null) {
-            if (!headerAncestors.contains(current)) continue;
-            if (current instanceof ViewGroup group) return group;
-            return current.getParent() instanceof ViewGroup parentGroup ? parentGroup : null;
-        }
-        return anchor instanceof ViewGroup g ? g : null;
+    /** Dismisses any active search from a lifecycle callback (safe from any thread). */
+    public static void dismissActive() {
+        InlineSearch search = activeSearch;
+        if (search == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) dismiss(null);
+        else new Handler(Looper.getMainLooper()).post(() -> dismiss(null));
     }
 
     static List<String> filterEntries(List<String> entries, String query, int limit) {
@@ -114,18 +159,284 @@ public final class GboardClipboardInlineSearch {
         return flat.length() <= 180 ? flat : flat.substring(0, 180) + "\u2026";
     }
 
-    private static int dp(Context context, float value) {
-        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    /** Instantiates Gboard's EditTextOnKeyboard when available, falling back to plain EditText in tests. */
+    static EditText createSearchInput(Context context) {
+        try {
+            ClassLoader loader = context.getClassLoader();
+            if (loader != null) {
+                Class<?> cls = Class.forName(EDIT_TEXT_ON_KEYBOARD_CLASS, false, loader);
+                if (EditText.class.isAssignableFrom(cls)) {
+                    Object instance;
+                    try {
+                        Constructor<?> ctor = cls.getConstructor(Context.class);
+                        instance = ctor.newInstance(context);
+                    } catch (NoSuchMethodException ignored) {
+                        Constructor<?> ctor = cls.getConstructor(Context.class, AttributeSet.class);
+                        instance = ctor.newInstance(context, null);
+                    }
+                    EditText edit = (EditText) instance;
+                    configureEditTextOnKeyboard(edit);
+                    return edit;
+                }
+            }
+        } catch (Throwable failure) {
+            Log.w(LOG_TAG, "EditTextOnKeyboard unavailable; using plain EditText fallback", failure);
+        }
+        return new EditText(context);
     }
 
-    private static int opaqueThemeColor(Context context, int attr, int fallback) {
-        TypedArray a = null;
+    private static void configureEditTextOnKeyboard(EditText edit) {
         try {
-            a = context.obtainStyledAttributes(new int[] {attr});
-            int color = a.getColor(0, fallback);
-            return Color.alpha(color) == 0 ? fallback : color;
-        } catch (Throwable ignored) { return fallback; }
-        finally { if (a != null) a.recycle(); }
+            Method disallow = GboardReflect.findMethod(edit.getClass(), "i", String[].class);
+            if (disallow != null) disallow.invoke(edit, (Object) new String[]{"disallowEmojiSwitchKey"});
+        } catch (Throwable ignored) { }
+        try {
+            Method getInfo = GboardReflect.findMethod(edit.getClass(), "getCurrentInputEditorInfo");
+            Object info = getInfo != null ? getInfo.invoke(edit) : null;
+            if (info instanceof EditorInfo editorInfo) editorInfo.fieldName = SEARCH_FIELD_NAME;
+        } catch (Throwable ignored) { }
+    }
+
+    static boolean isGboardInputTarget(Object candidate) {
+        if (candidate == null) return false;
+        try {
+            Class<?> cls = candidate.getClass();
+            Method method = GboardReflect.findMethod(cls, "ab", pdbClass(cls.getClassLoader()), boolean.class);
+            return method != null;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private static Class<?> pdbClass(ClassLoader loader) throws ClassNotFoundException {
+        return Class.forName("pdb", false, loader);
+    }
+
+    /** Commits {@code text} into the host field, copying to clipboard with a toast only as fallback. */
+    static boolean commitToHost(Context context, InputMethodService service, Object ownedProvider,
+                                InputTargetBridge inputBridge, String text) {
+        InputConnection hostIc = null;
+        InputConnection ownIc = null;
+        try { ownIc = inputBridge.providerInputConnection(ownedProvider); } catch (Throwable ignored) { }
+        try { hostIc = inputBridge.hostInputConnection(service, ownedProvider); } catch (Throwable ignored) { }
+        try { inputBridge.detachIfOwned(service, ownedProvider); } catch (Throwable ignored) { }
+        if (hostIc == null && service != null) {
+            try {
+                InputConnection current = service.getCurrentInputConnection();
+                if (current != null && current != ownIc) hostIc = current;
+            } catch (Throwable ignored) { }
+        }
+        if (hostIc != null && hostIc != ownIc) {
+            try {
+                hostIc.finishComposingText();
+                if (hostIc.commitText(text, 1)) return true;
+            } catch (Throwable failure) {
+                Log.w(LOG_TAG, "direct paste into host InputConnection failed", failure);
+            }
+        }
+        try {
+            ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            String label = GboardSettingsText.get(context, R.string.gboard_clipboard_search_title);
+            if (manager != null) manager.setPrimaryClip(ClipData.newPlainText(label, text));
+            Toast.makeText(context, GboardSettingsText.get(context, R.string.gboard_clipboard_search_copied),
+                    Toast.LENGTH_SHORT).show();
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    /**
+     * Bridges to Gboard 18.5.4's InputConnection-provider switcher on {@code Lphr;} (superclass of
+     * {@code GoogleInputMethodService}):
+     * <ul>
+     *   <li>{@code phr.ab(pdb, boolean reset)} switches active input wrapper to {@code phr.s} (internal)
+     *       or back to {@code phr.q} (host app) when passed {@code null}.</li>
+     *   <li>{@code phr.s.i} holds the currently attached internal {@code pdb} provider so we never
+     *       clobber Gboard's own Emoji/Sticker/Translate search session.</li>
+     *   <li>{@code phr.q.d()} always returns the real host app's {@code InputConnection}.</li>
+     * </ul>
+     */
+    private static final InputTargetBridge GBOARD_BRIDGE = new InputTargetBridge() {
+        private volatile Class<?> cachedServiceClass;
+        private volatile Method cachedUpdateMethod;
+        private volatile Field cachedHostWrapperField, cachedSecondaryWrapperField, cachedActiveWrapperField;
+        private volatile Field cachedProviderField;
+        private volatile Method cachedWrapperIcMethod;
+
+        private boolean ensureResolved(Object service) {
+            if (service == null) return false;
+            Class<?> cls = service.getClass();
+            if (cachedServiceClass == cls && cachedUpdateMethod != null) return true;
+            try {
+                ClassLoader loader = cls.getClassLoader();
+                Class<?> pdb = pdbClass(loader);
+                Method update = GboardReflect.findMethod(cls, "ab", pdb, boolean.class);
+                Field host = GboardReflect.findField(cls, "q");
+                Field secondary = GboardReflect.findField(cls, "s");
+                Field active = GboardReflect.findField(cls, "u");
+                if (update == null || host == null || secondary == null || active == null) {
+                    Log.w(LOG_TAG, "Gboard phr InputConnection switcher not found on " + cls.getName());
+                    return false;
+                }
+                Field provider = GboardReflect.findField(secondary.getType(), "i");
+                Method wrapperIc = GboardReflect.findMethod(host.getType(), "d");
+                update.setAccessible(true);
+                host.setAccessible(true);
+                secondary.setAccessible(true);
+                active.setAccessible(true);
+                if (provider != null) provider.setAccessible(true);
+                if (wrapperIc != null) wrapperIc.setAccessible(true);
+                cachedUpdateMethod = update;
+                cachedHostWrapperField = host;
+                cachedSecondaryWrapperField = secondary;
+                cachedActiveWrapperField = active;
+                cachedProviderField = provider;
+                cachedWrapperIcMethod = wrapperIc;
+                cachedServiceClass = cls;
+                return true;
+            } catch (Throwable failure) {
+                Log.w(LOG_TAG, "Failed to resolve Gboard phr InputConnection switcher", failure);
+                return false;
+            }
+        }
+
+        private Object secondaryProvider(Object service) {
+            try {
+                Object secondary = cachedSecondaryWrapperField.get(service);
+                return (secondary != null && cachedProviderField != null)
+                        ? cachedProviderField.get(secondary) : null;
+            } catch (Throwable ignored) { return null; }
+        }
+
+        @Override public boolean attach(Object service, Object provider) {
+            if (service == null || provider == null || !ensureResolved(service)) return false;
+            try {
+                Class<?> pdb = pdbClass(service.getClass().getClassLoader());
+                if (!pdb.isInstance(provider)) return false;
+                cachedUpdateMethod.invoke(service, provider, Boolean.FALSE);
+                Log.i(LOG_TAG, "attached EditTextOnKeyboard as active InputConnection provider");
+                return true;
+            } catch (Throwable failure) {
+                Log.w(LOG_TAG, "failed to attach EditTextOnKeyboard provider", failure);
+                return false;
+            }
+        }
+
+        @Override public boolean shouldReattach(Object service, Object provider) {
+            if (service == null || provider == null || !ensureResolved(service)) return false;
+            try {
+                Object currentProvider = secondaryProvider(service);
+                if (currentProvider == provider) {
+                    Object active = cachedActiveWrapperField.get(service);
+                    Object secondary = cachedSecondaryWrapperField.get(service);
+                    return active != secondary;
+                }
+                // Only reattach if clipboard dismissal cleared the slot back to the host wrapper;
+                // never steal focus from another Gboard editable keyboard (e.g. Emoji Search).
+                if (currentProvider != null) return false;
+                Object active = cachedActiveWrapperField.get(service);
+                Object host = cachedHostWrapperField.get(service);
+                return active == host;
+            } catch (Throwable ignored) { return false; }
+        }
+
+        @Override public void detachIfOwned(Object service, Object provider) {
+            if (service == null || provider == null || !ensureResolved(service)) return;
+            try {
+                Object currentProvider = secondaryProvider(service);
+                if (currentProvider != null && currentProvider != provider) return;
+                Object active = cachedActiveWrapperField.get(service);
+                Object secondary = cachedSecondaryWrapperField.get(service);
+                if (currentProvider == provider || active == secondary) {
+                    cachedUpdateMethod.invoke(service, null, Boolean.FALSE);
+                    Log.i(LOG_TAG, "restored host InputConnection provider");
+                }
+            } catch (Throwable failure) {
+                Log.w(LOG_TAG, "failed to restore host InputConnection provider", failure);
+            }
+        }
+
+        @Override public InputConnection hostInputConnection(Object service, Object ownedProvider) {
+            if (service == null || !ensureResolved(service)) return null;
+            try {
+                Object hostWrapper = cachedHostWrapperField.get(service);
+                if (hostWrapper != null && cachedWrapperIcMethod != null) {
+                    Object ic = cachedWrapperIcMethod.invoke(hostWrapper);
+                    if (ic instanceof InputConnection conn) return conn;
+                }
+            } catch (Throwable ignored) { }
+            return null;
+        }
+
+        @Override public InputConnection providerInputConnection(Object provider) {
+            if (provider == null) return null;
+            try {
+                Method m = GboardReflect.findMethod(provider.getClass(), "getCurrentInputConnection");
+                Object ic = m != null ? m.invoke(provider) : null;
+                return ic instanceof InputConnection conn ? conn : null;
+            } catch (Throwable ignored) { return null; }
+        }
+    };
+
+    static View findHideButton(View root, View anchor) {
+        Context context = anchor.getContext();
+        View byId = findViewByResourceName(root, context, "key_pos_clipboard_back_to_prime");
+        if (byId != null) return byId;
+        if (anchor instanceof ViewGroup header) {
+            for (int i = 0; i < header.getChildCount(); i++) {
+                View child = header.getChildAt(i);
+                if (child.isClickable()) return child;
+            }
+            View found = firstClickable(header);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static View firstClickable(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.isClickable()) return child;
+            if (child instanceof ViewGroup nested) {
+                View found = firstClickable(nested);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    static View findViewByResourceName(View root, Context context, String name) {
+        int id = context.getResources().getIdentifier(name, "id", context.getPackageName());
+        return id == 0 ? null : root.findViewById(id);
+    }
+
+    private static InputMethodService resolveInputMethodService(Context context) {
+        Context current = context;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (current instanceof InputMethodService service) return service;
+            if (!(current instanceof ContextWrapper wrapper)) break;
+            Context base = wrapper.getBaseContext();
+            if (base == current) break;
+            current = base;
+        }
+        try { return GboardTopRowFloatingPanelRuntime.activeInputMethodService(); }
+        catch (Throwable ignored) { return null; }
+    }
+
+    /** Kept for the header tests: the panel shared by the header row and the clip list. */
+    static ViewGroup findPanelContainer(View anchor, View body) {
+        if (anchor == null || body == null) return anchor instanceof ViewGroup g ? g : null;
+        Set<View> headerAncestors = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (View current = anchor; current != null; current = current.getParent() instanceof View parent ? parent : null) {
+            headerAncestors.add(current);
+        }
+        for (View current = body; current != null; current = current.getParent() instanceof View parent ? parent : null) {
+            if (!headerAncestors.contains(current)) continue;
+            if (current instanceof ViewGroup group) return group;
+            return current.getParent() instanceof ViewGroup parentGroup ? parentGroup : null;
+        }
+        return anchor instanceof ViewGroup g ? g : null;
+    }
+
+    private static int dp(Context context, float value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     private static int luminance(int color) {
@@ -134,199 +445,263 @@ public final class GboardClipboardInlineSearch {
 
     private static final class InlineSearch {
         private final Context context;
-        private final ViewGroup container;
-        private final int panelHeightPx;
+        private final ViewGroup host;
+        private final View keyboardHolder;
+        private final InputMethodService service;
         private final ColorStateList textColors;
+        private final InputTargetBridge bridge;
         private final List<String> all = new ArrayList<>();
         private final Handler main = new Handler(Looper.getMainLooper());
         private FrameLayout overlay;
-        private final List<View> hiddenPanelChildren = new ArrayList<>();
-        private final List<Integer> hiddenPanelVisibilities = new ArrayList<>();
-        private TextView queryView, hintView, emptyView;
+        private EditText searchInput;
+        private TextView clearButton, emptyView;
+        private ScrollView resultsScroll;
         private LinearLayout resultsView;
-        private boolean loaded, alive = true, bangla;
-        private StringBuilder query = new StringBuilder();
+        private boolean loaded, alive = true, providerAttached;
+        private int foreground = Color.WHITE;
+        private int dividerColor = 0x22FFFFFF;
+        private String hintText = "";
 
-        InlineSearch(Context context, ViewGroup container, int panelHeightPx, ColorStateList textColors) {
-            this.context = context; this.container = container; this.panelHeightPx = panelHeightPx; this.textColors = textColors;
+        private final View.OnLayoutChangeListener layoutListener =
+                (v, l, t, r, b, ol, ot, or, ob) -> updateBottomMargin();
+
+        private final TextWatcher queryWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) {
+                if (!alive) return;
+                String text = s == null ? "" : s.toString();
+                if (clearButton != null) clearButton.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+                if (searchInput != null) {
+                    searchInput.setContentDescription(text.isEmpty() ? hintText : text);
+                }
+                render(text);
+            }
+        };
+
+        private final Runnable attachRunnable = this::runAttach;
+        private final Runnable reattachCheckRunnable = this::runReattachCheck;
+
+        private void runAttach() {
+            if (!alive || searchInput == null) return;
+            updateBottomMargin();
+            try {
+                searchInput.setActivated(true);
+                searchInput.requestFocus();
+            } catch (Throwable ignored) { }
+            if (service != null) {
+                providerAttached = bridge.attach(service, searchInput) || providerAttached;
+            }
+        }
+
+        private void runReattachCheck() {
+            if (!alive || searchInput == null || service == null) return;
+            updateBottomMargin();
+            if (bridge.shouldReattach(service, searchInput)) {
+                providerAttached = bridge.attach(service, searchInput) || providerAttached;
+            }
+        }
+
+        InlineSearch(Context context, ViewGroup host, View keyboardHolder, InputMethodService service,
+                     ColorStateList textColors, InputTargetBridge bridge) {
+            this.context = context;
+            this.host = host;
+            this.keyboardHolder = keyboardHolder;
+            this.service = service;
+            this.textColors = textColors;
+            this.bridge = bridge;
         }
 
         boolean attach() {
-            int foreground = textColors != null ? textColors.getDefaultColor() : 0xFFFFFFFF;
-            int background = luminance(foreground) > 150 ? 0xFF1F2125 : 0xFFF4F4F6;
-            int pad = dp(context, 6), gap = dp(context, 6);
+            foreground = textColors != null ? textColors.getDefaultColor() : 0xFFFFFFFF;
+            boolean dark = luminance(foreground) > 150;
+            int background = dark ? 0xFF1F2125 : 0xFFF5F6F8;
+            int pillBg = dark ? 0xFF2D3036 : 0xFFFFFFFF;
+            int border = dark ? 0x33FFFFFF : 0x1F000000;
+            dividerColor = dark ? 0x1AFFFFFF : 0x14000000;
+            int hintColor = dark ? 0x99FFFFFF : 0x8A000000;
+            hintText = GboardSettingsText.get(context, R.string.gboard_clipboard_search_hint);
+
+            int pad = dp(context, 10), gap = dp(context, 8);
             overlay = new FrameLayout(context);
             overlay.setTag(OVERLAY_TAG);
-            overlay.setBackgroundColor(background);
+            GradientDrawable sheetBg = new GradientDrawable();
+            sheetBg.setColor(background);
+            sheetBg.setStroke(Math.max(1, dp(context, 0.75f)), border);
+            float corner = dp(context, 16);
+            sheetBg.setCornerRadii(new float[]{corner, corner, corner, corner, 0f, 0f, 0f, 0f});
+            overlay.setBackground(sheetBg);
             overlay.setElevation(dp(context, 12));
+            overlay.setClickable(true);
+            overlay.setContentDescription(GboardSettingsText.get(context, R.string.gboard_clipboard_search_title));
+
             LinearLayout panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(pad, pad, pad, pad);
-            overlay.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            panel.setPadding(pad, pad, pad, dp(context, 6));
+            overlay.addView(panel, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout searchRow = new LinearLayout(context);
             searchRow.setOrientation(LinearLayout.HORIZONTAL);
             searchRow.setGravity(Gravity.CENTER_VERTICAL);
-            panel.addView(searchRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            panel.addView(searchRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            FrameLayout queryBox = new FrameLayout(context);
+            LinearLayout queryBox = new LinearLayout(context);
+            queryBox.setOrientation(LinearLayout.HORIZONTAL);
+            queryBox.setGravity(Gravity.CENTER_VERTICAL);
             GradientDrawable fieldBackground = new GradientDrawable();
-            fieldBackground.setCornerRadius(dp(context, 10));
-            fieldBackground.setColor((foreground & 0x00ffffff) | 0x22000000);
+            fieldBackground.setCornerRadius(dp(context, 22));
+            fieldBackground.setColor(pillBg);
+            fieldBackground.setStroke(Math.max(1, dp(context, 0.75f)), border);
             queryBox.setBackground(fieldBackground);
-            queryBox.setPadding(gap, dp(context, 6), gap, dp(context, 6));
+            queryBox.setMinimumHeight(dp(context, 44));
+            queryBox.setPadding(dp(context, 14), 0, dp(context, 6), 0);
             searchRow.addView(queryBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            queryView = new TextView(context);
-            queryView.setTextSize(16f);
-            queryView.setTextColor(foreground);
-            queryView.setSingleLine(true);
-            queryView.setEllipsize(TextUtils.TruncateAt.END);
-            queryView.setContentDescription("Search query");
-            queryBox.addView(queryView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            searchInput = createSearchInput(context);
+            searchInput.setSingleLine(true);
+            searchInput.setBackground(null);
+            searchInput.setInputType(InputType.TYPE_CLASS_TEXT);
+            searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH
+                    | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+            searchInput.setHint(hintText);
+            searchInput.setContentDescription(hintText);
+            searchInput.setTextSize(16f);
+            searchInput.setTextColor(foreground);
+            searchInput.setHintTextColor(hintColor);
+            searchInput.setCursorVisible(true);
+            searchInput.setFocusable(true);
+            searchInput.setFocusableInTouchMode(true);
+            searchInput.setPadding(0, dp(context, 8), dp(context, 4), dp(context, 8));
+            searchInput.setGravity(Gravity.CENTER_VERTICAL);
+            searchInput.addTextChangedListener(queryWatcher);
+            searchInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH
+                        || actionId == EditorInfo.IME_ACTION_DONE
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                        && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    submitFirst();
+                    return true;
+                }
+                return false;
+            });
+            searchInput.setOnClickListener(v -> {
+                if (alive && service != null && bridge.shouldReattach(service, searchInput)) {
+                    providerAttached = bridge.attach(service, searchInput) || providerAttached;
+                }
+            });
+            queryBox.addView(searchInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            hintView = new TextView(context);
-            hintView.setText(GboardSettingsText.get(context, R.string.gboard_clipboard_search_hint));
-            hintView.setTextSize(16f);
-            hintView.setTextColor((foreground & 0x00ffffff) | 0x99000000);
-            hintView.setSingleLine(true);
-            hintView.setEllipsize(TextUtils.TruncateAt.END);
-            queryBox.addView(hintView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            TextView backspace = searchAction("\u232b", "Backspace", foreground);
-            backspace.setOnClickListener(v -> backspace());
-            searchRow.addView(backspace, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
+            clearButton = searchAction("\u232b", "Clear search", foreground);
+            clearButton.setTextSize(16f);
+            clearButton.setVisibility(View.GONE);
+            clearButton.setOnClickListener(v -> {
+                if (searchInput != null) searchInput.setText("");
+            });
+            queryBox.addView(clearButton, new LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)));
 
             TextView close = searchAction("\u2715", "Close search", foreground);
             close.setOnClickListener(v -> close());
-            searchRow.addView(close, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
+            LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(context, 44), dp(context, 44));
+            closeParams.setMarginStart(gap / 2);
+            searchRow.addView(close, closeParams);
 
             emptyView = new TextView(context);
             emptyView.setText(GboardSettingsText.get(context, R.string.gboard_clipboard_search_empty));
             emptyView.setTextSize(14f);
-            emptyView.setTextColor((foreground & 0x00ffffff) | 0xAA000000);
-            emptyView.setPadding(gap, gap, gap, gap);
+            emptyView.setTextColor(hintColor);
+            emptyView.setPadding(dp(context, 12), gap, dp(context, 12), gap);
             emptyView.setVisibility(View.GONE);
-            panel.addView(emptyView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            panel.addView(emptyView, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
+            resultsScroll = new ScrollView(context);
+            resultsScroll.setFillViewport(false);
             resultsView = new LinearLayout(context);
             resultsView.setOrientation(LinearLayout.VERTICAL);
-            scroll.addView(resultsView, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            resultsScroll.addView(resultsView, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            panel.addView(resultsScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, listHeight()));
 
-            panel.addView(buildKeypad(foreground), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            overlayParams.gravity = Gravity.BOTTOM;
+            overlayParams.bottomMargin = computeBottomMargin();
+            host.addView(overlay, overlayParams);
+            if (keyboardHolder != null) keyboardHolder.addOnLayoutChangeListener(layoutListener);
+            host.addOnLayoutChangeListener(layoutListener);
 
-            // Replace the panel's children (header + list) with the search surface: the outer
-            // LinearLayout keeps its height and the IME window does not grow.
-            for (int i = 0; i < container.getChildCount(); i++) {
-                View child = container.getChildAt(i);
-                hiddenPanelChildren.add(child);
-                hiddenPanelVisibilities.add(child.getVisibility());
-                child.setVisibility(View.GONE);
-            }
-            ViewGroup.LayoutParams overlayParams = container instanceof LinearLayout
-                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx)
-                    : new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx);
-            container.addView(overlay, overlayParams);
-            updateQuery();
             loadEntries();
-            Log.i(LOG_TAG, "inline search shown");
-            return true;
+            return overlay.getParent() != null;
         }
 
-        private TextView searchAction(String label, String description, int foreground) {
+        void scheduleAttachInputTarget() {
+            if (!alive || overlay == null) return;
+            overlay.post(attachRunnable);
+            overlay.postDelayed(reattachCheckRunnable, REATTACH_CHECK_DELAY_MS);
+        }
+
+        private int listHeight() {
+            int available = host.getHeight() > 0 ? host.getHeight() - computeBottomMargin() : dp(context, 320);
+            return Math.max(dp(context, 140), Math.min(dp(context, 260), available - dp(context, 72)));
+        }
+
+        private TextView searchAction(String label, String description, int fg) {
             TextView button = new TextView(context);
             button.setText(label);
             button.setTextSize(18f);
-            button.setTextColor(foreground);
+            button.setTextColor(fg);
             button.setGravity(Gravity.CENTER);
             button.setContentDescription(description);
+            TypedArray attrs = context.obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackgroundBorderless});
+            try {
+                Drawable bg = attrs.getDrawable(0);
+                if (bg != null) button.setBackground(bg);
+            } finally { attrs.recycle(); }
             return button;
         }
 
-        private LinearLayout buildKeypad(int foreground) {
-            LinearLayout keypad = new LinearLayout(context);
-            keypad.setOrientation(LinearLayout.VERTICAL);
-            refreshKeypad(keypad, foreground);
-            keypad.setTag("clipboard_search_keypad");
-            return keypad;
+        private int computeBottomMargin() {
+            if (keyboardHolder == null || keyboardHolder.getHeight() <= 0 || host.getHeight() <= 0) return 0;
+            int[] hostLoc = new int[2], kbLoc = new int[2];
+            host.getLocationInWindow(hostLoc);
+            keyboardHolder.getLocationInWindow(kbLoc);
+            int margin = (hostLoc[1] + host.getHeight()) - kbLoc[1];
+            return Math.max(0, Math.min(host.getHeight(), margin));
         }
 
-        private void refreshKeypad(LinearLayout keypad, int foreground) {
-            keypad.removeAllViews();
-            String[] rows = bangla ? BN_ROWS : EN_ROWS;
-            int keyHeight = dp(context, 24), margin = dp(context, 1);
-            for (int r = 0; r < rows.length; r++) {
-                LinearLayout row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                for (int i = 0; i < rows[r].length(); i++) {
-                    String ch = String.valueOf(rows[r].charAt(i));
-                    View key = keyView(ch, foreground, keyHeight, margin);
-                    key.setOnClickListener(v -> append(ch));
-                    row.addView(key, new LinearLayout.LayoutParams(0, keyHeight, 1f));
+        private void updateBottomMargin() {
+            if (!alive || overlay == null) return;
+            ViewGroup.LayoutParams params = overlay.getLayoutParams();
+            if (!(params instanceof FrameLayout.LayoutParams lp)) return;
+            int margin = computeBottomMargin();
+            int nextHeight = listHeight();
+            boolean changed = lp.bottomMargin != margin;
+            if (changed) {
+                lp.bottomMargin = margin;
+                overlay.setLayoutParams(lp);
+            }
+            if (resultsScroll != null) {
+                ViewGroup.LayoutParams scrollParams = resultsScroll.getLayoutParams();
+                if (scrollParams != null && scrollParams.height != nextHeight) {
+                    scrollParams.height = nextHeight;
+                    resultsScroll.setLayoutParams(scrollParams);
                 }
-                keypad.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
-            LinearLayout bottom = new LinearLayout(context);
-            bottom.setOrientation(LinearLayout.HORIZONTAL);
-            if (bangla) {
-                TextView toggle = keyLabel("EN", foreground, keyHeight, margin);
-                toggle.setContentDescription("Switch to English keyboard");
-                toggle.setOnClickListener(v -> { bangla = false; refreshKeypad(keypad, foreground); });
-                bottom.addView(toggle, new LinearLayout.LayoutParams(0, keyHeight, 2f));
-            } else {
-                TextView toggle = keyLabel("\u09ac\u09be\u0982", foreground, keyHeight, margin);
-                toggle.setContentDescription("Switch to Bangla keyboard");
-                toggle.setOnClickListener(v -> { bangla = true; refreshKeypad(keypad, foreground); });
-                bottom.addView(toggle, new LinearLayout.LayoutParams(0, keyHeight, 2f));
-            }
-            TextView space = keyLabel("space", foreground, keyHeight, margin);
-            space.setOnClickListener(v -> append(" "));
-            bottom.addView(space, new LinearLayout.LayoutParams(0, keyHeight, 6f));
-            keypad.addView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        private TextView keyLabel(String text, int foreground, int height, int margin) {
-            TextView key = new TextView(context);
-            key.setText(text);
-            key.setTextSize(14f);
-            key.setTextColor(foreground);
-            key.setGravity(Gravity.CENTER);
-            key.setPadding(0, 0, 0, 0);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(context, 6));
-            bg.setColor((foreground & 0x00ffffff) | 0x1A000000);
-            key.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, height, 1f);
-            lp.setMargins(margin, margin, margin, margin);
-            key.setLayoutParams(lp);
-            return key;
+        private String currentQuery() {
+            Editable text = searchInput != null ? searchInput.getText() : null;
+            return text == null ? "" : text.toString();
         }
 
-        private View keyView(String label, int foreground, int height, int margin) { return keyLabel(label, foreground, height, margin); }
-
-        private void append(String text) {
+        private void submitFirst() {
             if (!alive) return;
-            query.append(text);
-            updateQuery();
-            render(query.toString());
-        }
-
-        private void backspace() {
-            if (!alive || query.length() == 0) return;
-            query.setLength(query.codePointCount(0, query.length()) > 1
-                    ? query.length() - Character.charCount(query.codePointBefore(query.length())) : 0);
-            updateQuery();
-            render(query.toString());
-        }
-
-        private void updateQuery() {
-            String text = query.toString();
-            queryView.setText(text);
-            hintView.setVisibility(text.isEmpty() ? View.VISIBLE : View.GONE);
-            queryView.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            List<String> matches = filterEntries(all, currentQuery(), 1);
+            if (!matches.isEmpty()) select(matches.get(0));
         }
 
         private void loadEntries() {
@@ -337,35 +712,52 @@ public final class GboardClipboardInlineSearch {
                 return thread;
             });
             executor.execute(() -> {
-                List<String> entries = GboardClipboardRuntime.searchClipboardEntries(app != null ? app : context, "", MAX_LOADED);
+                List<String> entries = GboardClipboardRuntime.searchClipboardEntries(
+                        app != null ? app : context, "", MAX_LOADED);
                 main.post(() -> {
                     if (!alive) return;
-                    all.clear(); all.addAll(entries); loaded = true;
-                    render(query.toString());
+                    all.clear();
+                    all.addAll(entries);
+                    loaded = true;
+                    render(currentQuery());
                 });
             });
+            executor.shutdown();
         }
 
         private void render(String query) {
             if (!alive || resultsView == null) return;
             List<String> matches = filterEntries(all, query, MAX_ROWS);
             resultsView.removeAllViews();
-            for (String entry : matches) resultsView.addView(buildRow(entry));
-            emptyView.setVisibility(loaded && matches.isEmpty() ? View.VISIBLE : View.GONE);
+            for (int i = 0; i < matches.size(); i++) {
+                if (i > 0) {
+                    View divider = new View(context);
+                    divider.setBackgroundColor(dividerColor);
+                    resultsView.addView(divider, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(context, 0.5f))));
+                }
+                resultsView.addView(buildRow(matches.get(i)));
+            }
+            if (emptyView != null) {
+                emptyView.setVisibility(loaded && matches.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+            if (resultsScroll != null) resultsScroll.scrollTo(0, 0);
         }
 
         private View buildRow(String text) {
-            int pad = dp(context, 8);
+            int padH = dp(context, 12), padV = dp(context, 10);
             TextView row = new TextView(context);
-            row.setText(preview(text));
+            String label = preview(text);
+            row.setText(label);
             row.setTextSize(15f);
             row.setMaxLines(2);
             row.setEllipsize(TextUtils.TruncateAt.END);
-            row.setPadding(pad, pad, pad, pad);
-            row.setContentDescription(preview(text));
-            int foreground = textColors != null ? textColors.getDefaultColor() : Color.WHITE;
+            row.setPadding(padH, padV, padH, padV);
+            row.setMinHeight(dp(context, 46));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setContentDescription(label);
             row.setTextColor(foreground);
-            TypedArray attrs = context.obtainStyledAttributes(new int[] { android.R.attr.selectableItemBackground });
+            TypedArray attrs = context.obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackground});
             Drawable background = null;
             try { background = attrs.getDrawable(0); } finally { attrs.recycle(); }
             if (background != null) row.setBackground(background);
@@ -374,22 +766,77 @@ public final class GboardClipboardInlineSearch {
         }
 
         private void select(String text) {
-            ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            String label = GboardSettingsText.get(context, R.string.gboard_clipboard_search_title);
-            if (manager != null) manager.setPrimaryClip(ClipData.newPlainText(label, text));
-            Toast.makeText(context, GboardSettingsText.get(context, R.string.gboard_clipboard_search_copied), Toast.LENGTH_SHORT).show();
-            close();
+            Object provider = searchInput;
+            InputMethodService ims = service;
+            InputTargetBridge activeBridge = bridge;
+            boolean shouldDetach = providerAttached;
+            providerAttached = false;
+            InputConnection hostIc = null;
+            InputConnection ownIc = null;
+            try { ownIc = activeBridge.providerInputConnection(provider); } catch (Throwable ignored) { }
+            try { hostIc = activeBridge.hostInputConnection(ims, provider); } catch (Throwable ignored) { }
+            // Detach EditTextOnKeyboard before clearing its text so Gboard never receives a spurious selection event.
+            if (shouldDetach && ims != null && provider != null) {
+                activeBridge.detachIfOwned(ims, provider);
+            }
+            detachUiAndClearInput();
+            if (hostIc == null && ims != null) {
+                try {
+                    InputConnection current = ims.getCurrentInputConnection();
+                    if (current != null && current != ownIc) hostIc = current;
+                } catch (Throwable ignored) { }
+            }
+            if (hostIc != null && hostIc != ownIc) {
+                try {
+                    hostIc.finishComposingText();
+                    if (hostIc.commitText(text, 1)) return;
+                } catch (Throwable failure) {
+                    Log.w(LOG_TAG, "direct paste into host InputConnection failed", failure);
+                }
+            }
+            try {
+                ClipboardManager manager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                String label = GboardSettingsText.get(context, R.string.gboard_clipboard_search_title);
+                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText(label, text));
+                Toast.makeText(context, GboardSettingsText.get(context, R.string.gboard_clipboard_search_copied),
+                        Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) { }
         }
 
         private void close() {
             if (!alive && overlay == null) return;
-            alive = false;
-            if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
-            for (int i = 0; i < hiddenPanelChildren.size(); i++) {
-                try { hiddenPanelChildren.get(i).setVisibility(hiddenPanelVisibilities.get(i)); } catch (Throwable ignored) { }
+            Object provider = searchInput;
+            InputMethodService ims = service;
+            InputTargetBridge activeBridge = bridge;
+            boolean shouldDetach = providerAttached;
+            providerAttached = false;
+            if (shouldDetach && ims != null && provider != null) {
+                activeBridge.detachIfOwned(ims, provider);
             }
-            hiddenPanelChildren.clear(); hiddenPanelVisibilities.clear();
+            detachUiAndClearInput();
+        }
+
+        private void detachUiAndClearInput() {
+            alive = false;
+            if (overlay != null) {
+                overlay.removeCallbacks(attachRunnable);
+                overlay.removeCallbacks(reattachCheckRunnable);
+            }
+            if (keyboardHolder != null) keyboardHolder.removeOnLayoutChangeListener(layoutListener);
+            host.removeOnLayoutChangeListener(layoutListener);
+            if (searchInput != null) {
+                try { searchInput.removeTextChangedListener(queryWatcher); } catch (Throwable ignored) { }
+                try { searchInput.setActivated(false); } catch (Throwable ignored) { }
+                try { searchInput.setText(""); } catch (Throwable ignored) { }
+                try { searchInput.clearFocus(); } catch (Throwable ignored) { }
+            }
+            if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
             overlay = null;
+            searchInput = null;
+            clearButton = null;
+            emptyView = null;
+            resultsScroll = null;
+            resultsView = null;
             if (activeSearch == this) activeSearch = null;
         }
     }
