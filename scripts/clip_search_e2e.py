@@ -54,17 +54,19 @@ def main():
     RESULTS["search_button"] = bool(search)
     if not search: fail(2, "search button not found in clipboard header: " + repr(RESULTS["header_nodes"]))
     log("search button bounds", search["b"])
-    tap(search["cx"], search["cy"]); time.sleep(2.0)
+    tap(search["cx"], search["cy"]); time.sleep(1.6)
     ns = nodes(snap("after-search-tap"))
     RESULTS["after_tap_nodes"] = [(n["pkg"], n["text"], n["desc"], n["cls"].split(".")[-1], n["b"]) for n in ns if n["pkg"] == PKG and (n["text"] or n["desc"] or n["cls"].endswith("EditText"))]
     RESULTS["focus_after_tap"] = common.sh("shell dumpsys window | grep -m2 -E 'mCurrentFocus|mFocusedApp'")
-    query = next((n for n in ns if n["pkg"] == PKG and n["cls"].endswith("EditText")), None) or find(ns, r"type to search clipboard history", fields=("text", "desc"), pkg=PKG) or find(ns, r"^search clipboard$", fields=("text",), pkg=PKG)
+    query = next((n for n in ns if n["pkg"] == PKG and n["cls"].endswith("EditText")), None) or find(ns, r"type to search clipboard history", fields=("text", "desc"), pkg=PKG)
     RESULTS["search_screen_opened"] = bool(query)
-    if not query: fail(1, "search screen did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
+    # Inline search must not leave the keyboard window / open another app page.
+    RESULTS["activity_started"] = common.sh("shell dumpsys activity activities | grep -m1 -E 'mResumedActivity'")
+    if not query: fail(1, "inline search field did not open after tapping header search: " + repr(RESULTS["after_tap_nodes"]))
 
     # Filter live: type a query and verify only the matching clip remains.
     tap(query["cx"], query["cy"]); time.sleep(0.6)
-    common.adb("shell input text alpha"); time.sleep(1.5)
+    common.adb("shell input text alpha"); time.sleep(1.6)
     ns2 = nodes(snap("search-filtered"))
     RESULTS["filtered_nodes"] = [(n["text"], n["desc"]) for n in ns2 if n["pkg"] == PKG and (n["text"] or n["desc"])]
     has_match = bool(find(ns2, r"^alphaclip$", pkg=PKG))
