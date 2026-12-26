@@ -50,9 +50,12 @@ public final class GboardClipboardInlineSearch {
 
     public static boolean show(View anchor, View body, ColorStateList textColors) {
         if (anchor == null) return false;
-        ViewGroup container = findPanelContainer(body != null ? body : anchor);
+        ViewGroup container = findPanelContainer(anchor, body != null ? body : anchor);
         if (container == null) return false;
-        try { return show(anchor.getContext(), container, textColors); }
+        try {
+            Log.i(LOG_TAG, "show container=" + container.getClass().getName() + " " + container.getWidth() + "x" + container.getHeight() + " top=" + container.getTop());
+            return show(anchor.getContext(), container, textColors);
+        }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
 
@@ -73,17 +76,19 @@ public final class GboardClipboardInlineSearch {
         if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
     }
 
-    /** Picks the full clipboard panel view (the keyboard body), not the short header row. */
-    static ViewGroup findPanelContainer(View start) {
-        View current = start;
-        while (current != null) {
-            ViewParent parent = current.getParent();
-            if (!(parent instanceof ViewGroup group) || parent == current.getRootView()) break;
-            String type = group.getClass().getName();
-            if (type.endsWith("inputview.InputView") || group.getId() == android.R.id.content) break;
-            current = group;
+    /** Picks the clipboard panel view that contains both the header row and the list. */
+    static ViewGroup findPanelContainer(View anchor, View body) {
+        if (anchor == null || body == null) return anchor instanceof ViewGroup g ? g : null;
+        java.util.Set<View> headerAncestors = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (View current = anchor; current != null; current = current.getParent() instanceof View parent ? parent : null) {
+            headerAncestors.add(current);
         }
-        return current instanceof ViewGroup group ? group : (start instanceof ViewGroup g ? g : null);
+        for (View current = body; current != null; current = current.getParent() instanceof View parent ? parent : null) {
+            if (!headerAncestors.contains(current)) continue;
+            if (current instanceof ViewGroup group) return group;
+            return current.getParent() instanceof ViewGroup parentGroup ? parentGroup : null;
+        }
+        return anchor instanceof ViewGroup g ? g : null;
     }
 
     static List<String> filterEntries(List<String> entries, String query, int limit) {

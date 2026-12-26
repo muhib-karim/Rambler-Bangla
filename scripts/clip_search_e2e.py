@@ -5,7 +5,7 @@ Opens the clipboard panel, taps the Search button in the header, verifies the
 search screen opens, filters live while typing, and copies a tapped result back
 to the clipboard.
 """
-import os, pathlib, sys, time
+import os, pathlib, re, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import adb_e2e_common as common  # noqa: E402
@@ -70,8 +70,8 @@ def main():
     # Filter live: type "alpha" on the built-in search keypad inside the overlay.
     for ch in "alpha":
         ns_key = ime_nodes()
-        key = find(ns_key, "^" + ch + "$", fields=("text",), pkg=PKG)
-        if not key: fail(1, f"search key '{ch}' not found inside the keyboard area: " + repr([(n['text'], n['desc'], n['b']) for n in ns_key if n['pkg'] == PKG and n['text']])[:600])
+        key = next((n for n in ns_key if n["pkg"] == PKG and n["text"] == ch and n["clickable"]), None)
+        if not key: fail(1, f"search key '{ch}' not found inside the keyboard area: " + repr([(n['text'], n['desc'], n['clickable'], n['b']) for n in ns_key if n['pkg'] == PKG and n['text']])[:600])
         tap(key["cx"], key["cy"], wait=0.45)
     time.sleep(0.8)
     ns2 = nodes(snap("search-filtered"))

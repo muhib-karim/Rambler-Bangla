@@ -81,6 +81,10 @@ def open_features_menu():
     if ns is None: fail(2, "could not open sample text field")
     time.sleep(1.0)
     ns = ui("keyboard")
+    for attempt in range(5):
+        if any(n["pkg"] == PKG for n in ns): break
+        time.sleep(1.2)
+        ns = ui(f"keyboard-retry-{attempt}")
     if not any(n["pkg"] == PKG for n in ns): fail(2, "patched keyboard not visible")
     menu = find(ns, r"open features menu", fields=("desc",), pkg=PKG) or find(ns, r"features menu", fields=("desc",), pkg=PKG)
     if menu is None: fail(2, "features menu button not found: " + repr([(n['text'], n['desc']) for n in ns if n['pkg'] == PKG and n['desc']][:40]))
