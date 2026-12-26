@@ -187,7 +187,7 @@ public final class GboardClipboardHeaderActions {
 
         void launchSearch() {
             try {
-                if (!GboardClipboardInlineSearch.show(header, textColors())) failSafely(new IllegalStateException("Inline clipboard search unavailable"));
+                if (!GboardClipboardInlineSearch.show(header, recycler, textColors())) failSafely(new IllegalStateException("Inline clipboard search unavailable"));
             } catch (Throwable failure) { failSafely(failure); }
         }
 
@@ -296,7 +296,7 @@ public final class GboardClipboardHeaderActions {
         }
 
         void dispose() {
-            active = false; onViewDetachedFromWindow(header);
+            active = false; runCleanup(() -> GboardClipboardInlineSearch.dismiss(header)); onViewDetachedFromWindow(header);
             runCleanup(() -> header.removeOnAttachStateChangeListener(this)); runCleanup(() -> recycler.removeOnAttachStateChangeListener(this));
             if (button != null) { runCleanup(() -> button.setOnClickListener(null)); runCleanup(() -> icons.removeView(button)); }
             if (searchButton != null) { runCleanup(() -> searchButton.setOnClickListener(null)); runCleanup(() -> icons.removeView(searchButton)); }

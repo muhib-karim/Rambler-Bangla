@@ -15,6 +15,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.lang.ref.WeakReference;
 
 import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
@@ -35,6 +37,7 @@ public final class GboardClipboardInlineSearch {
     public static final String OVERLAY_TAG = "gboard_clipboard_inline_search";
     private static final String LOG_TAG = "GboardClipboardSearch";
     private static final int MAX_ROWS = 60, MAX_LOADED = 300;
+    private static volatile WeakReference<View> activeOverlay = new WeakReference<>(null);
     private static final String[] EN_ROWS = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     private static final String[] BN_ROWS = {
             "\u0985\u0986\u0987\u0988\u0989\u098a\u098f\u0990\u0993\u0994",
@@ -45,29 +48,42 @@ public final class GboardClipboardInlineSearch {
     };
     private GboardClipboardInlineSearch() { }
 
-    public static boolean show(View anchor, ColorStateList textColors) {
-        if (!(anchor instanceof ViewGroup container)) return false;
+    public static boolean show(View anchor, View body, ColorStateList textColors) {
+        if (anchor == null) return false;
+        ViewGroup container = findPanelContainer(body != null ? body : anchor);
+        if (container == null) return false;
         try { return show(anchor.getContext(), container, textColors); }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
 
     static boolean show(Context context, ViewGroup container, ColorStateList textColors) {
         if (context == null || container == null) return false;
-        dismiss(container);
+        dismiss(null);
         return new InlineSearch(context, container, textColors).attach();
     }
 
     public static boolean isShowing(View anchor) {
-        if (!(anchor instanceof ViewGroup container)) return false;
-        for (int i = 0; i < container.getChildCount(); i++) if (OVERLAY_TAG.equals(container.getChildAt(i).getTag())) return true;
-        return false;
+        View overlay = activeOverlay.get();
+        return overlay != null && overlay.getParent() != null;
     }
 
     public static void dismiss(View anchor) {
-        if (!(anchor instanceof ViewGroup container)) return;
-        for (int i = container.getChildCount() - 1; i >= 0; i--) {
-            if (OVERLAY_TAG.equals(container.getChildAt(i).getTag())) container.removeViewAt(i);
+        View overlay = activeOverlay.get();
+        activeOverlay = new WeakReference<>(null);
+        if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
+    }
+
+    /** Picks the full clipboard panel view (the keyboard body), not the short header row. */
+    static ViewGroup findPanelContainer(View start) {
+        View current = start;
+        while (current != null) {
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof ViewGroup group) || parent == current.getRootView()) break;
+            String type = group.getClass().getName();
+            if (type.endsWith("inputview.InputView") || group.getId() == android.R.id.content) break;
+            current = group;
         }
+        return current instanceof ViewGroup group ? group : (start instanceof ViewGroup g ? g : null);
     }
 
     static List<String> filterEntries(List<String> entries, String query, int limit) {
@@ -129,6 +145,7 @@ public final class GboardClipboardInlineSearch {
             int pad = dp(context, 8), gap = dp(context, 6);
             overlay = new FrameLayout(context);
             overlay.setTag(OVERLAY_TAG);
+            activeOverlay = new WeakReference<>(overlay);
             overlay.setBackgroundColor(background);
             overlay.setElevation(dp(context, 12));
 
