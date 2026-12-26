@@ -1,5 +1,6 @@
 package dev.jason.gboardpatches.extension.accesspointvisibility;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.lang.reflect.Field;
@@ -11,20 +12,43 @@ import java.util.Set;
 
 import dev.jason.gboardpatches.extension.core.GboardReflect;
 import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
+import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 
 /** Filters hidden access points out of the ordered toolbar/menu list built by Gboard. */
 public final class GboardAccessPointVisibilityRuntime {
     public static final String PREF_KEY_HIDDEN_TOKENS = "pref_access_point_hidden_tokens";
     private static volatile Field cachedTokenField;
     private static volatile Class<?> cachedTokenOwner;
+    private static volatile Context applicationContext;
 
     private GboardAccessPointVisibilityRuntime() { }
+
+    public static void attachContext(Context context) {
+        try {
+            Context app = context == null ? null : context.getApplicationContext();
+            applicationContext = app != null ? app : context;
+        } catch (Throwable ignored) { }
+    }
+
+    private static SharedPreferences preferences() {
+        Context context = applicationContext;
+        if (context != null) {
+            SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context);
+            if (prefs != null) return prefs;
+        }
+        return GboardFlagRuntimeContext.preferencesOrNull();
+    }
 
     /** Bytecode entry point: keeps every access point when no preference is readable. */
     public static List<Object> filterAccessPoints(List<Object> accessPoints) {
         if (accessPoints == null || accessPoints.isEmpty()) return accessPoints;
-        try { return filterAccessPoints(accessPoints, GboardFlagRuntimeContext.preferencesOrNull()); }
-        catch (Throwable ignored) { return accessPoints; }
+        try {
+            SharedPreferences prefs = preferences();
+            Set<String> hidden = readHidden(prefs);
+            if (hidden.isEmpty()) return new ArrayList<>(accessPoints);
+            android.util.Log.i("GboardPatches", "access point visibility: hiding " + hidden.size() + " token(s)");
+            return filterAccessPoints(accessPoints, prefs);
+        } catch (Throwable ignored) { return accessPoints; }
     }
 
     static List<Object> filterAccessPoints(List<?> accessPoints, SharedPreferences prefs) {
