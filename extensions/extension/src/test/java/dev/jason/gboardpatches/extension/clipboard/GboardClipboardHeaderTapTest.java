@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Rect;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -96,6 +97,7 @@ public final class GboardClipboardHeaderTapTest {
         assertTrue(b.width() > 0 && b.height() > 0);
         assertTrue(touch(MotionEvent.ACTION_DOWN, b.centerX(), b.centerY()));
         assertTrue(touch(MotionEvent.ACTION_UP, b.centerX(), b.centerY()));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
     private boolean touch(int action, float x, float y) {

@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Patches-tab settings audit (emulator only).
+
+Opens Gboard settings -> Patches and walks every top-level Patches feature plus the
+child pages of each group. On every screen it flips each settings switch (confirming
+the state changes, then restoring it), opens the custom-theme day/night pickers, and
+checks the Web Clipboard sync, Backup & Restore and App Updates screens render.
+"""
+import os, pathlib, re, sys, time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import adb_e2e_common as common  # noqa: E402
+
+PKG = os.environ.get("PACKAGE_NAME", common.PKG)
+OUT, STEP, RESULTS = "patches-audit-artifacts", [0], {}
+W, H = 1080, 2340
+
+HOME_TITLES = [
+    "Rambler Bangla & Voice",
+    "Floating Voice Toolbar & Orb",
+    "Waveform & Orb Animations",
+    "Custom Instructions",
+    "AI & Voice Input",
+    "Dictionaries & Predictions",
+    "Appearance & Theme",
+    "Layout & Toolbar",
+    "Typing Tools & Gestures",
+    "Personalized Strip (@, /, #, Emails)",
+    "SwiftKey Mode",
+    "Clipboard",
+    "FTP Server",
+    "Settings Style",
+    "Hide launcher icon",
+    "Backup & Restore",
+    "App Updates",
+    "Help & feedback",
+    "Developer options",
+]
+
+GROUP_CHILDREN = {
+    "AI & Voice Input": [
+        "AI Writing Tools", "Advanced Voice Typing", "Use Bluetooth microphone",
+        "Bluetooth Earbuds Audio",
+    ],
+    "Appearance & Theme": [
+        "AMOLED Dark Keyboard (#000000)", "Frosted Glass", "Custom themes",
+        "Rounded Keyboard Panel", "Spacebar Logo", "Change emoji size",
+        "Emoji Kitchen & Frequent", "Google Sans Flex",
+    ],
+    "Layout & Toolbar": [
+        "Top Toolbar Item Count", "Second Toolbar Row", "Access Points menu style",
+        "Dismiss Suggestions Button", "Emojis, stickers & GIFs Tab Order",
+        "Split keyboard", "Show accessibility layout", "Hide Long-Press Accents",
+        "English Up-Flick Uppercase", "English Globe Key Ignore Delay",
+    ],
+    "Typing Tools & Gestures": [
+        "Snippets & Scripts", "Row 2 & 3 Swipe Undo & Redo",
+        "Enable cursor trackpad mode", "Swipe Down to Dismiss Keyboard",
+        "Long-Press Editing Shortcuts", "Toolbar editing buttons",
+        "Shift + Backspace Forward Delete", "Translate & Spell Check",
+        "Per-App Autocorrect Disable", "Incognito mode", "OCR / Scan Text",
+        "Quick Insert", "Floating Web Search", "Simple Calculator",
+        "Keypress vibration intensity control",
+    ],
+}
+
+
+def log(*args):
+    common.log(*args, out_dir=OUT)
+
+
+def finish(code):
+    failures = RESULTS.get("failures", [])
+    if failures and code == 0:
+        code = 1
+    common.finish_run(code, out_dir=OUT, results=RESULTS, pkg=PKG,
+                      notice_title="patches-audit-e2e results",
+                      log_tag="PatchesAudit", log_filter="GboardPatches")
+
+
+def fail(code, why):
+    log("RESULT FAIL:", why)
+    RESULTS.setdefault("failures", []).append(why)
+    finish(code)
+
+
+def _base(name):
+    STEP[0] += 1
+    return f"{STEP[0]:03d}-{re.sub(r'[^A-Za-z0-9._-]+', '-', name)[:60]}"
+
+
+def ui(name, shot=False):
+    base = _base(name)
+    xml = common.dump_uiautomator_xml()
+    with open(os.path.join(OUT, base + ".xml"), "w", encoding="utf-8") as fh:
+        fh.write(xml)
+    if shot:
+        common.screencap_only(base, out_dir=OUT)
+    return common.parse_nodes(xml, log_fn=log)
+
+
+def pkg_nodes(ns):
+    return [n for n in ns if n["pkg"] == PKG]
+
+
+def tap_node(n, wait=1.0):
+    common.tap(n["cx"], n["cy"], wait=wait)
+
+
+def swipe_up(wait=0.8):
+    common.fast_drag(W // 2, int(H * 0.72), W // 2, int(H * 0.32), duration_ms=320, wait=wait)
+
+
+def swipe_down(wait=0.6):
+    common.fast_drag(W // 2, int(H * 0.34), W // 2, int(H * 0.72), duration_ms=320, wait=wait)
+
+
+def fingerprint(ns):
+    return tuple((n["text"], n["desc"], n["b"]) for n in pkg_nodes(ns))
+
+
+def looks_like_patches_root(ns):
+    if common.find_node(ns, r"^Restart Rambler Bangla$", ("desc",), PKG) is None:
+        return False
+    if common.find_node(ns, r"^Patches$", ("text",), PKG) is not None:
+        return True
+    return (common.find_node(ns, r"^Floating Voice Toolbar & Orb$", ("text",), PKG) is not None
+            and common.find_node(ns, r"^Rambler Bangla & Voice$", ("text",), PKG) is not None)
+
+
+def open_patches_home():
+    ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home")
+    w, h = W, H
+    for attempt in range(9):
+        row = common.find_node(ns, r"^Patches$", ("text",), PKG)
+        if row:
+            tap_node(row, wait=1.6)
+            home = ui("patches-home")
+            if not pkg_nodes(home):
+                time.sleep(1.5)
+                home = ui("patches-home-loaded")
+            return home
+        prev = fingerprint(ns)
+        common.fast_drag(w // 2, int(h * 0.72), w // 2, int(h * 0.32), duration_ms=320, wait=0.9)
+        ns = ui(f"gboard-home-find-{attempt}")
+        if fingerprint(ns) == prev:
+            break
+    return None
+
+
+def scroll_to_top(label):
+    prev = None
+    ns = None
+    for i in range(6):
+        ns = ui(f"{label}-top-{i}")
+        fp = fingerprint(ns)
+        if prev == fp:
+            return ns
+        prev = fp
+        swipe_down(0.5)
+    return ns
+
+
+def locate_title(title, label, max_scrolls=12):
+    pat = "^" + re.escape(title) + "$"
+    ns = ui(f"{label}-probe")
+    n = common.find_node(ns, pat, ("text",), PKG)
+    if n:
+        return n, ns
+    ns = scroll_to_top(label)
+    n = common.find_node(ns, pat, ("text",), PKG)
+    if n:
+        return n, ns
+    for s in range(max_scrolls):
+        prev = fingerprint(ns)
+        swipe_up()
+        ns = ui(f"{label}-down-{s}")
+        n = common.find_node(ns, pat, ("text",), PKG)
+        if n:
+            return n, ns
+        if fingerprint(ns) == prev:
+            break
+    return None, ns
+
+
+def row_switches(ns):
+    """Full-row clickable Switch widgets (the compact indicator switch is not clickable)."""
+    rows = []
+    for sw in ns:
+        if sw["pkg"] != PKG or not sw["cls"].endswith(".Switch") or not sw["clickable"] or sw["w"] <= W * 0.55:
+            continue
+        inner = [m for m in ns if m["pkg"] == PKG and m["text"]
+                 and sw["b"][0] <= m["cx"] <= sw["b"][2] and sw["b"][1] <= m["cy"] <= sw["b"][3]]
+        if not inner:
+            continue
+        title = min(inner, key=lambda m: m["b"][1])["text"]
+        rows.append({"title": title, "node": sw, "checked": sw["checked"]})
+    return rows
+
+
+def row_switch(ns, title):
+    for row in row_switches(ns):
+        if row["title"] == title:
+            return row
+    return None
+
+
+def allow_permission(ns):
+    for pat in (r"^Allow$", r"^While using the app$", r"^Only this time$"):
+        btn = common.find_node(ns, pat, ("text",))
+        if btn and ("permission" in btn["pkg"] or btn["pkg"] != PKG):
+            log("granting runtime permission via:", btn["text"])
+            tap_node(btn, wait=1.0)
+            return True
+    return False
+
+
+def audit_toggles(screen_label, max_scrolls=10):
+    toggles, seen, failures = RESULTS.setdefault("toggles", []), set(), []
+    for s in range(max_scrolls + 1):
+        ns = ui(f"{screen_label}-scan-{s}")
+        if allow_permission(ns):
+            ns = ui(f"{screen_label}-scan-{s}-after-perm")
+        fresh = [r for r in row_switches(ns) if r["title"] not in seen]
+        for row in fresh:
+            title = row["title"]
+            seen.add(title)
+            before = row["checked"]
+            tap_node(row["node"], wait=1.0)
+            ns2 = ui(f"{screen_label}-tog-{len(seen)}")
+            if allow_permission(ns2):
+                ns2 = ui(f"{screen_label}-tog-{len(seen)}-after-perm")
+            after_row = row_switch(ns2, title)
+            if after_row is None:
+                # The row opened a dialog or another screen instead of toggling.
+                common.press_back(0.8)
+                ns3 = ui(f"{screen_label}-tog-back-{len(seen)}")
+                row3 = row_switch(ns3, title)
+                if row3 is not None and row3["checked"] != before:
+                    tap_node(row3, wait=1.0)
+                    ui(f"{screen_label}-tog-dialog-restore-{len(seen)}")
+                RESULTS.setdefault("toggles_with_dialog", []).append(f"{screen_label}: {title}")
+                continue
+            if after_row["checked"] == before:
+                failures.append(f"{screen_label}: toggle '{title}' state did not change")
+                common.press_back(0.4)
+                continue
+            tap_node(after_row, wait=1.0)
+            ns3 = ui(f"{screen_label}-untog-{len(seen)}")
+            row3 = row_switch(ns3, title)
+            restored = bool(row3 and row3["checked"] == before)
+            toggles.append({"screen": screen_label, "title": title, "before": before,
+                            "after": after_row["checked"], "restored": restored})
+            if not restored:
+                failures.append(f"{screen_label}: toggle '{title}' did not restore")
+        prev = fingerprint(ns)
+        swipe_up(0.7)
+        nxt = ui(f"{screen_label}-scan-{s + 1}")
+        if fingerprint(nxt) == prev:
+            break
+    return failures
+
+
+def row_state(screen_label, title):
+    node, ns = locate_title(title, screen_label)
+    if node is None:
+        return None
+    row = row_switch(ns, title)
+    return row["checked"] if row is not None else None
+
+
+def set_row_state(screen_label, title, wanted):
+    node, ns = locate_title(title, screen_label)
+    if node is None:
+        return False
+    row = row_switch(ns, title)
+    if row is None:
+        return False
+    if row["checked"] == wanted:
+        return True
+    tap_node(row, wait=1.0)
+    ns2 = ui(f"{screen_label}-set-{title}")
+    row2 = row_switch(ns2, title)
+    return bool(row2 and row2["checked"] == wanted)
+
+
+def custom_theme_extras():
+    """Verify the day/night theme selector rows open their pickers."""
+    out = {}
+    original = {}
+    for title in ("Enable custom themes", "System Day / Night themes"):
+        original[title] = row_state("custom-themes", title)
+    set_row_state("custom-themes", "Enable custom themes", True)
+    set_row_state("custom-themes", "System Day / Night themes", True)
+    # After enabling, the extra rows may be below the fold: scroll and locate them.
+    row = locate_title("Day (Light) theme", "custom-themes-day-slot")[0]
+    if row is not None:
+        tap_node(row, wait=1.0)
+        ns_dialog = ui("custom-theme-day-picker")
+        options = [n["text"] for n in pkg_nodes(ns_dialog) if n["text"] and (
+            "dynamic" in n["text"].lower() or "rboard" in n["text"].lower()
+            or "gboard theme" in n["text"].lower() or "system" in n["text"].lower())]
+        out["day_theme_picker_options"] = options[:8]
+        out["day_theme_picker_ok"] = len(options) >= 2
+        common.press_back(0.8)
+    else:
+        out["day_theme_picker_ok"] = False
+    row = locate_title("Night (Dark) theme", "custom-themes-night-slot")[0]
+    if row is not None:
+        tap_node(row, wait=1.0)
+        ns_dialog = ui("custom-theme-night-picker")
+        options = [n["text"] for n in pkg_nodes(ns_dialog) if n["text"] and (
+            "dynamic" in n["text"].lower() or "rboard" in n["text"].lower()
+            or "gboard theme" in n["text"].lower() or "system" in n["text"].lower())]
+        out["night_theme_picker_options"] = options[:8]
+        out["night_theme_picker_ok"] = len(options) >= 2
+        common.press_back(0.8)
+    else:
+        out["night_theme_picker_ok"] = False
+    # Restore the toggles this check changed.
+    for title, before in original.items():
+        if before is not None:
+            set_row_state("custom-themes-restore", title, before)
+    out["restored"] = all(original.get(t) is None or row_state("custom-themes-done", t) == original[t]
+                          for t in original)
+    return out
+
+
+def screen_texts(ns):
+    return [n["text"] for n in pkg_nodes(ns) if n["text"]][:80]
+
+
+def audit_screen_opened(title, ns, record):
+    """Verify a feature screen rendered and run the toggle audit on it."""
+    record["opened"] = bool(ns) and any(n["pkg"] == PKG for n in ns) and not looks_like_patches_root(ns)
+    record["texts"] = screen_texts(ns)[:40]
+    if not record["opened"]:
+        RESULTS.setdefault("failures", []).append(f"screen did not open: {title}")
+        return
+    fails = audit_toggles(title)
+    if fails:
+        RESULTS.setdefault("failures", []).extend(fails)
+
+
+def main():
+    global W, H
+    os.makedirs(OUT, exist_ok=True)
+    if not common.wait_and_enable_ime(PKG):
+        fail(2, "IME not registered")
+    W, H = common.get_screen_size()
+    RESULTS["screens"] = {}
+    RESULTS["toggles"] = []
+    RESULTS["failures"] = []
+
+    # Home completeness: collect every title on the Patches landing page.
+    ns = open_patches_home() or fail(2, "could not open Gboard settings -> Patches")
+    seen_titles, prev = [], None
+    for i in range(10):
+        ns = ui(f"patches-home-text-{i}")
+        for n in pkg_nodes(ns):
+            if n["text"] and n["text"] not in seen_titles and n["b"][1] > 280:
+                seen_titles.append(n["text"])
+        prev = fingerprint(ns)
+        swipe_up(0.7)
+        nxt = ui(f"patches-home-text-next-{i}")
+        if fingerprint(nxt) == prev:
+            break
+    RESULTS["home_texts"] = seen_titles[:120]
+    missing_home = [t for t in HOME_TITLES if t not in seen_titles]
+    RESULTS["home_missing_titles"] = missing_home
+    RESULTS["failures"].extend(f"home tile missing: {t}" for t in missing_home)
+
+    # Top-level features.
+    for title in HOME_TITLES:
+        record = {"title": title, "group": title in GROUP_CHILDREN, "children": {}}
+        RESULTS["screens"][title] = record
+        home = open_patches_home()
+        if home is None:
+            fail(2, f"could not reopen Patches home before '{title}'")
+        node, _ = locate_title(title, f"root-{title}")
+        if node is None:
+            record["opened"] = False
+            RESULTS["failures"].append(f"home title not found: {title}")
+            continue
+        tap_node(node, wait=1.2)
+        ns = ui(f"screen-{title}", shot=True)
+        audit_screen_opened(title, ns, record)
+
+        if title == "Clipboard":
+            wc, _ = locate_title("Web Clipboard", "clipboard-web-sync")
+            if wc is None:
+                RESULTS["failures"].append("Clipboard -> Web Clipboard sync entry not found")
+            else:
+                tap_node(wc, wait=1.2)
+                ns_wc = ui("screen-web-clipboard", shot=True)
+                record["web_clipboard"] = {"opened": any(n["pkg"] == PKG for n in ns_wc),
+                                           "texts": screen_texts(ns_wc)[:50]}
+                audit_toggles("Web Clipboard")
+                url = next((n["text"] for n in pkg_nodes(ns_wc) if re.search(r"https?://", n["text"] or "")), None)
+                record["web_clipboard"]["url"] = url
+                common.press_back(0.8)
+
+        if title in GROUP_CHILDREN:
+            for child in GROUP_CHILDREN[title]:
+                crec = {"title": child}
+                record["children"][child] = crec
+                # We are on the group page (or still on the child we just backed out of).
+                cnode, cns = locate_title(child, f"child-{child}")
+                if cnode is None:
+                    crec["opened"] = False
+                    RESULTS["failures"].append(f"group child not found: {title} -> {child}")
+                    continue
+                tap_node(cnode, wait=1.2)
+                cns = ui(f"screen-{child}", shot=True)
+                audit_screen_opened(child, cns, crec)
+                if child == "Custom themes":
+                    try:
+                        crec["custom_theme_pickers"] = custom_theme_extras()
+                        if not crec["custom_theme_pickers"].get("day_theme_picker_ok"):
+                            RESULTS["failures"].append("Custom themes -> Day theme picker did not open")
+                        if not crec["custom_theme_pickers"].get("night_theme_picker_ok"):
+                            RESULTS["failures"].append("Custom themes -> Night theme picker did not open")
+                    except Exception as exc:  # keep auditing other screens
+                        crec["custom_theme_pickers_error"] = repr(exc)
+                        RESULTS["failures"].append(f"Custom themes pickers error: {exc!r}")
+                common.press_back(wait=1.0)
+        common.press_back(wait=1.0)
+
+    RESULTS["toggle_count"] = len(RESULTS["toggles"])
+    RESULTS["restored_count"] = sum(1 for t in RESULTS["toggles"] if t.get("restored"))
+    log("RESULT PASS" if not RESULTS["failures"] else "RESULT FAIL: " + "; ".join(RESULTS["failures"][:5]))
+    finish(0 if not RESULTS["failures"] else 1)
+
+
+if __name__ == "__main__":
+    common.run_e2e_main(main, fail, log)
