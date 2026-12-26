@@ -50,19 +50,19 @@ public final class GboardClipboardInlineSearch {
 
     public static boolean show(View anchor, View body, ColorStateList textColors) {
         if (anchor == null) return false;
-        ViewGroup container = findPanelContainer(anchor, body != null ? body : anchor);
-        if (container == null) return false;
+        View rootView = anchor.getRootView();
+        if (!(rootView instanceof ViewGroup root)) return false;
+        ViewGroup panel = findPanelContainer(anchor, body != null ? body : anchor);
+        int panelHeight = panel != null ? panel.getHeight() : 0;
+        if (panelHeight <= 0 && body != null) panelHeight = body.getHeight();
+        if (panelHeight <= 0 && anchor instanceof ViewGroup) panelHeight = anchor.getHeight();
+        if (panelHeight <= 0) return false;
         try {
-            Log.i(LOG_TAG, "show container=" + container.getClass().getName() + " " + container.getWidth() + "x" + container.getHeight() + " top=" + container.getTop());
-            return show(anchor.getContext(), container, textColors);
+            Log.i(LOG_TAG, "show root=" + root.getClass().getName() + " panelH=" + panelHeight);
+            dismiss(null);
+            return new InlineSearch(anchor.getContext(), root, panelHeight, textColors).attach();
         }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
-    }
-
-    static boolean show(Context context, ViewGroup container, ColorStateList textColors) {
-        if (context == null || container == null) return false;
-        dismiss(null);
-        return new InlineSearch(context, container, textColors).attach();
     }
 
     public static boolean isShowing(View anchor) {
@@ -131,6 +131,7 @@ public final class GboardClipboardInlineSearch {
     private static final class InlineSearch {
         private final Context context;
         private final ViewGroup container;
+        private final int panelHeightPx;
         private final ColorStateList textColors;
         private final List<String> all = new ArrayList<>();
         private final Handler main = new Handler(Looper.getMainLooper());
@@ -140,8 +141,8 @@ public final class GboardClipboardInlineSearch {
         private boolean loaded, alive = true, bangla;
         private StringBuilder query = new StringBuilder();
 
-        InlineSearch(Context context, ViewGroup container, ColorStateList textColors) {
-            this.context = context; this.container = container; this.textColors = textColors;
+        InlineSearch(Context context, ViewGroup container, int panelHeightPx, ColorStateList textColors) {
+            this.context = context; this.container = container; this.panelHeightPx = panelHeightPx; this.textColors = textColors;
         }
 
         boolean attach() {
@@ -213,7 +214,8 @@ public final class GboardClipboardInlineSearch {
 
             panel.addView(buildKeypad(foreground), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            container.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx, Gravity.BOTTOM);
+            container.addView(overlay, overlayParams);
             overlay.bringToFront();
             updateQuery();
             loadEntries();
