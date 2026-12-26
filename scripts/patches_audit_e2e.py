@@ -134,6 +134,13 @@ def ui(name, shot=False):
     return common.parse_nodes(xml, log_fn=log)
 
 
+def safe_shot(base):
+    try:
+        common.screencap_only(base, out_dir=OUT)
+    except Exception as exc:
+        log("screencap skipped:", repr(exc))
+
+
 def pkg_nodes(ns):
     return [n for n in ns if n["pkg"] == PKG]
 
@@ -398,6 +405,110 @@ def audit_screen_opened(title, ns, record):
         RESULTS.setdefault("failures", []).extend(fails)
 
 
+
+FOCUS_PARENTS = {child: group for group, children in GROUP_CHILDREN.items() for child in children}
+
+
+def focus_open_screen(title, label, external=False):
+    """From the current screen open `title`, retrying when a tap does not navigate."""
+    base_fp = fingerprint(ui(f"{label}-base"))
+    last = None
+    for attempt in range(3):
+        node, _ = locate_title(title, f"{label}-find{attempt}")
+        if node is None:
+            return None
+        tap_node(node, wait=1.3)
+        last = ui(f"{label}-opened{attempt}")
+        if external:
+            if any(n["pkg"] != PKG for n in last):
+                return last
+        elif pkg_nodes(last) and fingerprint(last) != base_fp and not looks_like_patches_root(last):
+            return last
+        time.sleep(1.0)
+    return last
+
+
+def leave_to_home(label):
+    for i in range(3):
+        common.press_back(wait=0.9)
+        ns = ui(f"{label}-back-{i}")
+        if looks_like_patches_root(ns):
+            return True
+    return False
+
+
+def run_focus(focus):
+    for item in focus:
+        rec = {"title": item}
+        RESULTS["screens"][item] = rec
+        try:
+            home = return_to_patches_home(f"focus-home-{item}")
+            if home is None or not pkg_nodes(home):
+                RESULTS["failures"].append(f"could not reopen Patches home before '{item}'")
+                continue
+            if item == "Help & feedback":
+                node, _ = locate_title(item, f"focus-{item}")
+                if node is None:
+                    RESULTS["failures"].append("home title not found: " + item)
+                    continue
+                tap_node(node, wait=1.5)
+                ns = ui(f"focus-{item}-screen", shot=True)
+                external = any(n["pkg"] != PKG for n in ns)
+                rec["opened"] = external or any(n["pkg"] == PKG for n in ns)
+                rec["external_link"] = external
+                rec["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:10]
+                if not rec["opened"]:
+                    RESULTS["failures"].append("Help & feedback did not open GitHub Issues")
+                leave_to_home(f"focus-{item}")
+                continue
+            parent = "Clipboard" if item == "Web Clipboard" else FOCUS_PARENTS.get(item)
+            current = home
+            if parent:
+                group_ns = focus_open_screen(parent, f"focus-parent-{parent}")
+                if group_ns is None or looks_like_patches_root(group_ns):
+                    rec["opened"] = False
+                    RESULTS["failures"].append(f"parent screen did not open: {parent}")
+                    continue
+                current = group_ns
+            node, _ = locate_title(item, f"focus-{item}")
+            if node is None:
+                rec["opened"] = False
+                RESULTS["failures"].append(f"title not found: {item}")
+                continue
+            tap_node(node, wait=1.3)
+            ns = ui(f"focus-screen-{item}", shot=True)
+            if looks_like_patches_root(ns) or not pkg_nodes(ns):
+                n2, _ = locate_title(item, f"focus-{item}-retry")
+                if n2 is not None:
+                    tap_node(n2, wait=1.3)
+                    ns = ui(f"focus-screen-{item}-retry", shot=True)
+            audit_screen_opened(item, ns, rec)
+            if item == "Custom themes":
+                try:
+                    rec["custom_theme_pickers"] = custom_theme_extras()
+                    if not rec["custom_theme_pickers"].get("day_theme_picker_ok"):
+                        RESULTS["failures"].append("Custom themes -> Day theme picker did not open")
+                    if not rec["custom_theme_pickers"].get("night_theme_picker_ok"):
+                        RESULTS["failures"].append("Custom themes -> Night theme picker did not open")
+                except Exception as exc:
+                    rec["custom_theme_pickers_error"] = repr(exc)
+                    RESULTS["failures"].append(f"Custom themes pickers error: {exc!r}")
+            if item == "Web Clipboard":
+                rec["has_enable_row"] = any(n["pkg"] == PKG and n["text"] == "Use Web Clipboard" for n in ns)
+                rec["has_pairing_row"] = any(n["pkg"] == PKG and n["text"] == "Require pairing code" for n in ns)
+                audit_toggles("Web Clipboard")
+                ns2 = ui("Web Clipboard-after")
+                rec["url"] = next((n["text"] for n in pkg_nodes(ns2) if re.search(r"https?://", n["text"] or "")), None)
+            if not leave_to_home(f"focus-{item}"):
+                open_patches_home()
+        except Exception as exc:  # keep auditing remaining focus items
+            RESULTS["failures"].append(f"focus item error {item}: {exc!r}")
+            try:
+                open_patches_home()
+            except Exception:
+                pass
+
+
 def main():
     global W, H
     os.makedirs(OUT, exist_ok=True)
@@ -410,6 +521,17 @@ def main():
     RESULTS["screens"] = {}
     RESULTS["toggles"] = []
     RESULTS["failures"] = []
+
+    focus = [t.strip() for t in os.environ.get("PATCHES_AUDIT_FOCUS", "").split(",") if t.strip()]
+    if focus:
+        RESULTS["focus"] = focus
+        ns = open_patches_home() or fail(2, "could not open Gboard settings -> Patches")
+        run_focus(focus)
+        RESULTS["toggle_count"] = len(RESULTS["toggles"])
+        RESULTS["restored_count"] = sum(1 for t in RESULTS["toggles"] if t.get("restored"))
+        log("RESULT PASS" if not RESULTS["failures"] else "RESULT FAIL: " + "; ".join(RESULTS["failures"][:5]))
+        finish(0 if not RESULTS["failures"] else 1)
+        return
 
     # Home completeness: collect every title on the Patches landing page.
     ns = open_patches_home() or fail(2, "could not open Gboard settings -> Patches")
@@ -456,12 +578,17 @@ def main():
             # This page runs a continuous software-rendered "Live border preview" that pegs the
             # emulator GPU/CPU and makes uiautomator dump time out (verified separately by orb-e2e).
             base = _base(f"screen-{title}")
-            common.screencap_only(base, out_dir=OUT)
+            safe_shot(base)
             record["opened"] = True
             record["audit_note"] = "screenshot only: live preview pegs the emulator renderer"
             common.press_back(wait=2.0)
             continue
         ns = ui(f"screen-{title}", shot=True)
+        if title not in ("Floating Voice Toolbar & Orb",) and (looks_like_patches_root(ns) or not pkg_nodes(ns)):
+            node2, _ = locate_title(title, f"root-{title}-retry")
+            if node2 is not None:
+                tap_node(node2, wait=1.3)
+                ns = ui(f"screen-{title}-retry", shot=True)
         audit_screen_opened(title, ns, record)
 
         if title == "Clipboard":
