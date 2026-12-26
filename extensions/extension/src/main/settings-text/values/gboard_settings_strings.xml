@@ -1609,7 +1609,7 @@
     <string name="gboard_patches_access_point_visibility_reset_title">Reset to defaults</string>
     <string name="gboard_patches_access_point_visibility_reset_summary">Show every toolbar item again.</string>
     <string name="gboard_patches_access_point_visibility_note_title">Applies to the toolbar and its menu</string>
-    <string name="gboard_patches_access_point_visibility_note_summary">Hidden items stay off the toolbar row and the four-dot menu. Re-enable them here any time.</string>
+    <string name="gboard_patches_access_point_visibility_note_summary">Hidden items stay off the toolbar row and the four-dot menu. Re-enable them here any time. Open the keyboard once to list active optional items (such as Bangla AI or Voice Translate), which only appear when enabled in their own settings.</string>
     <string name="gboard_patches_access_point_visibility_unavailable_title">Settings unavailable</string>
     <string name="gboard_patches_access_point_visibility_unavailable_summary">Toolbar item settings are unavailable right now.</string>
 </resources>

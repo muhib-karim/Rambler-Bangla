@@ -5,11 +5,11 @@ import android.content.SharedPreferences;
 import android.util.Log;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.accesspoint.GboardAccessPointContributionsRuntime;
@@ -22,11 +22,7 @@ import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 /** Per-item visibility switches for the access points toolbar and its four-dot menu. */
 public final class GboardAccessPointVisibilitySettingsFeature implements GboardPatchesSettingsContract.Feature {
     private static final String TAG = "GboardPatches";
-    private static final String[] CUSTOM_TOKENS = {
-            "rambler_enhancements", "custom_top_row_panel", "rambler_bangla_ai", "rambler_voice_orb",
-            "rambler_voice_translate", "second_toolbar_toggle"
-    };
-    private static final String[][] FALLBACK_ITEMS = {
+    private static final String[][] STOCK_FALLBACK_ITEMS = {
             {"web_search", "Web Search"},
             {"sticker", "Sticker"},
             {"gif_search", "GIF"},
@@ -41,7 +37,9 @@ public final class GboardAccessPointVisibilitySettingsFeature implements GboardP
             {"smiley", "Emoji"},
             {"super_insert", "Quick Insert"},
             {"undo", "Undo"},
-            {"clipboard", "Clipboard"},
+            {"clipboard", "Clipboard"}
+    };
+    private static final String[][] OPTIONAL_LABELS = {
             {"rambler_enhancements", "Rambler"},
             {"custom_top_row_panel", "Snippets & Scripts"},
             {"rambler_bangla_ai", "Bangla AI"},
@@ -81,7 +79,7 @@ public final class GboardAccessPointVisibilitySettingsFeature implements GboardP
                             Collections.singletonList(new GboardPatchesSettingsContract.InfoRow(unavailableTitle, unavailableSummary, true)))));
         }
         List<GboardPatchesSettingsContract.Row> rows = new ArrayList<>();
-        for (Item item : loadItems(ctx)) {
+        for (Item item : loadItems(ctx, prefs)) {
             boolean visible = !GboardAccessPointVisibilityRuntime.isHidden(prefs, item.token);
             rows.add(new GboardPatchesSettingsContract.ToggleRow(item.label, item.token, true, visible, checked -> {
                 GboardAccessPointVisibilityRuntime.setHidden(prefs, item.token, !checked);
@@ -99,7 +97,11 @@ public final class GboardAccessPointVisibilitySettingsFeature implements GboardP
     }
 
     static List<Item> loadItems(Context ctx) {
-        Map<String, Item> items = new LinkedHashMap<>();
+        return loadItems(ctx, ctx == null ? null : GboardPatchesSettings.preferencesOrNull(ctx));
+    }
+
+    static List<Item> loadItems(Context ctx, SharedPreferences prefs) {
+        List<Item> liveCatalog = new ArrayList<>();
         Object controller = GboardAccessPointContributionsRuntime.activeController();
         if (controller != null && ctx != null) {
             try {
@@ -108,15 +110,49 @@ public final class GboardAccessPointVisibilitySettingsFeature implements GboardP
                     if (ap == null || ap.token == null) continue;
                     String token = ap.token.trim();
                     if (token.isEmpty()) continue;
-                    String label = ap.label == null || ap.label.trim().isEmpty() ? token : ap.label.trim();
-                    if (!items.containsKey(token)) items.put(token, new Item(token, label));
+                    String label = ap.label == null || ap.label.trim().isEmpty() ? knownLabel(token) : ap.label.trim();
+                    liveCatalog.add(new Item(token, label));
                 }
             } catch (Throwable failure) { Log.w(TAG, "Could not read the live access point catalog", failure); }
         }
-        for (String[] pair : FALLBACK_ITEMS) {
-            if (!items.containsKey(pair[0])) items.put(pair[0], new Item(pair[0], pair[1]));
+        return buildItems(liveCatalog, GboardAccessPointVisibilityRuntime.readHidden(prefs));
+    }
+
+    /**
+     * When Gboard's live catalog is loaded, show only actually registered access points plus any
+     * already-hidden tokens (so users can always unhide them). On cold start before the keyboard
+     * has opened once, fall back to stock items plus any already-hidden tokens — never showing
+     * phantom ON switches for disabled optional features such as Bangla AI.
+     */
+    static List<Item> buildItems(List<Item> liveCatalog, Set<String> hiddenTokens) {
+        Map<String, Item> items = new LinkedHashMap<>();
+        if (liveCatalog != null && !liveCatalog.isEmpty()) {
+            for (Item item : liveCatalog) {
+                if (item != null && item.token != null && !item.token.isEmpty() && !items.containsKey(item.token)) {
+                    items.put(item.token, item);
+                }
+            }
+        } else {
+            for (String[] pair : STOCK_FALLBACK_ITEMS) {
+                items.put(pair[0], new Item(pair[0], pair[1]));
+            }
+        }
+        if (hiddenTokens != null) {
+            for (String token : hiddenTokens) {
+                if (token == null) continue;
+                String trimmed = token.trim();
+                if (!trimmed.isEmpty() && !items.containsKey(trimmed)) {
+                    items.put(trimmed, new Item(trimmed, knownLabel(trimmed)));
+                }
+            }
         }
         return new ArrayList<>(items.values());
+    }
+
+    private static String knownLabel(String token) {
+        for (String[] pair : STOCK_FALLBACK_ITEMS) if (pair[0].equals(token)) return pair[1];
+        for (String[] pair : OPTIONAL_LABELS) if (pair[0].equals(token)) return pair[1];
+        return token;
     }
 
     static final class Item {
