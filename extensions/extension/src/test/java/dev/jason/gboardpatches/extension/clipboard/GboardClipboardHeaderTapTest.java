@@ -70,6 +70,14 @@ public final class GboardClipboardHeaderTapTest {
                 GboardClipboardInlineSearch.isShowing(header));
     }
 
+    @Test public void inlineSearchOverlayUsesThePanelSharedByHeaderRowAndList() {
+        FrameLayout panel = new FrameLayout(activity);
+        FrameLayout headerRow = new FrameLayout(activity);
+        View list = new View(activity);
+        panel.addView(headerRow); panel.addView(list);
+        assertSame(panel, GboardClipboardInlineSearch.findPanelContainer(headerRow, list));
+    }
+
     @Test public void selectAllTapInvokesSelection() {
         GboardClipboardHeaderActions.stateChanged(keyboard, true);
         layout();
