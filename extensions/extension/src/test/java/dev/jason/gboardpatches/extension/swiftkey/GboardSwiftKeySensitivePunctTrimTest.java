@@ -50,9 +50,57 @@ import java.util.concurrent.atomic.AtomicBoolean;
             @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) { calls.add("delete"); return super.deleteSurroundingText(beforeLength, afterLength); }
         };
         EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, spyIc, normalInfo);
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_SPACE, " ");
         GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "."); assertEquals("hello", editText.getText().toString());
         assertEquals(java.util.Arrays.asList("finish", "delete"), calls);
         assertTrue(GboardSwiftKeyRuntime.isSensitiveField(null));
+    }
+    @Test public void smartTrimSkipsGboardsAutoSpaceAfterPickedSuggestion() {
+        EditText editText = new EditText(app); editText.setText("Information "); editText.setSelection(12);
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        InputConnection spyIc = new BaseInputConnection(editText, true) {
+            @Override public Editable getEditable() { return editText.getText(); }
+            @Override public boolean finishComposingText() { calls.add("finish"); return super.finishComposingText(); }
+            @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) { calls.add("delete"); return super.deleteSurroundingText(beforeLength, afterLength); }
+        };
+        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, spyIc, normalInfo);
+        // Gboard committed a suggestion and owns the trailing auto-space: Gboard removes it on punctuation.
+        GboardSwiftKeyRuntime.noteNativeSuggestionAccepted();
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "?");
+        assertEquals("Gboard's own auto-space must not be trimmed twice", "Information ", editText.getText().toString());
+        assertTrue("Smart trim must not touch the InputConnection for Gboard's auto-space", calls.isEmpty());
+    }
+    @Test public void smartTrimRunsAfterRamblerStripCommitWithTrailingSpace() {
+        EditText editText = new EditText(app); editText.setText("Information "); editText.setSelection(12);
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        InputConnection spyIc = new BaseInputConnection(editText, true) {
+            @Override public Editable getEditable() { return editText.getText(); }
+            @Override public boolean finishComposingText() { calls.add("finish"); return super.finishComposingText(); }
+            @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) { calls.add("delete"); return super.deleteSurroundingText(beforeLength, afterLength); }
+        };
+        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, spyIc, normalInfo);
+        GboardSwiftKeyRuntime.noteSuggestionCommitted(true);
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "?");
+        assertEquals("Information", editText.getText().toString());
+        assertEquals(java.util.Arrays.asList("finish", "delete"), calls);
+    }
+    @Test public void smartTrimSkipsStripCommitWithoutTrailingSpaceAndClearsAfterOtherKeys() {
+        EditText editText = new EditText(app); editText.setText("Information "); editText.setSelection(12);
+        java.util.concurrent.atomic.AtomicInteger deletes = new java.util.concurrent.atomic.AtomicInteger();
+        InputConnection spyIc = new BaseInputConnection(editText, true) {
+            @Override public Editable getEditable() { return editText.getText(); }
+            @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) { deletes.incrementAndGet(); return super.deleteSurroundingText(beforeLength, afterLength); }
+        };
+        EditorInfo normalInfo = new EditorInfo(); normalInfo.inputType = InputType.TYPE_CLASS_TEXT; InputMethodService ims = fakeIme(app, spyIc, normalInfo);
+        GboardSwiftKeyRuntime.noteSuggestionCommitted(false);
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "?");
+        assertEquals(0, deletes.get());
+        // A manual space arms trim, but the next letter key clears it again.
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_SPACE, " ");
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_A, "a");
+        assertFalse(GboardSwiftKeyRuntime.isSpacePendingTrimForTesting());
+        GboardSwiftKeyRuntime.onSoftKeyEvent(ims, "PRESS", KeyEvent.KEYCODE_PERIOD, "?");
+        assertEquals(0, deletes.get());
     }
     @Test public void punctuationDoesNotTouchInputConnectionWhenAssistiveTogglesAreOff() {
         GboardSwiftKeySettings.writePunctTrimEnabled(app, false); GboardSwiftKeySettings.writeAutoCapIEnabled(app, false);

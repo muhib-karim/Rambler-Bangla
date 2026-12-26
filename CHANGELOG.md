@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.3.2] - 2026-12-26
+
+### Fixed
+- **SwiftKey Smart Space Trim After a Picked Suggestion (Issue #256 follow-up):** Smart space trim now pulls back only a space that came from the Space key or a Rambler strip commit. When a word is picked from Gboard's own suggestion strip, Gboard's tracked auto-space is left for Gboard to remove on punctuation, so pressing `.`, `?`, `!` or `,` after a suggestion no longer replaces the word's last letter (e.g. `Information?` instead of `Informatio?`) in browsers and other web editors.
+- **Bangla AI Chips on the English Layout (Issue #268):** Bangla AI smart replies and context chips now stay on Bangla and mixed keyboards and no longer appear on the English layout. Generic smart replies without an incoming context are also skipped in browser form fields.
+
+### Testing
+- Added `GboardSwiftKeySensitivePunctTrimTest` cases covering Gboard auto-space vs. manual Space vs. Rambler strip commits, and `RamblerBanglaAiAuditFixesTest.banglaAiSmartRepliesStayOffTheEnglishKeyboardLayout`.
+
 ## [44.3.1] - 2026-12-26
 
 ### Fixed
