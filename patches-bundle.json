@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-12-26T22:10:42",
-  "description": "Rambler Bangla v44.4.2 — removes phantom toolbar-visibility toggles for disabled optional features (#266), keeps already-hidden items unhideable, and clarifies optional toolbar item activation.",
+  "created_at": "2026-12-26T22:59:19",
+  "description": "Rambler Bangla v44.4.2 \u2014 removes phantom toolbar-visibility toggles for disabled optional features (#266), keeps already-hidden items unhideable, and clarifies optional toolbar item activation.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.2/patches-44.4.2.mpp",
   "signature_download_url": "",
   "version": "44.4.2"
