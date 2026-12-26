@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.lang.ref.WeakReference;
 
 import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
@@ -36,7 +35,7 @@ public final class GboardClipboardInlineSearch {
     public static final String OVERLAY_TAG = "gboard_clipboard_inline_search";
     private static final String LOG_TAG = "GboardClipboardSearch";
     private static final int MAX_ROWS = 60, MAX_LOADED = 300;
-    private static volatile WeakReference<View> activeOverlay = new WeakReference<>(null);
+    private static volatile InlineSearch activeSearch;
     private static final String[] EN_ROWS = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     private static final String[] BN_ROWS = {
             "\u0985\u0986\u0987\u0988\u0989\u098a\u098f\u0990\u0993\u0994",
@@ -56,28 +55,29 @@ public final class GboardClipboardInlineSearch {
         if (panelHeight <= 0 && anchor instanceof ViewGroup) panelHeight = anchor.getHeight();
         if (panelHeight <= 0) return false;
         try {
-            View rootView = anchor.getRootView();
-            if (!(rootView instanceof ViewGroup root)) return false;
-            Log.i(LOG_TAG, "show root=" + root.getClass().getName() + " panelH=" + panelHeight);
+            Log.i(LOG_TAG, "show panel=" + panel.getClass().getName() + " panelH=" + panelHeight);
             dismiss(null);
             anchor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) { }
                 @Override public void onViewDetachedFromWindow(View v) { dismiss(null); }
             });
-            return new InlineSearch(anchor.getContext(), root, panelHeight, textColors).attach();
+            InlineSearch search = new InlineSearch(anchor.getContext(), panel, panelHeight, textColors);
+            activeSearch = search;
+            if (!search.attach()) { activeSearch = null; return false; }
+            return true;
         }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
     }
 
     public static boolean isShowing(View anchor) {
-        View overlay = activeOverlay.get();
-        return overlay != null && overlay.getParent() != null;
+        InlineSearch search = activeSearch;
+        return search != null && search.overlay != null && search.overlay.getParent() != null;
     }
 
     public static void dismiss(View anchor) {
-        View overlay = activeOverlay.get();
-        activeOverlay = new WeakReference<>(null);
-        if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
+        InlineSearch search = activeSearch;
+        activeSearch = null;
+        if (search != null) search.close();
     }
 
     /** Picks the clipboard panel view that contains both the header row and the list. */
@@ -140,6 +140,8 @@ public final class GboardClipboardInlineSearch {
         private final List<String> all = new ArrayList<>();
         private final Handler main = new Handler(Looper.getMainLooper());
         private FrameLayout overlay;
+        private final List<View> hiddenPanelChildren = new ArrayList<>();
+        private final List<Integer> hiddenPanelVisibilities = new ArrayList<>();
         private TextView queryView, hintView, emptyView;
         private LinearLayout resultsView;
         private boolean loaded, alive = true, bangla;
@@ -155,7 +157,6 @@ public final class GboardClipboardInlineSearch {
             int pad = dp(context, 8), gap = dp(context, 6);
             overlay = new FrameLayout(context);
             overlay.setTag(OVERLAY_TAG);
-            activeOverlay = new WeakReference<>(overlay);
             overlay.setBackgroundColor(background);
             overlay.setElevation(dp(context, 12));
             LinearLayout panel = new LinearLayout(context);
@@ -217,9 +218,18 @@ public final class GboardClipboardInlineSearch {
 
             panel.addView(buildKeypad(foreground), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx, Gravity.TOP);
+            // Replace the panel's children (header + list) with the search surface: the outer
+            // LinearLayout keeps its height and the IME window does not grow.
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                hiddenPanelChildren.add(child);
+                hiddenPanelVisibilities.add(child.getVisibility());
+                child.setVisibility(View.GONE);
+            }
+            ViewGroup.LayoutParams overlayParams = container instanceof LinearLayout
+                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx)
+                    : new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx);
             container.addView(overlay, overlayParams);
-            overlay.bringToFront();
             updateQuery();
             loadEntries();
             Log.i(LOG_TAG, "inline search shown");
@@ -372,8 +382,15 @@ public final class GboardClipboardInlineSearch {
         }
 
         private void close() {
+            if (!alive && overlay == null) return;
             alive = false;
             if (overlay != null && overlay.getParent() instanceof ViewGroup parent) parent.removeView(overlay);
+            for (int i = 0; i < hiddenPanelChildren.size(); i++) {
+                try { hiddenPanelChildren.get(i).setVisibility(hiddenPanelVisibilities.get(i)); } catch (Throwable ignored) { }
+            }
+            hiddenPanelChildren.clear(); hiddenPanelVisibilities.clear();
+            overlay = null;
+            if (activeSearch == this) activeSearch = null;
         }
     }
 }
