@@ -131,7 +131,7 @@ def ui(name, shot=False):
         fh.write(xml)
     if shot:
         RESULTS.setdefault("screenshots", []).append(base)
-        common.screencap_only(base, out_dir=OUT)
+        safe_shot(base)
     return common.parse_nodes(xml, log_fn=log)
 
 
