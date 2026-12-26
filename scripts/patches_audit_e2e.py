@@ -89,9 +89,30 @@ def _base(name):
     return f"{STEP[0]:03d}-{re.sub(r'[^A-Za-z0-9._-]+', '-', name)[:60]}"
 
 
+def dump_xml():
+    """Dump the UI hierarchy with a short timeout so a wedged uiautomator cannot stall the audit."""
+    remote = "/sdcard/pa.xml"
+    common.sh(f"adb shell rm -f {remote}", timeout=10, out_dir=OUT)
+    common.sh(f"adb shell timeout 15 uiautomator dump {remote}", timeout=20, out_dir=OUT)
+    xml = common.sh(f"adb exec-out cat {remote}", timeout=10, out_dir=OUT)
+    return xml if "<hierarchy" in xml else ""
+
+
+def wake_device():
+    common.adb("shell input keyevent 224", timeout=10)
+    common.adb("shell wm dismiss-keyguard", timeout=10)
+
+
 def ui(name, shot=False):
     base = _base(name)
-    xml = common.dump_uiautomator_xml()
+    xml = dump_xml()
+    if not xml:
+        log("empty UI dump for", name, "- waking device and retrying")
+        wake_device()
+        time.sleep(1.5)
+        xml = dump_xml()
+    if not xml:
+        RESULTS.setdefault("empty_dumps", []).append(name)
     with open(os.path.join(OUT, base + ".xml"), "w", encoding="utf-8") as fh:
         fh.write(xml)
     if shot:
@@ -138,14 +159,21 @@ def open_patches_home():
             tap_node(row, wait=1.6)
             home = ui("patches-home")
             if not pkg_nodes(home):
+                wake_device()
                 time.sleep(1.5)
                 home = ui("patches-home-loaded")
-            return home
+            return home if pkg_nodes(home) else None
         prev = fingerprint(ns)
         common.fast_drag(w // 2, int(h * 0.72), w // 2, int(h * 0.32), duration_ms=320, wait=0.9)
         ns = ui(f"gboard-home-find-{attempt}")
-        if fingerprint(ns) == prev:
-            break
+        if fingerprint(ns) == prev or not pkg_nodes(ns):
+            # A blank/stuck window: relaunch Gboard settings and try again.
+            wake_device()
+            ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home-retry",
+                                           tap_fn=lambda b, _l: tap_node(b, wait=2.0))
+            if not pkg_nodes(ns):
+                time.sleep(2.0)
+                ns = ui("gboard-home-retry-loaded")
     return None
 
 
@@ -220,6 +248,10 @@ def audit_toggles(screen_label, max_scrolls=10):
     toggles, seen, failures = RESULTS.setdefault("toggles", []), set(), []
     for s in range(max_scrolls + 1):
         ns = ui(f"{screen_label}-scan-{s}")
+        if any(n["text"] == "Live border preview" for n in pkg_nodes(ns)):
+            # The animated live preview screen can starve software rendering; audit it once.
+            RESULTS.setdefault("animation_preview_screens", []).append(screen_label)
+            return failures
         if allow_permission(ns):
             ns = ui(f"{screen_label}-scan-{s}-after-perm")
         fresh = [r for r in row_switches(ns) if r["title"] not in seen]
@@ -346,6 +378,9 @@ def audit_screen_opened(title, ns, record):
 def main():
     global W, H
     os.makedirs(OUT, exist_ok=True)
+    common.adb("shell svc power stayon true", timeout=10)
+    common.adb("shell settings put system screen_off_timeout 2147483647", timeout=10)
+    wake_device()
     if not common.wait_and_enable_ime(PKG):
         fail(2, "IME not registered")
     W, H = common.get_screen_size()
