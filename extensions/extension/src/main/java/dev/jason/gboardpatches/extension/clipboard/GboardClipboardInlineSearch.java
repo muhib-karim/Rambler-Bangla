@@ -8,7 +8,6 @@ import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -59,6 +58,10 @@ public final class GboardClipboardInlineSearch {
         try {
             Log.i(LOG_TAG, "show panel=" + panel.getClass().getName() + " panelH=" + panelHeight);
             dismiss(null);
+            anchor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+                @Override public void onViewDetachedFromWindow(View v) { dismiss(null); }
+            });
             return new InlineSearch(anchor.getContext(), panel, panelHeight, textColors).attach();
         }
         catch (Throwable failure) { Log.w(LOG_TAG, "inline clipboard search failed", failure); return false; }
@@ -153,12 +156,6 @@ public final class GboardClipboardInlineSearch {
             activeOverlay = new WeakReference<>(overlay);
             overlay.setBackgroundColor(background);
             overlay.setElevation(dp(context, 12));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                overlay.getViewTreeObserver().addOnWindowVisibilityChangedListener(visibility -> {
-                    if (visibility != View.VISIBLE) close();
-                });
-            }
-
             LinearLayout panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setPadding(pad, pad, pad, pad);
