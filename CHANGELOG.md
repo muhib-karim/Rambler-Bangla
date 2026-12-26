@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.2] - 2026-12-26
+
+### Fixed
+- **Customize Toolbar Items — Phantom Toggles (Issue #266):** **Patches → Layout & Toolbar → Customize toolbar items** previously appended all optional Rambler buttons (such as **Bangla AI**, **Voice Translate**, and **Voice Toolbar**) even when those features were disabled and absent from Gboard's live catalog. When the keyboard catalog is loaded, the screen now shows only actually registered access points plus any already-hidden items (so nothing can get stuck hidden). On cold start before the keyboard is opened, it falls back to stock items plus already-hidden items only, with a clearer note explaining that optional items appear once enabled in their own settings.
+- **Cleanup:** Removed unused `CUSTOM_TOKENS` array and unused import from `GboardAccessPointVisibilitySettingsFeature`.
+
 ## [44.4.1] - 2026-12-26
 
 ### Changed

@@ -11,7 +11,10 @@ import org.robolectric.RuntimeEnvironment;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -69,12 +72,37 @@ public final class GboardAccessPointVisibilityRuntimeTest {
         assertFalse(GboardAccessPointVisibilityRuntime.isHidden(preferences, "ocr"));
     }
 
-    @Test public void fallbackCatalogAlwaysContainsCustomToolbarItems() {
-        List<GboardAccessPointVisibilitySettingsFeature.Item> items = GboardAccessPointVisibilitySettingsFeature.loadItems(null);
+    @Test public void coldStartFallbackExcludesDisabledOptionalItemsUnlessHidden() {
+        List<GboardAccessPointVisibilitySettingsFeature.Item> items = GboardAccessPointVisibilitySettingsFeature.buildItems(
+                Collections.emptyList(), Collections.emptySet());
         List<String> tokens = new ArrayList<>();
         for (GboardAccessPointVisibilitySettingsFeature.Item item : items) tokens.add(item.token);
-        for (String token : new String[] {"web_search", "rambler_enhancements", "custom_top_row_panel", "rambler_bangla_ai",
-                "rambler_voice_orb", "rambler_voice_translate", "second_toolbar_toggle"}) assertTrue(token + " missing", tokens.contains(token));
+        assertTrue("stock item missing", tokens.contains("web_search"));
+        assertTrue("stock item missing", tokens.contains("sticker"));
+        for (String gated : new String[] {"rambler_enhancements", "custom_top_row_panel", "rambler_bangla_ai",
+                "rambler_voice_orb", "rambler_voice_translate", "second_toolbar_toggle"}) {
+            assertFalse("disabled optional item must not appear as a phantom toggle: " + gated, tokens.contains(gated));
+        }
+        List<GboardAccessPointVisibilitySettingsFeature.Item> withHidden = GboardAccessPointVisibilitySettingsFeature.buildItems(
+                Collections.emptyList(), new HashSet<>(Collections.singletonList("rambler_bangla_ai")));
+        GboardAccessPointVisibilitySettingsFeature.Item hiddenAi = null;
+        for (GboardAccessPointVisibilitySettingsFeature.Item item : withHidden) {
+            if ("rambler_bangla_ai".equals(item.token)) hiddenAi = item;
+        }
+        assertTrue("already-hidden optional token must remain visible to unhide", hiddenAi != null && "Bangla AI".equals(hiddenAi.label));
+    }
+
+    @Test public void liveCatalogShowsOnlyRegisteredItemsPlusHiddenTokens() {
+        List<GboardAccessPointVisibilitySettingsFeature.Item> live = Arrays.asList(
+                new GboardAccessPointVisibilitySettingsFeature.Item("sticker", "Sticker"),
+                new GboardAccessPointVisibilitySettingsFeature.Item("rambler_enhancements", "Rambler"));
+        List<GboardAccessPointVisibilitySettingsFeature.Item> items = GboardAccessPointVisibilitySettingsFeature.buildItems(
+                live, new HashSet<>(Collections.singletonList("rambler_bangla_ai")));
+        List<String> tokens = new ArrayList<>();
+        for (GboardAccessPointVisibilitySettingsFeature.Item item : items) tokens.add(item.token);
+        assertEquals(Arrays.asList("sticker", "rambler_enhancements", "rambler_bangla_ai"), tokens);
+        assertFalse("unregistered stock item must not appear when live catalog is loaded", tokens.contains("ocr"));
+        assertFalse("unregistered optional item must not appear when live catalog is loaded", tokens.contains("rambler_voice_translate"));
     }
 
     private static final class Point {
