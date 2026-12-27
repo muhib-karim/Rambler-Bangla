@@ -16,6 +16,7 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ENABLED = "pref_rambler_row_swipe_undo_enabled", PREF_KEY_ROW_SWIPE_UNDO_MODE = "pref_rambler_row_swipe_undo_mode";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS = "pref_rambler_row_swipe_undo_rows", PREF_KEY_SPACEBAR_SWIPE_LANGUAGE = "pref_rambler_spacebar_swipe_language";
     public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = "pref_rambler_spacebar_swipe_language_direction";
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE = "pref_rambler_spacebar_swipe_language_style";
     public static final String PREF_KEY_BLUETOOTH_AUDIO_MODE = "pref_rambler_bluetooth_audio_mode", PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC = "pref_rambler_bluetooth_sco_keep_warm_sec";
     public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK = "pref_rambler_custom_instruction_fallback_ce";
     public static final String PREF_KEY_PER_APP_AUTOCORRECT_ENABLED = "pref_rambler_per_app_autocorrect_enabled", PREF_KEY_PER_APP_AUTOCORRECT_MODE = "pref_rambler_per_app_autocorrect_mode";
@@ -37,6 +38,7 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String ROW_SWIPE_MODE_UNDO_REDO = "undo_redo", ROW_SWIPE_MODE_DELETE_WORD = "delete_word", DEFAULT_ROW_SWIPE_UNDO_MODE = ROW_SWIPE_MODE_UNDO_REDO;
     public static final String ROW_SWIPE_ROWS_BOTH = "both", ROW_SWIPE_ROWS_SECOND_ONLY = "row2", ROW_SWIPE_ROWS_THIRD_ONLY = "row3", DEFAULT_ROW_SWIPE_UNDO_ROWS = ROW_SWIPE_ROWS_BOTH;
     public static final String SPACEBAR_SWIPE_DIR_RIGHT_NEXT = "right_next", SPACEBAR_SWIPE_DIR_LEFT_NEXT = "left_next", DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    public static final String SPACEBAR_SWIPE_STYLE_QUICK = "quick", SPACEBAR_SWIPE_STYLE_RIDMIK = "ridmik", DEFAULT_SPACEBAR_SWIPE_LANGUAGE_STYLE = SPACEBAR_SWIPE_STYLE_QUICK;
     public static final String BLUETOOTH_AUDIO_MODE_PHONE_MIC = "phone_mic", BLUETOOTH_AUDIO_MODE_EARBUDS_FAST = "earbuds_fast", BLUETOOTH_AUDIO_MODE_STOCK = "stock", DEFAULT_BLUETOOTH_AUDIO_MODE = BLUETOOTH_AUDIO_MODE_PHONE_MIC;
     public static final int DEFAULT_BLUETOOTH_SCO_KEEP_WARM_SEC = 30;
     public static final boolean DEFAULT_PER_APP_AUTOCORRECT_ENABLED = false, DEFAULT_PER_APP_AUTOCORRECT_INTENTS_ENABLED = false;
@@ -121,6 +123,8 @@ public final class GboardRamblerKeyboardPrefs {
     public static boolean writeSpacebarSwipeLanguageEnabled(Context c, boolean e) { return writeAndInvalidate(c, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE, e, ROW_SWIPE_RUNTIME_CLASS, "invalidateSettingsCache"); }
     public static String readSpacebarSwipeLanguageDirection(Context c) { return pickTwo(readString(c, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION, DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION), SPACEBAR_SWIPE_DIR_LEFT_NEXT, SPACEBAR_SWIPE_DIR_RIGHT_NEXT); }
     public static boolean writeSpacebarSwipeLanguageDirection(Context c, String d) { return writeAndInvalidate(c, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION, pickTwo(d, SPACEBAR_SWIPE_DIR_LEFT_NEXT, SPACEBAR_SWIPE_DIR_RIGHT_NEXT), ROW_SWIPE_RUNTIME_CLASS, "invalidateSettingsCache"); }
+    public static String readSpacebarSwipeLanguageStyle(Context c) { return pickTwo(readString(c, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE, DEFAULT_SPACEBAR_SWIPE_LANGUAGE_STYLE), SPACEBAR_SWIPE_STYLE_RIDMIK, SPACEBAR_SWIPE_STYLE_QUICK); }
+    public static boolean writeSpacebarSwipeLanguageStyle(Context c, String s) { return writeAndInvalidate(c, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE, pickTwo(s, SPACEBAR_SWIPE_STYLE_RIDMIK, SPACEBAR_SWIPE_STYLE_QUICK), ROW_SWIPE_RUNTIME_CLASS, "invalidateSettingsCache"); }
 
     public static String readBluetoothAudioMode(Context c) { return pickThree(readString(c, PREF_KEY_BLUETOOTH_AUDIO_MODE, DEFAULT_BLUETOOTH_AUDIO_MODE), BLUETOOTH_AUDIO_MODE_EARBUDS_FAST, BLUETOOTH_AUDIO_MODE_STOCK, BLUETOOTH_AUDIO_MODE_PHONE_MIC); }
     public static boolean writeBluetoothAudioMode(Context c, String mode) {

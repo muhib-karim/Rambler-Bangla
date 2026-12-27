@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.3] - 2026-12-27
+
+### Fixed
+- **Toolbar visibility filtering and live refresh (Issue #282):** Hiding every item in **Patches → Layout & Toolbar → Customize toolbar items** now returns an empty toolbar/menu list instead of falling back to the full list, and toggling any item or tapping **Reset to defaults** immediately refreshes the active Gboard access-point controller (`bar` + overflow menu). The settings note now clarifies that the persistent **Second Toolbar** row is configured separately.
+- **Common Bangla word “সমস্যা” repaired (Issue #285):** `সমস্সয়া` (and its precomposed/inflected forms) now normalizes to `সমস্যা` in both Pure Bangla and mixed `BN • EN` voice output. Added direct spelling-map entries plus a lexicon-gated geminate `স্স + য়` → `স্যা` repair, with user-dictionary overrides preserved.
+
+### Added
+- **Spacebar language swipe style (Issue #283):** Restores the fast **Quick short swipe** (`28dp`, switches immediately) as the default behavior and adds an opt-in **Ridmik — 80% width, on release** style. Available under **Rambler Enhancements → Quick access → Spacebar swipe style** and **Patches → Keyboard → Row 2 & 3 Swipe Undo & Redo**, with Backup & Restore support.
+
+### Testing
+- Added toolbar-visibility tests for hiding every item, keeping one item, and replaying the filtered list into the active controller.
+- Added unit tests for quick vs. Ridmik spacebar swipe thresholds/timing, settings persistence, and the exact #285 sentence plus inflected and dictionary-override variants.
+
 ## [44.4.2] - 2026-12-26
 
 ### Fixed

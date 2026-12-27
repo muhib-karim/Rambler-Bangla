@@ -75,6 +75,7 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS = "pref_rambler_row_swipe_undo_rows";
     public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE = "pref_rambler_spacebar_swipe_language";
     public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = "pref_rambler_spacebar_swipe_language_direction";
+    public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE = "pref_rambler_spacebar_swipe_language_style";
     public static final String PREF_KEY_BLUETOOTH_AUDIO_MODE = "pref_rambler_bluetooth_audio_mode";
     public static final String PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC = "pref_rambler_bluetooth_sco_keep_warm_sec";
     public static final String PREF_KEY_CUSTOM_INSTRUCTION_FALLBACK = "pref_rambler_custom_instruction_fallback_ce";
@@ -255,6 +256,9 @@ public final class RamblerEnhancementsSettings {
     public static final String SPACEBAR_SWIPE_DIR_RIGHT_NEXT = "right_next";
     public static final String SPACEBAR_SWIPE_DIR_LEFT_NEXT = "left_next";
     public static final String DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
+    public static final String SPACEBAR_SWIPE_STYLE_QUICK = "quick";
+    public static final String SPACEBAR_SWIPE_STYLE_RIDMIK = "ridmik";
+    public static final String DEFAULT_SPACEBAR_SWIPE_LANGUAGE_STYLE = SPACEBAR_SWIPE_STYLE_QUICK;
     public static final String BLUETOOTH_AUDIO_MODE_PHONE_MIC = "phone_mic";
     public static final String BLUETOOTH_AUDIO_MODE_EARBUDS_FAST = "earbuds_fast";
     public static final String BLUETOOTH_AUDIO_MODE_STOCK = "stock";
@@ -717,6 +721,9 @@ public final class RamblerEnhancementsSettings {
     public static String normalizeSpacebarSwipeDirection(String raw) { return normalizeOneOf(raw, SPACEBAR_SWIPE_DIR_RIGHT_NEXT, false, SPACEBAR_SWIPE_DIR_LEFT_NEXT); }
     public static String readSpacebarSwipeLanguageDirection(Context ctx) { return normalizeSpacebarSwipeDirection(getStr(ctx, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION, DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION)); }
     public static boolean writeSpacebarSwipeLanguageDirection(Context ctx, String dir) { return invalidateRowSwipe(putStr(ctx, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION, normalizeSpacebarSwipeDirection(dir))); }
+    public static String normalizeSpacebarSwipeStyle(String raw) { return normalizeOneOf(raw, SPACEBAR_SWIPE_STYLE_QUICK, false, SPACEBAR_SWIPE_STYLE_RIDMIK); }
+    public static String readSpacebarSwipeLanguageStyle(Context ctx) { return normalizeSpacebarSwipeStyle(getStr(ctx, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE, DEFAULT_SPACEBAR_SWIPE_LANGUAGE_STYLE)); }
+    public static boolean writeSpacebarSwipeLanguageStyle(Context ctx, String style) { return invalidateRowSwipe(putStr(ctx, PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE, normalizeSpacebarSwipeStyle(style))); }
 
     public static String normalizeBluetoothAudioMode(String raw) { return normalizeOneOf(raw, BLUETOOTH_AUDIO_MODE_PHONE_MIC, false, BLUETOOTH_AUDIO_MODE_EARBUDS_FAST, BLUETOOTH_AUDIO_MODE_STOCK); }
     public static String readBluetoothAudioMode(Context ctx) { return normalizeBluetoothAudioMode(getStr(ctx, PREF_KEY_BLUETOOTH_AUDIO_MODE, DEFAULT_BLUETOOTH_AUDIO_MODE)); }
