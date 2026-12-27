@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.7] - 2026-12-27
+
+### Fixed
+- **Second Toolbar drag now reflows live instead of waiting for the drop:** Dragging a button within the second row or into it from Gboard's primary toolbar/menu now moves a live insertion gap under the pointer. Neighboring icons slide together immediately as the gap crosses each icon center, matching the primary toolbar's arrangement feel. Dropping commits the arranged order instantly, including when an existing second-row button is repositioned.
+
+### Testing
+- Added unit coverage for live gap movement, first-move indexing of an existing second-row token, and restoring the original order on leave/cancel.
+
 ## [44.4.6] - 2026-12-27
 
 ### Fixed
