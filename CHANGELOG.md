@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.6] - 2026-12-27
+
+### Fixed
+- **Second Toolbar drag-and-drop parity:** The persistent second row now accepts Gboard access points dragged from the toolbar menu, with a live insertion marker and drop-position persistence. Long-pressing an icon on the second row drags it to reorder in place, and dragging it out of the row removes it. Hidden toolbar items keep their saved slots, and the Settings button editor remains available for tap-based add/remove.
+
+### Testing
+- Added unit coverage for visible-order persistence with hidden items, native drop insertion and removal, and the Gboard native drag-token bridge.
+
 ## [44.4.5] - 2026-12-27
 
 ### Fixed

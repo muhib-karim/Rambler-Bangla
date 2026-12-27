@@ -48,7 +48,8 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
             @Override public void submit(Intent intent) { }
         });
         List<Section> sections = screen.getSections(); assertEquals(2, sections.size()); List<Row> generalRows = sections.get(0).getItems();
-        assertEquals(3, generalRows.size()); assertEquals("", generalRows.get(0).getSummary()); assertEquals("", generalRows.get(2).getSummary());
+        assertEquals(3, generalRows.size()); assertEquals("", generalRows.get(0).getSummary());
+        assertFalse(generalRows.get(2).getSummary().isEmpty());
         List<Row> layoutRows = sections.get(1).getItems(); assertEquals(5, layoutRows.size()); assertTrue(layoutRows.get(0) instanceof SelectorRow);
         assertTrue(layoutRows.get(1) instanceof SelectorRow); assertTrue(layoutRows.get(2) instanceof SliderRow);
         assertTrue(layoutRows.get(3) instanceof SliderRow); assertTrue(layoutRows.get(4) instanceof SliderRow);
@@ -88,6 +89,57 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
         GboardAccessPointVisibilityRuntime.setHidden(prefs, "settings", true);
         assertTrue(GboardSecondToolbarLifecycleRuntime.visibleTokens(prefs, selected).isEmpty());
         prefs.edit().clear().commit();
+    }
+    @Test public void onRowReorderPersistsOnlyVisibleSlotsAndKeepsHiddenTokens() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = GboardPatchesSettings.preferences(context);
+        prefs.edit().clear().commit();
+        GboardSecondToolbarSettings.writeEnabled(context, true);
+        List<String> selected = List.of("clipboard", "translate", "hidden_button", "settings");
+        GboardSecondToolbarSettings.writeSelectedTokens(context, selected);
+        GboardAccessPointVisibilityRuntime.setHidden(prefs, "hidden_button", true);
+
+        assertTrue(GboardSecondToolbarLifecycleRuntime.persistVisibleOrder(context,
+                List.of("settings", "clipboard", "translate")));
+        assertEquals(List.of("settings", "clipboard", "hidden_button", "translate"),
+                GboardSecondToolbarSettings.readRuntime(prefs, null).selectedTokens);
+
+        assertFalse(GboardSecondToolbarLifecycleRuntime.persistVisibleOrder(context,
+                List.of("settings", "clipboard")));
+        assertFalse(GboardSecondToolbarLifecycleRuntime.persistVisibleOrder(context,
+                List.of("settings", "clipboard", "not_selected")));
+        prefs.edit().clear().commit();
+    }
+    @Test public void nativeDragDropPlacesAndRemovesTokensWhilePreservingHiddenSlots() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = GboardPatchesSettings.preferences(context);
+        prefs.edit().clear().commit();
+        GboardSecondToolbarSettings.writeEnabled(context, true);
+        GboardSecondToolbarSettings.writeSelectedTokens(context,
+                List.of("clipboard", "translate", "hidden_button", "settings"));
+        GboardAccessPointVisibilityRuntime.setHidden(prefs, "hidden_button", true);
+
+        assertTrue(GboardSecondToolbarLifecycleRuntime.persistPlacedToken(context, "more", 2));
+        assertEquals(List.of("clipboard", "translate", "hidden_button", "more", "settings"),
+                GboardSecondToolbarSettings.readRuntime(prefs, null).selectedTokens);
+        assertEquals(List.of("clipboard", "translate", "more", "settings"),
+                GboardSecondToolbarLifecycleRuntime.visibleTokens(prefs,
+                        GboardSecondToolbarSettings.readRuntime(prefs, null).selectedTokens));
+
+        assertTrue(GboardSecondToolbarLifecycleRuntime.persistRemovedToken(context, "translate"));
+        assertEquals(List.of("clipboard", "hidden_button", "more", "settings"),
+                GboardSecondToolbarSettings.readRuntime(prefs, null).selectedTokens);
+        assertFalse(GboardSecondToolbarLifecycleRuntime.persistRemovedToken(context, "translate"));
+        prefs.edit().clear().commit();
+    }
+    @Test public void nativeDragTokenIsReadFromGboardDragSession() {
+        DragItem item = new DragItem();
+        item.b = "clipboard";
+        DragSource source = new DragSource();
+        source.item = item;
+        DragManager manager = new DragManager();
+        manager.j = source;
+        assertEquals("clipboard", GboardSecondToolbarRuntime.resolveNativeDragToken(manager));
     }
     @Test public void editorLocalizesBothPatchesSyntheticAndGboardOfficialLabels() {
         TestImeService service = Robolectric.buildService(TestImeService.class).create().get(); Resources base = service.getResources();
@@ -467,4 +519,10 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
         }
         @Override public Resources getResources() { return fakeResources; }
     }
+    private static final class DragManager { Object j; }
+    private static final class DragSource {
+        DragItem item;
+        public Object e() { return item; }
+    }
+    private static final class DragItem { String b; }
 }
