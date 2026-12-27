@@ -38,6 +38,15 @@ class StatsCardTests(unittest.TestCase):
         for needle in ("710", "620 Morphe .mpp", "80 Signed APKs", "70 Morphe 2.6 Patches"):
             self.assertIn(needle, svg)
 
+    def test_render_badges_are_valid_self_hosted_xml(self):
+        badges = generate_stats_card.render_badges(generate_stats_card.aggregate_metrics(SAMPLE_RAW, patch_count=70, generated_at="2026-12-08T23:30:00Z"))
+        self.assertEqual(sorted(badges), ["badge-downloads.svg", "badge-release.svg"])
+        for name, svg in badges.items():
+            self.assertTrue(ET.fromstring(svg).tag.endswith("svg"), name)
+            self.assertNotIn("shields.io", svg, name)
+        self.assertIn("710", badges["badge-downloads.svg"])
+        self.assertIn("v40.4.0", badges["badge-release.svg"])
+
     def test_preserve_timestamp_if_unchanged_is_byte_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             from pathlib import Path
