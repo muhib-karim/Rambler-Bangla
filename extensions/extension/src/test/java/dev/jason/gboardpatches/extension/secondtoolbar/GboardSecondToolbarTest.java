@@ -141,6 +141,55 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
         manager.j = source;
         assertEquals("clipboard", GboardSecondToolbarRuntime.resolveNativeDragToken(manager));
     }
+    @Test public void nativeDragMovesALiveGapAndExistingSecondToolbarTokens() {
+        Context context = RuntimeEnvironment.getApplication();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (String token : List.of("clipboard", "translate", "settings")) {
+            View child = new View(context);
+            child.setTag(token);
+            child.setLayoutParams(new LinearLayout.LayoutParams(50, 44));
+            row.addView(child);
+        }
+        row.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(44, View.MeasureSpec.EXACTLY));
+        row.layout(0, 0, 400, 44);
+
+        GboardSecondToolbarRuntime.updateNativeDropPlaceholder(row, "more", 1);
+        assertEquals(4, row.getChildCount());
+        assertNull(row.getChildAt(1).getTag());
+        assertEquals("clipboard", row.getChildAt(0).getTag());
+        assertEquals("translate", row.getChildAt(2).getTag());
+        assertEquals("settings", row.getChildAt(3).getTag());
+
+        GboardSecondToolbarRuntime.updateNativeDropPlaceholder(row, "more", 3);
+        assertEquals(4, row.getChildCount());
+        assertNull(row.getChildAt(3).getTag());
+        assertEquals("clipboard", row.getChildAt(0).getTag());
+        assertEquals("translate", row.getChildAt(1).getTag());
+        assertEquals("settings", row.getChildAt(2).getTag());
+        GboardSecondToolbarRuntime.clearNativeDropPreview(false);
+        assertEquals(3, row.getChildCount());
+
+        row.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(44, View.MeasureSpec.EXACTLY));
+        row.layout(0, 0, 400, 44);
+        assertTrue(GboardSecondToolbarRuntime.prepareNativeDropPlaceholder(row, "translate"));
+        assertEquals(View.INVISIBLE, row.getChildAt(1).getVisibility());
+        assertEquals(1, GboardSecondToolbarRuntime.nativeDropTargetIndex(row, 0f, 110f));
+        assertFalse(GboardSecondToolbarRuntime.prepareNativeDropPlaceholder(row, "translate"));
+
+        GboardSecondToolbarRuntime.updateNativeDropPlaceholder(row, "translate", 2);
+        assertEquals(3, row.getChildCount());
+        assertEquals(View.INVISIBLE, row.getChildAt(2).getVisibility());
+        assertEquals("translate", row.getChildAt(2).getTag());
+        GboardSecondToolbarRuntime.clearNativeDropPreview(true);
+        assertEquals(3, row.getChildCount());
+        assertEquals("clipboard", row.getChildAt(0).getTag());
+        assertEquals("translate", row.getChildAt(1).getTag());
+        assertEquals(View.VISIBLE, row.getChildAt(1).getVisibility());
+        assertEquals("settings", row.getChildAt(2).getTag());
+    }
     @Test public void editorLocalizesBothPatchesSyntheticAndGboardOfficialLabels() {
         TestImeService service = Robolectric.buildService(TestImeService.class).create().get(); Resources base = service.getResources();
         Resources fakeLocalizedGboardResources = new Resources(base.getAssets(), base.getDisplayMetrics(), base.getConfiguration()) {
