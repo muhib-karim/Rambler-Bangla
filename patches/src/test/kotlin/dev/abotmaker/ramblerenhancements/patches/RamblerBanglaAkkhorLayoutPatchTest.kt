@@ -120,18 +120,19 @@ class RamblerBanglaAkkhorLayoutPatchTest {
     }
 
     @Test
-    fun `tagAkkhorBodyLayout sets the body tag without overwriting children`() {
+    fun `tagAkkhorBodyLayout sets the android tag and marker id without overwriting children`() {
         val doc = parseTestXml(
             """
-            <com.google.android.libraries.inputmethod.widgets.SoftKeyboardView style="@style/kb">
+            <com.google.android.libraries.inputmethod.widgets.SoftKeyboardView xmlns:android="http://schemas.android.com/apk/res/android" style="@style/kb">
               <LinearLayout><include layout="@layout/bottom_row" /></LinearLayout>
             </com.google.android.libraries.inputmethod.widgets.SoftKeyboardView>
             """,
-            namespaceAware = false,
+            namespaceAware = true,
         )
         tagAkkhorBodyLayout(doc)
         val root = doc.documentElement
-        assertEquals(AKKHOR_BODY_TAG, root.getAttribute("tag"))
+        assertEquals(AKKHOR_BODY_TAG, root.getAttributeNS(ANDROID_NS, "tag"))
+        assertEquals("@id/$AKKHOR_BODY_MARKER_ID_NAME", root.getAttributeNS(ANDROID_NS, "id"))
         assertEquals("@layout/bottom_row", (root.getElementsByTagName("include").item(0) as Element).getAttribute("layout"))
     }
 

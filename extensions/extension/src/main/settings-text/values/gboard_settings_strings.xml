@@ -1541,6 +1541,11 @@
     <string name="gboard_patches_close_proactive_suggestions_summary">Show a quick button to dismiss proactive suggestion banners.</string>
     <string name="gboard_patches_split_keyboard_summary">Enable split keyboard layout and optional automatic split on wide screens.</string>
     <string name="gboard_patches_accessibility_layout_summary">Expose Gboard\'s high-visibility accessibility keyboard layout option.</string>
+    <string name="gboard_patches_akkhor_layout_title">Bangla ZWNJ/ZWJ Key</string>
+    <string name="gboard_patches_akkhor_layout_summary">Show the stock Bangla joiner key on Bangla and Akkhor layouts. Hidden by default.</string>
+    <string name="gboard_patches_akkhor_layout_section">Bangla &amp; Akkhor layouts</string>
+    <string name="gboard_patches_akkhor_zwnj_enabled_title">Show ZWNJ/ZWJ key on Bangla layouts</string>
+    <string name="gboard_patches_akkhor_zwnj_enabled_summary">Show the Zero-Width Non-Joiner / Joiner key (◀┆▶) between Spacebar and Dari (।) on stock Bangla (Bangladesh) and Akkhor layouts. Hidden by default so Spacebar uses the extra width; turn ON to restore the key.</string>
     <string name="gboard_patches_quick_insert_summary">Unlock Gboard\'s Quick Insert bar and toolbar shortcut.</string>
     <string name="gboard_flag_store_replacement_summary">Export or replace raw Gboard Phenotype .pb and .xml flag stores.</string>
 
