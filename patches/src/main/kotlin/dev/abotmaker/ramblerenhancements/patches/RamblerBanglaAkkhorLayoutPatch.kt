@@ -130,15 +130,26 @@ internal val ramblerBanglaAkkhorLayoutBytecodePatch = bytecodePatch(
 }
 
 internal fun installBanglaZwnjLayoutHook(context: BytecodePatchContext) {
-    val clsDef = RamblerDynamicResolver.dexIndex(context).byType[TYPE_SOFT_KEYBOARD_VIEW]
+    val dex = RamblerDynamicResolver.dexIndex(context)
+    val keyboardCls = dex.byType[TYPE_SOFT_KEYBOARD_VIEW]
+        ?.let(context::mutableClassDefBy)
         ?: failPatch("FAIL-CLOSED: Could not find $TYPE_SOFT_KEYBOARD_VIEW for Bangla ZWNJ/ZWJ toggle")
-    val cls = context.mutableClassDefBy(clsDef.type)
-    val onLayout = cls.singleMethodOrFail("onLayout(ZIIII)V") { it.matchesSig("onLayout", listOf("Z", "I", "I", "I", "I"), "V") }
-        .also { it.requireImpl("FAIL-CLOSED: ${cls.type}->onLayout(ZIIII)V") }
+    val onLayout = keyboardCls.singleMethodOrFail("onLayout(ZIIII)V") { it.matchesSig("onLayout", listOf("Z", "I", "I", "I", "I"), "V") }
+        .also { it.requireImpl("FAIL-CLOSED: ${keyboardCls.type}->onLayout(ZIIII)V") }
     onLayout.addEntryHookIfMissing(
         AKKHOR_LAYOUT_RUNTIME_TYPE, "beforeKeyboardLayout",
         "invoke-static/range {p0 .. p0}, $AKKHOR_LAYOUT_RUNTIME_TYPE->beforeKeyboardLayout(Landroid/view/View;)V",
         minRegs = 6, label = "SoftKeyboardView.onLayout Bangla ZWNJ toggle",
+    )
+    val rowCls = dex.byType[TYPE_EXPANDED_CHILD_LINEAR_LAYOUT]
+        ?.let(context::mutableClassDefBy)
+        ?: failPatch("FAIL-CLOSED: Could not find $TYPE_EXPANDED_CHILD_LINEAR_LAYOUT for Bangla ZWNJ/ZWJ toggle")
+    val onMeasure = rowCls.singleMethodOrFail("onMeasure(II)V") { it.matchesSig("onMeasure", listOf("I", "I"), "V") }
+        .also { it.requireImpl("FAIL-CLOSED: ${rowCls.type}->onMeasure(II)V") }
+    onMeasure.addEntryHookIfMissing(
+        AKKHOR_LAYOUT_RUNTIME_TYPE, "beforeBottomRowMeasure",
+        "invoke-static/range {p0 .. p0}, $AKKHOR_LAYOUT_RUNTIME_TYPE->beforeBottomRowMeasure(Landroid/view/View;)V",
+        minRegs = 3, label = "ExpandedChildLinearLayout.onMeasure Bangla ZWNJ toggle",
     )
 }
 
