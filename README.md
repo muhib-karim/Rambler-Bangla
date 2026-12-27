@@ -1,10 +1,14 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.png"><img src="docs/banner.svg" alt="Rambler Bangla v44.4.2 — Offline Voice (Beta), On-Device Bangla AI (Qwen3), Localized Digits &amp; 70 Morphe 2.6 Patches for Gboard 18.5.4" width="100%"></picture></p>
 
+<p align="center"><img src="docs/assets/install-banner.png" alt="Install Rambler Bangla — signed APK, Morphe patch, Obtainium auto-updates, and Orion Store" width="100%"></p>
+
 <p align="center"><b>On-device 3-mode Bangla voice typing, a free-floating Voice Orb, and 70 fail-closed Morphe 2.6 patches for Gboard 18.5.4.</b></p>
 
 <p align="center">
   <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><b>Download APK</b></a> ·
   <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><b>Add to Morphe</b></a> ·
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D"><b>Add to Obtainium</b></a> ·
+  <a href="https://orionstore.net/"><b>Orion Store</b></a> ·
   <a href="https://muhib-karim.github.io/Rambler-Bangla/"><b>Live Site</b></a>
 </p>
 
@@ -25,8 +29,19 @@
 
 Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` with its own **`র`** icon:
 
-- **Signed APK (recommended):** Download `RamblerBangla-v44.4.2-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in 1 tap under **Settings → About → App updates**.
-- **Self-patch via Morphe Manager:** Add **[this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), pick official Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**.
+| Method | Best for | Link / steps |
+| --- | --- | --- |
+| **Signed APK** (recommended) | One-tap install | Download `RamblerBangla-v44.4.2-gboard-18.5.4-arm64-v8a.apk` from **[Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**; future updates verify `SHA256SUMS.txt` in **Settings → About → App updates** |
+| **Obtainium** | Automatic updates | **[One-tap add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D)**, or add `https://github.com/muhib-karim/Rambler-Bangla` in Obtainium |
+| **Morphe Manager** | Self-patching Gboard | **[Add patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)** (`patches-bundle.json`), pick Gboard `18.5.4.993608717-release-arm64-v8a`, tap **Patch**; or grab [`patches-44.4.2.mpp`](https://github.com/muhib-karim/Rambler-Bangla/releases/latest) |
+| **Orion Store** | Community app catalog | **[Orion Store](https://orionstore.net/)** — patched-app listing submitted; pending catalog review |
+
+<p align="center">
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download signed APK"></a>
+  <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Add%20to-Morphe-38BDF8?style=for-the-badge&logo=github&logoColor=0B192E&labelColor=0B192E" alt="Add to Morphe"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D"><img src="https://img.shields.io/badge/Add%20to-Obtainium-34D399?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Add to Obtainium"></a>
+  <a href="https://orionstore.net/"><img src="https://img.shields.io/badge/Orion%20Store-Catalog-8B5CF6?style=for-the-badge&logo=android&logoColor=FFFFFF&labelColor=0B192E" alt="Orion Store catalog"></a>
+</p>
 
 ## 3-Keyboard Bangla Dictation
 
