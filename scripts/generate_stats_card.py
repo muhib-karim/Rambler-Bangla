@@ -24,12 +24,16 @@ def _paginate_github(url_base, token="", max_pages=10):
     return items
 
 def _latest_workflow_run(repo, workflow_file, branch, token=""):
+    """Newest completed run of a workflow, so the badge never reads 'running'."""
     try:
-        data = _github_get_json(f"{API_BASE}/repos/{repo}/actions/workflows/{workflow_file}/runs?branch={branch}&per_page=1", token=token)
+        data = _github_get_json(f"{API_BASE}/repos/{repo}/actions/workflows/{workflow_file}/runs?branch={branch}&per_page=5", token=token)
     except Exception:
         return {}
-    runs = (data or {}).get("workflow_runs") or []
-    return runs[0] if runs and isinstance(runs[0], dict) else {}
+    runs = [r for r in ((data or {}).get("workflow_runs") or []) if isinstance(r, dict)]
+    for run in runs:
+        if str(run.get("status") or "").lower() == "completed":
+            return run
+    return runs[0] if runs else {}
 
 
 def fetch_raw_github_data(repo, token=""):
