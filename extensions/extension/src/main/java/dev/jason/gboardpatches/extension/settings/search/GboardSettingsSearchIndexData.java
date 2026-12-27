@@ -283,6 +283,7 @@ final class GboardSettingsSearchIndexData {
             {41, R.string.gboard_patches_row_swipe_undo_rows_title, R.string.gboard_patches_row_swipe_undo_rows_summary, 0},
             {41, R.string.gboard_patches_spacebar_swipe_lang_enabled_title, R.string.gboard_patches_spacebar_swipe_lang_enabled_summary, 0},
             {41, R.string.gboard_patches_spacebar_swipe_lang_dir_title, R.string.gboard_patches_spacebar_swipe_lang_dir_summary, 0},
+            {41, R.string.gboard_patches_spacebar_swipe_lang_style_title, R.string.gboard_patches_spacebar_swipe_lang_style_summary, 0},
             {41, R.string.gboard_patches_unlimited_undo_title, R.string.gboard_patches_unlimited_undo_summary, 0},
             {41, R.string.gboard_patches_proactive_undo_title, R.string.gboard_patches_proactive_undo_summary, 0},
             {42, R.string.gboard_patches_cursor_trackpad_title, R.string.gboard_patches_cursor_trackpad_summary, 1},
