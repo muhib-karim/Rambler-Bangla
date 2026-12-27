@@ -274,6 +274,8 @@ footer p{margin:0 0 10px;max-width:78ch}
 <div class="hero-action">
 <a class="btn" href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">Download v44.4.2 APK</a>
 <a class="hero-link" href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">Add to Morphe</a>
+<a class="hero-link" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D">Add to Obtainium</a>
+<a class="hero-link" href="https://orionstore.net/">Orion Store</a>
 <a class="hero-link" href="https://buymeacoffee.com/muhib.karim">Buy Me a Coffee</a>
 </div>
 </div>
@@ -365,15 +367,16 @@ footer p{margin:0 0 10px;max-width:78ch}
 </div>
 
 <section id="install" aria-labelledby="install-h">
-<div class="wrap split">
-<div>
+<div class="wrap">
 <h2 id="install-h">Install alongside stock Gboard</h2>
-<p class="sub">Installs side by side as <code>com.aidev2024.ramblerbangla</code> with its own <span lang="bn">র</span> launcher icon.</p>
-</div>
+<p class="sub">Installs side by side as <code>com.aidev2024.ramblerbangla</code> with its own <span lang="bn">র</span> launcher icon. Pick whichever install path suits you.</p>
+<figure class="visual"><img src="assets/install-banner.png" alt="Install options: signed APK, Morphe patch, Obtainium, and Orion Store" width="1280" height="280"></figure>
 <div class="prose">
 <ul class="ticks">
-<li><b>Signed release APK (fastest):</b> Download <code>RamblerBangla-v44.4.2-gboard-18.5.4-arm64-v8a.apk</code> from <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest">GitHub Releases</a>. Future updates verify <code>SHA256SUMS.txt</code> in 1 tap under <b>Settings → About → App updates</b>.</li>
-<li><b>Self-patch with Morphe Manager:</b> Install <a href="https://morphe.software">Morphe Manager</a>, add <code>https://raw.githubusercontent.com/muhib-karim/Rambler-Bangla/main/patches-bundle.json</code>, choose official Gboard <code>18.5.4.993608717-release-arm64-v8a</code>, and tap Patch.</li>
+<li><b>Signed release APK (fastest):</b> Download <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><code>RamblerBangla-v44.4.2-gboard-18.5.4-arm64-v8a.apk</code></a> from GitHub Releases. Future updates verify <code>SHA256SUMS.txt</code> in 1 tap under <b>Settings → About → App updates</b>.</li>
+<li><b>Obtainium (auto-updates):</b> <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D">One-tap add to Obtainium</a>, or add <code>https://github.com/muhib-karim/Rambler-Bangla</code> in Obtainium. New GitHub Releases are discovered automatically.</li>
+<li><b>Self-patch with Morphe Manager:</b> Install <a href="https://morphe.software">Morphe Manager</a>, <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&amp;name=Rambler%20Bangla&amp;app=com.google.android.inputmethod.latin&amp;appName=Gboard">add this patch source</a> (<code>patches-bundle.json</code>), choose official Gboard <code>18.5.4.993608717-release-arm64-v8a</code>, and tap Patch. Prebuilt bundle: <code>patches-44.4.2.mpp</code> on GitHub Releases.</li>
+<li><b>Orion Store (community catalog):</b> <a href="https://orionstore.net/">Orion Store</a> lists patched/open-source Android apps from GitHub Releases. Rambler Bangla has been submitted for catalog review; once accepted it can be installed and updated from Orion Store.</li>
 <li><b>Zero required downloads:</b> Core 3-mode Bangla dictation works offline right after install with zero model downloads; <b>Offline Voice Mode (Beta)</b> downloads optional SHA-256-verified ASR/NMT packs (incl. <code>zipformer-bn-v2-int8</code>) on demand, optional <b>On-Device Bangla AI (#191)</b> adds <b>Qwen3 0.6B/1.7B</b> GGUF packs via <code>llama.cpp</code>, and <b>Auto Translation</b> works across all voice modes with a compact inline mic badge.</li>
 </ul>
 </div>
