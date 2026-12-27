@@ -120,24 +120,36 @@ class RamblerBanglaAkkhorLayoutPatchTest {
     }
 
     @Test
-    fun `removeAkkhorPhonePunctuationMapping keeps only the phone branch mapping`() {
+    fun `tagAkkhorBodyLayout sets the body tag without overwriting children`() {
+        val doc = parseTestXml(
+            """
+            <com.google.android.libraries.inputmethod.widgets.SoftKeyboardView style="@style/kb">
+              <LinearLayout><include layout="@layout/bottom_row" /></LinearLayout>
+            </com.google.android.libraries.inputmethod.widgets.SoftKeyboardView>
+            """,
+            namespaceAware = false,
+        )
+        tagAkkhorBodyLayout(doc)
+        val root = doc.documentElement
+        assertEquals(AKKHOR_BODY_TAG, root.getAttribute("tag"))
+        assertEquals("@layout/bottom_row", (root.getElementsByTagName("include").item(0) as Element).getAttribute("layout"))
+    }
+
+    @Test
+    fun `findBnZwnjViewIdRef finds bn bengali_bangladesh mapping view id`() {
         val doc = parseTestXml(
             """
             <framework>
-              <if device="tablet" device_size="large">
-                <include href="@xml/tablet_map" />
+              <if language="bn" variant="bengali_bangladesh|bengali_india|handwriting|bengali_akkhor">
+                <key_mapping>
+                  <mapping key_id="@id/id_0x7f0b28e6" view_id="@id/id_0x7f0b0006" />
+                </key_mapping>
               </if>
-              <else>
-                <include href="@xml/phone_map" />
-                <include href="@xml/phone_extra" />
-              </else>
             </framework>
             """,
             namespaceAware = false,
         )
-        removeAkkhorPhonePunctuationMapping(doc)
-        val phoneIncludes = doc.documentElement.childElements("else").single().childElements("include")
-        assertEquals(listOf("@xml/phone_extra"), phoneIncludes.map { it.getAttribute("href") })
-        assertEquals("@xml/tablet_map", doc.documentElement.childElements("if").single().childElements("include").single().getAttribute("href"))
+        assertEquals("@id/id_0x7f0b0006", findBnZwnjViewIdRef(doc))
+        assertEquals("res/layout/layout_0x7f0e0416.xml", layoutRefToResPath("@layout/layout_0x7f0e0416"))
     }
 }

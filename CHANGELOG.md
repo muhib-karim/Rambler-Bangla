@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.9] - 2026-12-27
+
+### Fixed
+- **Optional toggle for the Akkhor ZWNJ/ZWJ bottom-row key (Issue #293):** The button between Spacebar and Dari (`।`) / Period (`.`) on the Bangla Akkhor layout is Gboard's stock **Zero-Width Non-Joiner / Joiner** key (`◀┆▶`, U+200C tap / U+200D long-press), not a cursor key. It stays **ON by default** to match the standard Bangla layout. Added **Show ZWNJ/ZWJ key on Akkhor** under **Rambler Bangla → Bengali script & voice engine** so users who prefer a wider Spacebar can turn it off and hide the button cleanly.
+- **Restored Akkhor Dari (`।`) long-press punctuation:** Reverted the v44.4.5 bottom-punctuation include removal (`res/KaT.xml`), which had missed the ZWNJ/ZWJ key and instead dropped the long-press punctuation popup on the `।` key.
+
+### Testing
+- Added unit tests for Akkhor body layout tagging, `bn` ZWNJ/ZWJ `view_id` lookup, and runtime show/hide/restore isolation (`RamblerBanglaAkkhorLayoutPatchTest`, `RamblerAkkhorLayoutRuntimeTest`).
+
 ## [44.4.8] - 2026-12-27
 
 ### Fixed

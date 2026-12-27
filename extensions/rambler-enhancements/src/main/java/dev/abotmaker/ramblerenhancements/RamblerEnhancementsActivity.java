@@ -166,6 +166,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
             se("Auto-punctuation (smart dari & questions)", "Restore Bengali dari (।) or question marks (?) when dictated sentences finish.", SECTION_BANGLA, "punctuation autopunct auto-punctuation dari question mark smart"),
             se("Also mix Bangla on English (US) keyboard", "Optional layout pairing to allow Bangla conversion on the English (US) keyboard.", SECTION_BANGLA, "mix english us layout pair banglish keyboard"),
+            se("Show ZWNJ/ZWJ key on Akkhor", "Show or hide the ZWNJ/ZWJ key between Spacebar and Dari (।) on the Bangla Akkhor layout.", SECTION_BANGLA, "akkhor zwnj zwj joiner non-joiner cursor dot button bottom row hide remove show bangla"),
             se("Per-language voice mode (opt-in)", "Choose Standard, Rambler+ or Offline for বাংলা, abc → বাংলা (BN • EN) and English (US).", SECTION_VOICE_ROUTING, "per language keyboard voice typing routing override engine mixed phonetic bnen opt in"),
             se("Pure Bangla on abc → বাংলা", "Dictate in Bengali script without switching the BN • EN keyboard.", SECTION_BANGLA, "force pure bangla phonetic bnen mixed banglish bengali only"),
             se("Optional Cloud AI (API Key)", "Plug in your own Gemini or OpenAI/Whisper API key for BYOK cleanup or Direct ASR.", SECTION_AI_ENGINE, "cloud ai gemini openai whisper api key byok direct asr cleanup"),
@@ -193,7 +194,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         String norm = normalizeSection(section);
         if (norm == null) return true;
         return switch (norm) {
-            case SECTION_BANGLA, SECTION_VOICE_ROUTING -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
+            case SECTION_BANGLA -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC || RamblerDynamicConfig.FEATURE_BANGLA_AKKHOR_LAYOUT;
+            case SECTION_VOICE_ROUTING -> RamblerDynamicConfig.FEATURE_BANGLA_LITE_SCRIPT || RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC;
             case SECTION_BANGLA_AI, SECTION_OFFLINE_VOICE, SECTION_VOICE_TRANSLATE, SECTION_AI_ENGINE, SECTION_PLAYGROUND, SECTION_UPDATES -> true;
             case SECTION_WAVEFORM -> RamblerDynamicConfig.FEATURE_WAVEFORM;
             case SECTION_VOICE_ORB -> RamblerDynamicConfig.FEATURE_VOICE_ORB || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
@@ -776,6 +778,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             RamblerEnhancementsSettings.writeAutoPunctuationMode(this, chosen); RamblerEnhancementsSettings.writeAutoPunctuationEnabled(this, !RamblerEnhancementsSettings.AUTO_PUNCTUATION_MODE_OFF.equals(chosen)); showToast("Auto-punctuation: " + RamblerUiFactory.findOpt(OPT_AUTO_PUNCT, chosen).badge);
         });
         addBool("Also mix Bangla on English (US) keyboard", "Off by default so English (US) stays 100% English / phonetic Latin even when you speak Bangla. Turn ON only if you want English (US) to also convert Bangla into Bengali script.", GboardRamblerLayoutPair::isToggleOn, GboardRamblerLayoutPair::setToggleOn);
+        if (RamblerDynamicConfig.FEATURE_BANGLA_AKKHOR_LAYOUT) {
+            addBool("Show ZWNJ/ZWJ key on Akkhor", "Keep the Zero-Width Non-Joiner / Joiner key (\u25C0\u2506\u25B6) between Spacebar and Dari (\u0964) on the Bangla Akkhor layout (default ON). Turn off to hide it and widen Spacebar.", RamblerEnhancementsSettings::readAkkhorZwnjKeyEnabled, RamblerEnhancementsSettings::writeAkkhorZwnjKeyEnabled);
+        }
         buildVoiceRoutingRows();
         buildBanglaStatus(enabled);
     }
