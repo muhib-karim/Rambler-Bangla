@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/github/v/release/muhib-karim/Rambler-Bangla?color=F6B13E&labelColor=0B192E" alt="Latest release"></a>
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/Rambler-Bangla/total?label=Downloads&color=38BDF8&labelColor=0B192E" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="docs/badge-release.svg" alt="Latest release"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="docs/badge-downloads.svg" alt="Total Downloads"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/Rambler-Bangla?color=F6B13E&labelColor=0B192E" alt="GitHub Stars"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml/badge.svg" alt="Static suite"></a>
