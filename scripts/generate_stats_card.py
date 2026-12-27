@@ -23,9 +23,21 @@ def _paginate_github(url_base, token="", max_pages=10):
         if len(batch) < 100: break
     return items
 
+def _latest_workflow_run(repo, workflow_file, branch, token=""):
+    try:
+        data = _github_get_json(f"{API_BASE}/repos/{repo}/actions/workflows/{workflow_file}/runs?branch={branch}&per_page=1", token=token)
+    except Exception:
+        return {}
+    runs = (data or {}).get("workflow_runs") or []
+    return runs[0] if runs and isinstance(runs[0], dict) else {}
+
+
 def fetch_raw_github_data(repo, token=""):
-    return {"repo": repo, "repo_info": _github_get_json(f"{API_BASE}/repos/{repo}", token=token),
-            "releases": _paginate_github(f"{API_BASE}/repos/{repo}/releases", token=token), "issues": _paginate_github(f"{API_BASE}/repos/{repo}/issues?state=all", token=token)}
+    repo_info = _github_get_json(f"{API_BASE}/repos/{repo}", token=token)
+    branch = (repo_info or {}).get("default_branch") or "main"
+    return {"repo": repo, "repo_info": repo_info,
+            "releases": _paginate_github(f"{API_BASE}/repos/{repo}/releases", token=token), "issues": _paginate_github(f"{API_BASE}/repos/{repo}/issues?state=all", token=token),
+            "workflows": {name: _latest_workflow_run(repo, f"{name}.yml", branch, token=token) for name in ("ci", "tests")}}
 
 def _read_patch_count(repo_root):
     try:
@@ -60,7 +72,18 @@ def aggregate_metrics(raw_data, patch_count=70, generated_at=None):
         "latest_tag": latest["tag"], "latest_downloads": latest["downloads"], "issues_closed": ic, "issues_open": io, "issues_total": itot,
         "issue_resolution_pct": int(round((ic * 100.0) / itot) if itot > 0 else 100), "patch_count": int(patch_count),
         "recent_releases": [{"tag": r["tag"], "date": r["published_at"][:10], "downloads": r["downloads"]} for r in reversed(published[:8])],
+        "license": (repo_info.get("license") or {}).get("spdx_id") or "unknown",
+        "ci_status": _workflow_state(raw_data, "ci"), "tests_status": _workflow_state(raw_data, "tests"),
     }
+
+def _workflow_state(raw_data, name):
+    """Map the newest run of a workflow to the word shown on its badge."""
+    run = ((raw_data.get("workflows") or {}).get(name) or {})
+    conclusion, status = str(run.get("conclusion") or "").lower(), str(run.get("status") or "").lower()
+    if conclusion == "success": return "passing"
+    if conclusion in ("failure", "timed_out", "cancelled", "action_required", "startup_failure"): return "failing"
+    if status in ("in_progress", "queued", "waiting", "requested", "pending"): return "running"
+    return "unknown"
 
 def _fmt_compact(v): n = int(v); return f"{n / 1_000_000:.1f}M" if n >= 1_000_000 else (f"{n / 1_000:.1f}k" if n >= 10_000 else f"{n:,}")
 
@@ -135,10 +158,16 @@ def render_badge_svg(label, value, color, label_color="#0B192E"):
 
 
 def render_badges(metrics):
-    """Self-hosted replacements for the shields.io release and downloads badges."""
+    """Self-hosted replacements for every dynamic shields.io badge on the README."""
+    status_color = {"passing": "#34D399", "failing": "#EF4444", "running": "#F6B13E"}
     return {
         "badge-release.svg": render_badge_svg("release", metrics["latest_tag"] or "v0.0.0", "#F6B13E"),
         "badge-downloads.svg": render_badge_svg("Downloads", _fmt_compact(metrics["total_downloads"]), "#38BDF8"),
+        "badge-stars.svg": render_badge_svg("Stars", f"{int(metrics['stars']):,}", "#F6B13E"),
+        "badge-forks.svg": render_badge_svg("Forks", f"{int(metrics['forks']):,}", "#38BDF8"),
+        "badge-license.svg": render_badge_svg("license", str(metrics.get("license") or "unknown"), "#F6B13E"),
+        "badge-ci.svg": render_badge_svg("CI", str(metrics.get("ci_status") or "unknown"), status_color.get(metrics.get("ci_status"), "#94A3B8")),
+        "badge-tests.svg": render_badge_svg("Static test suite", str(metrics.get("tests_status") or "unknown"), status_color.get(metrics.get("tests_status"), "#94A3B8")),
     }
 
 
