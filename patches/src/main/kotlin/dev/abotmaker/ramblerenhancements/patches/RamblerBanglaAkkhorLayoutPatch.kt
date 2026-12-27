@@ -32,6 +32,7 @@ internal const val AKKHOR_LABEL_KEY = "rambler_layout_akkhor"
 internal const val AKKHOR_SOFTKEYS_XML_NAME = "rambler_softkeys_bn_akkhor"
 internal const val AKKHOR_KEYMAPPING_XML_NAME = "rambler_keymapping_bn_akkhor"
 internal const val AKKHOR_KEYBOARD_XML_NAME = "rambler_keyboard_bn_akkhor"
+internal const val AKKHOR_BOTTOM_PUNCT_XML_NAME = "rambler_bottom_punct_bn_akkhor"
 private const val AKKHOR_MIN_HELPER_XMLS = 5
 private const val XML_RES_TYPE_HIGH16 = 0x7f17
 
@@ -140,6 +141,10 @@ internal val ramblerBanglaAkkhorLayoutResourcePatch = resourcePatch(
 
         val (basePrimeRef, bnSoftkeysRef, bottomPunctRef) = resolveBnMainDefRefs(bnStockMainDefPath)
         val ruLayoutRefs = parseRuLayoutRefs(parseXmlReadOnly(this[ruMainDefPath, false]))
+        val bottomPunctPath = xmlRefToResPath(bottomPunctRef)
+        val bottomPunctDoc = parseXmlReadOnly(this[bottomPunctPath, false])
+        removeAkkhorPhonePunctuationMapping(bottomPunctDoc)
+        this["res/xml/$AKKHOR_BOTTOM_PUNCT_XML_NAME.xml", false].writeUtf8WithParents(documentToXmlString(bottomPunctDoc))
         val bnSoftkeysPath = xmlRefToResPath(bnSoftkeysRef); decode(bnSoftkeysPath)
         val softkeyTemplatesRef = parseXmlReadOnly(this[bnSoftkeysPath, false]).documentElement.childElements("include").firstOrNull { it.getAttribute("href").startsWith("@xml/") }?.getAttribute("href")
             ?: failPatch("FAIL-CLOSED: Missing <include href=\"@xml/...\"> in $bnSoftkeysPath")
@@ -154,7 +159,7 @@ internal val ramblerBanglaAkkhorLayoutResourcePatch = resourcePatch(
 
         this["res/xml/$AKKHOR_SOFTKEYS_XML_NAME.xml", false].writeUtf8WithParents(buildAkkhorSoftkeysXml(softkeyTemplatesRef, simpleTemplateIdRef, AKKHOR_KEYS))
         this["res/xml/$AKKHOR_KEYMAPPING_XML_NAME.xml", false].writeUtf8WithParents(buildAkkhorKeymappingXml(AKKHOR_KEYS))
-        this["res/xml/$AKKHOR_KEYBOARD_XML_NAME.xml", false].writeUtf8WithParents(buildAkkhorKeyboardXml(basePrimeRef, bottomPunctRef, ruLayoutRefs))
+        this["res/xml/$AKKHOR_KEYBOARD_XML_NAME.xml", false].writeUtf8WithParents(buildAkkhorKeyboardXml(basePrimeRef, "@xml/$AKKHOR_BOTTOM_PUNCT_XML_NAME", ruLayoutRefs))
 
         document("res/values/strings.xml").use { ensureString(it, AKKHOR_LABEL_KEY, "Akkhor") }
         if (hasBnStrings && this["res/values-bn/strings.xml", false].isFile) document("res/values-bn/strings.xml").use { ensureString(it, AKKHOR_LABEL_KEY, "\u0985\u0995\u09CD\u09B7\u09B0") }
@@ -162,7 +167,7 @@ internal val ramblerBanglaAkkhorLayoutResourcePatch = resourcePatch(
         PublicXmlManager(this["res/values/public.xml"]).use { publicIds ->
             fun ensurePublic(type: String, name: String) { if (!publicIds.idExists(type, name)) publicIds.createPublicId(type, name) }
             ensurePublic("string", AKKHOR_LABEL_KEY)
-            listOf(AKKHOR_SOFTKEYS_XML_NAME, AKKHOR_KEYMAPPING_XML_NAME, AKKHOR_KEYBOARD_XML_NAME).forEach { ensurePublic("xml", it) }
+            listOf(AKKHOR_SOFTKEYS_XML_NAME, AKKHOR_KEYMAPPING_XML_NAME, AKKHOR_KEYBOARD_XML_NAME, AKKHOR_BOTTOM_PUNCT_XML_NAME).forEach { ensurePublic("xml", it) }
             AKKHOR_KEYS.forEach { ensurePublic("id", it.softkeyIdName) }
         }
         document(bnBdImePath).use { injectAkkhorVariantIntoImeDocument(it, bnGroupRef) }
@@ -180,6 +185,12 @@ val ramblerBanglaAkkhorLayoutPatch = ramblerFeaturePatch(
 
 internal fun File.writeUtf8WithParents(text: String) {
     parentFile?.let { check(it.isDirectory || it.mkdirs()) { "Cannot create parent directory for $this" } }; writeText(text, Charsets.UTF_8)
+}
+
+internal fun removeAkkhorPhonePunctuationMapping(doc: Document) {
+    doc.documentElement.childElements("else").firstOrNull()
+        ?.childElements("include")?.firstOrNull()
+        ?.also { it.parentNode.removeChild(it) }
 }
 internal fun xmlRefToResPath(ref: String): String { require(ref.startsWith("@xml/")) { "Expected @xml/ reference, got $ref" }; return "res/xml/${ref.removePrefix("@xml/")}.xml" }
 internal fun parseXmlReadOnly(xmlFile: File): Document { check(xmlFile.isFile) { "FAIL-CLOSED: Missing decoded $xmlFile" }; return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile) }

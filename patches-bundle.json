@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-27T14:05:28",
-  "description": "Rambler Bangla v44.4.4 \u2014 filters the persistent Second Toolbar row by Customize-toolbar visibility too and re-applies filtering at the access-point list update entry (#282).",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.4/patches-44.4.4.mpp",
+  "description": "Rambler Bangla v44.4.5 \u2014 removes the extra unused bottom-row cursor key from the Akkhor layout (#287).",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.5/patches-44.4.5.mpp",
   "signature_download_url": "",
-  "version": "44.4.4"
+  "version": "44.4.5"
 }

@@ -118,4 +118,26 @@ class RamblerBanglaAkkhorLayoutPatchTest {
         assertEquals("assamese|bengali_bangladesh|tibetan|bengali_akkhor", conds[1].getAttribute("variant"))
         assertNull(findSimpleAlphabetTemplateIdRef(parseTestXml("<framework />", namespaceAware = false)))
     }
+
+    @Test
+    fun `removeAkkhorPhonePunctuationMapping keeps only the phone branch mapping`() {
+        val doc = parseTestXml(
+            """
+            <framework>
+              <if device="tablet" device_size="large">
+                <include href="@xml/tablet_map" />
+              </if>
+              <else>
+                <include href="@xml/phone_map" />
+                <include href="@xml/phone_extra" />
+              </else>
+            </framework>
+            """,
+            namespaceAware = false,
+        )
+        removeAkkhorPhonePunctuationMapping(doc)
+        val phoneIncludes = doc.documentElement.childElements("else").single().childElements("include")
+        assertEquals(listOf("@xml/phone_extra"), phoneIncludes.map { it.getAttribute("href") })
+        assertEquals("@xml/tablet_map", doc.documentElement.childElements("if").single().childElements("include").single().getAttribute("href"))
+    }
 }
