@@ -1,14 +1,14 @@
 {
   "repo": "muhib-karim/Rambler-Bangla",
-  "generated_at": "2026-12-27T21:43:47Z",
+  "generated_at": "2026-12-27T22:20:09Z",
   "stars": 17,
   "forks": 0,
-  "published_releases": 110,
-  "total_downloads": 22723,
-  "mpp_downloads": 20362,
-  "apk_downloads": 1339,
-  "other_downloads": 1022,
-  "latest_tag": "v44.4.10",
+  "published_releases": 111,
+  "total_downloads": 22771,
+  "mpp_downloads": 20400,
+  "apk_downloads": 1344,
+  "other_downloads": 1027,
+  "latest_tag": "v44.4.11",
   "latest_downloads": 0,
   "issues_closed": 33,
   "issues_open": 0,
@@ -16,11 +16,6 @@
   "issue_resolution_pct": 100,
   "patch_count": 70,
   "recent_releases": [
-    {
-      "tag": "v44.4.3",
-      "date": "2026-12-27",
-      "downloads": 294
-    },
     {
       "tag": "v44.4.4",
       "date": "2026-12-27",
@@ -49,10 +44,15 @@
     {
       "tag": "v44.4.9",
       "date": "2026-12-27",
-      "downloads": 56
+      "downloads": 57
     },
     {
       "tag": "v44.4.10",
+      "date": "2026-12-27",
+      "downloads": 45
+    },
+    {
+      "tag": "v44.4.11",
       "date": "2026-12-27",
       "downloads": 0
     }
