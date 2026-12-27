@@ -117,6 +117,31 @@ def render_stats_svg(metrics):
         f'  <rect x="800" y="164" width="448" height="128" rx="15" fill="url(#card)" stroke="#1E3A5F" stroke-width="1.2"/><text x="822" y="186" font-family="{_FONT}" font-size="11.5" font-weight="700" fill="#94A3B8" letter-spacing="0.9">VERIFIED SUITE SNAPSHOT</text>\n{pills_block}\n</svg>\n'
     )
 
+def render_badge_svg(label, value, color, label_color="#0B192E"):
+    """Render a self-hosted flat badge so the README never depends on a third-party renderer."""
+    lw, vw = int(len(label) * 6.6) + 12, int(len(value) * 6.6) + 12
+    total = lw + vw
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" role="img" aria-label="{escape(label)}: {escape(value)}">\n'
+        f'  <title>{escape(label)}: {escape(value)}</title>\n'
+        '  <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>\n'
+        f'  <clipPath id="r"><rect width="{total}" height="20" rx="3" fill="#fff"/></clipPath>\n'
+        f'  <g clip-path="url(#r)"><rect width="{lw}" height="20" fill="{label_color}"/><rect x="{lw}" width="{vw}" height="20" fill="{color}"/><rect width="{total}" height="20" fill="url(#s)"/></g>\n'
+        '  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">\n'
+        f'    <text x="{lw / 2:.0f}" y="14">{escape(label)}</text>\n'
+        f'    <text x="{lw + vw / 2:.0f}" y="14">{escape(value)}</text>\n'
+        '  </g>\n</svg>\n'
+    )
+
+
+def render_badges(metrics):
+    """Self-hosted replacements for the shields.io release and downloads badges."""
+    return {
+        "badge-release.svg": render_badge_svg("release", metrics["latest_tag"] or "v0.0.0", "#F6B13E"),
+        "badge-downloads.svg": render_badge_svg("Downloads", _fmt_compact(metrics["total_downloads"]), "#38BDF8"),
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Generate Rambler Bangla live stats SVG card.")
     for f, k in (("--repo", {"default": DEFAULT_REPO}), ("--input-json", {"default": ""}), ("--out-svg", {"default": "docs/stats-card.svg"}), ("--out-json", {"default": "docs/stats.json"}), ("--preserve-timestamp-if-unchanged", {"action": "store_true"})):
@@ -129,7 +154,10 @@ def main(argv=None):
             prev = json.loads(Path(args.out_json).read_text(encoding="utf-8"))
             if {k: v for k, v in prev.items() if k != "generated_at"} == {k: v for k, v in metrics.items() if k != "generated_at"} and prev.get("generated_at"): metrics["generated_at"] = prev["generated_at"]
         except Exception: pass
-    for out_path, content in ((args.out_svg, render_stats_svg(metrics)), (args.out_json, json.dumps(metrics, indent=2) + "\n")):
+    outputs = [(args.out_svg, render_stats_svg(metrics)), (args.out_json, json.dumps(metrics, indent=2) + "\n")]
+    badge_dir = Path(args.out_svg).parent
+    outputs += [(str(badge_dir / name), content) for name, content in render_badges(metrics).items()]
+    for out_path, content in outputs:
         p = Path(out_path); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content, encoding="utf-8", newline="\n")
     print(f"Stats card written: {args.out_svg} (downloads={metrics['total_downloads']}, releases={metrics['published_releases']}, stars={metrics['stars']}, issues={metrics['issues_closed']}/{metrics['issues_total']})"); return 0
 
