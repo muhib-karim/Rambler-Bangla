@@ -59,6 +59,11 @@ public final class RamblerAkkhorLayoutRuntimeTest {
         RamblerAkkhorLayoutRuntime.beforeKeyboardLayout(banglaKeyboard);
         assertEquals(View.GONE, banglaKey.getVisibility());
 
+        // The measure hook hides it before onMeasure so the row weights stay balanced.
+        banglaKey.setVisibility(View.VISIBLE);
+        RamblerAkkhorLayoutRuntime.beforeBottomRowMeasure(wrapper);
+        assertEquals(View.GONE, banglaKey.getVisibility());
+
         // Toggle ON -> restore immediately.
         assertTrue(RamblerEnhancementsSettings.writeAkkhorZwnjKeyEnabled(ctx, true));
         assertTrue(RamblerEnhancementsSettings.readAkkhorZwnjKeyEnabled(ctx));

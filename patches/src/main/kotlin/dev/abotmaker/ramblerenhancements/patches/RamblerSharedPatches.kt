@@ -67,6 +67,7 @@ internal const val VOICE_TRANSLATE_RUNTIME_TYPE = "$EXT_PKG/RamblerVoiceTranslat
 internal const val STANDARD_VOICE_RUNTIME_TYPE = "$EXT_PKG/RamblerStandardVoiceRuntime;"
 internal const val XML_CACHE_GUARD_TYPE = "$EXT_PKG/RamblerXmlCacheGuard;"
 internal const val AKKHOR_LAYOUT_RUNTIME_TYPE = "$EXT_PKG/RamblerAkkhorLayoutRuntime;"
+internal const val TYPE_EXPANDED_CHILD_LINEAR_LAYOUT = "Lcom/google/android/libraries/inputmethod/widgets/ExpandedChildLinearLayout;"
 
 internal enum class RamblerFeature {
     WAVEFORM, CUSTOM_INSTRUCTIONS, PERSONAL_DICTIONARY, CONTACT_NAMES, CURSOR_EDITING, APP_CONTEXT, PRODUCTIVITY_TOOLS, BANGLA_LITE_SCRIPT, BANGLA_PHONETIC,

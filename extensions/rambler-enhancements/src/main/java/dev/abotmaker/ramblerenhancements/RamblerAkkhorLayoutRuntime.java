@@ -31,18 +31,35 @@ public final class RamblerAkkhorLayoutRuntime {
 
     private RamblerAkkhorLayoutRuntime() {}
 
+    /** Entry hook on {@code ExpandedChildLinearLayout.onMeasure(II)V}. */
+    public static void beforeBottomRowMeasure(View row) {
+        if (!(row instanceof ViewGroup)) return;
+        try {
+            View body = findTaggedBanglaBody(row);
+            if (body == null) return;
+            lastBanglaKeyboard = new WeakReference<>(body);
+            int zwnjId = RamblerDynamicConfig.AKKHOR_ZWNJ_VIEW_ID;
+            if (zwnjId == 0 || zwnjId == View.NO_ID) return;
+            View key = row.findViewById(zwnjId);
+            if (key == null) return;
+            applyZwnjVisibility(key, readShowPreference(row.getContext()));
+        } catch (Throwable ignored) {}
+    }
+
     /** Entry hook on {@code SoftKeyboardView.onLayout(ZIIII)V}. */
     public static void beforeKeyboardLayout(View keyboard) {
         if (!(keyboard instanceof ViewGroup)) return;
         try {
-            if (!isBanglaBody(keyboard)) return;
-            lastBanglaKeyboard = new WeakReference<>(keyboard);
+            View body = findTaggedBanglaBody(keyboard);
+            if (body == null) return;
+            lastBanglaKeyboard = new WeakReference<>(body);
             int zwnjId = RamblerDynamicConfig.AKKHOR_ZWNJ_VIEW_ID;
             if (zwnjId == 0 || zwnjId == View.NO_ID) return;
             View key = keyboard.findViewById(zwnjId);
             if (key == null) return;
-            boolean show = readShowPreference(keyboard.getContext());
-            applyZwnjVisibility(key, show);
+            if (applyZwnjVisibility(key, readShowPreference(keyboard.getContext()))) {
+                try { keyboard.post(keyboard::requestLayout); } catch (Throwable ignored) {}
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -81,14 +98,18 @@ public final class RamblerAkkhorLayoutRuntime {
     }
 
     static boolean isBanglaBody(View view) {
-        if (view == null) return false;
-        if (isTaggedBanglaBody(view)) return true;
+        return findTaggedBanglaBody(view) != null;
+    }
+
+    private static View findTaggedBanglaBody(View view) {
+        if (view == null) return null;
+        if (isTaggedBanglaBody(view)) return view;
         ViewParent parent = view.getParent();
         for (int depth = 0; depth < MAX_ANCESTOR_DEPTH && parent != null; depth++) {
-            if (parent instanceof View pv && isTaggedBanglaBody(pv)) return true;
+            if (parent instanceof View pv && isTaggedBanglaBody(pv)) return pv;
             parent = parent.getParent();
         }
-        return false;
+        return null;
     }
 
     private static boolean isTaggedBanglaBody(View view) {

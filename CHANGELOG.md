@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.11] - 2026-12-27
+
+### Fixed
+- **Bangla/Akkhor Spacebar width on first open:** Added the `ExpandedChildLinearLayout.onMeasure` entry hook alongside `SoftKeyboardView.onLayout` so the ZWNJ/ZWJ key is hidden before measurement and `ExpandedChildLinearLayout` immediately gives its weight to Spacebar. This removes the temporary 10% right-side gap after switching to stock Bangla or Akkhor until a later relayout.
+- **Toggle still OFF by default and in Patches → Layout & Toolbar → Keyboard Layouts:** The **Bangla ZWNJ/ZWJ Key** page (row: **Show ZWNJ/ZWJ key on Bangla layouts**) remains hidden by default and restores the key when turned ON.
+
 ## [44.4.10] - 2026-12-27
 
 ### Fixed
