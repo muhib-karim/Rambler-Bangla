@@ -8,8 +8,8 @@ DEFAULT_REPO, API_BASE = "muhib-karim/Rambler-Bangla", "https://api.github.com"
 _FONT = "'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
 _MONO = "'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
 
-def _github_get_json(url, token=""):
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "Rambler-Bangla-Stats-Generator/1.0", "X-GitHub-Api-Version": "2022-11-28"}
+def _github_get_json(url, token="", media="application/vnd.github+json"):
+    headers = {"Accept": media, "User-Agent": "Rambler-Bangla-Stats-Generator/1.0", "X-GitHub-Api-Version": "2022-11-28"}
     if token: headers["Authorization"] = f"Bearer {token}"
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -36,12 +36,27 @@ def _latest_workflow_run(repo, workflow_file, branch, token=""):
     return runs[0] if runs else {}
 
 
+def _star_history(repo, token=""):
+    """Star timestamps, oldest first, for the self-hosted star history chart."""
+    stamps, page = [], 1
+    while page <= 20:
+        batch = _github_get_json(f"{API_BASE}/repos/{repo}/stargazers?per_page=100&page={page}", token=token, media="application/vnd.github.star+json")
+        if not isinstance(batch, list) or not batch:
+            break
+        stamps.extend(str(item.get("starred_at")) for item in batch if isinstance(item, dict) and item.get("starred_at"))
+        if len(batch) < 100:
+            break
+        page += 1
+    return stamps
+
+
 def fetch_raw_github_data(repo, token=""):
     repo_info = _github_get_json(f"{API_BASE}/repos/{repo}", token=token)
     branch = (repo_info or {}).get("default_branch") or "main"
     return {"repo": repo, "repo_info": repo_info,
             "releases": _paginate_github(f"{API_BASE}/repos/{repo}/releases", token=token), "issues": _paginate_github(f"{API_BASE}/repos/{repo}/issues?state=all", token=token),
-            "workflows": {name: _latest_workflow_run(repo, f"{name}.yml", branch, token=token) for name in ("ci", "tests")}}
+            "workflows": {name: _latest_workflow_run(repo, f"{name}.yml", branch, token=token) for name in ("ci", "tests")},
+            "star_history": _star_history(repo, token=token)}
 
 def _read_patch_count(repo_root):
     try:
@@ -77,6 +92,7 @@ def aggregate_metrics(raw_data, patch_count=70, generated_at=None):
         "issue_resolution_pct": int(round((ic * 100.0) / itot) if itot > 0 else 100), "patch_count": int(patch_count),
         "recent_releases": [{"tag": r["tag"], "date": r["published_at"][:10], "downloads": r["downloads"]} for r in reversed(published[:8])],
         "license": (repo_info.get("license") or {}).get("spdx_id") or "unknown",
+        "star_history": [str(x) for x in (raw_data.get("star_history") or [])],
         "ci_status": _workflow_state(raw_data, "ci"), "tests_status": _workflow_state(raw_data, "tests"),
     }
 
@@ -161,6 +177,54 @@ def render_badge_svg(label, value, color, label_color="#0B192E"):
     )
 
 
+def render_star_history_svg(metrics):
+    """Self-hosted replacement for the third-party star history chart."""
+    stamps = sorted(metrics.get("star_history") or [])
+    total = int(metrics.get("stars") or len(stamps))
+    w, h, pad_l, pad_b, pad_t, pad_r = 860, 320, 58, 44, 26, 26
+    plot_w, plot_h = w - pad_l - pad_r, h - pad_t - pad_b
+
+    def day(s):
+        return s[:10]
+
+    if len(stamps) >= 2:
+        first, last = day(stamps[0]), day(stamps[-1])
+        d0 = datetime.date.fromisoformat(first); d1 = datetime.date.fromisoformat(last)
+        span = max(1, (d1 - d0).days)
+        pts = []
+        for idx, stamp in enumerate(stamps, start=1):
+            d = datetime.date.fromisoformat(day(stamp))
+            x = pad_l + plot_w * ((d - d0).days / span)
+            y = pad_t + plot_h - plot_h * (idx / max(1, total))
+            pts.append((x, y))
+        line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        area = f"{pad_l},{pad_t + plot_h} " + line + f" {pts[-1][0]:.1f},{pad_t + plot_h}"
+        x_labels = [(pad_l, first), (pad_l + plot_w, last)]
+    else:
+        line = f"{pad_l},{pad_t} {pad_l + plot_w},{pad_t}"
+        area = f"{pad_l},{pad_t + plot_h} {line} {pad_l + plot_w},{pad_t + plot_h}"
+        x_labels = [(pad_l, "start"), (pad_l + plot_w, "today")]
+
+    grid = "".join(
+        f'<line x1="{pad_l}" y1="{pad_t + plot_h * i / 4:.1f}" x2="{pad_l + plot_w}" y2="{pad_t + plot_h * i / 4:.1f}" stroke="#1E3A5F" stroke-width="1"/>'
+        + f'<text x="{pad_l - 10}" y="{pad_t + plot_h * i / 4 + 4:.1f}" text-anchor="end" font-family="{_MONO}" font-size="11" fill="#94A3B8">{int(round(total * (4 - i) / 4))}</text>'
+        for i in range(5))
+    x_axis = "".join(f'<text x="{x:.1f}" y="{h - 16}" text-anchor="{"start" if i == 0 else "end"}" font-family="{_MONO}" font-size="11" fill="#94A3B8">{escape(label)}</text>'
+                     for i, (x, label) in enumerate(x_labels))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="Star history: {total} stars">\n'
+        f'  <title>Star history: {total} stars</title>\n'
+        '  <defs><linearGradient id="starFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6B13E" stop-opacity="0.45"/><stop offset="1" stop-color="#F6B13E" stop-opacity="0"/></linearGradient></defs>\n'
+        f'  <rect width="{w}" height="{h}" rx="16" fill="#0B192E"/>\n'
+        f'  <text x="{pad_l}" y="{pad_t - 4}" font-family="{_FONT}" font-size="13" font-weight="700" fill="#F6B13E">STAR HISTORY</text>\n'
+        f'  <text x="{w - pad_r}" y="{pad_t - 4}" text-anchor="end" font-family="{_MONO}" font-size="12" fill="#94A3B8">{total} stars</text>\n'
+        f'{grid}\n'
+        f'  <polygon points="{area}" fill="url(#starFill)"/>\n'
+        f'  <polyline points="{line}" fill="none" stroke="#F6B13E" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>\n'
+        f'{x_axis}\n</svg>\n'
+    )
+
+
 def render_action_badge(label, value, color, label_color="#0B192E", value_text="#071222"):
     """Render a static for-the-badge style action badge (no upstream data, nothing to fetch)."""
     lw = int(len(label) * 7.6) + 24
@@ -219,6 +283,7 @@ def main(argv=None):
     badge_dir = Path(args.out_svg).parent
     outputs += [(str(badge_dir / name), content) for name, content in render_badges(metrics).items()]
     outputs += [(str(badge_dir / name), content) for name, content in render_action_badges().items()]
+    outputs += [(str(badge_dir / "star-history.svg"), render_star_history_svg(metrics))]
     for out_path, content in outputs:
         p = Path(out_path); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content, encoding="utf-8", newline="\n")
     print(f"Stats card written: {args.out_svg} (downloads={metrics['total_downloads']}, releases={metrics['published_releases']}, stars={metrics['stars']}, issues={metrics['issues_closed']}/{metrics['issues_total']})"); return 0
