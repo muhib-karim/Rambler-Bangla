@@ -2,6 +2,11 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.5] - 2026-12-27
+
+### Fixed
+- **Akkhor bottom-row cleanup (Issue #287):** Removed the extra unlabeled cursor/dot key between the Spacebar and Enter from the Bangla Akkhor layout by dropping the stock phone punctuation key mapping only for Akkhor. Symbol, emoji, Spacebar, and Enter keys remain unchanged.
+
 ## [44.4.4] - 2026-12-27
 
 ### Fixed
