@@ -1,6 +1,7 @@
 package dev.jason.gboardpatches.extension.secondtoolbar;
 
 import android.app.Dialog;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.res.*;
 import android.graphics.*;
@@ -43,6 +44,10 @@ public final class GboardSecondToolbarRuntime {
     private static WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static WeakReference<EditorInfo> activeEditor = new WeakReference<>(null);
     private static WeakReference<View> activeBar = new WeakReference<>(null), activeHeaderHolder = new WeakReference<>(null), observedHeaderHolder = new WeakReference<>(null);
+    private static WeakReference<Object> nativeDragManager = new WeakReference<>(null);
+    private static WeakReference<View> nativeDropMarker = new WeakReference<>(null);
+    private static WeakReference<ViewGroup> nativeDropMarkerHost = new WeakReference<>(null);
+    private static String nativeDragToken = "";
     private static ToolbarState activeState;
     private static String activeButtonSignature = "";
     private static View.OnLayoutChangeListener headerLayoutListener;
@@ -52,6 +57,9 @@ public final class GboardSecondToolbarRuntime {
         boolean triggerButton(InputMethodService service, String token);
         default void maybeSyncCatalog(Context context) {}
         default void setEnabled(Context context, boolean enabled) {}
+        default void saveToolbarOrder(Context context, List<String> visibleOrder) {}
+        default boolean addToolbarToken(Context context, String token, int visibleInsertIndex) { return false; }
+        default boolean removeToolbarToken(Context context, String token) { return false; }
     }
 
     public static final class ToolbarButton {
@@ -270,7 +278,7 @@ public final class GboardSecondToolbarRuntime {
     private static void detachIfGenerationMatches(long expectedGen) { synchronized (LOCK) { if (sessionGeneration != expectedGen) return; } detachNow(); }
 
     private static void detachNow() {
-        cancelPendingCallbacks(); detachHeaderLayoutObserver();
+        cancelPendingCallbacks(); detachHeaderLayoutObserver(); clearNativeDropPreview(); resetNativeDragState();
         View cur; synchronized (LOCK) { cur = activeBar.get(); activeBar.clear(); activeHeaderHolder.clear(); activeState = null; activeButtonSignature = ""; }
         if (cur != null && cur.getParent() instanceof ViewGroup g) { g.removeView(cur); g.requestLayout(); }
     }
@@ -704,6 +712,7 @@ public final class GboardSecondToolbarRuntime {
         LinearLayout outer = new LinearLayout(ctx); outer.setTag(TOOLBAR_TAG); outer.setOrientation(LinearLayout.VERTICAL); outer.setBackgroundColor(Color.TRANSPARENT);
         HorizontalScrollView scroll = new HorizontalScrollView(ctx); scroll.setTag(SURFACE_TAG); scroll.setHorizontalScrollBarEnabled(false); scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         LinearLayout buttonsRow = new LinearLayout(ctx); buttonsRow.setTag(BUTTONS_CONTAINER_TAG); buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
+        buttonsRow.setOnDragListener(new ToolbarReorderListener(scroll, buttonsRow, host));
         populateButtonsRow(ctx, scroll, buttonsRow, s, e, gen, st, m, host);
         scroll.addView(buttonsRow, new HorizontalScrollView.LayoutParams(-2, -1));
         outer.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
@@ -711,6 +720,7 @@ public final class GboardSecondToolbarRuntime {
     }
 
     private static void populateButtonsRow(Context ctx, HorizontalScrollView scroll, LinearLayout row, InputMethodService s, EditorInfo e, long gen, ToolbarState st, HeaderMetrics m, ToolbarHost host) {
+        clearNativeDropPreview();
         int uiMode = nightUiMode(ctx); Integer tintCached = cachedIconTintColor;
         int iconTint = (tintCached != null && cachedIconTintUiMode == uiMode) ? tintCached : (uiMode == Configuration.UI_MODE_NIGHT_YES ? 0xFFE8EAED : 0xFF444746);
         int ripple = (tintCached != null && cachedIconTintUiMode == uiMode) ? ((iconTint & 0x00FFFFFF) | 0x26000000) : (uiMode == Configuration.UI_MODE_NIGHT_YES ? 0x33FFFFFF : 0x22000000);
@@ -765,8 +775,132 @@ public final class GboardSecondToolbarRuntime {
                 host.triggerButton(s, btn.token);
             } catch (Throwable ignored) {}
         });
-        c.setOnLongClickListener(view -> { try { Toast.makeText(ctx, btn.label, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} return true; });
+        c.setOnLongClickListener(GboardSecondToolbarUiSafety.longClick("Second Toolbar start reorder drag", view -> {
+            try {
+                ClipData data = ClipData.newPlainText("second_toolbar_token", btn.token);
+                boolean started = view.startDragAndDrop(data, new View.DragShadowBuilder(view), btn.token, 0);
+                if (started) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            } catch (Throwable ignored) {}
+            return true;
+        }));
         return c;
+    }
+
+    /** Long-press drag-to-reorder for the mounted second toolbar row. */
+    private static final class ToolbarReorderListener implements View.OnDragListener {
+        private final HorizontalScrollView scrollView;
+        private final LinearLayout row;
+        private final ToolbarHost host;
+        private String token;
+        private boolean changed;
+        private boolean saved;
+        private boolean leftRow;
+
+        ToolbarReorderListener(HorizontalScrollView scrollView, LinearLayout row, ToolbarHost host) {
+            this.scrollView = scrollView;
+            this.row = row;
+            this.host = host;
+        }
+
+        @Override public boolean onDrag(View view, DragEvent event) {
+            try {
+                if (event == null) return false;
+                switch (event.getAction()) {
+                    case DragEvent.ACTION_DRAG_STARTED: {
+                        Object state = event.getLocalState();
+                        if (!(state instanceof String candidate) || findChild(candidate) == null) return false;
+                        token = candidate;
+                        changed = false;
+                        saved = false;
+                        leftRow = false;
+                        return true;
+                    }
+                    case DragEvent.ACTION_DRAG_ENTERED:
+                        leftRow = false;
+                        return token != null;
+                    case DragEvent.ACTION_DRAG_LOCATION:
+                        if (token != null) {
+                            reorder(event.getX());
+                            scrollNearEdge(event.getX());
+                        }
+                        return token != null;
+                    case DragEvent.ACTION_DRAG_EXITED:
+                        leftRow = true;
+                        return token != null;
+                    case DragEvent.ACTION_DROP:
+                        if (token != null) {
+                            reorder(event.getX());
+                            persist();
+                        }
+                        return token != null;
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        if (token != null) {
+                            if (leftRow) removeDraggedToken();
+                            else if (changed) persist();
+                            token = null;
+                            changed = false;
+                            saved = false;
+                            leftRow = false;
+                        }
+                        return true;
+                    default:
+                        return token != null;
+                }
+            } catch (Throwable ignored) { return false; }
+        }
+
+        private View findChild(String wanted) {
+            if (wanted == null) return null;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child != null && wanted.equals(child.getTag())) return child;
+            }
+            return null;
+        }
+
+        private void reorder(float x) {
+            View dragged = findChild(token);
+            if (dragged == null || dragged.getWidth() <= 0) return;
+            int desired = 0;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == null || child == dragged) continue;
+                float center = child.getX() + child.getWidth() * 0.5f;
+                if (x > center) desired++;
+            }
+            int current = row.indexOfChild(dragged);
+            if (current < 0 || desired == current) return;
+            row.removeViewAt(current);
+            row.addView(dragged, Math.max(0, Math.min(desired, row.getChildCount())));
+            changed = true;
+        }
+
+        private void scrollNearEdge(float x) {
+            if (scrollView == null || scrollView.getWidth() <= 0) return;
+            int left = scrollView.getScrollX(), right = left + scrollView.getWidth();
+            int edge = Math.max(24, dp(row.getContext(), 32)), step = Math.max(8, dp(row.getContext(), 12));
+            if (x < left + edge) scrollView.smoothScrollBy(-step, 0);
+            else if (x > right - edge) scrollView.smoothScrollBy(step, 0);
+        }
+
+        private void persist() {
+            if (saved || host == null) return;
+            saved = true;
+            if (!changed) return;
+            List<String> order = new ArrayList<>(row.getChildCount());
+            for (int i = 0; i < row.getChildCount(); i++) {
+                Object tag = row.getChildAt(i) != null ? row.getChildAt(i).getTag() : null;
+                if (tag instanceof String value && !value.trim().isEmpty()) order.add(value.trim());
+            }
+            if (order.size() > 1) host.saveToolbarOrder(row.getContext(), order);
+        }
+
+        private void removeDraggedToken() {
+            if (token == null) return;
+            if (changed) persist();
+            if (host != null) host.removeToolbarToken(row.getContext(), token);
+            postToMain(GboardSecondToolbarRuntime::requestLiveRefresh, 90L);
+        }
     }
 
     private static String readReflectiveBadge(Context ctx, String token) {
@@ -795,12 +929,193 @@ public final class GboardSecondToolbarRuntime {
         return expS != null && expS.getCurrentInputEditorInfo() == expE;
     }
 
+    /** Called from Gboard's native access-point drag manager after each pointer move. */
+    public static void onNativeAccessPointDragMove(Object manager, float x, float y) {
+        try {
+            if (!isAttached()) { clearNativeDropPreview(); resetNativeDragState(); return; }
+            if (!ensureNativeDragToken(manager)) { clearNativeDropPreview(); return; }
+            float[] point = nativePointerToScreen(manager, x, y);
+            if (point == null) { clearNativeDropPreview(); return; }
+            int index = nativeDropIndex(point[0], point[1]);
+            if (index < 0) { clearNativeDropPreview(); return; }
+            scrollSecondToolbarAt(point[0]);
+            showNativeDropPreview(index);
+        } catch (Throwable ignored) { clearNativeDropPreview(); }
+    }
+
+    /** Called from Gboard's native access-point drag manager when the drag ends. */
+    public static void onNativeAccessPointDragEnd(Object manager, MotionEvent event) {
+        try {
+            if (event == null) { clearNativeDropPreview(); resetNativeDragState(); return; }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_CANCEL) {
+                clearNativeDropPreview();
+                resetNativeDragState();
+                return;
+            }
+            if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_POINTER_UP) return;
+            String token = ensureNativeDragToken(manager) ? nativeDragToken : "";
+            float[] point = nativeEventToScreen(manager, event);
+            int index = point == null ? -1 : nativeDropIndex(point[0], point[1]);
+            if (!token.isEmpty() && index >= 0 && isAttached()) {
+                View bar = activeBar.get();
+                ToolbarHost host = toolbarHost;
+                if (bar != null && host != null && host.addToolbarToken(bar.getContext(), token, index)) {
+                    clearNativeDropPreview();
+                    postToMain(GboardSecondToolbarRuntime::requestLiveRefresh, 90L);
+                }
+            }
+            clearNativeDropPreview();
+            resetNativeDragState();
+        } catch (Throwable ignored) {
+            clearNativeDropPreview();
+            resetNativeDragState();
+        }
+    }
+
+    private static boolean ensureNativeDragToken(Object manager) {
+        if (manager == null) return false;
+        Object previous = nativeDragManager.get();
+        if (previous == manager && !nativeDragToken.isEmpty()) return true;
+        String token = resolveNativeDragToken(manager);
+        if (token.isEmpty()) return false;
+        nativeDragManager = new WeakReference<>(manager);
+        nativeDragToken = token;
+        return true;
+    }
+
+    static String resolveNativeDragToken(Object manager) {
+        try {
+            Object source = GboardReflect.getField(manager, "j");
+            Object item = GboardReflect.invoke(source, "e");
+            Object token = GboardReflect.getField(item, "b");
+            return token instanceof String value ? value.trim() : "";
+        } catch (Throwable ignored) { return ""; }
+    }
+
+    private static float[] nativePointerToScreen(Object manager, float x, float y) {
+        Object keyboard = GboardReflect.getField(manager, "f");
+        if (!(keyboard instanceof View view)) return null;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return new float[]{location[0] + x, location[1] + y};
+    }
+
+    private static float[] nativeEventToScreen(Object manager, MotionEvent event) {
+        int index = event.getActionIndex();
+        if (index < 0 || index >= event.getPointerCount()) index = 0;
+        return nativePointerToScreen(manager, event.getX(index), event.getY(index));
+    }
+
+    private static int nativeDropIndex(float screenX, float screenY) {
+        View bar = activeBar.get();
+        if (bar == null || bar.getParent() == null) return -1;
+        View surface = bar.findViewWithTag(SURFACE_TAG);
+        if (surface == null) surface = bar;
+        int width = surface.getWidth(), height = surface.getHeight();
+        if (width <= 0 || height <= 0) return -1;
+        int[] surfaceLocation = new int[2];
+        surface.getLocationOnScreen(surfaceLocation);
+        int slop = dp(bar.getContext(), 4);
+        if (screenX < surfaceLocation[0] - slop || screenX > surfaceLocation[0] + width + slop
+                || screenY < surfaceLocation[1] - slop || screenY > surfaceLocation[1] + height + slop) return -1;
+        LinearLayout row = findButtonsRow(bar);
+        if (row == null || row.getChildCount() == 0) return -1;
+        int index = 0;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child == null || child.getWidth() <= 0) continue;
+            int[] childLocation = new int[2];
+            child.getLocationOnScreen(childLocation);
+            if (screenX > childLocation[0] + child.getWidth() * 0.5f) index++;
+        }
+        return index;
+    }
+
+    private static LinearLayout findButtonsRow(View bar) {
+        if (bar == null) return null;
+        return bar.findViewWithTag(BUTTONS_CONTAINER_TAG) instanceof LinearLayout row ? row : null;
+    }
+
+    private static void scrollSecondToolbarAt(float screenX) {
+        View bar = activeBar.get();
+        if (bar == null) return;
+        View surface = bar.findViewWithTag(SURFACE_TAG);
+        if (!(surface instanceof HorizontalScrollView scroll) || scroll.getWidth() <= 0) return;
+        int[] location = new int[2];
+        scroll.getLocationOnScreen(location);
+        int edge = Math.max(24, dp(scroll.getContext(), 32));
+        int step = Math.max(8, dp(scroll.getContext(), 12));
+        if (screenX < location[0] + edge) scroll.smoothScrollBy(-step, 0);
+        else if (screenX > location[0] + scroll.getWidth() - edge) scroll.smoothScrollBy(step, 0);
+    }
+
+    private static void showNativeDropPreview(int index) {
+        View bar = activeBar.get();
+        LinearLayout row = findButtonsRow(bar);
+        if (row == null || row.getChildCount() == 0) { clearNativeDropPreview(); return; }
+        ViewGroup oldHost = nativeDropMarkerHost.get();
+        View marker = nativeDropMarker.get();
+        if (marker != null && oldHost != null && oldHost != row) {
+            try { oldHost.getOverlay().remove(marker); } catch (Throwable ignored) {}
+            marker = null;
+            nativeDropMarker.clear();
+            nativeDropMarkerHost.clear();
+        }
+        if (marker == null) {
+            try {
+                marker = new View(row.getContext());
+                int tint = cachedIconTintColor != null ? cachedIconTintColor
+                        : (nightUiMode(row.getContext()) == Configuration.UI_MODE_NIGHT_YES ? 0xFFE8EAED : 0xFF444746);
+                marker.setBackgroundColor(tint);
+                marker.setAlpha(0.9f);
+                nativeDropMarker = new WeakReference<>(marker);
+                nativeDropMarkerHost = new WeakReference<>(row);
+                row.getOverlay().add(marker);
+            } catch (Throwable ignored) { return; }
+        }
+        int markerWidth = Math.max(2, dp(row.getContext(), 3));
+        int markerHeight = Math.max(8, row.getHeight() - dp(row.getContext(), 2));
+        int safeIndex = Math.max(0, Math.min(index, row.getChildCount()));
+        float x;
+        if (safeIndex <= 0) x = 0f;
+        else if (safeIndex >= row.getChildCount()) {
+            View last = row.getChildAt(row.getChildCount() - 1);
+            x = last != null ? last.getX() + last.getWidth() : row.getWidth();
+        } else {
+            View next = row.getChildAt(safeIndex);
+            x = next != null ? next.getX() : 0f;
+        }
+        marker.measure(View.MeasureSpec.makeMeasureSpec(markerWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(markerHeight, View.MeasureSpec.EXACTLY));
+        marker.layout(0, 0, markerWidth, markerHeight);
+        marker.setX(x - markerWidth * 0.5f);
+        marker.setY(dp(row.getContext(), 1));
+    }
+
+    private static void clearNativeDropPreview() {
+        View marker = nativeDropMarker.get();
+        ViewGroup host = nativeDropMarkerHost.get();
+        if (marker != null && host != null) {
+            try { host.getOverlay().remove(marker); } catch (Throwable ignored) {}
+        }
+        nativeDropMarker.clear();
+        nativeDropMarkerHost.clear();
+    }
+
+    private static void resetNativeDragState() {
+        nativeDragManager.clear();
+        nativeDragToken = "";
+    }
+
     private static void removeTaggedChildren(ViewGroup container) {
         if (container != null) for (int i = container.getChildCount() - 1; i >= 0; i--) if (TOOLBAR_TAG.equals(container.getChildAt(i).getTag())) container.removeViewAt(i);
     }
 
     static void resetForTests() {
         detachNow();
+        clearNativeDropPreview();
+        resetNativeDragState();
         synchronized (LOCK) { sessionGeneration = 0L; activeService.clear(); activeEditor.clear(); activeBar.clear(); activeHeaderHolder.clear(); activeState = null; activeButtonSignature = ""; }
         cachedHeaderHolderId = 0; cachedHeaderAlignment = null; cachedOfficialIconSizePx = 0; cachedOfficialIconDensity = -1f; cachedIconTintColor = null; cachedIconTintUiMode = -1; toolbarHost = null;
     }

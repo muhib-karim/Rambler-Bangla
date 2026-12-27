@@ -1461,6 +1461,7 @@
     <string name="gboard_patches_second_toolbar_toggle_ap_summary">Add a toggle button to Gboard\'s primary toolbar to instantly show or hide the second row without closing the keyboard.</string>
     <string name="gboard_patches_second_toolbar_toggle_ap_label">Second toolbar</string>
     <string name="gboard_patches_second_toolbar_edit_buttons_title">Edit toolbar buttons</string>
+    <string name="gboard_patches_second_toolbar_edit_buttons_summary">Hold and drag an icon on the second row to reorder it, or drag it out to remove it. Drag buttons from the toolbar menu onto the second row to add them.</string>
     <string name="gboard_patches_second_toolbar_position_title">Row position</string>
     <string name="gboard_patches_second_toolbar_position_summary">Choose whether the second toolbar appears above or below Gboard\'s primary toolbar.</string>
     <string name="gboard_patches_second_toolbar_position_above">Above primary toolbar</string>

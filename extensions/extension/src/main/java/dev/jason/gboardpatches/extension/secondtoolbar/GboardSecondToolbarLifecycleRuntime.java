@@ -73,6 +73,19 @@ public final class GboardSecondToolbarLifecycleRuntime {
             catch (Throwable failure) { logWarningSafely("Failed to persist Second Toolbar toggle", failure); }
         }
 
+        @Override public void saveToolbarOrder(Context context, List<String> visibleOrder) {
+            try { persistVisibleOrder(context, visibleOrder); }
+            catch (Throwable failure) { logWarningSafely("Failed to persist Second Toolbar order", failure); }
+        }
+
+        @Override public boolean addToolbarToken(Context context, String token, int visibleInsertIndex) {
+            return persistPlacedToken(context, token, visibleInsertIndex);
+        }
+
+        @Override public boolean removeToolbarToken(Context context, String token) {
+            return persistRemovedToken(context, token);
+        }
+
         @Override public void maybeSyncCatalog(Context context) {
             try {
                 if (!isSecondToolbarEnabled(context)) return;
@@ -103,6 +116,70 @@ public final class GboardSecondToolbarLifecycleRuntime {
         List<String> visible = new ArrayList<>(selectedTokens.size());
         for (String token : selectedTokens) if (!hiddenTokens.contains(token)) visible.add(token);
         return visible;
+    }
+
+    /**
+     * Applies a new order for the visible row while leaving hidden selected tokens in their
+     * existing slots, so hiding a button never drops it from the saved selection.
+     */
+    static boolean persistVisibleOrder(Context context, List<String> visibleOrder) {
+        if (context == null || visibleOrder == null) return false;
+        try {
+            SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context);
+            if (prefs == null) return false;
+            GboardSecondToolbarSettings.Snapshot snapshot = GboardSecondToolbarSettings.readRuntime(prefs, null);
+            List<String> selected = new ArrayList<>(snapshot.selectedTokens);
+            List<String> visible = visibleTokens(prefs, selected);
+            if (visible.size() < 2 || visible.size() != visibleOrder.size()) return false;
+            Set<String> visibleSet = new LinkedHashSet<>(visible);
+            Set<String> orderSet = new LinkedHashSet<>(visibleOrder);
+            if (visibleSet.size() != visible.size() || orderSet.size() != visibleOrder.size()
+                    || !visibleSet.equals(orderSet)) return false;
+            int next = 0;
+            for (int i = 0; i < selected.size(); i++) {
+                if (visibleSet.contains(selected.get(i))) selected.set(i, visibleOrder.get(next++));
+            }
+            return GboardSecondToolbarSettings.writeSelectedTokens(context, selected);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    /** Places a natively dragged access point at the visible drop position without disturbing hidden tokens. */
+    static boolean persistPlacedToken(Context context, String rawToken, int visibleInsertIndex) {
+        if (context == null) return false;
+        try {
+            String token = GboardSecondToolbarConfig.normalizeToken(rawToken);
+            if (token.isEmpty()) return false;
+            SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context);
+            if (prefs == null) return false;
+            GboardSecondToolbarSettings.Snapshot snapshot = GboardSecondToolbarSettings.readRuntime(prefs, null);
+            List<String> selected = new ArrayList<>(snapshot.selectedTokens);
+            List<String> visibleBefore = visibleTokens(prefs, selected);
+            int existingVisibleIndex = visibleBefore.indexOf(token);
+            boolean alreadySelected = selected.remove(token);
+            if (!alreadySelected && selected.size() >= GboardSecondToolbarConfig.MAX_SELECTED_TOKENS) return false;
+            int insertIndex = visibleInsertIndex;
+            if (alreadySelected && existingVisibleIndex >= 0 && insertIndex > existingVisibleIndex) insertIndex--;
+            List<String> visible = visibleTokens(prefs, selected);
+            insertIndex = Math.max(0, Math.min(insertIndex, visible.size()));
+            int selectedInsert = insertIndex < visible.size() ? selected.indexOf(visible.get(insertIndex)) : selected.size();
+            if (selectedInsert < 0) selectedInsert = selected.size();
+            selected.add(selectedInsert, token);
+            return GboardSecondToolbarSettings.writeSelectedTokens(context, selected);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    static boolean persistRemovedToken(Context context, String rawToken) {
+        if (context == null) return false;
+        try {
+            String token = GboardSecondToolbarConfig.normalizeToken(rawToken);
+            if (token.isEmpty()) return false;
+            SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context);
+            if (prefs == null) return false;
+            GboardSecondToolbarSettings.Snapshot snapshot = GboardSecondToolbarSettings.readRuntime(prefs, null);
+            List<String> selected = new ArrayList<>(snapshot.selectedTokens);
+            if (!selected.remove(token)) return false;
+            return GboardSecondToolbarSettings.writeSelectedTokens(context, selected);
+        } catch (Throwable ignored) { return false; }
     }
 
     public static void ensureToolbarHostInstalled() {
