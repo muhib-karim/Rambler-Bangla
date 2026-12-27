@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/github/v/release/muhib-karim/Rambler-Bangla?color=F6B13E&labelColor=0B192E" alt="Latest release"></a>
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/Rambler-Bangla/total?label=Downloads&color=38BDF8&labelColor=0B192E" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="docs/badge-release.svg" alt="Latest release"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="docs/badge-downloads.svg" alt="Total Downloads"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/Rambler-Bangla?color=F6B13E&labelColor=0B192E" alt="GitHub Stars"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml"><img src="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml/badge.svg" alt="Static suite"></a>
@@ -170,7 +170,7 @@ Full blueprint: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Suite | Scope |
 | --- | --- |
-| **265 Python unit tests** (`tests/python/`) | Patcher helpers, AXML UTF-16 safety, ML table sync, V37–V40 scorers, stats card, Orb, Akkhor &amp; Bangla currency E2E guards, release parity, store-sync contracts &amp; homepage contracts |
+| **266 Python unit tests** (`tests/python/`) | Patcher helpers, AXML UTF-16 safety, ML table sync, V37–V40 scorers, stats card, Orb, Akkhor &amp; Bangla currency E2E guards, release parity, store-sync contracts &amp; homepage contracts |
 | **6,726-Case Benchmarks** (`V37`–`V40`) | `46/46` hard gates (`0.00%` pure-English FP, `100%` NFC/idempotent, `<1 ms` mean) + 3,150 fuzz & 1,600 idempotency tests |
 | **Static suite, 22 checks** (`tests/run_tests.sh`) | 51 JVM assertions, fixture APK build, fail-closed negative tests, v2 signing & `verify_apk.sh` |
 | **Morphe & Android Extensions** (`./gradlew`) | Capability wiring, `:patches:test`, Robolectric suites, Android Lint, `.mpp` packaging |

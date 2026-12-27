@@ -65,7 +65,7 @@ class ReadmeHomepageTests(unittest.TestCase):
         self.assertIn('src="docs/banner.svg"', self.text.lstrip().splitlines()[0]); self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "banner.svg")))
     def test_badges_for_ci_static_suite_release_and_licence(self):
         for needle in ("actions/workflows/ci.yml/badge.svg", "actions/workflows/tests.yml/badge.svg",
-                       "img.shields.io/github/v/release/muhib-karim/Rambler-Bangla", "img.shields.io/github/license/muhib-karim/Rambler-Bangla"):
+                       "docs/badge-release.svg", "docs/badge-downloads.svg", "img.shields.io/github/license/muhib-karim/Rambler-Bangla"):
             self.assertIn(needle, self.text)
     def test_required_sections_exist(self):
         for s in ("Install", "3-Keyboard Bangla Dictation", "Features", "Where Settings Live", "How it works", "Safety: fail-closed by design",
