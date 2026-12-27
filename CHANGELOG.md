@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.12] - 2026-12-27
+
+### Fixed
+- **Bangla/Akkhor keyboard background color now matches the active Gboard theme:** The cloned stock Bangla and Akkhor body layouts no longer set an explicit `android:tag` on the root `SoftKeyboardView`. That tag overrode the `.keyboard-body-area` tag supplied by the view's style, so Gboard's styled inflater stopped applying the active theme's background color and fell back to the stock teal `#263238` while English stayed on the proper theme color. The runtime now identifies Bangla layouts only by the marker view ID, preserving the style tag and theme background.
+
+### Testing
+- Updated `RamblerBanglaAkkhorLayoutPatchTest` to assert cloned layouts keep the marker ID without overriding the style-provided `android:tag`.
+- Refreshed `RamblerAkkhorLayoutRuntimeTest` and version assertions for `44.4.12`.
+
 ## [44.4.11] - 2026-12-27
 
 ### Fixed
