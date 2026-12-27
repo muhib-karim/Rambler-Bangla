@@ -8,9 +8,15 @@ on:
       release_tag:
         description: "Published release tag (e.g. v44.4.3)"
         required: true
+        type: string
+      live:
+        description: Explicitly update the official release notes and this repo's Morphe manifest
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   # Serialize with update-stats.yml so both release-triggered commits land on current main.
@@ -18,8 +24,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  release-preflight:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-preflight.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.release_tag }}
+
   sync-stores:
-    if: github.event_name != 'release' || !github.event.release.prerelease
+    needs: release-preflight
+    if: github.event_name == 'release' || (github.ref == 'refs/heads/main' && inputs.live)
+    permissions:
+      contents: write
     name: Verify release assets and sync store metadata
     runs-on: ubuntu-latest
     timeout-minutes: 15
