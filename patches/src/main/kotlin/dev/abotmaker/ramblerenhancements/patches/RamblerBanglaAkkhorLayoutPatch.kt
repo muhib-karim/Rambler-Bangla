@@ -238,7 +238,9 @@ internal fun layoutRefToResPath(ref: String): String { require(ref.startsWith("@
 internal fun tagAkkhorBodyLayout(doc: Document) {
     val root = doc.documentElement
     if (root.getAttribute("xmlns:android").isNullOrEmpty()) root.setAttribute("xmlns:android", ANDROID_NS)
-    root.setAttributeNS(ANDROID_NS, "android:tag", AKKHOR_BODY_TAG)
+    // Do not set android:tag here: SoftKeyboardView's style sets `.keyboard-body-area`,
+    // which Gboard's styled inflater uses to apply the active theme's keyboard background.
+    // An explicit tag would override that style tag and fall back to the default teal background.
     root.setAttributeNS(ANDROID_NS, "android:id", "@id/$AKKHOR_BODY_MARKER_ID_NAME")
 }
 
