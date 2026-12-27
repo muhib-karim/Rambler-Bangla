@@ -6,6 +6,7 @@ import android.util.Log;
 import java.lang.reflect.Method;
 import java.util.*;
 import dev.jason.gboardpatches.extension.accesspoint.GboardAccessPointContributionsRuntime;
+import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPointVisibilityRuntime;
 import dev.jason.gboardpatches.extension.core.GboardReflect;
 import dev.jason.gboardpatches.extension.secondtoolbar.GboardAccessPointCatalogBinding.DiscoveredAccessPoint;
 import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarConfig.CatalogEntry;
@@ -29,20 +30,24 @@ public final class GboardSecondToolbarLifecycleRuntime {
                 if (!s.enabled || s.selectedTokens.isEmpty()) {
                     return new ToolbarState(false, s.positionAbove, s.alignment, s.visibleCount, s.iconScalePercent, s.rowHeightPercent, false, 0, Collections.emptyList());
                 }
+                List<String> visibleTokens = visibleTokens(prefs, s.selectedTokens);
+                if (visibleTokens.isEmpty()) {
+                    return new ToolbarState(false, s.positionAbove, s.alignment, s.visibleCount, s.iconScalePercent, s.rowHeightPercent, false, 0, Collections.emptyList());
+                }
                 Object controller = GboardAccessPointContributionsRuntime.activeController();
                 GboardAccessPointCatalogBinding binding = resolveCatalogBinding(controller);
                 if (controller == null || binding == null) {
-                    return new ToolbarState(true, s.positionAbove, s.alignment, s.visibleCount, s.iconScalePercent, s.rowHeightPercent, false, s.selectedTokens.size(), Collections.emptyList());
+                    return new ToolbarState(true, s.positionAbove, s.alignment, s.visibleCount, s.iconScalePercent, s.rowHeightPercent, false, visibleTokens.size(), Collections.emptyList());
                 }
-                List<ToolbarButton> buttons = new ArrayList<>(s.selectedTokens.size());
-                for (String token : s.selectedTokens) {
+                List<ToolbarButton> buttons = new ArrayList<>(visibleTokens.size());
+                for (String token : visibleTokens) {
                     DiscoveredAccessPoint ap = binding.findAccessPoint(controller, context, token);
                     if (ap != null) buttons.add(new ToolbarButton(ap.token, ap.label, ap.drawable, ap.disabled));
                     else if ("rambler_voice_translate".equals(token)) buttons.add(new ToolbarButton(token, "Voice Translate", null, false));
                     else if ("rambler_bangla_ai".equals(token)) buttons.add(new ToolbarButton(token, "Bangla AI", null, false));
                 }
                 return new ToolbarState(true, s.positionAbove, s.alignment, s.visibleCount, s.iconScalePercent, s.rowHeightPercent,
-                        !buttons.isEmpty() || binding.hasCatalogEntries(controller), s.selectedTokens.size(), buttons);
+                        !buttons.isEmpty() || binding.hasCatalogEntries(controller), visibleTokens.size(), buttons);
             } catch (Throwable failure) {
                 logWarningSafely("Failed to load Second Toolbar state", failure);
                 return new ToolbarState(false, true, false, Collections.emptyList());
@@ -91,6 +96,14 @@ public final class GboardSecondToolbarLifecycleRuntime {
     };
 
     private GboardSecondToolbarLifecycleRuntime() {}
+
+    static List<String> visibleTokens(SharedPreferences prefs, List<String> selectedTokens) {
+        if (selectedTokens == null || selectedTokens.isEmpty()) return Collections.emptyList();
+        Set<String> hiddenTokens = GboardAccessPointVisibilityRuntime.readHidden(prefs);
+        List<String> visible = new ArrayList<>(selectedTokens.size());
+        for (String token : selectedTokens) if (!hiddenTokens.contains(token)) visible.add(token);
+        return visible;
+    }
 
     public static void ensureToolbarHostInstalled() {
         try { GboardSecondToolbarRuntime.setToolbarHost(TOOLBAR_HOST); } catch (Throwable failure) { logWarningSafely("Failed to install Second Toolbar host", failure); }

@@ -5,6 +5,7 @@ import java.util.function.*;
 import static org.junit.Assert.*;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
@@ -22,6 +23,7 @@ import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import java.util.*;
@@ -29,6 +31,8 @@ import java.util.concurrent.TimeUnit;
 import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarConfig.CatalogEntry;
 import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime.ToolbarButton;
 import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime.ToolbarState;
+import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
+import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPointVisibilityRuntime;
 @RunWith(RobolectricTestRunner.class) @Config(sdk = 35) public final class GboardSecondToolbarTest {
     private static final int FAKE_HEADER_ID = 0x7f0b05ea;
     @After public void tearDown() { GboardSecondToolbarRuntime.resetForTests(); }
@@ -71,6 +75,19 @@ import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntim
         assertEquals("clipboard", decoded.get(0).token); assertEquals("Clipboard", decoded.get(0).label); assertEquals(123, decoded.get(0).iconResId);
         assertEquals("ic_clip", decoded.get(0).iconResName); assertEquals(777, decoded.get(0).labelResId); assertEquals("translate", decoded.get(1).token);
         assertEquals(888, decoded.get(1).labelResId);
+    }
+    @Test public void hiddenAccessPointTokensAreRemovedFromSecondToolbarSelection() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = GboardPatchesSettings.preferences(context);
+        prefs.edit().clear().commit();
+        List<String> selected = List.of("clipboard", "translate", "settings");
+        assertEquals(selected, GboardSecondToolbarLifecycleRuntime.visibleTokens(prefs, selected));
+        GboardAccessPointVisibilityRuntime.setHidden(prefs, "clipboard", true);
+        assertEquals(List.of("translate", "settings"), GboardSecondToolbarLifecycleRuntime.visibleTokens(prefs, selected));
+        GboardAccessPointVisibilityRuntime.setHidden(prefs, "translate", true);
+        GboardAccessPointVisibilityRuntime.setHidden(prefs, "settings", true);
+        assertTrue(GboardSecondToolbarLifecycleRuntime.visibleTokens(prefs, selected).isEmpty());
+        prefs.edit().clear().commit();
     }
     @Test public void editorLocalizesBothPatchesSyntheticAndGboardOfficialLabels() {
         TestImeService service = Robolectric.buildService(TestImeService.class).create().get(); Resources base = service.getResources();

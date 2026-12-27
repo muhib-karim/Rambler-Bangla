@@ -15,6 +15,7 @@ import java.util.Set;
 import dev.jason.gboardpatches.extension.accesspoint.GboardAccessPointContributionsRuntime;
 import dev.jason.gboardpatches.extension.core.GboardReflect;
 import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
+import dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolbarRuntime;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 
 /** Filters hidden access points out of the ordered toolbar/menu list built by Gboard. */
@@ -73,6 +74,7 @@ public final class GboardAccessPointVisibilityRuntime {
     /** Rebuild the active Gboard controller's bar and overflow lists immediately after a toggle. */
     public static void refreshLiveController() {
         refreshController(GboardAccessPointContributionsRuntime.activeController());
+        try { GboardSecondToolbarRuntime.requestLiveRefresh(); } catch (Throwable ignored) { }
     }
 
     static void refreshController(Object controller) {
