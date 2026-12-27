@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-27T20:51:10",
-  "description": "Rambler Bangla v44.4.9 \u2014 Adds a toggle to show or hide the stock Bangla ZWNJ/ZWJ key (\u25c0\u2506\u25b6) on the Akkhor layout (default ON) and restores Akkhor's Dari (\u0964) long-press punctuation popup.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.9/patches-44.4.9.mpp",
+  "description": "Rambler Bangla v44.4.10 \u2014 Hides the stock Bangla ZWNJ/ZWJ key by default on stock Bangla (Bangladesh) and Akkhor layouts, fixes the toggle so it hides/restores immediately, and moves the option to Patches \u2192 Layout & Toolbar \u2192 Keyboard Layouts.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.10/patches-44.4.10.mpp",
   "signature_download_url": "",
-  "version": "44.4.9"
+  "version": "44.4.10"
 }

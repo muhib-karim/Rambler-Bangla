@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.10] - 2026-12-27
+
+### Fixed
+- **Bangla ZWNJ/ZWJ key now hidden by default and the toggle works (Issue #293):** The extra Zero-Width Non-Joiner / Joiner key (`◀┆▶`) is now hidden by default on both stock Bangla (`bengali_bangladesh`) and Akkhor layouts, so Spacebar uses the extra width. The runtime marker now uses a proper Android-namespaced tag plus a stable view ID, and the hook runs on `SoftKeyboardView.onLayout` so phone, split, and tablet layouts all apply the hide/restore immediately.
+- **Toggle moved and renamed:** The option now lives under **Patches → Layout & Toolbar → Keyboard Layouts → Bangla ZWNJ/ZWJ Key** (renamed **Show ZWNJ/ZWJ key on Bangla layouts**). It applies to both stock Bangla (Bangladesh) and Akkhor layouts; turn it ON to restore the key.
+- **Removed the duplicate toggle** from Rambler Bangla → Bengali script & voice engine.
+
+### Testing
+- Added coverage for Android-namespaced body tagging/marker ID and the Bangla runtime default-hidden/hide/restore flow (`RamblerBanglaAkkhorLayoutPatchTest`, `RamblerAkkhorLayoutRuntimeTest`).
+- Extended settings organization/grouping tests for the Patches → Keyboard Layouts toggle.
+
 ## [44.4.9] - 2026-12-27
 
 ### Fixed

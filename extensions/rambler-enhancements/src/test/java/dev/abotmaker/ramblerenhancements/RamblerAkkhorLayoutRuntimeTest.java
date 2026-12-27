@@ -5,7 +5,6 @@ import static org.junit.Assert.*;
 import android.content.Context;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -25,51 +24,50 @@ public final class RamblerAkkhorLayoutRuntimeTest {
     }
 
     @Test
-    public void defaultKeepsZwnjVisibleAndToggleHidesAndRestoresOnlyOnAkkhor() {
+    public void defaultHidesZwnjOnBanglaBodyAndToggleRestoresOnlyThere() {
         Context ctx = RuntimeEnvironment.getApplication();
-        assertTrue(RamblerEnhancementsSettings.readAkkhorZwnjKeyEnabled(ctx));
+        assertFalse(RamblerEnhancementsSettings.DEFAULT_AKKHOR_ZWNJ_KEY_ENABLED);
+        assertFalse(RamblerEnhancementsSettings.readAkkhorZwnjKeyEnabled(ctx));
 
         int zwnjId = RamblerDynamicConfig.AKKHOR_ZWNJ_VIEW_ID;
 
-        // Non-Akkhor keyboard must never be touched even when toggle is off.
-        FrameLayout stockBody = new FrameLayout(ctx);
-        LinearLayout stockRow = new LinearLayout(ctx);
+        // A non-Bangla keyboard with the same view id must stay untouched.
+        FrameLayout stockKeyboard = new FrameLayout(ctx);
         View stockKey = new View(ctx);
         stockKey.setId(zwnjId);
-        stockRow.addView(stockKey);
-        stockBody.addView(stockRow);
+        stockKey.setVisibility(View.VISIBLE);
+        stockKeyboard.addView(stockKey);
 
-        // Akkhor keyboard marked with AKKHOR_BODY_TAG.
-        FrameLayout akkhorBody = new FrameLayout(ctx);
-        akkhorBody.setTag(RamblerAkkhorLayoutRuntime.AKKHOR_BODY_TAG);
-        LinearLayout wrapper = new LinearLayout(ctx);
-        LinearLayout akkhorRow = new LinearLayout(ctx);
-        View akkhorKey = new View(ctx);
-        akkhorKey.setId(zwnjId);
-        akkhorRow.addView(akkhorKey);
-        wrapper.addView(akkhorRow);
-        akkhorBody.addView(wrapper);
+        // Tagged Bangla/Akkhor keyboard root.
+        FrameLayout banglaKeyboard = new FrameLayout(ctx);
+        banglaKeyboard.setTag(RamblerAkkhorLayoutRuntime.BANGLA_BODY_TAG);
+        FrameLayout wrapper = new FrameLayout(ctx);
+        View banglaKey = new View(ctx);
+        banglaKey.setId(zwnjId);
+        banglaKey.setVisibility(View.VISIBLE);
+        wrapper.addView(banglaKey);
+        banglaKeyboard.addView(wrapper);
 
-        // Default ON -> visible.
-        RamblerAkkhorLayoutRuntime.beforeBottomRowMeasure(akkhorRow);
-        assertEquals(View.VISIBLE, akkhorKey.getVisibility());
-
-        // Turn OFF -> Akkhor hides with GONE, stock remains VISIBLE.
-        assertTrue(RamblerEnhancementsSettings.writeAkkhorZwnjKeyEnabled(ctx, false));
-        assertFalse(RamblerEnhancementsSettings.readAkkhorZwnjKeyEnabled(ctx));
-        assertEquals(View.GONE, akkhorKey.getVisibility());
-
-        // Re-measure after Gboard tries to re-show the key -> stays GONE.
-        akkhorKey.setVisibility(View.VISIBLE);
-        RamblerAkkhorLayoutRuntime.beforeBottomRowMeasure(akkhorRow);
-        assertEquals(View.GONE, akkhorKey.getVisibility());
-
-        RamblerAkkhorLayoutRuntime.beforeBottomRowMeasure(stockRow);
+        // Default OFF -> Bangla key hidden, non-Bangla untouched.
+        RamblerAkkhorLayoutRuntime.beforeKeyboardLayout(banglaKeyboard);
+        assertEquals(View.GONE, banglaKey.getVisibility());
+        RamblerAkkhorLayoutRuntime.beforeKeyboardLayout(stockKeyboard);
         assertEquals(View.VISIBLE, stockKey.getVisibility());
 
-        // Turn back ON -> restores Akkhor key to VISIBLE.
+        // Even if Gboard tries to re-show the key, the next layout pass hides it again.
+        banglaKey.setVisibility(View.VISIBLE);
+        RamblerAkkhorLayoutRuntime.beforeKeyboardLayout(banglaKeyboard);
+        assertEquals(View.GONE, banglaKey.getVisibility());
+
+        // Toggle ON -> restore immediately.
         assertTrue(RamblerEnhancementsSettings.writeAkkhorZwnjKeyEnabled(ctx, true));
-        assertEquals(View.VISIBLE, akkhorKey.getVisibility());
+        assertTrue(RamblerEnhancementsSettings.readAkkhorZwnjKeyEnabled(ctx));
+        assertEquals(View.VISIBLE, banglaKey.getVisibility());
+        assertEquals(View.VISIBLE, stockKey.getVisibility());
+
+        // Toggle OFF -> hide again immediately.
+        assertTrue(RamblerEnhancementsSettings.writeAkkhorZwnjKeyEnabled(ctx, false));
+        assertEquals(View.GONE, banglaKey.getVisibility());
     }
 
     @Test
