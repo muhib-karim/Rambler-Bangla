@@ -215,7 +215,7 @@ This **git repository is strictly source-only** — it contains **zero APKs**, D
 </p>
 <p align="center">
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+    <img src="docs/badge-coffee.svg" alt="Buy Me a Coffee" height="28">
   </a>
 </p>
 ## Links
