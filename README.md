@@ -127,7 +127,7 @@ Enable **Rambler+** under **Settings → Voice typing** and keep just **3 keyboa
 
 Stats card auto-refreshed daily via [`.github/workflows/update-stats.yml`](.github/workflows/update-stats.yml) (zero user tracking).
 
-[![Star History Chart](https://api.star-history.com/svg?repos=muhib-karim/Rambler-Bangla&type=Date&theme=dark)](https://www.star-history.com/#muhib-karim/Rambler-Bangla&Date)
+<a href="https://www.star-history.com/#muhib-karim/Rambler-Bangla&Date"><img src="docs/star-history.svg" alt="Star History Chart"></a>
 
 </details>
 
