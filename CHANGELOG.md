@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.8] - 2026-12-27
+
+### Fixed
+- **Second Toolbar drag now lifts the same overlay as Gboard's primary toolbar:** Long-pressing and dragging a second-row button lifts a floating white pill with the icon and label that tracks your finger. The live insertion gap and sliding neighbors reflow underneath, the plain system drag shadow is suppressed, and the overlay removes cleanly on drop, cancel, or leaving the row.
+
+### Testing
+- Added Robolectric coverage for the lifted drag pill (icon + label + white surface) and its finger-offset tracking.
+
 ## [44.4.7] - 2026-12-27
 
 ### Fixed
