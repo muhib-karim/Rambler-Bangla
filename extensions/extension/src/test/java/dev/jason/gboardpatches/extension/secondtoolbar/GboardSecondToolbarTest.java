@@ -3,11 +3,13 @@ import static dev.jason.gboardpatches.extension.secondtoolbar.GboardSecondToolba
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract.*;
 import java.util.function.*;
 import static org.junit.Assert.*;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -18,7 +20,9 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -140,6 +144,68 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
         DragManager manager = new DragManager();
         manager.j = source;
         assertEquals("clipboard", GboardSecondToolbarRuntime.resolveNativeDragToken(manager));
+    }
+    @Test public void reorderOverlayMatchesGboardLiftedDragPill() {
+        Context context = RuntimeEnvironment.getApplication();
+        FrameLayout source = new FrameLayout(context);
+        source.setContentDescription("Clipboard");
+        ImageView icon = new ImageView(context);
+        icon.setImageDrawable(whiteIcon());
+        source.addView(icon, new FrameLayout.LayoutParams(22, 22, android.view.Gravity.CENTER));
+        source.measure(View.MeasureSpec.makeMeasureSpec(50, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(44, View.MeasureSpec.EXACTLY));
+        source.layout(0, 0, 50, 44);
+
+        View overlay = GboardSecondToolbarRuntime.buildReorderOverlayView(context, source);
+        assertNotNull(overlay);
+        assertEquals(48, overlay.getHeight());
+        assertTrue(overlay.getBackground() instanceof GradientDrawable);
+        assertEquals(Color.WHITE, ((GradientDrawable) overlay.getBackground()).getColor().getDefaultColor());
+        assertNotNull(findOverlayLabel(overlay, "Clipboard"));
+        assertNotNull(findOverlayIcon(overlay));
+    }
+    @Test public void reorderOverlayLiftsFromSourceAndFollowsThePointer() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        FrameLayout host = new FrameLayout(activity);
+        activity.setContentView(host);
+        LinearLayout row = new LinearLayout(activity);
+        FrameLayout source = new FrameLayout(activity);
+        source.setContentDescription("Clipboard");
+        ImageView icon = new ImageView(activity);
+        icon.setImageDrawable(whiteIcon());
+        source.addView(icon, new FrameLayout.LayoutParams(22, 22, android.view.Gravity.CENTER));
+        row.addView(source, new LinearLayout.LayoutParams(50, 44));
+        FrameLayout.LayoutParams rowLp = new FrameLayout.LayoutParams(400, 44);
+        rowLp.leftMargin = 30; rowLp.topMargin = 100;
+        host.addView(row, rowLp);
+        host.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+        host.layout(0, 0, 400, 800);
+
+        int[] rowLoc = new int[2]; row.getLocationOnScreen(rowLoc);
+        int[] srcLoc = new int[2]; source.getLocationOnScreen(srcLoc);
+        assertTrue("row needs a real window position", rowLoc[1] > 0);
+        assertEquals(rowLoc[0], srcLoc[0]);
+        assertEquals(rowLoc[1], srcLoc[1]);
+
+        GboardSecondToolbarRuntime.showReorderOverlay(row, source);
+        assertTrue(GboardSecondToolbarRuntime.isReorderOverlayShowing());
+        View overlay = GboardSecondToolbarRuntime.reorderOverlayForTests();
+        assertNotNull(overlay);
+        int[] hostLoc = new int[2]; source.getRootView().getLocationOnScreen(hostLoc);
+        float liftX = srcLoc[0] + source.getWidth() * 0.5f - hostLoc[0] - overlay.getWidth() * 0.5f;
+        float liftY = srcLoc[1] + source.getHeight() * 0.5f - hostLoc[1] - overlay.getHeight() * 0.5f;
+        assertEquals(liftX, overlay.getX(), 1f);
+        assertEquals(liftY, overlay.getY(), 1f);
+        // ACTION_DRAG_STARTED's row-local coordinates seed the grip point.
+        GboardSecondToolbarRuntime.moveReorderOverlay(row, 25f, 22f);
+        assertEquals(liftX, overlay.getX(), 1f);
+        assertEquals(liftY, overlay.getY(), 1f);
+        GboardSecondToolbarRuntime.moveReorderOverlay(row, 65f, 32f);
+        assertEquals(liftX + 40f, overlay.getX(), 1f);
+        assertEquals(liftY + 10f, overlay.getY(), 1f);
+        GboardSecondToolbarRuntime.clearReorderOverlay();
+        assertFalse(GboardSecondToolbarRuntime.isReorderOverlayShowing());
     }
     @Test public void nativeDragMovesALiveGapAndExistingSecondToolbarTokens() {
         Context context = RuntimeEnvironment.getApplication();
@@ -530,6 +596,22 @@ import dev.jason.gboardpatches.extension.accesspointvisibility.GboardAccessPoint
             assertNotNull("Expected custom icon for " + token, icon);
             assertTrue("Expected custom-rendered BitmapDrawable for " + token, icon instanceof BitmapDrawable);
         }
+    }
+    private static TextView findOverlayLabel(View root, String expected) {
+        if (root instanceof TextView tv && expected.contentEquals(tv.getText())) return tv;
+        if (root instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) {
+            TextView hit = findOverlayLabel(g.getChildAt(i), expected);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+    private static ImageView findOverlayIcon(View root) {
+        if (root instanceof ImageView iv && iv.getDrawable() != null) return iv;
+        if (root instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) {
+            ImageView hit = findOverlayIcon(g.getChildAt(i));
+            if (hit != null) return hit;
+        }
+        return null;
     }
     private static Drawable whiteIcon() { return new ColorDrawable(Color.WHITE); }
     private static ToolbarButton btn(String token, String label, Drawable icon, boolean disabled) { return new ToolbarButton(token, label, icon, disabled); }

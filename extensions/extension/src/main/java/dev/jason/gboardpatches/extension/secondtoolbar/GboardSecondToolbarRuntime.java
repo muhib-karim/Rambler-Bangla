@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.secondtoolbar;
 
 import android.app.Dialog;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.Context;
 import android.content.res.*;
 import android.graphics.*;
@@ -50,6 +51,13 @@ public final class GboardSecondToolbarRuntime {
     private static WeakReference<LinearLayout> nativeDropPlaceholderRow = new WeakReference<>(null);
     private static WeakReference<View> reflowRow = new WeakReference<>(null);
     private static WeakReference<View.OnLayoutChangeListener> reflowLayoutListener = new WeakReference<>(null);
+    private static WeakReference<View> reorderOverlayView = new WeakReference<>(null);
+    private static WeakReference<ViewGroup> reorderOverlayHost = new WeakReference<>(null);
+    private static WeakReference<View> reorderOverlayDragRoot = new WeakReference<>(null);
+    private static WeakReference<LinearLayout> reorderOverlayRow = new WeakReference<>(null);
+    private static float reorderOverlayStartScreenX, reorderOverlayStartScreenY;
+    private static float reorderOverlayFingerOffsetX, reorderOverlayFingerOffsetY;
+    private static boolean reorderOverlayFingerOffsetReady;
     private static boolean nativeDropPlaceholderIsToken;
     private static int nativeDropOriginalIndex = -1;
     private static String nativeDragToken = "";
@@ -283,7 +291,7 @@ public final class GboardSecondToolbarRuntime {
     private static void detachIfGenerationMatches(long expectedGen) { synchronized (LOCK) { if (sessionGeneration != expectedGen) return; } detachNow(); }
 
     private static void detachNow() {
-        cancelPendingCallbacks(); detachHeaderLayoutObserver(); clearNativeDropPreview(false); resetNativeDragState(); cancelPendingReflow();
+        cancelPendingCallbacks(); detachHeaderLayoutObserver(); clearNativeDropPreview(false); resetNativeDragState(); clearReorderOverlay(); cancelPendingReflow();
         View cur; synchronized (LOCK) { cur = activeBar.get(); activeBar.clear(); activeHeaderHolder.clear(); activeState = null; activeButtonSignature = ""; }
         if (cur != null && cur.getParent() instanceof ViewGroup g) { g.removeView(cur); g.requestLayout(); }
     }
@@ -783,7 +791,7 @@ public final class GboardSecondToolbarRuntime {
         c.setOnLongClickListener(GboardSecondToolbarUiSafety.longClick("Second Toolbar start reorder drag", view -> {
             try {
                 ClipData data = ClipData.newPlainText("second_toolbar_token", btn.token);
-                boolean started = view.startDragAndDrop(data, new View.DragShadowBuilder(view), btn.token, 0);
+                boolean started = view.startDragAndDrop(data, new ReorderDragShadowBuilder(view), btn.token, 0);
                 if (started) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             } catch (Throwable ignored) {}
             return true;
@@ -819,6 +827,8 @@ public final class GboardSecondToolbarRuntime {
                         dragged.animate().cancel();
                         dragged.setTranslationX(0f);
                         dragged.setVisibility(View.INVISIBLE);
+                        showReorderOverlay(row, dragged);
+                        moveReorderOverlay(row, event.getX(), event.getY());
                         token = candidate;
                         changed = false;
                         saved = false;
@@ -832,6 +842,7 @@ public final class GboardSecondToolbarRuntime {
                         if (token != null) {
                             reorder(event.getX());
                             scrollNearEdge(event.getX());
+                            moveReorderOverlay(row, event.getX(), event.getY());
                         }
                         return token != null;
                     case DragEvent.ACTION_DRAG_EXITED:
@@ -844,6 +855,7 @@ public final class GboardSecondToolbarRuntime {
                         }
                         return token != null;
                     case DragEvent.ACTION_DRAG_ENDED:
+                        clearReorderOverlay();
                         if (token != null) {
                             if (leftRow) removeDraggedToken();
                             else if (changed) persist();
@@ -920,6 +932,168 @@ public final class GboardSecondToolbarRuntime {
             postToMain(GboardSecondToolbarRuntime::requestLiveRefresh, 90L);
         }
     }
+
+    /** Transparent shadow so the lifted bar shows only our Gboard-style floating pill. */
+    private static final class ReorderDragShadowBuilder extends View.DragShadowBuilder {
+        ReorderDragShadowBuilder(View view) { super(view); }
+        @Override public void onProvideShadowMetrics(Point outShadowSize, Point outShadowTouchPoint) {
+            outShadowSize.set(1, 1);
+            outShadowTouchPoint.set(0, 0);
+        }
+        @Override public void onDrawShadow(Canvas canvas) { }
+    }
+
+    /** Mirror Gboard's primary-toolbar drag popup: a lifted white pill with the icon and label. */
+    static View buildReorderOverlayView(Context ctx, View source) {
+        if (ctx == null) return null;
+        FrameLayout pill = new FrameLayout(ctx);
+        pill.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pill.setClickable(false); pill.setFocusable(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(ctx, 26));
+        bg.setColor(Color.WHITE);
+        pill.setBackground(bg);
+        pill.setElevation(dp(ctx, 6));
+
+        int height = dp(ctx, 48), iconSize = dp(ctx, 28), padH = dp(ctx, 12), labelGap = dp(ctx, 8);
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER_VERTICAL);
+        content.setPadding(padH, 0, padH, 0);
+
+        int contentColor = 0xFF202124;
+        View first = source instanceof ViewGroup g && g.getChildCount() > 0 ? g.getChildAt(0) : null;
+        if (first instanceof ImageView srcIv) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Drawable copy = cloneDrawable(srcIv.getDrawable(), ctx.getResources());
+            if (copy != null) { copy.mutate().setColorFilter(contentColor, PorterDuff.Mode.SRC_IN); iv.setImageDrawable(copy); }
+            content.addView(iv, new LinearLayout.LayoutParams(iconSize, iconSize));
+        } else if (first instanceof TextView srcTv) {
+            TextView tv = new TextView(ctx);
+            tv.setText(srcTv.getText()); tv.setSingleLine(true); tv.setGravity(Gravity.CENTER);
+            tv.setTextColor(contentColor); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); tv.setTypeface(Typeface.DEFAULT_BOLD);
+            content.addView(tv, new LinearLayout.LayoutParams(iconSize, iconSize));
+        }
+        CharSequence label = source == null ? null : source.getContentDescription();
+        if (label != null && label.length() > 0) {
+            TextView tv = new TextView(ctx);
+            tv.setText(label); tv.setSingleLine(true); tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setTextColor(contentColor); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            tv.setMaxWidth(dp(ctx, 180));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = labelGap;
+            content.addView(tv, lp);
+        }
+        pill.addView(content, new FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, height, Gravity.CENTER));
+        pill.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        int width = Math.max(height, pill.getMeasuredWidth());
+        pill.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        pill.layout(0, 0, width, height);
+        return pill;
+    }
+
+    static void showReorderOverlay(LinearLayout row, View source) {
+        clearReorderOverlay();
+        try {
+            if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) return;
+            View root = source.getRootView();
+            if (!(root instanceof ViewGroup host)) return;
+            View overlay = buildReorderOverlayView(source.getContext(), source);
+            if (overlay == null) return;
+            int[] srcLoc = screenLoc(source), hostLoc = screenLoc(host);
+            int width = overlay.getWidth(), height = overlay.getHeight();
+            reorderOverlayStartScreenX = srcLoc[0] + source.getWidth() * 0.5f;
+            reorderOverlayStartScreenY = srcLoc[1] + source.getHeight() * 0.5f;
+            overlay.setX(reorderOverlayStartScreenX - hostLoc[0] - width * 0.5f);
+            overlay.setY(reorderOverlayStartScreenY - hostLoc[1] - height * 0.5f);
+            host.getOverlay().add(overlay);
+            reorderOverlayView = new WeakReference<>(overlay);
+            reorderOverlayHost = new WeakReference<>(host);
+            reorderOverlayRow = new WeakReference<>(row);
+            reorderOverlayDragRoot = new WeakReference<>(host);
+            reorderOverlayFingerOffsetReady = false;
+            // The row stops receiving LOCATION once the pointer leaves it; the window root
+            // keeps the pill under the finger for drag-out removal.
+            host.setOnDragListener(REORDER_OVERLAY_TRACKER);
+        } catch (Throwable ignored) { clearReorderOverlay(); }
+    }
+
+    private static boolean isReorderDragEvent(DragEvent event) {
+        try {
+            ClipDescription description = event.getClipDescription();
+            CharSequence label = description == null ? null : description.getLabel();
+            return label != null && "second_toolbar_token".contentEquals(label)
+                    && event.getLocalState() instanceof String;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private static final View.OnDragListener REORDER_OVERLAY_TRACKER = (view, event) -> {
+        try {
+            if (event == null) return false;
+            int action = event.getAction();
+            if (action == DragEvent.ACTION_DRAG_STARTED) {
+                return reorderOverlayView.get() != null && isReorderDragEvent(event);
+            }
+            if (reorderOverlayView.get() == null) return false;
+            if (action == DragEvent.ACTION_DRAG_LOCATION) {
+                View row = reorderOverlayRow.get();
+                if (row != null) {
+                    int[] viewLoc = screenLoc(view), rowLoc = screenLoc(row);
+                    moveReorderOverlay(row, viewLoc[0] + event.getX() - rowLoc[0],
+                            viewLoc[1] + event.getY() - rowLoc[1]);
+                }
+                return true;
+            }
+            if (action == DragEvent.ACTION_DRAG_ENDED) { clearReorderOverlay(); return true; }
+            return action == DragEvent.ACTION_DRAG_ENTERED || action == DragEvent.ACTION_DRAG_EXITED
+                    || action == DragEvent.ACTION_DROP;
+        } catch (Throwable ignored) { return false; }
+    };
+
+    /** Keeps the finger's grip point stable while the lifted pill follows the drag. */
+    static void moveReorderOverlay(View row, float pointerX, float pointerY) {
+        View overlay = reorderOverlayView.get(), host = reorderOverlayHost.get();
+        if (overlay == null || host == null || row == null) return;
+        try {
+            int[] rowLoc = screenLoc(row), hostLoc = screenLoc(host);
+            float pointerScreenX = rowLoc[0] + pointerX, pointerScreenY = rowLoc[1] + pointerY;
+            if (!reorderOverlayFingerOffsetReady) {
+                reorderOverlayFingerOffsetX = pointerScreenX - reorderOverlayStartScreenX;
+                reorderOverlayFingerOffsetY = pointerScreenY - reorderOverlayStartScreenY;
+                reorderOverlayFingerOffsetReady = true;
+            }
+            float centerX = pointerScreenX - reorderOverlayFingerOffsetX;
+            float centerY = pointerScreenY - reorderOverlayFingerOffsetY;
+            overlay.setX(centerX - hostLoc[0] - overlay.getWidth() * 0.5f);
+            overlay.setY(centerY - hostLoc[1] - overlay.getHeight() * 0.5f);
+        } catch (Throwable ignored) {}
+    }
+
+    static void clearReorderOverlay() {
+        View overlay = reorderOverlayView.get();
+        ViewGroup host = reorderOverlayHost.get();
+        if (overlay != null && host != null) {
+            try { host.getOverlay().remove(overlay); } catch (Throwable ignored) {}
+        }
+        View dragRoot = reorderOverlayDragRoot.get();
+        if (dragRoot != null) {
+            try { dragRoot.setOnDragListener(null); } catch (Throwable ignored) {}
+        }
+        reorderOverlayView.clear();
+        reorderOverlayHost.clear();
+        reorderOverlayDragRoot.clear();
+        reorderOverlayRow.clear();
+        reorderOverlayFingerOffsetReady = false;
+    }
+
+    static boolean isReorderOverlayShowing() { return reorderOverlayView.get() != null; }
+    static View reorderOverlayForTests() { return reorderOverlayView.get(); }
+
+    private static int[] screenLoc(View view) { int[] loc = new int[2]; view.getLocationOnScreen(loc); return loc; }
 
     private static String readReflectiveBadge(Context ctx, String token) {
         if (ctx == null) return null;
@@ -1296,6 +1470,7 @@ public final class GboardSecondToolbarRuntime {
         detachNow();
         clearNativeDropPreview(false);
         resetNativeDragState();
+        clearReorderOverlay();
         cancelPendingReflow();
         synchronized (LOCK) { sessionGeneration = 0L; activeService.clear(); activeEditor.clear(); activeBar.clear(); activeHeaderHolder.clear(); activeState = null; activeButtonSignature = ""; }
         cachedHeaderHolderId = 0; cachedHeaderAlignment = null; cachedOfficialIconSizePx = 0; cachedOfficialIconDensity = -1f; cachedIconTintColor = null; cachedIconTintUiMode = -1; toolbarHost = null;
