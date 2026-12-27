@@ -138,6 +138,7 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_SPOKEN_EDIT_COMMANDS_ENABLED = "pref_rambler_spoken_edit_commands_enabled";
     public static final String PREF_KEY_SPOKEN_EDIT_BANGLA_ALIASES = "pref_rambler_spoken_edit_bangla_aliases";
     public static final String PREF_KEY_BANGLA_ITN_ENABLED = "pref_rambler_bangla_itn_enabled";
+    public static final String PREF_KEY_AKKHOR_ZWNJ_KEY_ENABLED = "pref_rambler_akkhor_zwnj_key_enabled";
     public static final String PREF_KEY_NATIVE_VOICE_TOOLBAR = "rambler_native_voice_toolbar_enabled";
     public static final String PREF_KEY_AUTO_COLLAPSE_ON_MIC = "rambler_auto_collapse_on_mic";
     public static final String PREF_KEY_DIRECT_TO_VOICE_TOOLBAR = "rambler_direct_to_voice_toolbar";
@@ -278,6 +279,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPOKEN_EDIT_COMMANDS_ENABLED = true;
     public static final boolean DEFAULT_SPOKEN_EDIT_BANGLA_ALIASES = true;
     public static final boolean DEFAULT_BANGLA_ITN_ENABLED = true;
+    public static final boolean DEFAULT_AKKHOR_ZWNJ_KEY_ENABLED = true;
     public static final boolean DEFAULT_NATIVE_VOICE_TOOLBAR = false;
     public static final boolean DEFAULT_AUTO_COLLAPSE_ON_MIC = false;
     public static final boolean DEFAULT_DIRECT_TO_VOICE_TOOLBAR = false;
@@ -565,6 +567,15 @@ public final class RamblerEnhancementsSettings {
     public static boolean writeSpokenEditBanglaAliasesEnabled(Context ctx, boolean v) { return writeSpokenEditBanglaAliases(ctx, v); }
     public static boolean readBanglaItnEnabled(Context ctx) { return getBool(ctx, PREF_KEY_BANGLA_ITN_ENABLED, DEFAULT_BANGLA_ITN_ENABLED); }
     public static boolean writeBanglaItnEnabled(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_BANGLA_ITN_ENABLED, v); }
+    public static boolean readAkkhorZwnjKeyEnabled(Context ctx) {
+        return RamblerPrefCache.bucket(PREF_FILE).getBoolean(ctx, PREF_KEY_AKKHOR_ZWNJ_KEY_ENABLED, DEFAULT_AKKHOR_ZWNJ_KEY_ENABLED, false);
+    }
+    public static boolean writeAkkhorZwnjKeyEnabled(Context ctx, boolean enabled) {
+        boolean ok = putBool(ctx, PREF_KEY_AKKHOR_ZWNJ_KEY_ENABLED, enabled);
+        RamblerPrefCache.bucket(PREF_FILE).invalidateKey(PREF_KEY_AKKHOR_ZWNJ_KEY_ENABLED);
+        RamblerAkkhorLayoutRuntime.onPreferenceChanged(enabled);
+        return ok;
+    }
     public static boolean readSpacebarLongPressRamblerEnabled(Context ctx) { return getBool(ctx, PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER, DEFAULT_SPACEBAR_LONG_PRESS_RAMBLER); }
     public static boolean writeSpacebarLongPressRamblerEnabled(Context ctx, boolean v) { return putBool(ctx, PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER, v); }
     public static String normalizeSpacebarLongPressMode(String m) { return normalizeOneOf(m, SPACEBAR_MODE_HYBRID, false, SPACEBAR_MODE_HOLD, SPACEBAR_MODE_TOGGLE); }
