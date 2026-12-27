@@ -2,6 +2,12 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.4] - 2026-12-27
+
+### Fixed
+- **Persistent Second Toolbar row now honors Customize toolbar items (Issue #282 follow-up):** Tokens hidden from **Patches → Layout & Toolbar → Customize toolbar items** are also removed from the persistent Second Toolbar row; when all selected tokens are hidden the row detaches, and toggling visibility refreshes it live.
+- **Access-point list filtering hardening:** The visibility filter is now applied both when the controller builds its ordered list and again at the controller list-update entry, covering every path that feeds the main toolbar and four-dot menu.
+
 ## [44.4.3] - 2026-12-27
 
 ### Fixed
