@@ -20,7 +20,7 @@
   <a href="https://github.com/muhib-karim/Rambler-Bangla/actions/workflows/tests.yml"><img src="docs/badge-tests.svg" alt="Static test suite"></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: GPL-3.0"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
-  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-coffee.svg" alt="Buy Me a Coffee"></a>
 </p>
 
 > **`v44.4.9` (Production Complete)** for Gboard `18.5.4` (`arm64-v8a`), verified on Android 15. Runs 100% on-device by default with zero telemetry, zero required API keys, and zero APKs in git (core 3-mode Bangla voice typing needs zero downloads; **Offline Voice Mode** is clearly labeled **Beta** (`Offline (Beta)`) using upgraded `SayedShaun/bangla-zipformer-onnx` INT8 + automatic keyboard-language engine sync, **Auto Translation** works out-of-the-box via zero-key Google Translate or optional On-Device NMT packs with Undo-on-typing cleanup beside `⇄ <LANG>`, Bangla symbol/digit pads localize `১–৯, ০`, and full opt-in **On-Device Bangla AI (#191)** adds optional `llama.cpp b13510` + Apache-2.0 **Qwen3 0.6B/1.7B** GGUF downloads with opt-in RAM-only Notification/Accessibility context and writing-style injection; optional off-by-default BYOK AI sends text only if explicitly enabled).
@@ -37,10 +37,10 @@ Installs side-by-side alongside stock Gboard as `com.aidev2024.ramblerbangla` wi
 | **Orion Store** | Community app catalog | **[Orion Store](https://orionstore.net/)** — patched-app listing submitted; pending catalog review |
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="https://img.shields.io/badge/Download-Signed%20APK-F6B13E?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Download signed APK"></a>
-  <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="https://img.shields.io/badge/Add%20to-Morphe-38BDF8?style=for-the-badge&logo=github&logoColor=0B192E&labelColor=0B192E" alt="Add to Morphe"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D"><img src="https://img.shields.io/badge/Add%20to-Obtainium-34D399?style=for-the-badge&logo=android&logoColor=071222&labelColor=0B192E" alt="Add to Obtainium"></a>
-  <a href="https://orionstore.net/"><img src="https://img.shields.io/badge/Orion%20Store-Catalog-8B5CF6?style=for-the-badge&logo=android&logoColor=FFFFFF&labelColor=0B192E" alt="Orion Store catalog"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="docs/badge-download-apk.svg" alt="Download signed APK"></a>
+  <a href="https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard"><img src="docs/badge-morphe.svg" alt="Add to Morphe"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D"><img src="docs/badge-obtainium.svg" alt="Add to Obtainium"></a>
+  <a href="https://orionstore.net/"><img src="docs/badge-orion.svg" alt="Orion Store catalog"></a>
 </p>
 
 ## 3-Keyboard Bangla Dictation

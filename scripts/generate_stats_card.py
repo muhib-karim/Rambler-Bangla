@@ -161,6 +161,34 @@ def render_badge_svg(label, value, color, label_color="#0B192E"):
     )
 
 
+def render_action_badge(label, value, color, label_color="#0B192E", value_text="#071222"):
+    """Render a static for-the-badge style action badge (no upstream data, nothing to fetch)."""
+    lw = int(len(label) * 7.6) + 24
+    vw = int(len(value) * 7.6) + 24
+    total = lw + vw
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="28" viewBox="0 0 {total} 28" role="img" aria-label="{escape(label)}: {escape(value)}">\n'
+        f'  <title>{escape(label)}: {escape(value)}</title>\n'
+        f'  <rect width="{lw}" height="28" rx="4" fill="{label_color}"/><rect x="{lw}" width="{vw}" height="28" rx="4" fill="{color}"/>'
+        f'<path d="M{lw} 0h6v28h-6z" fill="{color}"/>\n'
+        '  <g text-anchor="middle" dominant-baseline="central" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6">\n'
+        f'    <text x="{lw / 2:.1f}" y="14" fill="#FFFFFF">{escape(label.upper())}</text>\n'
+        f'    <text x="{lw + vw / 2:.1f}" y="14" fill="{value_text}">{escape(value.upper())}</text>\n'
+        '  </g>\n</svg>\n'
+    )
+
+
+def render_action_badges():
+    """Self-hosted replacements for the decorative shields badges on the README."""
+    return {
+        "badge-coffee.svg": render_action_badge("Buy Me a Coffee", "Support", "#FFDD00"),
+        "badge-download-apk.svg": render_action_badge("Download", "Signed APK", "#F6B13E"),
+        "badge-morphe.svg": render_action_badge("Add to", "Morphe", "#38BDF8", value_text="#0B192E"),
+        "badge-obtainium.svg": render_action_badge("Add to", "Obtainium", "#34D399"),
+        "badge-orion.svg": render_action_badge("Orion Store", "Catalog", "#8B5CF6", value_text="#FFFFFF"),
+    }
+
+
 def render_badges(metrics):
     """Self-hosted replacements for every dynamic shields.io badge on the README."""
     status_color = {"passing": "#34D399", "failing": "#EF4444", "running": "#F6B13E"}
@@ -190,6 +218,7 @@ def main(argv=None):
     outputs = [(args.out_svg, render_stats_svg(metrics)), (args.out_json, json.dumps(metrics, indent=2) + "\n")]
     badge_dir = Path(args.out_svg).parent
     outputs += [(str(badge_dir / name), content) for name, content in render_badges(metrics).items()]
+    outputs += [(str(badge_dir / name), content) for name, content in render_action_badges().items()]
     for out_path, content in outputs:
         p = Path(out_path); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content, encoding="utf-8", newline="\n")
     print(f"Stats card written: {args.out_svg} (downloads={metrics['total_downloads']}, releases={metrics['published_releases']}, stars={metrics['stars']}, issues={metrics['issues_closed']}/{metrics['issues_total']})"); return 0
