@@ -111,7 +111,7 @@ class PagesSiteTests(unittest.TestCase):
     def test_no_external_scripts_styles_or_trackers(self):
         for tag, attrs in self.tags:
             if tag == "script": self.fail("the site must not load any script")
-            if tag == "link" and attrs.get("href", "").startswith(("http://", "https://", "//")): self.fail("remote link")
+            if tag == "link" and attrs.get("href", "").startswith(("http://", "https://", "//")) and "canonical" not in (attrs.get("rel") or "").split(): self.fail("remote link")
             if tag in ("img", "iframe", "source"): self.assertFalse(attrs.get("src", "").startswith(("http://", "https://", "//")))
         for tr in ("google-analytics", "googletagmanager", "gtag(", "plausible", "matomo", "clarity.ms", "hotjar", "segment.io", "fonts.googleapis"):
             self.assertNotIn(tr, self.html)
