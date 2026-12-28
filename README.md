@@ -171,4 +171,8 @@ bash .github/scripts/ci_gate_selftest.sh && bash .github/scripts/url_allowlist_s
 
 This **source-only** git repository contains **zero APKs**, DEX dumps, model weights, or signing keys. Signed releases publish the APK, `patches-<version>.mpp`, and `SHA256SUMS.txt` on GitHub Releases. Independent open-source project (`GNU GPL v3.0`, [`LICENSE`](LICENSE)); **not affiliated with Google LLC**, Microsoft SwiftKey, or Morphe.
 
+### Included Patches
+
+Rambler Bangla includes 70 focused patches plus the on-device extension runtime. The full inventory lives in [`patches-list.json`](patches-list.json). Representative public patches include `Long-Press Editing Shortcuts`, `Enable OCR / Scan Text`, `Use Bluetooth Microphone`, `Latin Globe Key Ignore Interval`, `Advanced Voice Typing`, `Package Rename`, `Second Toolbar Row`, `Frosted Glass`, and `Snippets & Scripts`.
+
 </details>
