@@ -1,0 +1,88 @@
+name: Issue 303 empty panel edit button E2E
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft or published release carrying the test APK + SHA256SUMS.txt"
+        required: false
+        default: "v44.4.12-issue303-e2e"
+
+permissions:
+  contents: write
+
+jobs:
+  e2e:
+    name: Android 15 empty panel edit button check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PACKAGE_NAME: com.aidev2024.ramblerbangla
+      APK_PATH: ${{ github.workspace }}/issue303-test.apk
+      RELEASE_TAG: ${{ inputs.release_tag || 'v44.4.12-issue303-e2e' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Download test APK and verify SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          dl="$RUNNER_TEMP/issue303-apk"
+          rm -rf "$dl"
+          mkdir -p "$dl"
+          is_draft="$(gh release view "$tag" -R "$REPO" --json isDraft --jq .isDraft)"
+          mapfile -t apks < <(gh release view "$tag" -R "$REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))')
+          if [ "${#apks[@]}" -ne 1 ]; then echo "Expected exactly one APK asset on $tag, found ${#apks[@]}" >&2; exit 1; fi
+          apk="${apks[0]}"
+          echo "Downloading $apk from $tag (draft=$is_draft)"
+          gh release download "$tag" -R "$REPO" --pattern "$apk" --pattern SHA256SUMS.txt --dir "$dl" --clobber
+          (
+            cd "$dl"
+            awk -v target="$apk" '$2 == target || $2 == "*" target { print; found=1 } END { exit (found ? 0 : 1) }' SHA256SUMS.txt \
+              | sha256sum --check --strict
+          )
+          mv "$dl/$apk" "$APK_PATH"
+          ls -lh "$APK_PATH"
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android 15 emulator E2E
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            mkdir -p empty-panel-artifacts
+            adb install --no-streaming -r -t "$APK_PATH" | tee empty-panel-artifacts/install.txt
+            grep -F -q "Success" empty-panel-artifacts/install.txt
+            python3 scripts/empty_panel_edit_button_e2e.py
+
+      - name: Upload E2E evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: issue303-empty-panel-e2e-${{ github.run_id }}
+          path: empty-panel-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
