@@ -4,6 +4,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import sys
 import time
 
@@ -26,6 +27,7 @@ EDIT_BUTTON_RE = r"Customize feature menus"
 MENU_OPEN_RE = r"^open features menu$"
 MENU_CLOSE_RE = r"^close features menu$"
 KEEP_ON = {"clipboard", "writing tools", "text editing"}
+STEP = [0]
 
 
 def log(*args):
@@ -53,7 +55,15 @@ def finish(code):
 
 
 def ui(name, shot=False):
-    return pa.ui(name, shot=shot)
+    """Snapshot all windows: Gboard's IME lives outside the app's activity window."""
+    STEP[0] += 1
+    stem = f"{STEP[0]:03d}-{re.sub(r'[^A-Za-z0-9._-]+', '-', name)[:60]}"
+    xml = common.dump_uiautomator_xml(remote="/sdcard/ep.xml")
+    with open(os.path.join(OUT, stem + ".xml"), "w", encoding="utf-8") as fh:
+        fh.write(xml)
+    if shot:
+        common.sh(f"adb exec-out screencap -p > {shlex.quote(os.path.join(OUT, stem + '.png'))}", timeout=25)
+    return common.parse_nodes(xml, log_fn=log)
 
 
 def wait_keyboard(timeout=25):
@@ -177,6 +187,7 @@ def main():
     pa.W, pa.H = common.get_screen_size()
     pa.RESULTS = RESULTS
     pa.STEP = [0]
+    pa.ui = ui
 
     baseline = open_features_menu("baseline")
     baseline_edit = edit_button(baseline)
