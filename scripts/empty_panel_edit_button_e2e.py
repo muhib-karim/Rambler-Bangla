@@ -104,7 +104,7 @@ def enable_redesigned_access_points_menu():
         fail("'Access Points menu style' row not found")
     pa.tap_node(node, wait=1.5)
     ns = ui("access-points-menu-style")
-    title = "Enable new Access Points menu style"
+    title = "Use new Access Points menu style"
     node, ns = pa.locate_title(title, "find-enable-new-access-points-style")
     row = pa.row_switch(ns, title)
     if row is None:
