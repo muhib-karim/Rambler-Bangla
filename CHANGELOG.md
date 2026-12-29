@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [44.4.13] - 2026-12-29
+
+### Fixed
+- **Morphe Manager 2.14 / Patcher 2.10 compatibility (Issue #308):** Patcher 2.10 now compiles `.catch` directives inside `addInstructions()` and supplies the resulting exception metadata automatically. The shared Gboard and Rambler enhancements helper assemblers now accept assembler-supplied try/catch blocks instead of rejecting them, while keeping the manual fallback for older Patcher builds. This resolves the `Helper assembler already supplied exception metadata` failure in Access Points menu style and prevents the same failure in every other catch-bearing patch.
+
+### Testing
+- Added regression coverage for assembler-supplied exception metadata in both helper paths and retained coverage for manual catch assembly on older Patcher builds.
+
 ## [44.4.12] - 2026-12-27
 
 ### Fixed
