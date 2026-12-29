@@ -86,6 +86,39 @@ def open_keyboard():
     return wait_keyboard()
 
 
+def restart_ime():
+    common.adb(f"shell am force-stop {PKG}")
+    time.sleep(1.5)
+    if not common.wait_and_enable_ime(PKG):
+        fail("IME not registered after restart")
+
+
+def enable_redesigned_access_points_menu():
+    pa.open_patches_home()
+    node, _ = pa.locate_title("Layout & Toolbar", "find-layout-toolbar-style")
+    if node is None:
+        fail("'Layout & Toolbar' row not found while enabling Access Points menu style")
+    pa.tap_node(node, wait=1.5)
+    node, _ = pa.locate_title("Access Points menu style", "find-access-points-menu-style")
+    if node is None:
+        fail("'Access Points menu style' row not found")
+    pa.tap_node(node, wait=1.5)
+    ns = ui("access-points-menu-style")
+    title = "Enable new Access Points menu style"
+    node, ns = pa.locate_title(title, "find-enable-new-access-points-style")
+    row = pa.row_switch(ns, title)
+    if row is None:
+        fail(f"'{title}' switch not found on Access Points menu style screen")
+    if not row["checked"]:
+        pa.tap_node(row["node"], wait=1.2)
+        ns = ui("access-points-menu-style-enabled")
+        row = pa.row_switch(ns, title)
+        if row is None or not row["checked"]:
+            fail("could not enable the new Access Points menu style")
+    RESULTS["steps"]["menu_style_enabled"] = True
+    log("Enabled new Access Points menu style")
+
+
 def open_features_menu(label):
     ns = open_keyboard()
     button = common.find_node(ns, MENU_OPEN_RE, ("desc", "text"), PKG)
@@ -189,6 +222,9 @@ def main():
     pa.STEP = [0]
     pa.ui = ui
 
+    enable_redesigned_access_points_menu()
+    restart_ime()
+
     baseline = open_features_menu("baseline")
     baseline_edit = edit_button(baseline)
     RESULTS["steps"]["baseline_menu"] = {
@@ -201,6 +237,7 @@ def main():
     log("Baseline edit button:", json.dumps(baseline_edit, ensure_ascii=False))
 
     configure_empty_panel_catalog()
+    restart_ime()
 
     empty = open_features_menu("empty-panel")
     empty_edit = edit_button(empty)
