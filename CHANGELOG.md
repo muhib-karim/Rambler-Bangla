@@ -9,6 +9,7 @@ All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
 ### Testing
 - Added regression coverage for assembler-supplied exception metadata in both helper paths and retained coverage for manual catch assembly on older Patcher builds.
+- Verified the built `patches-44.4.13.mpp` against Gboard `18.5.4.993608717-release-arm64-v8a` with Morphe CLI / Patcher `2.10.0-dev.3`: all 70 patches applied and 0 failed.
 
 ## [44.4.12] - 2026-12-27
 
