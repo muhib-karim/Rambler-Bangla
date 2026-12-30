@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/muhib-karim/Rambler-Bangla/releases/latest"><img src="docs/badge-release.svg" alt="Latest release"></a>
-  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="docs/badge-downloads.svg" alt="Total downloads"></a>
+  <a href="https://github.com/muhib-karim/Rambler-Bangla/releases"><img src="https://badge-service.ai-dev-2024.workers.dev/muhib-karim/Rambler-Bangla.svg" alt="Total downloads"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/stargazers"><img src="docs/badge-stars.svg" alt="GitHub stars"></a>
   <a href="https://github.com/muhib-karim/Rambler-Bangla/network/members"><img src="docs/badge-forks.svg" alt="GitHub forks"></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: GPL-3.0"></a>
