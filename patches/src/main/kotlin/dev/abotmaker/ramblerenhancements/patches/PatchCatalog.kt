@@ -36,7 +36,7 @@ object PatchCatalog {
                 },
             )
         }
-        return GsonBuilder().serializeNulls().setPrettyPrinting().create()
+        return GsonBuilder().serializeNulls().disableHtmlEscaping().setPrettyPrinting().create()
             .toJson(linkedMapOf("version" to version, "patches" to patchesJson)) + "\n"
     }
 }

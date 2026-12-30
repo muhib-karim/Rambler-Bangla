@@ -50,7 +50,7 @@ class RamblerEnhancementsPatchTest {
             assertTrue("Patch ${patch.name} description should note verified 18.5.4 + unverified newer builds", patch.description.orEmpty().contains("18.5.4"))
             if (patch.name == SPOOF_VERSION_PATCH_NAME) {
                 assertFalse("Spoof Version must default off", patch.default)
-                assertEquals(SPOOF_VERSION_CODE_DEFAULT, patch.options[SPOOF_VERSION_CODE_OPTION_KEY]?.default)
+                assertEquals(SPOOF_VERSION_CODE_DEFAULT, patch.options[SPOOF_VERSION_CODE_OPTION_KEY].default)
             } else {
                 assertTrue("Patch ${patch.name} must depend on a feature-selection resource patch", patch.dependencies.any { ramblerSharedSettingsResourcePatch in it.dependencies })
             }
@@ -1107,7 +1107,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun offlineVoiceDevUnlockOptionDefaultsFalseAndRewritesDynamicConfigClinit() {
         assertEquals(22, PatchCatalog.morpheRegistrations.size)
-        assertEquals(false, ramblerWaveformAnimationPatch.options["offline_voice_dev_unlock"]?.default)
+        assertEquals(false, ramblerWaveformAnimationPatch.options["offline_voice_dev_unlock"].default)
 
         fun assertOfflineVoiceDevBuildInsn(state: RamblerPatchRunState, expectedLiteral: Int) {
             val configClass = dexConfigClass()
