@@ -12,6 +12,7 @@ object PatchCatalog {
         ramblerAppContextPatch, ramblerProductivityToolsPatch, ramblerVoiceOrbPatch,
         gboardRowSwipeUndoPatch, gboardUnlimitedUndoPatch, gboardUnlimitedTranslatePatch,
         gboardSpellCheckerChipsPatch, gboardFeaturesMenuAccessibilityPatch, ramblerBanglaAkkhorLayoutPatch,
+        ramblerSpoofVersionPatch,
     )
 
     fun publishedInventory(version: String): String {
@@ -25,7 +26,14 @@ object PatchCatalog {
             linkedMapOf(
                 "name" to patch.name, "description" to patch.description, "use" to patch.default,
                 "dependencies" to patch.dependencies.mapNotNull { it.name }.distinct().sorted(),
-                "compatiblePackages" to compatMap, "options" to emptyList<Any>(),
+                "compatiblePackages" to compatMap,
+                "options" to patch.options.values.map { o ->
+                    linkedMapOf(
+                        "key" to o.key, "title" to o.title, "description" to o.description,
+                        "required" to o.required, "type" to o.type.toString(),
+                        "default" to o.default, "values" to o.values,
+                    )
+                },
             )
         }
         return GsonBuilder().serializeNulls().setPrettyPrinting().create()
