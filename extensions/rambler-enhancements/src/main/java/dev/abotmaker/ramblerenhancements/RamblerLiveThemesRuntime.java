@@ -73,23 +73,6 @@ public final class RamblerLiveThemesRuntime {
     private static final RectF TMP_SPACE_RECT = new RectF();
     private static long lastPreDrawCheckMs;
 
-    private static final ViewTreeObserver.OnPreDrawListener PRE_DRAW_GUARD = () -> {
-        if (!inputVisible) return true;
-        long now = SystemClock.uptimeMillis();
-        if ((now - lastPreDrawCheckMs) < 140L) return true;
-        lastPreDrawCheckMs = now;
-        View root = attachedRoot.get();
-        RamblerLiveThemesSettings.Config cfg = appliedConfig;
-        if (root != null && cfg != null && cfg.enabled && !"stock".equals(cfg.surface)) {
-            int accent = cfg.resolvedAccentArgb();
-            float density = root.getResources().getDisplayMetrics().density;
-            int keyAlpha = Math.max(38, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
-            int surfaceAlpha = cfg.drawsCustomDeck() ? 0 : 255;
-            applyStyleWalk(root, root, cfg, keyAlpha, surfaceAlpha, accent, density, false, false, false, cfg.hashCode());
-        }
-        return true;
-    };
-
     private static boolean inputVisible;
     private static boolean frameLoopScheduled;
     private static boolean restyleRefreshPosted;
@@ -98,6 +81,7 @@ public final class RamblerLiveThemesRuntime {
     private static float lastTouchRootX, lastTouchRootY;
     private static long lastTouchMs;
 
+    private static final ViewTreeObserver.OnPreDrawListener PRE_DRAW_GUARD = RamblerLiveThemesRuntime::onPreDrawGuard;
     private static final Runnable FALLBACK_RETRY_1 = RamblerLiveThemesRuntime::runFallbackRetry;
     private static final Runnable FALLBACK_RETRY_2 = RamblerLiveThemesRuntime::runFallbackRetry;
     private static final Runnable RESTYLE_REFRESH = () -> {
@@ -113,6 +97,23 @@ public final class RamblerLiveThemesRuntime {
         syncDrawableBounds(root);
         restyleRoot(root, cfg);
     };
+
+    private static boolean onPreDrawGuard() {
+        if (!inputVisible) return true;
+        long now = SystemClock.uptimeMillis();
+        if ((now - lastPreDrawCheckMs) < 140L) return true;
+        lastPreDrawCheckMs = now;
+        View root = attachedRoot.get();
+        RamblerLiveThemesSettings.Config cfg = appliedConfig;
+        if (root != null && cfg != null && cfg.enabled && !"stock".equals(cfg.surface)) {
+            int accent = cfg.resolvedAccentArgb();
+            float density = root.getResources().getDisplayMetrics().density;
+            int keyAlpha = Math.max(38, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
+            int surfaceAlpha = cfg.drawsCustomDeck() ? 0 : 255;
+            applyStyleWalk(root, root, cfg, keyAlpha, surfaceAlpha, accent, density, false, false, false, cfg.hashCode());
+        }
+        return true;
+    }
     private static final View.OnLayoutChangeListener ROOT_LAYOUT_LISTENER =
             (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 if (!inputVisible || v != attachedRoot.get()) return;
