@@ -261,6 +261,33 @@ public final class RamblerLiveThemesTest {
         assertSame(origKeyBg, key.getBackground());
         assertSame(origActionBg, action.getBackground());
         assertSame(origDelBg, delKeytop.getBackground());
+
+        // Glass theme replaces keytop with GlassKeyDrawable, recolors label & icon to white, and restores on disable
+        android.widget.TextView keyLabel = new android.widget.TextView(app);
+        keyLabel.setTextColor(Color.BLACK);
+        android.content.res.ColorStateList origTextColors = keyLabel.getTextColors();
+        body.addView(keyLabel);
+
+        ImageView toolbarIcon = new ImageView(app);
+        toolbarIcon.setTag(".icon.for-access-point-icon");
+        toolbarIcon.setImageTintList(null);
+        body.addView(toolbarIcon);
+
+        RamblerLiveThemesSettings.applyPreset(app, "koi_glass", true);
+        RamblerLiveThemesSettings.Config koi = RamblerLiveThemesSettings.readConfig(app);
+        assertEquals(50, koi.keyOpacity);
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, koi));
+        assertTrue(key.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
+        assertTrue(action.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
+        assertEquals(Color.rgb(0xF4, 0xF7, 0xFA), keyLabel.getCurrentTextColor());
+        assertNotNull(toolbarIcon.getImageTintList());
+        assertEquals(Color.WHITE, toolbarIcon.getImageTintList().getDefaultColor());
+
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(origKeyBg, key.getBackground());
+        assertEquals(origTextColors.getDefaultColor(), keyLabel.getCurrentTextColor());
+        assertNull(toolbarIcon.getImageTintList());
     }
 
     @Test public void previewViewMeasuresLayoutsDrawsAndHandlesTouch() {
