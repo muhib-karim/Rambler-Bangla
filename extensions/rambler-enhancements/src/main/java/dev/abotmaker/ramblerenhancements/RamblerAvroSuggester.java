@@ -72,7 +72,44 @@ public final class RamblerAvroSuggester {
             Map.entry("এখন", new String[]{"আমি", "তুমি", "কি", "কাজ", "সমস্যা"}),
             Map.entry("আজ", new String[]{"আমি", "সকালে", "রাতে", "অনেক", "ভালো"}),
             Map.entry("অনেক", new String[]{"ধন্যবাদ", "ভালো", "সুন্দর", "কাজ", "সময়"}),
-            Map.entry("কেমন", new String[]{"আছো", "আছেন", "লাগছে", "হয়েছে", "আছিস"}));
+            Map.entry("কেমন", new String[]{"আছো", "আছেন", "লাগছে", "হয়েছে", "আছিস"}),
+            Map.entry("ধন্যবাদ", new String[]{"ভাই", "আপনাকে", "তোমাকে", "অনেক", "সবাইকে"}),
+            Map.entry("আমার", new String[]{"মনে", "কাজ", "নাম", "বাসা", "ফোন", "সাথে"}),
+            Map.entry("তোমার", new String[]{"নাম", "কাজ", "বাসা", "ফোন", "সাথে", "খবর"}),
+            Map.entry("আপনার", new String[]{"নাম", "কাজ", "সাথে", "কোনো", "ফোন", "মতামত"}),
+            Map.entry("সবাই", new String[]{"কেমন", "ভালো", "মিলে", "এখন", "আছে", "আসছে"}),
+            Map.entry("খুব", new String[]{"ভালো", "সুন্দর", "খুশি", "দ্রুত", "বড়", "দরকার"}),
+            Map.entry("অফিস", new String[]{"থেকে", "যাব", "যাই", "যাচ্ছি", "আছে", "বন্ধ"}),
+            Map.entry("অফিসে", new String[]{"আছি", "যাচ্ছি", "যাব", "নতুন", "কাজ", "মিটিং"}),
+            Map.entry("কাজ", new String[]{"করছি", "করব", "শেষ", "আছে", "হয়েছে", "শুরু"}),
+            Map.entry("কথা", new String[]{"বলছি", "বলি", "হবে", "আছে", "শুনে", "মনে"}),
+            Map.entry("একটু", new String[]{"পরে", "সময়", "দাঁড়াও", "আগে", "কথা", "অপেক্ষা"}),
+            Map.entry("একটা", new String[]{"কাজ", "কথা", "ভালো", "নতুন", "প্রশ্ন", "সমস্যা"}),
+            Map.entry("আজকে", new String[]{"আমি", "খুব", "অফিসে", "রাতে", "সকালে", "ভালো"}),
+            Map.entry("কালকে", new String[]{"আমি", "সকালে", "অফিসে", "দেখা", "যাব", "কথা"}),
+            Map.entry("এটা", new String[]{"খুব", "ভালো", "আমার", "ঠিক", "কি", "নিয়ে"}),
+            Map.entry("ওটা", new String[]{"ভালো", "ঠিক", "নিয়ে", "দাও", "দেখো", "কত"}),
+            Map.entry("সে", new String[]{"এখন", "আজ", "ভালো", "কথা", "চলে", "বলেছে"}),
+            Map.entry("তারা", new String[]{"সবাই", "এখন", "আজ", "কাজ", "এসেছে", "বলেছে"}),
+            Map.entry("ঢাকা", new String[]{"শহর", "থেকে", "যাব", "যাচ্ছি", "আছি", "বিশ্ববিদ্যালয়"}),
+            Map.entry("বাংলাদেশ", new String[]{"আমাদের", "একটি", "সরকার", "দল", "থেকে", "ক্রিকেট"}),
+            Map.entry("ভাই", new String[]{"কেমন", "এখন", "একটু", "আপনি", "তুমি", "ভালো"}),
+            Map.entry("আচ্ছা", new String[]{"ঠিক", "আমি", "পরে", "তাহলে", "ধন্যবাদ", "শোনো"}),
+            Map.entry("হ্যাঁ", new String[]{"আমি", "ঠিক", "অবশ্যই", "ভালো", "একদম", "আছে"}),
+            Map.entry("না", new String[]{"ভাই", "আমি", "এখন", "এটা", "ঠিক", "হলে"}),
+            Map.entry("কিন্তু", new String[]{"আমি", "এখন", "এটা", "সেটা", "আমার", "ভালো"}),
+            Map.entry("তাই", new String[]{"আমি", "এখন", "আজ", "এটা", "মনে", "সবাই"}),
+            Map.entry("মনে", new String[]{"হচ্ছে", "হয়", "আছে", "করে", "রাখো", "পড়ে"}),
+            Map.entry("ভালোবাসি", new String[]{"তোমায়", "তোমাকে", "অনেক", "বাংলা", "খুব", "আমি"}),
+            Map.entry("যাচ্ছি", new String[]{"এখন", "আমি", "অফিসে", "বাসায়", "বাইরে", "বাজারে"}),
+            Map.entry("আসছি", new String[]{"এখন", "আমি", "একটু", "পরে", "বাসায়", "অফিসে"}),
+            Map.entry("হবে", new String[]{"না", "ইনশাআল্লাহ", "আমি", "এটা", "কখন", "সব"}),
+            Map.entry("হয়েছে", new String[]{"কি", "ভাই", "অনেক", "ভালো", "কাজ", "এটা"}),
+            Map.entry("করে", new String[]{"দাও", "দিও", "দিয়েছি", "নেব", "রাখো", "দেখো"}),
+            Map.entry("করছি", new String[]{"ভাই", "এখন", "আমি", "কাজ", "চেষ্টা", "একটু"}),
+            Map.entry("যাব", new String[]{"আজ", "কাল", "এখন", "আমি", "বাসায়", "অফিসে"}));
+
+    private static final String[] COLD_START_NEXT_FALLBACK = {"আমি", "এখন", "একটু", "ভালো", "আছে", "না"};
 
     public static final class SuggestionItem {
         public final String text;
@@ -287,6 +324,13 @@ public final class RamblerAvroSuggester {
                     String nw = toNfc(w);
                     if (nw != null && !nw.isEmpty() && seen.add(nw)) {
                         out.add(new SuggestionItem(nw, false, false));
+                    }
+                }
+            } else if (!GboardRamblerBanglaLM.isLoaded() && out.isEmpty()) {
+                for (String w : COLD_START_NEXT_FALLBACK) {
+                    if (out.size() >= maxResults) break;
+                    if (!w.equals(normPrev1) && seen.add(w)) {
+                        out.add(new SuggestionItem(w, false, false));
                     }
                 }
             }

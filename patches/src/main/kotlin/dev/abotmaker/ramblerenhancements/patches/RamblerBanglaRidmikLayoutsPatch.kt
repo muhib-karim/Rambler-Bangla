@@ -341,12 +341,22 @@ internal fun installRidmikLatinImeHooksOnClass(latinCls: MutableClass) {
         minRegs = 4, guardRefSubstr = "RamblerRidmikImeRuntime;->requestCandidates",
     )
 
-    // selectTextCandidate(Candidate, Z)V
-    val selectCandMethod = latinCls.singleMethodOrFail("s(Candidate,Z)V") {
+    // selectTextCandidate(Candidate, Z)V — real text-candidate click dispatch (oys case 10, generation i).
+    val selectTextCandMethod = latinCls.singleMethodOrFail("t(Candidate,Z)V") {
+        it.name == "t" && it.returnType == "V" && it.parameterTypes.size == 2 && it.paramTypeList[1] == "Z"
+    }
+    selectTextCandMethod.prependGuardedHookIfMissing(
+        "LatinIme.selectTextCandidate", "rambler_ridmik_stock_select_cand_t",
+        "invoke-static/range {p0 .. p2}, $RIDMIK_IME_RUNTIME_TYPE->selectTextCandidate(Ljava/lang/Object;Ljava/lang/Object;Z)Z\nmove-result v0\nif-eqz v0, :rambler_ridmik_stock_select_cand_t\nreturn-void",
+        minRegs = 4, guardRefSubstr = "RamblerRidmikImeRuntime;->selectTextCandidate",
+    )
+
+    // selectReadingTextCandidate(Candidate, Z)V — reading-text path (oys case 9, generation j); keep guarded too.
+    val selectReadingCandMethod = latinCls.singleMethodOrFail("s(Candidate,Z)V") {
         it.name == "s" && it.returnType == "V" && it.parameterTypes.size == 2 && it.paramTypeList[1] == "Z"
     }
-    selectCandMethod.prependGuardedHookIfMissing(
-        "LatinIme.selectTextCandidate", "rambler_ridmik_stock_select_cand",
+    selectReadingCandMethod.prependGuardedHookIfMissing(
+        "LatinIme.selectReadingTextCandidate", "rambler_ridmik_stock_select_cand",
         "invoke-static/range {p0 .. p2}, $RIDMIK_IME_RUNTIME_TYPE->selectTextCandidate(Ljava/lang/Object;Ljava/lang/Object;Z)Z\nmove-result v0\nif-eqz v0, :rambler_ridmik_stock_select_cand\nreturn-void",
         minRegs = 4, guardRefSubstr = "RamblerRidmikImeRuntime;->selectTextCandidate",
     )

@@ -158,6 +158,18 @@ public final class GboardRamblerBanglaNormalizer {
                     repl = word + (nextCh == 'i' ? (JOIN_ENCLITIC_I_BASES.contains(word) ? "\u0987" : "-\u0987") : (nextCh == 'o' ? "-\u0993" : "-\u098f"));
                     changed = true; nextPos = end + 2;
                 }
+            } else if (word.endsWith("গঞ্জ") && end + 1 < len && (text.charAt(end) == ' ' || text.charAt(end) == '\t')) {
+                int wsEnd = end + 1;
+                while (wsEnd < len && (text.charAt(wsEnd) == ' ' || text.charAt(wsEnd) == '\t')) wsEnd++;
+                if (wsEnd < len && text.charAt(wsEnd) == '\u098f') {
+                    int sufEnd = wsEnd + 1;
+                    if (sufEnd < len && text.charAt(sufEnd) == '\u09b0') sufEnd++;
+                    if (sufEnd == len || !isBengaliWordChar(text.charAt(sufEnd))) {
+                        repl = word + (sufEnd - wsEnd == 1 ? "\u09c7" : "\u09c7\u09b0");
+                        changed = true;
+                        nextPos = sufEnd;
+                    }
+                }
             }
             if (changed) { if (sb == null) sb = new StringBuilder(len + 8); sb.append(text, lastCopied, i).append(repl); lastCopied = nextPos; }
             i = nextPos;

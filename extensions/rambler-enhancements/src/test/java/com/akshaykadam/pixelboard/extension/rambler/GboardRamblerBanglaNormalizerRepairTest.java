@@ -418,6 +418,27 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         } finally { setMode(null, null, 0); }
     }
 
+    @Test public void spaceSeparatedGonjRepairsAndTinyAsrMixedLoansRestore() {
+        loadAllAssets(1, 1);
+        assertNormPairs(new String[][]{
+                {"গপালগানয এ গিয়ে ঘুরে আসো", "গোপালগঞ্জে গিয়ে ঘুরে আসো"},
+                {"গোপালগঞ্জ এর মানুষ", "গোপালগঞ্জের মানুষ"},
+                {"সিরাজগঞ্জ এ যাব", "সিরাজগঞ্জে যাব"},
+                {"গপালগানয যাও", "গোপালগঞ্জ যাও"},
+                {"নারা\u09dfনগঞ্জ", "নারায়ণগঞ্জ"},
+                {"গোপালগঞ্জ এখন", "গোপালগঞ্জ এখন"},
+                {"গোপালগঞ্জ এরকম", "গোপালগঞ্জ এরকম"},
+                {"পিক্নিক খাও, এনজোয় করো", "পিকনিক খাও, এনজয় করো"}
+        });
+        String mixed = GboardRamblerLoanSpell.restoreOfflineMixedLoans(
+                "আজকের অফিসে নতুন প্রজেক্ট নিয়ে মিটিং আছে ফাইনাল ফাইলটা ইমেইল করে দিও।");
+        assertTrue(mixed, mixed.contains("office এ") && mixed.contains("project")
+                && mixed.contains("meeting") && mixed.contains("final")
+                && mixed.contains("file টা") && mixed.contains("email"));
+        String fun = GboardRamblerLoanSpell.restoreOfflineMixedLoans("পিকনিক খাও, এনজয় করো।");
+        assertEquals("picnic খাও, enjoy করো।", fun);
+    }
+
     private static File findEvalJsonl() {
         for (File d = new File(".").getAbsoluteFile(), c; d != null; d = d.getParentFile()) { c = new File(d, "tests/dictation/bangla_eval.jsonl"); if (c.isFile()) return c; }
         return null;

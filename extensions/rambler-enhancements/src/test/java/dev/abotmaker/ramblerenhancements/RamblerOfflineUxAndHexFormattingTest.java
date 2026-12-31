@@ -357,7 +357,7 @@ public final class RamblerOfflineUxAndHexFormattingTest {
             ActivityController<RamblerEnhancementsActivity> studioCtrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
             RamblerEnhancementsActivity act = studioCtrl.get(); String studioText = collectVisibleText(act.findViewById(android.R.id.content));
             assertTrue(studioText.contains("Native runtime ready") && (studioText.contains("TinyASR, ONNX Runtime, Sherpa-ONNX & Whisper (arm64-v8a) ready.") || studioText.contains("Isolated worker error:")));
-            assertTrue(studioText.contains("Download TinyASR Bangla, Parakeet English, or Whisper Small below."));
+            assertTrue(studioText.contains("Download TinyASR Bangla (Bangla), Parakeet English (English & Mix), or Whisper Small (99 languages) below."));
             assertEquals(5, HexOfflineStudioSection.pickerEngineIds().length); idle();
 
             Constructor<?> ctor = Class.forName("dev.abotmaker.ramblerenhancements.HexOfflineStudioSection$StudioDownloadCallback")

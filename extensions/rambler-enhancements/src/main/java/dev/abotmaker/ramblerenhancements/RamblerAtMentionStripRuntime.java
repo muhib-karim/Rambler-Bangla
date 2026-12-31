@@ -495,6 +495,7 @@ public final class RamblerAtMentionStripRuntime {
 
     public static boolean tryHandleNativeCandidateEvent(Object receiver, Object event) {
         try {
+            if (RamblerRidmikImeRuntime.hasActiveStripCandidates()) return false;
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || !(receiver instanceof InputMethodService service) || event == null) return false;
             Object kdArr = SLOT_EVT_KEY_DATA.resolvePublic(event.getClass(), "b").get(event);
             if (kdArr == null || !kdArr.getClass().isArray()) return false;

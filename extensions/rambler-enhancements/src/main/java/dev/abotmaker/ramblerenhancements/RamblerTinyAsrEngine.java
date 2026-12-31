@@ -69,12 +69,17 @@ public final class RamblerTinyAsrEngine implements Closeable {
     public void abortActiveJob() { abortActive(); }
 
     public synchronized String transcribePcm16(short[] pcm16, int count, String langHint, boolean partial, String contextPrompt) {
-        if (handle == 0L || pcm16 == null || count < MIN_AUDIO_SAMPLES) return "";
+        return transcribePcm16Timed(pcm16, count, langHint, partial, contextPrompt).text;
+    }
+
+    public synchronized RamblerSherpaAsrEngine.TimedTranscript transcribePcm16Timed(
+            short[] pcm16, int count, String langHint, boolean partial, String contextPrompt) {
+        if (handle == 0L || pcm16 == null || count < MIN_AUDIO_SAMPLES) return RamblerSherpaAsrEngine.TimedTranscript.EMPTY;
         int safeCount = Math.min(count, pcm16.length);
         float[] floats = RamblerSherpaAsrEngine.pcm16ToFloats(pcm16, safeCount);
         float[] stats = RamblerHexWhisperEngine.computeRmsAndPeak(floats);
         if (stats[0] < RamblerHexWhisperEngine.MIN_SPEECH_RMS || stats[1] < RamblerHexWhisperEngine.MIN_SPEECH_PEAK) {
-            return "";
+            return RamblerSherpaAsrEngine.TimedTranscript.EMPTY;
         }
         String lang = resolveSupportedLanguage(supportedLangs, langHint != null && !langHint.trim().isEmpty() ? langHint : defaultLang);
         String ctx = sanitizeContext(contextPrompt);
@@ -87,7 +92,7 @@ public final class RamblerTinyAsrEngine implements Closeable {
             Log.w(TAG, "TinyASR transcribe failed: " + err.getMessage(), err);
             throw new IllegalStateException("TinyASR transcription failed: " + err.getMessage(), err);
         }
-        return joinPiecesJson(json);
+        return parsePiecesTimedJson(json);
     }
 
     @Override public synchronized void close() {
@@ -128,45 +133,65 @@ public final class RamblerTinyAsrEngine implements Closeable {
         return clean.length() > MAX_CONTEXT_CHARS ? clean.substring(0, MAX_CONTEXT_CHARS) : clean;
     }
 
-    /** Joins TinyASR's JSON array-of-piece-arrays ({@code [[{"text":"...","join":true}, ...], ...]}) into plain text. */
+    /** Joins TinyASR's JSON array-of-piece-arrays ({@code [[{"text":"...","start":0.1,"end":0.3,"join":true}, ...], ...]}) into plain text. */
     static String joinPiecesJson(String piecesJson) {
-        if (piecesJson == null || piecesJson.trim().isEmpty()) return "";
+        return parsePiecesTimedJson(piecesJson).text;
+    }
+
+    /** Parses TinyASR's JSON piece arrays into a {@link RamblerSherpaAsrEngine.TimedTranscript} for bilingual fusion. */
+    static RamblerSherpaAsrEngine.TimedTranscript parsePiecesTimedJson(String piecesJson) {
+        if (piecesJson == null || piecesJson.trim().isEmpty()) return RamblerSherpaAsrEngine.TimedTranscript.EMPTY;
         String trimmed = piecesJson.trim();
-        if ("[]".equals(trimmed)) return "";
+        if ("[]".equals(trimmed)) return RamblerSherpaAsrEngine.TimedTranscript.EMPTY;
         try {
             JSONArray pieces = new JSONArray(trimmed);
             StringBuilder out = new StringBuilder();
+            java.util.ArrayList<RamblerSherpaAsrEngine.TimedWord> wordsOut = new java.util.ArrayList<>();
             for (int p = 0; p < pieces.length(); p++) {
                 JSONArray words = pieces.optJSONArray(p);
                 if (words == null) {
-                    // Also handle flat word array gracefully.
                     JSONObject obj = pieces.optJSONObject(p);
-                    if (obj != null) appendWord(out, obj);
+                    if (obj != null) appendWordTimed(out, wordsOut, obj);
                     continue;
                 }
                 for (int w = 0; w < words.length(); w++) {
                     JSONObject word = words.optJSONObject(w);
-                    if (word != null) appendWord(out, word);
+                    if (word != null) appendWordTimed(out, wordsOut, word);
                 }
             }
-            return out.toString().replaceAll("[ \\t]{2,}", " ").trim();
+            String text = out.toString().replaceAll("[ \\t]{2,}", " ").trim();
+            return text.isEmpty() ? RamblerSherpaAsrEngine.TimedTranscript.EMPTY
+                    : new RamblerSherpaAsrEngine.TimedTranscript(text, wordsOut);
         } catch (Throwable ignored) {
-            return "";
+            return RamblerSherpaAsrEngine.TimedTranscript.EMPTY;
         }
     }
 
-    private static void appendWord(StringBuilder out, JSONObject word) {
+    private static void appendWordTimed(StringBuilder out, java.util.ArrayList<RamblerSherpaAsrEngine.TimedWord> wordsOut, JSONObject word) {
         String text = word.optString("text", "");
         if (text == null || text.isEmpty()) return;
         boolean join = word.optBoolean("join", false);
-        if (!join && out.length() > 0) {
+        double rawStart = word.optDouble("start", 0.0);
+        double rawEnd = word.optDouble("end", rawStart);
+        float startSec = Double.isFinite(rawStart) ? (float) Math.max(0.0, rawStart) : 0f;
+        float endSec = Double.isFinite(rawEnd) ? (float) Math.max(startSec, rawEnd) : startSec;
+        boolean attachPrev = join;
+        if (!attachPrev && out.length() > 0) {
             char last = out.charAt(out.length() - 1);
             char first = text.charAt(0);
-            if (!Character.isWhitespace(last) && !Character.isWhitespace(first)
-                    && first != ',' && first != '.' && first != '\u0964' && first != '?' && first != '!' && first != ':' && first != ';') {
-                out.append(' ');
-            }
+            attachPrev = Character.isWhitespace(last) || Character.isWhitespace(first)
+                    || first == ',' || first == '.' || first == '\u0964' || first == '?' || first == '!' || first == ':' || first == ';';
+        }
+        if (!attachPrev && out.length() > 0) {
+            out.append(' ');
         }
         out.append(text);
+        if (attachPrev && !wordsOut.isEmpty()) {
+            int idx = wordsOut.size() - 1;
+            RamblerSherpaAsrEngine.TimedWord prev = wordsOut.get(idx);
+            wordsOut.set(idx, new RamblerSherpaAsrEngine.TimedWord(prev.text + text, prev.startSec, Math.max(prev.endSec, endSec)));
+        } else {
+            wordsOut.add(new RamblerSherpaAsrEngine.TimedWord(text, startSec, endSec));
+        }
     }
 }

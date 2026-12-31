@@ -53,14 +53,17 @@ public final class RamblerOfflineVoiceBackendClient
         RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(app, eng, lang);
         if (pack == null) return null;
         String rawEng = HexOfflineSettings.normalizeEngine(eng), normLang = HexOfflineSettings.normalizeLanguage(lang);
-        boolean isZipBnPack = RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
+        boolean isBnFusionPack = RamblerOfflineModelCatalog.PACK_TINYASR_BN.equals(pack.id)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
                 || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(pack.id);
         RamblerDirectAsrModelManager.ModelPackDescriptor enPack =
                 RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
-        // TinyASR bn.tzf natively includes both Bengali & English/Latin tokens in one 34 MB model;
-        // dual-engine Parakeet fusion is only needed for legacy Zipformer Bangla packs.
-        boolean dualEnabled = !partial && isZipBnPack
-                && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng) || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
+        // TinyASR bn.tzf writes spoken English loanwords in Bengali script (verified live on Android 15);
+        // pair it (or legacy Zipformer Bangla) with Parakeet English when installed for real Latin-script Mix.
+        boolean dualEnabled = !partial && isBnFusionPack
+                && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng)
+                || HexOfflineSettings.ENGINE_TINYASR_BN.equals(rawEng)
+                || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
                 && ("bn".equals(normLang) || normLang.startsWith("bn-") || ("auto".equals(normLang) && (layout3 == 1 || layout3 == 2)))
                 && enPack != null && RamblerDirectAsrModelManager.isPackInstalled(app, enPack);
         boolean mixMode = layout3 == 2;
@@ -247,7 +250,8 @@ public final class RamblerOfflineVoiceBackendClient
                 if (pair == null) return "";
                 raw = RamblerBilingualFusionEngine.fuse(pair.bn, pair.en, mixMode);
             }
-            return mixMode && raw != null && RamblerBilingualFusionEngine.IPC_LANG_BN_MIX.equals(ipcLang)
+            return mixMode && raw != null && (RamblerBilingualFusionEngine.IPC_LANG_BN_MIX.equals(ipcLang)
+                    || RamblerOfflineModelCatalog.PACK_TINYASR_BN.equals(pack.id))
                     ? GboardRamblerLoanSpell.restoreOfflineMixedLoans(raw) : raw;
         } finally { inFlightCalls.decrementAndGet(); }
     }

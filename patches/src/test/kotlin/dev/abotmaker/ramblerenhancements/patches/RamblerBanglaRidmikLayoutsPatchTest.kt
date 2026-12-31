@@ -191,7 +191,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
     }
 
     @Test
-    fun `installRidmikLatinImeHooksOnClass installs all 8 hooks once idempotently`() {
+    fun `installRidmikLatinImeHooksOnClass installs all 9 hooks once idempotently`() {
         val owner = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
         val latin = dexMutableClass(owner, DEX_PUB, "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", methods = listOf(
             dexMethod(owner, "p", listOf("Lohe;"), "Z", regs = 35, smali = "const/4 v0, 0x0\nreturn v0"),
@@ -201,6 +201,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             dexVoidMethod(owner, "fE", listOf("Lpdl;", "I", "I", "I", "I"), regs = 31, smali = "return-void"),
             dexVoidMethod(owner, "fz", emptyList(), regs = 10, smali = "return-void"),
             dexVoidMethod(owner, "l", listOf("I", "Z"), regs = 7, smali = "return-void"),
+            dexVoidMethod(owner, "t", listOf("Lowu;", "Z"), regs = 10, smali = "return-void"),
             dexVoidMethod(owner, "s", listOf("Lowu;", "Z"), regs = 10, smali = "return-void"),
         ))
         repeat(2) { installRidmikLatinImeHooksOnClass(latin) }
@@ -212,6 +213,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             "fE" to "onSelectionChanged",
             "fz" to "onFinishComposing",
             "l" to "requestCandidates",
+            "t" to "selectTextCandidate",
             "s" to "selectTextCandidate",
         )
         for ((mName, hookName) in expected) {

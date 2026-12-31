@@ -549,9 +549,9 @@ public final class GboardRamblerScriptFix {
         try {
             Thread t = new Thread(() -> {
                 try {
-                    GboardRamblerBanglaLexicon.loadQuietlyIfNeeded();
                     GboardRamblerBanglaLM.loadQuietlyIfNeeded();
                     GboardRamblerBanglaLM.warmPrefixIndex();
+                    GboardRamblerBanglaLexicon.loadQuietlyIfNeeded();
                     GboardRamblerLoanSpell.loadQuietlyIfNeeded();
                     ensureEnglishDictionaryOnly();
                 } catch (Throwable ignored) {
