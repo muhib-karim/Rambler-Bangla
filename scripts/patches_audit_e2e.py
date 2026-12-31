@@ -548,8 +548,13 @@ def main():
         finish(0 if not RESULTS["failures"] else 1)
         return
 
-    # Home completeness: collect every title on the Patches landing page.
+    # Home completeness: collect every title on the Patches landing page (enable Detailed menu if in Easy view).
     ns = open_patches_home() or fail(2, "could not open Gboard settings -> Patches")
+    if common.find_node(ns, r"Easy view", ("text",), PKG) is not None:
+        dm = common.find_node(ns, r"^Detailed menu$", ("text",), PKG) or common.find_node(ns, r"Easy view", ("text",), PKG)
+        if dm is not None:
+            tap_node(dm, wait=1.4)
+            ns = ui("patches-home-detailed")
     seen_titles = []
     for i in range(10):
         for n in pkg_nodes(ns):
