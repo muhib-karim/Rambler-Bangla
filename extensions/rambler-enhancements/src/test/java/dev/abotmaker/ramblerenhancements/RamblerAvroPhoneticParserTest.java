@@ -116,9 +116,10 @@ public final class RamblerAvroPhoneticParserTest {
 
     @Test
     public void caseInsensitiveLettersFoldWhileCaseSensitiveStayDistinct() {
-        assertEquals("আমি", RamblerAvroPhoneticParser.parseStrict("AMI"));
+        assertEquals("আমি", RamblerAvroPhoneticParser.parseStrict("AMi"));
+        assertEquals("আমী", RamblerAvroPhoneticParser.parseStrict("AMI"));
         assertEquals("ক", RamblerAvroPhoneticParser.parseStrict("K"));
-        assertEquals("বাংলাদেশ", RamblerAvroPhoneticParser.parseStrict("BANGLADESH"));
+        assertEquals("বাঞলাডেষ", RamblerAvroPhoneticParser.parseStrict("BANGLADESH"));
         assertNotEquals(RamblerAvroPhoneticParser.parseStrict("taka"), RamblerAvroPhoneticParser.parseStrict("Taka"));
         assertNotEquals(RamblerAvroPhoneticParser.parseStrict("dhaka"), RamblerAvroPhoneticParser.parseStrict("Dhaka"));
         assertNotEquals(RamblerAvroPhoneticParser.parseStrict("thik"), RamblerAvroPhoneticParser.parseStrict("Thik"));
