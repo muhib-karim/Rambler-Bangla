@@ -1370,10 +1370,10 @@ internal object RamblerDynamicResolver {
         resolvePressEffectTargets(buildDexScanIndex(forEachClass), mutableClassDefBy)
 
     internal fun resolvePressEffectTargets(dex: DexScanIndex, mutableClassDefBy: (String) -> MutableClass): PressEffectTargets {
-        val candidates = dex.classesWithString("com/google/android/libraries/inputmethod/keypresseffect/module/PressEffectPlayerImpl")
-            .ifEmpty {
-                dex.classesWithAllStrings("PressEffectPlayerImpl.playSound", "PressEffectPlayerImpl.performBasicTapEffect")
-            }
+        val candidates = dex.classesWithAllStrings(
+            "PressEffectPlayerImpl.playSound",
+            "PressEffectPlayerImpl.performBasicTapEffect",
+        )
         val playerDef = candidates.singleOrNull()
             ?: failPatch("FAIL-CLOSED: Expected exactly 1 PressEffectPlayerImpl class, found ${candidates.size}: ${candidates.map { it.type }}")
         val playerClass = mutableClassDefBy(playerDef.type)
