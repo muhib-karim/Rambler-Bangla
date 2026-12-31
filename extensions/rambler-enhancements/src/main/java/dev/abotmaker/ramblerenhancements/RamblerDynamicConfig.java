@@ -160,7 +160,8 @@ public final class RamblerDynamicConfig {
             RIDMIK_DELEGATE_FINISH_COMPOSING_METHOD = "j",
             RIDMIK_DELEGATE_TEXT_CANDIDATES_UPDATED_METHOD = "w",
             RIDMIK_DELEGATE_APPEND_CANDIDATES_METHOD = "a",
-            RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD = "gg",
+            RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD = "gh",
+            RIDMIK_DELEGATE_AFTER_CURSOR_METHOD = "gg",
             RIDMIK_DELEGATE_REPLACE_TEXT_METHOD = "r";
 
     private RamblerDynamicConfig() {}

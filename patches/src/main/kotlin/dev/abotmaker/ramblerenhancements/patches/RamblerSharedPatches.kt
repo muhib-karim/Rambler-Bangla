@@ -685,7 +685,8 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "RIDMIK_DELEGATE_FINISH_COMPOSING_METHOD" to (state.ridmikImeTargets?.delegateFinishComposing ?: "j"),
         "RIDMIK_DELEGATE_TEXT_CANDIDATES_UPDATED_METHOD" to (state.ridmikImeTargets?.delegateTextCandidatesUpdated ?: "w"),
         "RIDMIK_DELEGATE_APPEND_CANDIDATES_METHOD" to (state.ridmikImeTargets?.delegateAppendCandidates ?: "a"),
-        "RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD" to (state.ridmikImeTargets?.delegateBeforeCursor ?: "gg"),
+        "RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD" to (state.ridmikImeTargets?.delegateBeforeCursor ?: "gh"),
+        "RIDMIK_DELEGATE_AFTER_CURSOR_METHOD" to (state.ridmikImeTargets?.delegateAfterCursor ?: "gg"),
         "RIDMIK_DELEGATE_REPLACE_TEXT_METHOD" to (state.ridmikImeTargets?.delegateReplaceText ?: "r"),
     )
     for ((fieldName, value) in entries) sb.appendLine("const-string v0, \"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\"\nsput-object v0, $DYNAMIC_CONFIG_TYPE->$fieldName:Ljava/lang/String;")

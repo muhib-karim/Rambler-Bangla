@@ -145,6 +145,22 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             dexVoidMethod("Lnnw;", "w", listOf("Z")),
             dexVoidMethod("Lnnw;", "a", listOf("Ljava/util/List;", "Lowu;", "Z")),
         ))
+        val lpcn = dexClass("Lpcn;", DEX_PUB_ABSTRACT, methods = listOf(
+            dexMethod("Lpcn;", "L", listOf("I"), TYPE_CHAR_SEQUENCE, DEX_PUB_ABSTRACT),
+            dexMethod("Lpcn;", "K", listOf("I"), TYPE_CHAR_SEQUENCE, DEX_PUB_ABSTRACT),
+        ))
+        val lpcg = dexClass("Lpcg;", DEX_PUB, interfaces = listOf("Lpcn;"), methods = listOf(
+            dexMethod("Lpcg;", "L", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const-string v0, "InputConnectionWrapper.getTextBeforeCursor"
+                const/4 v0, 0x0
+                return-object v0
+            """),
+            dexMethod("Lpcg;", "K", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const-string v0, "InputConnectionWrapper.getTextAfterCursor"
+                const/4 v0, 0x0
+                return-object v0
+            """),
+        ))
         val lpbc = dexClass("Lpbc;", DEX_PUB, interfaces = listOf("Loxk;"), fields = listOf(dexField("Lpbc;", "a", "Lpbh;")))
         val lpbd = dexClass("Lpbd;", DEX_PUB, superClass = "Lpbc;", methods = listOf(
             dexVoidMethod("Lpbd;", "t", listOf(TYPE_CHAR_SEQUENCE, "I")),
@@ -152,7 +168,18 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             dexVoidMethod("Lpbd;", "j"),
             dexVoidMethod("Lpbd;", "w", listOf("Z")),
             dexVoidMethod("Lpbd;", "a", listOf("Ljava/util/List;", "Lowu;", "Z")),
-            dexMethod("Lpbd;", "gg", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = "const/4 v0, 0x0\nreturn-object v0"),
+            dexMethod("Lpbd;", "gh", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const/4 v0, 0x0
+                invoke-interface {v0, p1}, Lpcn;->L(I)Ljava/lang/CharSequence;
+                move-result-object v0
+                return-object v0
+            """),
+            dexMethod("Lpbd;", "gg", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const/4 v0, 0x0
+                invoke-interface {v0, p1}, Lpcn;->K(I)Ljava/lang/CharSequence;
+                move-result-object v0
+                return-object v0
+            """),
             dexVoidMethod("Lpbd;", "r", listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z")),
         ))
         val imeDef = dexClass("Lcom/google/android/libraries/inputmethod/metadata/ImeDef;", DEX_PUB, fields = listOf(
@@ -172,7 +199,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
         val latin = dexClass("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", DEX_PUB, superClass = "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", methods = listOf(
             dexVoidMethod("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", "fC", listOf("Lqch;")),
         ))
-        val classes = listOf(loxj, loxk, loxn, lnnw, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)
+        val classes = listOf(loxj, loxk, loxn, lnnw, lpcn, lpcg, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)
         val targets = resolveRidmikImeTargets(classes.associateBy { it.type }, classes)
         assertEquals("C", targets.imeContextField)
         assertEquals("D", targets.imeDelegateField)
@@ -186,8 +213,73 @@ class RamblerBanglaRidmikLayoutsPatchTest {
         assertEquals("j", targets.delegateFinishComposing)
         assertEquals("w", targets.delegateTextCandidatesUpdated)
         assertEquals("a", targets.delegateAppendCandidates)
-        assertEquals("gg", targets.delegateBeforeCursor)
+        assertEquals("gh", targets.delegateBeforeCursor)
+        assertEquals("gg", targets.delegateAfterCursor)
         assertEquals("r", targets.delegateReplaceText)
+    }
+
+    @Test
+    fun `resolveRidmikImeTargets resolves obfuscated before and after cursor names from trace strings`() {
+        val loxj = dexClass("Loxj;", DEX_PUB_ABSTRACT, methods = listOf(
+            dexMethod("Loxj;", "gc", listOf("I", "I", "I"), "Lpdx;", DEX_PUB_ABSTRACT),
+        ))
+        val loxk = dexClass("Loxk;", DEX_PUB_ABSTRACT, interfaces = listOf("Loxh;", "Loxj;", "Loxl;"))
+        val lpcn = dexClass("Lxpcn;", DEX_PUB_ABSTRACT, methods = listOf(
+            dexMethod("Lxpcn;", "bMethod", listOf("I"), TYPE_CHAR_SEQUENCE, DEX_PUB_ABSTRACT),
+            dexMethod("Lxpcn;", "aMethod", listOf("I"), TYPE_CHAR_SEQUENCE, DEX_PUB_ABSTRACT),
+        ))
+        val lpcg = dexClass("Lxpcg;", DEX_PUB, interfaces = listOf("Lxpcn;"), methods = listOf(
+            dexMethod("Lxpcg;", "bMethod", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const-string v0, "InputConnectionWrapper.getTextBeforeCursor"
+                const/4 v0, 0x0
+                return-object v0
+            """),
+            dexMethod("Lxpcg;", "aMethod", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const-string v0, "InputConnectionWrapper.getTextAfterCursor"
+                const/4 v0, 0x0
+                return-object v0
+            """),
+        ))
+        val lpbd = dexClass("Lxpbd;", DEX_PUB, interfaces = listOf("Loxk;"), methods = listOf(
+            dexVoidMethod("Lxpbd;", "t", listOf(TYPE_CHAR_SEQUENCE, "I")),
+            dexVoidMethod("Lxpbd;", "e", listOf(TYPE_CHAR_SEQUENCE, "I")),
+            dexVoidMethod("Lxpbd;", "j"),
+            dexVoidMethod("Lxpbd;", "w", listOf("Z")),
+            dexVoidMethod("Lxpbd;", "a", listOf("Ljava/util/List;", "Lowu;", "Z")),
+            dexMethod("Lxpbd;", "xBefore", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const/4 v0, 0x0
+                invoke-interface {v0, p1}, Lxpcn;->bMethod(I)Ljava/lang/CharSequence;
+                move-result-object v0
+                return-object v0
+            """),
+            dexMethod("Lxpbd;", "yAfter", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = """
+                const/4 v0, 0x0
+                invoke-interface {v0, p1}, Lxpcn;->aMethod(I)Ljava/lang/CharSequence;
+                move-result-object v0
+                return-object v0
+            """),
+            dexVoidMethod("Lxpbd;", "r", listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z")),
+        ))
+        val imeDef = dexClass("Lcom/google/android/libraries/inputmethod/metadata/ImeDef;", DEX_PUB, fields = listOf(
+            dexField("Lcom/google/android/libraries/inputmethod/metadata/ImeDef;", "h", "Lcom/google/android/libraries/inputmethod/metadata/KeyboardGroupDef;"),
+        ))
+        val grpDef = dexClass("Lcom/google/android/libraries/inputmethod/metadata/KeyboardGroupDef;", DEX_PUB, fields = listOf(
+            dexField("Lcom/google/android/libraries/inputmethod/metadata/KeyboardGroupDef;", "c", TYPE_STRING),
+        ))
+        val kbdType = dexClass("Lqch;", DEX_PUB, fields = listOf(dexField("Lqch;", "m", TYPE_STRING)))
+        val absIme = dexClass("Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", DEX_PUB, fields = listOf(
+            dexField("Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", "C", TYPE_CONTEXT),
+            dexField("Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", "D", "Loxk;"),
+            dexField("Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", "F", "Lcom/google/android/libraries/inputmethod/metadata/ImeDef;"),
+            dexField("Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", "H", TYPE_EDITOR_INFO),
+        ))
+        val latin = dexClass("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", DEX_PUB, superClass = "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", methods = listOf(
+            dexVoidMethod("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", "fC", listOf("Lqch;")),
+        ))
+        val classes = listOf(loxj, loxk, lpcn, lpcg, lpbd, imeDef, grpDef, kbdType, absIme, latin)
+        val targets = resolveRidmikImeTargets(classes.associateBy { it.type }, classes)
+        assertEquals("xBefore", targets.delegateBeforeCursor)
+        assertEquals("yAfter", targets.delegateAfterCursor)
     }
 
     @Test
@@ -205,8 +297,18 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             dexVoidMethod(owner, "s", listOf("Lowu;", "Z"), regs = 10, smali = "return-void"),
         ))
         repeat(2) { installRidmikLatinImeHooksOnClass(latin) }
+        val pWrapper = latin.methods.single { it.name == "p" }
+        assertTrue("Expected wrapped helper ramblerRidmikStockHandle", latin.methods.any { it.name == "ramblerRidmikStockHandle" })
+        for (hookName in listOf("handleEvent", "afterStockHandleEvent")) {
+            val pCalls = pWrapper.implementation!!.instructions.count {
+                it is ReferenceInstruction && it.reference is MethodReference &&
+                    (it.reference as MethodReference).let { mr ->
+                        mr.definingClass == RIDMIK_IME_RUNTIME_TYPE && mr.name == hookName
+                    }
+            }
+            assertEquals("Hook p -> $hookName should be installed once", 1, pCalls)
+        }
         val expected = mapOf(
-            "p" to "handleEvent",
             "fw" to "onActivate",
             "a" to "onDeactivate",
             "fC" to "onKeyboardActivated",

@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [46.0.3] - 2026-12-31
+
+### Fixed
+- **Swapped Gboard `IImeDelegate` cursor methods (`gh`/`gg`):** `RamblerBanglaRidmikLayoutsPatch` now provably resolves `getTextBeforeCursor` (`gh` on Gboard 18.5.4) and `getTextAfterCursor` (`gg` on Gboard 18.5.4) from `InputConnectionWrapper` trace markers instead of assuming obfuscated names. Fixes Avro/Ridmik auto-space after punctuation, trailing-space trimming before `।` on chip taps, next-word chip spacing after trailing spaces, single-Space absorption, and `..`/`,,` double-tap escapes.
+- **Universal Dari (`।`) auto-space across all Bangla layouts:** Wrapped `LatinIme.p(Lohe;)Z` with `RamblerRidmikImeRuntime.afterStockHandleEvent(...)` so `abc → বাংলা` (`bn-XU`), stock `Bangla` (`bn-BD`/`bn-IN`), `Akkhor`, and `?১২৩` Symbols pages follow Gboard's live **Auto-space after punctuation** setting after Dari (`।`) — including single-Space absorption and `। ` + `।` collapsing, while skipping numeric/after-whitespace/sensitive fields.
+
+### Testing
+- Corrected `FakeDelegate` cursor directions in `RamblerRidmikImeRuntimeTest`, added dynamic trace-marker cursor resolution & `LatinIme.p` wrapper tests in `RamblerBanglaRidmikLayoutsPatchTest`, added Robolectric regression coverage for real `gh`/`gg` directions and `afterStockHandleEvent`, and extended `scripts/ridmik_e2e.py` to toggle Gboard's **Auto-space after punctuation** ON and verify live Avro + `abc → বাংলা` (`bn-XU`) spacing on Android 15.
+
 ## [46.0.2] - 2026-12-31
 
 ### Fixed

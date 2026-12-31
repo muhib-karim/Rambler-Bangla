@@ -94,7 +94,7 @@ public final class RamblerRidmikImeRuntime {
             textCandidatesUpdated = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_TEXT_CANDIDATES_UPDATED_METHOD, boolean.class) : null;
             appendCandidates = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_APPEND_CANDIDATES_METHOD, List.class, candidateClass, boolean.class) : null;
             beforeCursor = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD, int.class) : null;
-            afterCursor = delCls != null ? findMethod(delCls, "gh", int.class) : null;
+            afterCursor = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_AFTER_CURSOR_METHOD, int.class) : null;
             replaceText = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_REPLACE_TEXT_METHOD, int.class, int.class, CharSequence.class, boolean.class, boolean.class) : null;
 
             Field prefsField = null;
@@ -265,13 +265,14 @@ public final class RamblerRidmikImeRuntime {
     /** Returns {@code true} if the event was consumed and must not reach stock {@code LatinIme}. */
     public static boolean handleEvent(Object ime, Object event) {
         try {
-            if (!RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS || ime == null || event == null) return false;
-            if (!RamblerFixedBanglaEngine.isRidmikVariant(activeVariant) || !activeIsPrime || activeSensitive) return false;
+            if (!RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS || ime == null || event == null || activeSensitive) return false;
             String action = readEventActionName(event);
             if (action == null) return false;
             boolean isPress = "PRESS".equals(action);
             boolean isLongPress = "LONG_PRESS".equals(action);
-            if (!isPress && !isLongPress) return false;
+            boolean isSlide = "SLIDE_UP".equals(action) || "SLIDE_DOWN".equals(action)
+                    || "SLIDE_LEFT".equals(action) || "SLIDE_RIGHT".equals(action);
+            if (!isPress && !isLongPress && !isSlide) return false;
 
             Object kd = readFirstKeyData(event);
             if (kd == null) return false;
@@ -283,6 +284,22 @@ public final class RamblerRidmikImeRuntime {
             if (h == null) return false;
             Object delegate = h.delegateField.get(ime);
             if (delegate == null) return false;
+
+            if (!RamblerFixedBanglaEngine.isRidmikVariant(activeVariant) || !activeIsPrime) {
+                if (justCommittedPunctAutoSpace) {
+                    justCommittedPunctAutoSpace = false;
+                    if (isPress && code == KEYCODE_SPACE && endsWithSpaceAfterPunct(readBeforeCursor(h, delegate, 2))) {
+                        return true;
+                    }
+                    if ("\u0964".equals(text) && endsWithPair(readBeforeCursor(h, delegate, 2), '\u0964', ' ')) {
+                        replaceBeforeCursor(h, delegate, 1, "\u0964");
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            if (!isPress && !isLongPress) return false;
             Context ctx = (Context) h.ctxField.get(ime);
             RamblerRidmikSettings.Config cfg = RamblerRidmikSettings.read(ctx);
 
@@ -292,6 +309,52 @@ public final class RamblerRidmikImeRuntime {
             return handleFixedEvent(ime, h, delegate, ctx, cfg, code, text, isLongPress);
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    /** Adds Gboard-synced auto-space after Dari ({@code ।}) for non-Ridmik Bangla layouts and Symbols pages. */
+    public static boolean afterStockHandleEvent(Object ime, Object event, boolean stockHandled) {
+        try {
+            if (!RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS || ime == null || event == null || activeSensitive) {
+                return stockHandled;
+            }
+            if (RamblerFixedBanglaEngine.isRidmikVariant(activeVariant) && activeIsPrime) return stockHandled;
+            String action = readEventActionName(event);
+            if (!isKeyAction(action)) return stockHandled;
+            Object kd = readFirstKeyData(event);
+            if (kd == null) return stockHandled;
+            Object rawData = readKeyDataObj(kd);
+            if (!(rawData instanceof CharSequence cs) || cs.length() != 1 || cs.charAt(0) != '\u0964') {
+                return stockHandled;
+            }
+            Handles h = ensureHandles(ime);
+            if (h == null) return stockHandled;
+            Object delegate = h.delegateField.get(ime);
+            if (delegate == null) return stockHandled;
+            Context ctx = (Context) h.ctxField.get(ime);
+            if (!isAutoSpaceAfterPunctuationEnabled(h, ime, ctx)) return stockHandled;
+            if (stockHandled) {
+                CharSequence before = readBeforeCursor(h, delegate, 2);
+                if (endsWithChar(before, '\u0964') && shouldAppendPunctAutoSpace(h, delegate, true)) {
+                    commitRaw(h, delegate, " ");
+                    justCommittedPunctAutoSpace = true;
+                }
+                return true;
+            }
+            if (shouldAppendPunctAutoSpace(h, delegate, true)) {
+                markSelfMutating();
+                try {
+                    if (h.finishComposing != null) h.finishComposing.invoke(delegate);
+                } finally {
+                    selfMutating = false;
+                }
+                commitRaw(h, delegate, "\u0964 ");
+                justCommittedPunctAutoSpace = true;
+                return true;
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return stockHandled;
         }
     }
 
@@ -1090,6 +1153,12 @@ public final class RamblerRidmikImeRuntime {
         if (!autoSpaceEnabled) return false;
         CharSequence after = readAfterCursor(h, delegate, 1);
         return after == null || after.length() == 0 || !Character.isWhitespace(after.charAt(0));
+    }
+
+    private static boolean isKeyAction(String action) {
+        return "PRESS".equals(action) || "LONG_PRESS".equals(action)
+                || "SLIDE_UP".equals(action) || "SLIDE_DOWN".equals(action)
+                || "SLIDE_LEFT".equals(action) || "SLIDE_RIGHT".equals(action);
     }
 
     private static boolean isAutoSpacePunctChar(char c) {
