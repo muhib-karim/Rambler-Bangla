@@ -671,7 +671,7 @@ public final class RamblerBilingualFusionEngine {
     private static boolean shouldAcceptSpan(EnSpan sp, List<TimedWord> enWords, String[] enClean,
             List<TimedWord> bnWords, float[][] bnIv, boolean mixMode, Lexicon lex) {
         ArrayList<String> ovBn = new ArrayList<>();
-        int bnOov = 0, bnNativeValid = 0, loanMatches = 0, exactLoanMatches = 0, knownLoanHits = 0;
+        int bnOov = 0, bnNativeValid = 0, bnFuzzyNativeValid = 0, loanMatches = 0, exactLoanMatches = 0, knownLoanHits = 0;
         for (int bi = 0; bi < bnWords.size(); bi++) {
             if (!bnMidInRange(bnIv, bi, sp.startSec, sp.endSec)) continue;
             String cleanBn = cleanBnWord(bnWords.get(bi).text);
@@ -690,7 +690,10 @@ public final class RamblerBilingualFusionEngine {
             if (exactMatched) exactLoanMatches++;
             if (knownLoan && matched) knownLoanHits++;
             if (isValidBanglaWord(cleanBn, lex)) {
-                if (!knownLoan && !exactMatched) bnNativeValid++;
+                if (!knownLoan && !exactMatched) {
+                    if (isLoanwordSpelling(cleanBn, sp, enClean, lex)) bnFuzzyNativeValid++;
+                    else bnNativeValid++;
+                }
             } else {
                 bnOov++;
             }
@@ -720,17 +723,18 @@ public final class RamblerBilingualFusionEngine {
             boolean majorityEn = bnNativeValid == 0 || (bnOov + loanMatches) * 2 >= sp.wordCount || bnNativeValid * 2 < sp.wordCount;
             return mixMode ? majorityEn : (majorityEn && (bnOov >= 1 || bnNativeValid == 0 || loanMatches >= 2));
         }
+        int effNativeMix = bnNativeValid + bnFuzzyNativeValid;
         if (sp.wordCount == 2) {
             if (sp.contentCount < 1) return false;
             return mixMode
-                    ? (bnNativeValid == 0 || loanMatches >= 2 || (loanMatches >= 1 && bnOov >= 1))
+                    ? (effNativeMix == 0 || exactLoanMatches >= 2 || (loanMatches >= 1 && (bnOov >= 1 || knownLoanHits >= 1)))
                     : (bnOov >= 1 || (loanMatches >= 2 && bnNativeValid == 0));
         }
         if (sp.contentCount < 1) return false;
         if (ovBn.size() == 1 && isProtectedAnchorViolation(ovBn.get(0), sp.firstEnClean)) return false;
         if (!mixMode) return bnOov >= 1 && loanMatches >= 1;
         // On Mix keyboard, never let a fuzzy 1-word English guess overwrite a valid native Bangla word.
-        return (bnOov >= 1 && loanMatches >= 1) || knownLoanHits >= 1 || (exactLoanMatches >= 1 && bnNativeValid == 0);
+        return (bnOov >= 1 && loanMatches >= 1) || knownLoanHits >= 1 || (exactLoanMatches >= 1 && effNativeMix == 0);
     }
 
     private static boolean isExactEchoOrStemMatch(String cleanBn, String enLower, Lexicon lex) {
