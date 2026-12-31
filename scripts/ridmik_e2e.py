@@ -112,20 +112,17 @@ def is_english_qwerty(ns, sw, sh):
     return "english" in get_space_label(ns, sw, sh).lower()
 
 
-def has_bn_xu_symbol_key(ns, pkg=PKG):
-    return any(
-        n["pkg"] == pkg and ("?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or ""))
-        for n in ns
-    )
+BN_EN_SPACE_RE = re.compile(r"bn\s*[•·]\s*en|abc\s*[→\-]", re.I)
 
 
 def is_avro_active(ns, sw, sh):
     q = find_key_node(ns, "q")
     a = find_key_node(ns, "a")
     z = find_key_node(ns, "z")
-    if not (q and a and z) or has_bn_xu_symbol_key(ns):
+    if not (q and a and z):
         return False
-    return bool(re.search(r"Avro|অভ্র", get_space_label(ns, sw, sh), re.I))
+    lbl = get_space_label(ns, sw, sh)
+    return bool(re.search(r"Avro|অভ্র|Bangla|বাংলা", lbl, re.I)) and not BN_EN_SPACE_RE.search(lbl)
 
 
 def is_bn_xu_active(ns, sw, sh):
@@ -136,7 +133,7 @@ def is_bn_xu_active(ns, sw, sh):
         for f in ("text", "desc")
         if len((n.get(f) or "").strip()) == 1 and (n.get(f) or "").strip().lower() in common.QWERTY_LETTERS
     }
-    return len(latin) >= 15 and has_bn_xu_symbol_key(ns)
+    return len(latin) >= 15 and bool(BN_EN_SPACE_RE.search(get_space_label(ns, sw, sh)))
 
 
 def find_period_or_dari_key(ns, sw, sh, prefer_dari=False, pkg=PKG):
@@ -233,10 +230,11 @@ def extract_strip_chips(ns, top_key_y, sh, sw):
 def dismiss_gboard_promos(ns, label_prefix="promo"):
     for attempt in range(2):
         has_kb = any(n["pkg"] == PKG and _res_suffix(n) in ("key_pos_space", "D01") for n in ns)
-        no_thanks = common.find_node(ns, r"^No thanks$", ("text", "desc"), PKG)
-        if not common.find_node(ns, r"Just speak naturally", ("text", "desc"), PKG) and not (no_thanks and not has_kb):
+        no_thanks = common.find_node(ns, r"^(No thanks|না থাক)$", ("text", "desc"), PKG)
+        has_voice_promo = common.find_node(ns, r"Just speak naturally|স্বাভাবিকভাবে কথা বলুন", ("text", "desc"), PKG)
+        if not has_voice_promo and not (no_thanks and not has_kb):
             break
-        btn = no_thanks or common.find_node(ns, r"^Close$", ("text", "desc"), PKG)
+        btn = no_thanks or common.find_node(ns, r"^(Close|বন্ধ করুন)$", ("text", "desc"), PKG)
         common.tap(btn["cx"], btn["cy"], wait=1.0) if btn else common.press_back(1.0)
         ns = _snap_ns(f"{label_prefix}-{attempt}")
     return ns
@@ -296,15 +294,16 @@ def find_pref_switch_state(xml, title_pat, screen_w=1080):
         if not lbl or not title_pat.search(lbl) or not (b := bof(el)):
             continue
         row = cur = el
+        switches = []
         for _ in range(5):
             p = parent_of.get(cur)
-            if p is None or p.tag != "node" or not (pb := bof(p)):
+            if p is None or p.tag != "node" or p.get("scrollable") == "true":
                 break
             row = cur = p
-            if (pb[2] - pb[0]) >= int(screen_w * 0.72):
+            switches = [n for n in row.iter("node") if n.get("checkable") == "true" or "Switch" in (n.get("class") or "")]
+            if switches:
                 break
         rb = bof(row) or b
-        switches = [n for n in row.iter("node") if n.get("checkable") == "true" or "Switch" in (n.get("class") or "")]
         checked = any(n.get("checked") == "true" for n in switches) if switches else (row.get("checked") == "true")
         return {
             "label": lbl,
@@ -356,42 +355,43 @@ def verify_avro_settings_and_enable():
     _, _, err = common.open_gboard_bangla_layouts(PKG, _snap_ns, prefix="settings")
     if err:
         _fail(1 if "Bangla" in err else 2, err)
-    xml, _ = _snap("01_bangla_layouts_default")
+    xml, ns = _snap("01_bangla_layouts_default")
     sw, sh = common.get_screen_size()
-    avro_card, bangla_card = parse_layout_card_states(xml, screen_w=sw)
-    translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
-    for attempt in range(5):
-        if avro_card:
-            break
-        sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
-        common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=1.0)
-        xml, _ = _snap(f"01_scroll_{attempt}")
-        avro_card, ba = parse_layout_card_states(xml, screen_w=sw)
-        translit_card = translit_card or parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
-        bangla_card = bangla_card or ba
-    _check("avro_option_present", avro_card is not None, "Avro layout option missing under Bangla (Bangladesh)")
-    RESULTS["avro_default_active"] = avro_card["active"]
-    _check("avro_unchecked_by_default", not avro_card["active"], f"Avro layout MUST be unchecked by default: {avro_card}")
-    common.tap(avro_card["cx"], avro_card["cy"], wait=1.0)
-    xml_en, ns_en = _snap("02_avro_enabled")
-    avro_after, _ = parse_layout_card_states(xml_en, screen_w=sw)
-    _check("avro_toggled_on", avro_after is not None and avro_after["active"], f"Tapping Avro card did not enable it: {avro_after}")
+    bangla_card = parse_card_state(xml, BANGLA_STOCK_LABEL_RE, screen_w=sw)
 
-    # Also ensure abc → বাংলা (bn-XU) is enabled so we test universal Dari auto-space on mixed layout.
-    translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw) or translit_card
+    # Enable abc → বাংলা (bn-XU) FIRST while it is visible on the initial page (before scrolling right to Avro).
+    translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
     for attempt in range(4):
         if translit_card:
             break
         sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
         common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=0.9)
-        xml_en, ns_en = _snap(f"02_scroll_xu_{attempt}")
-        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+        xml, ns = _snap(f"01_scroll_xu_{attempt}")
+        translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
+        bangla_card = bangla_card or parse_card_state(xml, BANGLA_STOCK_LABEL_RE, screen_w=sw)
     if translit_card and not translit_card["active"]:
         common.tap(translit_card["cx"], translit_card["cy"], wait=1.0)
-        xml_en, ns_en = _snap("02_bn_xu_enabled")
-        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+        xml, ns = _snap("02_bn_xu_enabled")
+        translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
     RESULTS["bn_xu_enabled"] = bool(translit_card and translit_card["active"])
     _check("bn_xu_enabled", bool(translit_card and translit_card["active"]), f"Could not enable abc → বাংলা: {translit_card}")
+
+    # Scroll right from the updated screen to locate and enable Avro (অভ্র).
+    avro_card = parse_card_state(xml, AVRO_LABEL_RE, screen_w=sw)
+    for attempt in range(5):
+        if avro_card:
+            break
+        sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
+        common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=1.0)
+        xml, ns = _snap(f"02_scroll_avro_{attempt}")
+        avro_card = parse_card_state(xml, AVRO_LABEL_RE, screen_w=sw)
+    _check("avro_option_present", avro_card is not None, "Avro layout option missing under Bangla (Bangladesh)")
+    RESULTS["avro_default_active"] = avro_card["active"]
+    _check("avro_unchecked_by_default", not avro_card["active"], f"Avro layout MUST be unchecked by default: {avro_card}")
+    common.tap(avro_card["cx"], avro_card["cy"], wait=1.0)
+    xml_en, ns_en = _snap("02_avro_enabled")
+    avro_after = parse_card_state(xml_en, AVRO_LABEL_RE, screen_w=sw)
+    _check("avro_toggled_on", avro_after is not None and avro_after["active"], f"Tapping Avro card did not enable it: {avro_after}")
 
     done = common.find_node(ns_en, r"^Done$", ("text", "desc")) or _fail(1, "Done button missing on layout picker")
     common.tap(done["cx"], done["cy"], wait=1.5)
