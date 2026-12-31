@@ -400,8 +400,7 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
 
         // Append fixed variants to bengali_bangladesh conditional helper XMLs (including ZWNJ/Dari/currency).
         // Do NOT append bengali_avro to ZWNJ/bottom-row key XMLs so Avro's QWERTY bottom row stays clean.
-        val extraGroupElseRefs = collectElementsByTag(parseXmlReadOnly(this[bnGroupPath, false]).documentElement, "include")
-            .map { it.getAttribute("href") }.filter { it.startsWith("@xml/") }
+        val extraGroupElseRefs = extractNonPkKeyboardGroupRefs(parseXmlReadOnly(this[bnGroupPath, false]))
         val helperXmlPaths = findRidmikConditionalHelperXmls((listOf(basePrimeRef, bottomPunctRef) + extraGroupElseRefs).map(::xmlRefToResPath).distinct(), bnBdImePath)
         if (helperXmlPaths.size < MIN_RIDMIK_HELPER_XMLS) {
             failPatch("FAIL-CLOSED: Expected at least $MIN_RIDMIK_HELPER_XMLS bengali_bangladesh helper XMLs, found ${helperXmlPaths.size}: $helperXmlPaths")
