@@ -127,6 +127,7 @@ public final class GboardRamblerScriptFix {
     public static int classifyActiveKeyboard(String localeTag, String layoutDescriptor) {
         String loc = localeTag == null ? "" : localeTag.trim().toLowerCase(Locale.US).replace('_', '-'), lay = layoutDescriptor == null ? "" : layoutDescriptor.trim().toLowerCase(Locale.US);
         if (loc.isEmpty() && lay.isEmpty()) return 0;
+        if (lay.contains("bengali_avro") || lay.contains("bengali_probhat") || lay.contains("bengali_jatiya") || lay.contains("bengali_akkhor")) return 1;
         if (loc.equals("bn-xa") || loc.startsWith("bn-xa-") || loc.contains("-latn") || lay.contains("bengali_latin") || lay.contains("bangla_latin")) return 3;
         if (loc.equals("bn-xu") || loc.startsWith("bn-xu-") || lay.contains("transliteration") || lay.contains("translit") || lay.contains("phonetic")) return 2;
         if (loc.startsWith("bn") || lay.contains("bengali") || lay.contains("bangla")) return (lay.equals("qwerty") || lay.contains("|qwerty") || lay.contains("qwerty|")) ? 2 : 1;

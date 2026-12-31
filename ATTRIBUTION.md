@@ -1,6 +1,6 @@
 # Attribution and licensing
 
-Rambler Bangla v44.4.14 is a unified **GNU GPL v3.0** Morphe 2.6 patch suite for Gboard 18.5.4+.
+Rambler Bangla v45.0.0 is a unified **GNU GPL v3.0** Morphe 2.6 patch suite for Gboard 18.5.4+.
 It builds on, integrates, modifies, and explicitly credits the following open-source projects
 in full compliance with their respective source licenses (GNU GPL v3.0 Sections 5a/5b/7c, Apache-2.0,
 MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
@@ -112,9 +112,14 @@ MIT, MPL-2.0, CC-BY-4.0, CC-BY-SA-4.0, and BSD):
   pronunciations used by `data/loanspell/gen_java.py` to generate the V29.3+ English-to-Bangla
   loanword table (`data/loanspell/loan-table.tsv` and `GboardRamblerLoanTable.java`).
   Full notice: [`NOTICE-cmudict.txt`](NOTICE-cmudict.txt).
-- **OpenBangla Keyboard Dictionary** (`OpenBangla/OpenBangla-Keyboard`, **GNU GPL v3.0**) —
+- **OpenBangla Keyboard Dictionary, Avro Phonetic Rules & Fixed Layouts** (`OpenBangla/OpenBangla-Keyboard`, **GNU GPL v3.0**) —
   https://github.com/OpenBangla/OpenBangla-Keyboard — 159,384 authoritative Bengali words used
-  by `scripts/build_bangla_lexicon.py` to build `GboardRamblerBanglaLexiconData.java`.
+  by `scripts/build_bangla_lexicon.py` to build `GboardRamblerBanglaLexiconData.java`, plus
+  `avrophonetic.json` and `autocorrect.json` compiled by `scripts/build_avro_data.py` into
+  `avro_phonetic.bin.gz` and `avro_autocorrect.bin.gz`, `Probhat.json` / `National_Jatiya.json`
+  fixed keymaps, and fixed-layout typing transform design (`riti/src/fixed/method.rs`).
+- **`m17n-db` `bn-unijoy.mim`** (M17N / GNU Savannah, **GNU LGPL v2.1+**) —
+  classic UniJoy layout reference used for the optional `Jatiya (2018)` (`bengali_jatiya_2018`) layout.
 - **LibreOffice `bn_BD` Hunspell Dictionary** (`LibreOffice/dictionaries`, **GNU GPL v2.0+ / LGPL / MPL**) —
   https://github.com/LibreOffice/dictionaries/tree/master/bn_BD — 79,224 Bangladesh Bangla Academy
   root entries combined into the `150,887`-word offline valid Bengali lexicon (including `60,458` productive

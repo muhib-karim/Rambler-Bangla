@@ -47,7 +47,8 @@ public final class GboardKeyboardLayoutSettingsGroupFeature implements GboardPat
                                 Arrays.asList(
                                         new GboardSplitKeyboardSettingsFeature(context),
                                         new GboardAccessibilityLayoutSettingsFeature(context),
-                                        new GboardAkkhorLayoutSettingsFeature(context))),
+                                        new GboardAkkhorLayoutSettingsFeature(context),
+                                        new GboardRidmikBanglaSettingsFeature(context))),
                         new GboardFeatureGroup.SubSection(
                                 GboardSettingsText.get(context, R.string.gboard_patches_subgroup_keys_regional),
                                 Arrays.asList(

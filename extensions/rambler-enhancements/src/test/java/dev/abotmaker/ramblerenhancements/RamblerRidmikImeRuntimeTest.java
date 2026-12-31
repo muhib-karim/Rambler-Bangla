@@ -1,0 +1,270 @@
+package dev.abotmaker.ramblerenhancements;
+
+import static org.junit.Assert.*;
+
+import android.content.Context;
+import android.text.InputType;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+/** End-to-end Robolectric tests for {@link RamblerRidmikImeRuntime} and coexistence guards. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, manifest = Config.NONE)
+public final class RamblerRidmikImeRuntimeTest {
+    public enum FakeAction { PRESS, LONG_PRESS, UP }
+
+    public static final class FakeKeyData {
+        public final int c;
+        public final Object e;
+        FakeKeyData(int code, Object data) { this.c = code; this.e = data; }
+    }
+
+    public static final class FakeEvent {
+        public final FakeAction a;
+        public final FakeKeyData[] b;
+        FakeEvent(FakeAction a, int code, Object data) {
+            this.a = a;
+            this.b = new FakeKeyData[]{new FakeKeyData(code, data)};
+        }
+    }
+
+    public static final class FakeCandidate {
+        public final CharSequence a;
+        public final String c;
+        public final boolean f;
+        public final int k, l, w;
+        public final Object m;
+        FakeCandidate(FakeCandidateBuilder b) {
+            this.a = b.a; this.c = b.c; this.f = b.f; this.k = b.k; this.l = b.l; this.m = b.m; this.w = b.w;
+        }
+    }
+
+    public static final class FakeCandidateBuilder {
+        public CharSequence a;
+        public String c;
+        public boolean f;
+        public int k, l, w;
+        public Object m;
+        public FakeCandidateBuilder() {}
+        public FakeCandidate a() { return new FakeCandidate(this); }
+    }
+
+    public static final class FakeKbdType {
+        public final String m;
+        FakeKbdType(String name) { this.m = name; }
+    }
+
+    public static final class FakeGroupDef {
+        public final String c;
+        FakeGroupDef(String variant) { this.c = variant; }
+    }
+
+    public static final class FakeImeDef {
+        public final FakeGroupDef h;
+        FakeImeDef(String variant) { this.h = new FakeGroupDef(variant); }
+    }
+
+    public static final class FakeDelegate {
+        String composing = "";
+        final StringBuilder text = new StringBuilder();
+        boolean lastCandidatesFlag;
+        int finishCalls;
+        final List<FakeCandidate> appended = new ArrayList<>();
+
+        public void t(CharSequence cs, int newCursor) { composing = cs.toString(); }
+        public void e(CharSequence cs, int newCursor) { text.append(cs); composing = ""; }
+        public void j() { text.append(composing); composing = ""; finishCalls++; }
+        public void w(boolean hasCandidates) { lastCandidatesFlag = hasCandidates; }
+        public void a(List<FakeCandidate> list, FakeCandidate best, boolean hasMore) {
+            appended.clear();
+            appended.addAll(list);
+        }
+        public CharSequence gg(int count) {
+            int len = text.length();
+            return text.substring(Math.max(0, len - count), len);
+        }
+        public void r(int before, int after, CharSequence replacement, boolean b1, boolean b2) {
+            int start = Math.max(0, text.length() - before);
+            text.replace(start, text.length(), replacement.toString());
+        }
+        String visible() { return text.toString() + composing; }
+    }
+
+    public static final class FakeLatinIme {
+        final Context C;
+        final FakeDelegate D = new FakeDelegate();
+        FakeImeDef F;
+        EditorInfo H;
+        FakeLatinIme(Context ctx, String variant) { this.C = ctx; this.F = new FakeImeDef(variant); }
+    }
+
+    private Context ctx;
+    private boolean savedFeature;
+    private String savedCandCls, savedBuilderCls;
+
+    @Before
+    public void setUp() {
+        ctx = RuntimeEnvironment.getApplication();
+        savedFeature = RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS;
+        savedCandCls = RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS;
+        savedBuilderCls = RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS;
+        RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS = true;
+        RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS = FakeCandidate.class.getName();
+        RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS = FakeCandidateBuilder.class.getName();
+        RamblerRidmikImeRuntime.resetForTesting();
+        RamblerRidmikSettings.clearLearnedPicks(ctx);
+    }
+
+    @After
+    public void tearDown() {
+        RamblerRidmikImeRuntime.resetForTesting();
+        RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS = savedFeature;
+        RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS = savedCandCls;
+        RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS = savedBuilderCls;
+    }
+
+    private static EditorInfo textField(int inputType) {
+        EditorInfo ei = new EditorInfo();
+        ei.inputType = inputType;
+        return ei;
+    }
+
+    private static void typeText(FakeLatinIme ime, String s) {
+        for (int i = 0; i < s.length(); i++) {
+            String ch = String.valueOf(s.charAt(i));
+            assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ch)));
+        }
+    }
+
+    @Test
+    public void avroLiveComposingBackspaceSpaceEnterAndDariWorkEndToEnd() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertEquals("আমি", ime.D.composing);
+        assertTrue(ime.D.lastCandidatesFlag);
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertFalse(ime.D.appended.isEmpty());
+
+        // Pop 1 Roman char ('i') -> "am" -> "আম"
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_DEL, null)));
+        assertEquals("আম", ime.D.composing);
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "i")));
+        assertEquals("আমি", ime.D.composing);
+
+        // Space commits top candidate + space
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+        assertFalse(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertEquals("আমি ", ime.D.visible());
+
+        // Period -> Dari, double period -> literal dot
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি ।", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি .", ime.D.visible());
+
+        // Double comma -> hasanta + ZWNJ (্‌)
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        ime.D.text.append(",");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        assertEquals("আমি .\u09CD\u200C", ime.D.visible());
+
+        // Enter commits composing text and returns false so Gboard sends/inserts newline
+        typeText(ime, "ami");
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_ENTER, "\n")));
+        assertEquals("আমি .\u09CD\u200Cআমি", ime.D.visible());
+    }
+
+    @Test
+    public void candidateTapLearnsExceptInIncognitoAndLivePreviewOffShowsRawRoman() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        FakeCandidate cand = ime.D.appended.get(0);
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, cand, true));
+        assertEquals("আমি", RamblerRidmikSettings.getLearnedPick(ctx, "ami"));
+
+        // Incognito skips learning
+        RamblerRidmikSettings.clearLearnedPicks(ctx);
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), true, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+        assertNull(RamblerRidmikSettings.getLearnedPick(ctx, "ami"));
+
+        // Live preview OFF keeps Roman in composing box
+        RamblerRidmikSettings.openPrefs(ctx).edit()
+                .putBoolean(RamblerRidmikSettings.PREF_KEY_AVRO_LIVE_PREVIEW, false).commit();
+        RamblerRidmikSettings.invalidateCache();
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertEquals("ami", ime.D.composing);
+    }
+
+    @Test
+    public void failsClosedOnSensitiveFieldsAndNonPrimeKeyboardAndDecimalDot() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        int[] sensitive = {
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_NUMBER,
+            InputType.TYPE_CLASS_PHONE,
+            InputType.TYPE_CLASS_DATETIME,
+        };
+        for (int it : sensitive) {
+            RamblerRidmikImeRuntime.onActivate(ime, textField(it), false, new FakeKbdType("prime"));
+            assertFalse("Should fail closed for inputType=" + it,
+                    RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "a")));
+        }
+
+        // Non-prime (e.g., symbol keyboard)
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("symbol"));
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "a")));
+
+        // Decimal dot after digit stays ASCII '.'
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        ime.D.text.append("3");
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+    }
+
+    @Test
+    public void fixedLayoutComposingAndCurrencyFlushAndPureBanglaClassification() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_probhat");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ক")));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ঁ")));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "া")));
+        assertEquals("কাঁ", ime.D.composing);
+        // Taka symbol flushes composing cleanly instead of entering buffer
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u09F3")));
+        assertFalse(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertEquals("কাঁ", ime.D.text.toString());
+
+        // Coexistence guard: RamblerAtMentionStripRuntime yields when actively composing
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ক")));
+        assertTrue(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertTrue(RamblerAtMentionStripRuntime.onTextCandidatesUpdated(new Object(), true));
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(ime.D, List.of(), null, false));
+
+        // Pure Bangla classification (1) even if Gboard reports bn-Latn-BD for Avro
+        assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-Latn-BD", "bengali_avro"));
+        assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_avro"));
+        assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_probhat"));
+        assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_jatiya_2018"));
+        assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_jatiya"));
+        assertEquals(2, GboardRamblerScriptFix.classifyActiveKeyboard("bn-XU", "qwerty"));
+    }
+}
