@@ -278,14 +278,16 @@ public final class RamblerLiveThemeRenderer {
 
         String scene = cfg.scene;
         if ("none".equals(scene)) {
-            if ("matte_3d_dark".equals(cfg.surface)) {
-                canvas.drawColor(Color.rgb(0x14, 0x14, 0x17));
-            } else if ("matte_3d_light".equals(cfg.surface)) {
-                canvas.drawColor(Color.rgb(0xE9, 0xE7, 0xE3));
-            } else if ("brushed_metal".equals(cfg.surface)) {
-                canvas.drawColor(Color.rgb(0x17, 0x1A, 0x1F));
-            } else if ("retro_bevel".equals(cfg.surface)) {
-                canvas.drawColor(Color.rgb(0xD8, 0xD5, 0xCE));
+            int deckColor = 0;
+            if ("matte_3d_dark".equals(cfg.surface)) deckColor = Color.rgb(0x14, 0x14, 0x17);
+            else if ("matte_3d_light".equals(cfg.surface)) deckColor = Color.rgb(0xE9, 0xE7, 0xE3);
+            else if ("brushed_metal".equals(cfg.surface)) deckColor = Color.rgb(0x17, 0x1A, 0x1F);
+            else if ("retro_bevel".equals(cfg.surface)) deckColor = Color.rgb(0xD8, 0xD5, 0xCE);
+            if (deckColor != 0) {
+                bgPaint.setShader(null);
+                bgPaint.setStyle(Paint.Style.FILL);
+                bgPaint.setColor(deckColor);
+                canvas.drawRect(0f, 0f, w, h, bgPaint);
             }
             return;
         }

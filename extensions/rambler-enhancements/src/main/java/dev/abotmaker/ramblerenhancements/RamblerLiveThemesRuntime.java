@@ -63,6 +63,7 @@ public final class RamblerLiveThemesRuntime {
     private static RamblerLiveThemesSettings.Config appliedConfig;
 
     private static final Map<Drawable, Integer> ORIGINAL_ALPHAS = new IdentityHashMap<>();
+    private static final Map<View, Drawable> ORIGINAL_SURFACE_BGS = new IdentityHashMap<>();
     private static final Map<View, Drawable> ORIGINAL_KEY_BGS = new IdentityHashMap<>();
     private static final Map<TextView, ColorStateList> ORIGINAL_TEXT_COLORS = new IdentityHashMap<>();
     private static final Map<ImageView, ColorStateList> ORIGINAL_IMG_TINTS = new IdentityHashMap<>();
@@ -84,6 +85,7 @@ public final class RamblerLiveThemesRuntime {
     private static final ViewTreeObserver.OnPreDrawListener PRE_DRAW_GUARD = RamblerLiveThemesRuntime::onPreDrawGuard;
     private static final Runnable FALLBACK_RETRY_1 = RamblerLiveThemesRuntime::runFallbackRetry;
     private static final Runnable FALLBACK_RETRY_2 = RamblerLiveThemesRuntime::runFallbackRetry;
+    private static final Runnable FALLBACK_RETRY_3 = RamblerLiveThemesRuntime::runFallbackRetry;
     private static final Runnable RESTYLE_REFRESH = () -> {
         restyleRefreshPosted = false;
         if (!inputVisible) return;
@@ -106,13 +108,22 @@ public final class RamblerLiveThemesRuntime {
         View root = attachedRoot.get();
         RamblerLiveThemesSettings.Config cfg = appliedConfig;
         if (root != null && cfg != null && cfg.enabled && !"stock".equals(cfg.surface)) {
-            int accent = cfg.resolvedAccentArgb();
-            float density = root.getResources().getDisplayMetrics().density;
-            int keyAlpha = Math.max(38, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
-            int surfaceAlpha = cfg.drawsCustomDeck() ? 0 : 255;
-            applyStyleWalk(root, root, cfg, keyAlpha, surfaceAlpha, accent, density, false, false, false, cfg.hashCode());
+            refreshStyleWalk(root, cfg);
         }
         return true;
+    }
+
+    private static void refreshStyleWalk(View root, RamblerLiveThemesSettings.Config cfg) {
+        int accent = cfg.resolvedAccentArgb();
+        float density = root.getResources().getDisplayMetrics().density;
+        int keyAlpha = Math.max(38, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
+        int surfaceAlpha = cfg.drawsCustomDeck() ? 0 : 255;
+        boolean changed = applyStyleWalk(root, root, cfg, keyAlpha, surfaceAlpha, accent, density,
+                false, false, false, cfg.hashCode());
+        if (changed) {
+            root.invalidate();
+            if (liveBgDrawable != null) liveBgDrawable.invalidateSelf();
+        }
     }
     private static final View.OnLayoutChangeListener ROOT_LAYOUT_LISTENER =
             (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -182,8 +193,9 @@ public final class RamblerLiveThemesRuntime {
             MAIN.post(() -> {
                 if (inputVisible && activeService.get() == ims) attachOrRefresh(ims);
             });
-            MAIN.postDelayed(FALLBACK_RETRY_1, 64L);
-            MAIN.postDelayed(FALLBACK_RETRY_2, 180L);
+            MAIN.postDelayed(FALLBACK_RETRY_1, 80L);
+            MAIN.postDelayed(FALLBACK_RETRY_2, 220L);
+            MAIN.postDelayed(FALLBACK_RETRY_3, 420L);
         } catch (Throwable ignored) {}
     }
 
@@ -323,6 +335,14 @@ public final class RamblerLiveThemesRuntime {
         return frameLoopScheduled;
     }
 
+    static void refreshStylesForTesting() {
+        View root = attachedRoot.get();
+        RamblerLiveThemesSettings.Config cfg = appliedConfig;
+        if (root != null && cfg != null && cfg.enabled && !"stock".equals(cfg.surface)) {
+            refreshStyleWalk(root, cfg);
+        }
+    }
+
     static void attachOrRefresh(InputMethodService ims) {
         if (ims == null) return;
         Window w = ims.getWindow() != null ? ims.getWindow().getWindow() : null;
@@ -396,10 +416,11 @@ public final class RamblerLiveThemesRuntime {
         applyStyleWalk(root, root, cfg, keyAlpha, surfaceAlpha, accent, density, false, false, false, cfg.hashCode());
     }
 
-    private static void applyStyleWalk(View v, View root, RamblerLiveThemesSettings.Config cfg,
+    private static boolean applyStyleWalk(View v, View root, RamblerLiveThemesSettings.Config cfg,
             int keyAlpha, int surfaceAlpha, int accent, float density,
             boolean inHeaderArea, boolean inKeycap, boolean inAccentKey, int cfgHash) {
-        if (v == null) return;
+        if (v == null) return false;
+        boolean changed = false;
         String tagStr = v.getTag() instanceof String s ? s : "";
         boolean isDel = isDeleteKey(v) || (v.getParent() instanceof View pv && isDeleteKey(pv));
         boolean isHeaderNode = tagStr.contains(".keyboard-header-area") || tagStr.startsWith(".candidates-area");
@@ -425,7 +446,11 @@ public final class RamblerLiveThemesRuntime {
             }
             if (isSurfaceAreaTag(tagStr) && v != root) {
                 int targetAlpha = tagStr.startsWith(".access-point-menu-icon") && !"stock".equals(cfg.surface) ? 0 : surfaceAlpha;
-                zeroOrSetBackgroundAlpha(v.getBackground(), targetAlpha);
+                if (targetAlpha == 0) {
+                    changed |= clearSurfaceBackgroundIfNeeded(v);
+                } else {
+                    changed |= zeroOrSetBackgroundAlpha(v, v.getBackground(), targetAlpha);
+                }
             }
             if (isStockPillBackgroundTag(tagStr)) {
                 if (v instanceof ImageView img) {
@@ -434,31 +459,31 @@ public final class RamblerLiveThemesRuntime {
                     }
                     if (img.getImageAlpha() != 0) img.setImageAlpha(0);
                 }
-                zeroOrSetBackgroundAlpha(v.getBackground(), 0);
-            } else if (isActionOrActiveModKey(tagStr, isDel)) {
+                changed |= zeroOrSetBackgroundAlpha(v, v.getBackground(), 0);
+            } else if (isActionOrActiveModKey(v, tagStr, isDel)) {
                 nextInAccent = true;
                 if (!"stock".equals(cfg.surface)) {
                     boolean ownKeycapTarget = !tagStr.isEmpty() && (tagStr.startsWith(".keytop") || isDeleteKey(v));
                     if (!inKeycap && ownKeycapTarget && (tagStr.startsWith(".keytop") || v.getBackground() != null)) {
-                        applySurfaceDrawableIfNeeded(v, cfg, accent, true, keyAlpha, lightKeycaps, density, cfgHash);
+                        changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, true, keyAlpha, lightKeycaps, density, cfgHash);
                         nextInKeycap = true;
                     } else if (inKeycap) {
-                        zeroInnerBackgroundIfNeeded(v);
+                        changed |= zeroInnerBackgroundIfNeeded(v);
                     }
                 }
             } else if (isKeycapTag(tagStr) && !"stock".equals(cfg.surface)) {
                 if (!inKeycap) {
                     int face = regularFaceColor(cfg, lightKeycaps);
-                    applySurfaceDrawableIfNeeded(v, cfg, face, false, keyAlpha, lightKeycaps, density, cfgHash);
+                    changed |= applySurfaceDrawableIfNeeded(v, cfg, face, false, keyAlpha, lightKeycaps, density, cfgHash);
                     nextInKeycap = true;
                 } else {
-                    zeroInnerBackgroundIfNeeded(v);
+                    changed |= zeroInnerBackgroundIfNeeded(v);
                 }
             }
         } else if (isDel && !"stock".equals(cfg.surface)) {
             nextInAccent = true;
             if (!inKeycap && v.getBackground() != null) {
-                applySurfaceDrawableIfNeeded(v, cfg, accent, true, keyAlpha, lightKeycaps, density, cfgHash);
+                changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, true, keyAlpha, lightKeycaps, density, cfgHash);
                 nextInKeycap = true;
             }
         }
@@ -506,22 +531,25 @@ public final class RamblerLiveThemesRuntime {
 
         if (v instanceof ViewGroup g) {
             for (int i = 0; i < g.getChildCount(); i++) {
-                applyStyleWalk(g.getChildAt(i), root, cfg, keyAlpha, surfaceAlpha, accent, density,
+                changed |= applyStyleWalk(g.getChildAt(i), root, cfg, keyAlpha, surfaceAlpha, accent, density,
                         nextInHeader, nextInKeycap, nextInAccent, cfgHash);
             }
         }
+        return changed;
     }
 
-    private static void applySurfaceDrawableIfNeeded(View v, RamblerLiveThemesSettings.Config cfg,
+    private static boolean applySurfaceDrawableIfNeeded(View v, RamblerLiveThemesSettings.Config cfg,
             int faceColor, boolean accentKey, int keyAlpha, boolean lightKeycaps, float density, int cfgHash) {
         Drawable existing = v.getBackground();
         if (existing instanceof LiveKeyDrawable lkd && lkd.configHash() == cfgHash && lkd.isAccentKey() == accentKey) {
-            return;
+            return false;
         }
         if (!ORIGINAL_KEY_BGS.containsKey(v)) {
             ORIGINAL_KEY_BGS.put(v, existing);
         }
         v.setBackground(createSurfaceDrawable(cfg, faceColor, accentKey, keyAlpha, lightKeycaps, density, cfgHash));
+        v.invalidate();
+        return true;
     }
 
     private static Drawable createSurfaceDrawable(RamblerLiveThemesSettings.Config cfg, int faceColor,
@@ -550,23 +578,38 @@ public final class RamblerLiveThemesRuntime {
         return lightKeycaps ? Color.rgb(0xF4, 0xF7, 0xFA) : Color.rgb(0x0E, 0x1D, 0x24);
     }
 
-    private static void zeroInnerBackgroundIfNeeded(View v) {
+    private static boolean clearSurfaceBackgroundIfNeeded(View v) {
         Drawable bg = v.getBackground();
-        if (bg != null && !(bg instanceof LiveKeyDrawable)) {
-            zeroOrSetBackgroundAlpha(bg, 0);
+        if (bg == null || bg instanceof TransparentSurfaceDrawable) return false;
+        if (!ORIGINAL_SURFACE_BGS.containsKey(v)) {
+            ORIGINAL_SURFACE_BGS.put(v, bg);
         }
+        v.setBackground(new TransparentSurfaceDrawable(bg));
+        v.invalidate();
+        return true;
     }
 
-    private static void zeroOrSetBackgroundAlpha(Drawable bg, int alpha) {
+    private static boolean zeroInnerBackgroundIfNeeded(View v) {
+        Drawable bg = v.getBackground();
+        if (bg != null && !(bg instanceof LiveKeyDrawable)) {
+            return zeroOrSetBackgroundAlpha(v, bg, 0);
+        }
+        return false;
+    }
+
+    private static boolean zeroOrSetBackgroundAlpha(View v, Drawable bg, int alpha) {
         Drawable target = unwrapAlphaTarget(bg);
-        if (target == null) return;
+        if (target == null) return false;
         if (!ORIGINAL_ALPHAS.containsKey(target)) {
             ORIGINAL_ALPHAS.put(target, target.getAlpha());
             target.mutate();
         }
         if (target.getAlpha() != alpha) {
             setDrawableAlpha(target, alpha);
+            if (v != null) v.invalidate();
+            return true;
         }
+        return false;
     }
 
     private static boolean isStockPillBackgroundTag(String tag) {
@@ -575,13 +618,32 @@ public final class RamblerLiveThemesRuntime {
                 || tag.startsWith(".background-icon.for-modifier-key");
     }
 
-    private static boolean isActionOrActiveModKey(String tag, boolean isDel) {
+    private static boolean isActionOrActiveModKey(View v, String tag, boolean isDel) {
         if (isDel) return true;
-        return tag.equals(".keytop.for-action-key") || tag.startsWith(".keytop.for-action-key.")
-                || tag.equals(".keytop.for-capslock-key.for-capslock-active")
-                || tag.startsWith(".keytop.for-capslock-key.for-capslock-active.")
-                || tag.equals(".keytop.for-modifier-key.for-modifier-active")
-                || tag.startsWith(".keytop.for-modifier-key.for-modifier-active.");
+        if (tag.startsWith(".keytop") && (tag.contains(".for-action-key")
+                || tag.contains(".for-capslock-active")
+                || tag.contains(".for-modifier-active"))) {
+            return true;
+        }
+        if (tag.startsWith(".keytop") && (tag.contains(".for-capslock-key-holder")
+                || tag.contains(".for-modifier-key-holder"))) {
+            return hasActiveModDescendant(v, 2);
+        }
+        return false;
+    }
+
+    private static boolean hasActiveModDescendant(View v, int depth) {
+        if (depth <= 0 || !(v instanceof ViewGroup g)) return false;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            if (c.getTag() instanceof String ct
+                    && (ct.contains(".for-capslock-active") || ct.contains(".for-modifier-active"))) {
+                return true;
+            }
+            if (hasActiveModDescendant(c, depth - 1)) return true;
+        }
+        return false;
     }
 
     private static boolean shouldTintImageView(String tag, boolean isDel, boolean inHeader) {
@@ -652,6 +714,13 @@ public final class RamblerLiveThemesRuntime {
     }
 
     private static void restoreStylesOnly() {
+        for (Map.Entry<View, Drawable> e : ORIGINAL_SURFACE_BGS.entrySet()) {
+            try {
+                e.getKey().setBackground(e.getValue());
+                e.getKey().invalidate();
+            } catch (Throwable ignored) {}
+        }
+        ORIGINAL_SURFACE_BGS.clear();
         for (Map.Entry<View, Drawable> e : ORIGINAL_KEY_BGS.entrySet()) {
             try { e.getKey().setBackground(e.getValue()); } catch (Throwable ignored) {}
         }
@@ -716,12 +785,15 @@ public final class RamblerLiveThemesRuntime {
         View root = attachedRoot.get();
         if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
             attachOrRefresh(ims);
+        } else if (appliedConfig != null && appliedConfig.enabled && !"stock".equals(appliedConfig.surface)) {
+            refreshStyleWalk(root, appliedConfig);
         }
     }
 
     private static void cancelFallbackRetries() {
         MAIN.removeCallbacks(FALLBACK_RETRY_1);
         MAIN.removeCallbacks(FALLBACK_RETRY_2);
+        MAIN.removeCallbacks(FALLBACK_RETRY_3);
         MAIN.removeCallbacks(RESTYLE_REFRESH);
         restyleRefreshPosted = false;
     }
@@ -844,6 +916,32 @@ public final class RamblerLiveThemesRuntime {
         @Override public void setAlpha(int alpha) {}
         @Override public void setColorFilter(ColorFilter cf) {}
         @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Zero-draw surface replacement whose null ConstantState prevents cloning opaque backgrounds. */
+    static final class TransparentSurfaceDrawable extends Drawable {
+        private final Rect padding;
+
+        TransparentSurfaceDrawable(Drawable original) {
+            Rect p = new Rect();
+            this.padding = (original != null && original.getPadding(p)
+                    && (p.left != 0 || p.top != 0 || p.right != 0 || p.bottom != 0)) ? p : null;
+        }
+
+        @Override public void draw(Canvas canvas) {}
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter colorFilter) {}
+        @Override public int getAlpha() { return 0; }
+
+        @Override public boolean getPadding(Rect out) {
+            if (padding == null) return false;
+            out.set(padding);
+            return true;
+        }
+
+        @Override @SuppressWarnings("deprecation") public int getOpacity() {
+            return PixelFormat.TRANSPARENT;
+        }
     }
 
     interface LiveKeyDrawable {
