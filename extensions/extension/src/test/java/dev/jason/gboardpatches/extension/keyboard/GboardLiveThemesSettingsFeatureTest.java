@@ -33,7 +33,7 @@ public final class GboardLiveThemesSettingsFeatureTest {
         assertTrue(feature.showRootEntryToggle());
         assertEquals(Boolean.FALSE, feature.isEntryActive(app));
         assertNull(feature.getEntryBadge(app));
-        assertEquals(22, GboardLiveThemesSettingsFeature.PRESETS.length);
+        assertEquals(40, GboardLiveThemesSettingsFeature.PRESETS.length);
 
         GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
         GboardPatchesSettingsContract.Screen initial = feature.buildScreen(host);
@@ -62,11 +62,20 @@ public final class GboardLiveThemesSettingsFeatureTest {
         assertEquals("custom", GboardRamblerKeyboardPrefs.readLiveThemePreset(app));
         assertEquals("Custom", feature.getEntryBadge(app));
 
-        // Surprise me action works
+        // Surprise me action stays harmonious (win98 pairs with retro_bevel)
         GboardPatchesSettingsContract.Screen enabledScreen = feature.buildScreen(host);
         ((GboardPatchesSettingsContract.ActionRow) enabledScreen.getSections().get(1).getItems().get(2)).getAction().run();
         assertTrue(GboardRamblerKeyboardPrefs.readLiveThemesEnabled(app));
         assertEquals("custom", GboardRamblerKeyboardPrefs.readLiveThemePreset(app));
+        String sScene = GboardRamblerKeyboardPrefs.readLiveThemeScene(app);
+        String sSurface = GboardRamblerKeyboardPrefs.readLiveThemeSurface(app);
+        boolean lightSurf = "glass_light".equals(sSurface) || "matte_3d_light".equals(sSurface) || "retro_bevel".equals(sSurface);
+        if ("win98".equals(sScene)) {
+            assertEquals("retro_bevel", sSurface);
+        } else {
+            assertEquals("Harmony mismatch scene=" + sScene + " surface=" + sSurface,
+                    GboardLiveThemesSettingsFeature.isLightScene(sScene), lightSurf);
+        }
 
         // Reset action restores default OFF state
         ((GboardPatchesSettingsContract.ActionRow) enabledScreen.getSections().get(3).getItems().get(5)).getAction().run();

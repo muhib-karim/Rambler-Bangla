@@ -2,6 +2,21 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.1.0] - 2026-12-31
+
+### Fixed
+- **Live Themes header/suggestion-strip button visibility:** Icon & suggestion-text contrast now follows `cfg.isLightSceneOrDeck()` instead of `isLightSurface()`, so dark animated scenes paired with light keycaps keep 4-dot, gear, emoji, clipboard, GIF, and suggestion chips crisp white while keycap labels and mic icon follow the keycap surface. Applies both `imageTintList` and `PorterDuff.Mode.SRC_IN` color filters cleanly and restores them on disable.
+- **Enter, Shift/CapsLock & nested `.keytop` double-opacity:** Clears stock `.background-icon.*` pill alpha (`imageAlpha = 0`, restored on disable), styles `.keytop.for-action-key*` / `.keytop.for-capslock-key.for-capslock-active*` / `.keytop.for-modifier-key.for-modifier-active*` even when original background is `null`, tracks `inKeycap` to prevent double-stacked opacity on `A`/`L`/`Spacebar`, and stops drawing base deck behind custom deck fills.
+- **Throttled pre-draw guard & harmony-aware Surprise Me:** Adds a `140ms` throttled `PRE_DRAW_GUARD` (removed cleanly on detach) and ensures **Surprise Me** pairs dark scenes with dark surfaces, light scenes with light surfaces, and *Retro Desktop 98* with *Retro Bevel*.
+
+### Added
+- **40 curated Live Themes & Effects (`Patches → Appearance & Theme → Live Themes & Effects`):**
+  - Expanded from **22 → 40 presets**, **18 → 33 animated scenes** (*Aurora Borealis*, *Matrix Rain*, *Tokyo Cyber Rain*, *Bioluminescent Jellyfish*, *Nothing Dot Matrix*, *Obsidian Magma*, *Winter Snowfall*, *Solar Dune Sunset*, *Walnut*, *Titanium Machined*, *Circuit Board*, *Porcelain Ceramic*, *Sakura Daylight*, *Matcha Paper*, *Retro Desktop 98*), **5 → 8 keycap surfaces** (*Liquid Lens*, *Brushed Metal*, *Retro Bevel*), **10 → 14 tap effects** (*Ember Sparks*, *Frost Crystal*, *Matrix Glyph*, *Prism Ring*), **4 → 6 buddy modes** (*Shiba Pup*, *Android Bot*), and **10 → 13 sound packs** (*Porcelain Chime*, *Vintage Typewriter* with carriage-return ding on Enter, *Marimba* chords).
+- **Homepage & project-site spotlight:** Added `docs/live-themes-showcase.svg`, a dedicated **Live Themes & Effects** section in `README.md`, and a zero-JS 4-tab Live Themes explorer on `docs/index.html`.
+
+### Testing
+- Expanded `RamblerLiveThemesTest` (40 presets, 33 scenes, 8 surfaces, 14 tap effects, 6 buddies, 11 WAV synth packs, 40-seed Surprise Me harmony, dark-scene/light-surface header contrast, light-scene charcoal contrast, nested `.keytop`, action/Shift pill removal & full restore), updated `GboardLiveThemesSettingsFeatureTest`, and extended `scripts/patches_audit_e2e.py` to test *Koi Under Glass*, *Neko Tactile*, and *Porcelain Ceramic* live on Android 15.
+
 ## [47.0.0] - 2026-12-31
 
 ### Added

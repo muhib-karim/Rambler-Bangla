@@ -15,12 +15,7 @@ private const val LIVE_THEMES_VERSION_NOTE =
 @Suppress("unused")
 val ramblerLiveThemesPatch = bytecodePatch(
     name = "Rambler Live Themes & Effects",
-    description = "Adds 22 animated, touch-reactive keyboard themes and modular effects (KliKey-style Koi Under Glass, " +
-        "Tok spacebar buddy, Sakura, Fireflies, Monsoon Storm, Sky Lanterns, Saturn Cosmos, Night Skyline, Liquid Glass, " +
-        "Spectrum Bars, Neon Drive, Lumen RGB, Bitpop Arcade, Hi-Fi Amp, Lo-Fi Room, Kalimba, Vector HUD & Jelly; " +
-        "One4Keys-style Neko Tactile Matte 3D dark/light keys with paw-print tap stamps & paw-reaching Cat buddy; " +
-        "plus Bengal Cub buddy) with procedural polyphonic SoundPool sounds, rich VibrationEffect haptics, and a live " +
-        "interactive preview card inside Patches -> Appearance & Theme. Off by default. $LIVE_THEMES_VERSION_NOTE",
+    description = "Adds 40 animated, touch-reactive keyboard themes and modular effects (33 scenes including Koi Under Glass, Aurora, Matrix Rain, Cyber Rain, Jellyfish, Nothing Dot Matrix, Magma, Snowfall, Dune, Walnut, Titanium, Circuit, Porcelain, Sakura Daylight, Matcha Paper & Win98; 8 keycap surfaces including Liquid Lens, Brushed Metal, Retro Bevel & Matte 3D; 14 tap effects; 5 interactive buddies including Neko Cat, Bengal Cub, Tok Spacebar, Shiba Pup & Android Bot) with 13 procedural polyphonic SoundPool packs, 7 VibrationEffect haptic profiles, harmony-aware Surprise Me, and a live interactive preview card inside Patches -> Appearance & Theme. Off by default. $LIVE_THEMES_VERSION_NOTE",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
