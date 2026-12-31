@@ -474,4 +474,114 @@ public final class RamblerLiveThemesTest {
         pv.draw(new Canvas(bmp));
         bmp.recycle();
     }
+
+    @Test public void headerSurfaceClearingAndActionShiftHoldersWorkCleanly() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        root.setBackground(new ColorDrawable(Color.DKGRAY));
+
+        FrameLayout header = new FrameLayout(app);
+        header.setTag(".keyboard-header-area");
+        ColorDrawable origHeaderBg = new ColorDrawable(0xFFEEEDF4);
+        header.setBackground(origHeaderBg);
+        root.addView(header);
+
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        root.addView(body);
+
+        // Gboard 18.5.4 action key holder hierarchy
+        FrameLayout actionHolder = new FrameLayout(app);
+        actionHolder.setTag(".keytop.for-action-key-holder.pill-shaped");
+        ColorDrawable origActionHolderBg = new ColorDrawable(Color.LTGRAY);
+        actionHolder.setBackground(origActionHolderBg);
+        FrameLayout actionInner = new FrameLayout(app);
+        actionInner.setTag(".keytop.for-action-key");
+        ImageView actionPill = new ImageView(app);
+        actionPill.setTag(".background-icon.for-action-key");
+        actionPill.setImageAlpha(255);
+        ImageView actionIcon = new ImageView(app);
+        actionIcon.setTag(".icon.for-action-key");
+        actionInner.addView(actionPill);
+        actionInner.addView(actionIcon);
+        actionHolder.addView(actionInner);
+        body.addView(actionHolder);
+
+        // Gboard 18.5.4 Shift/CapsLock holder hierarchy
+        FrameLayout shiftHolder = new FrameLayout(app);
+        shiftHolder.setTag(".keytop.for-capslock-key-holder");
+        ColorDrawable origShiftHolderBg = new ColorDrawable(Color.LTGRAY);
+        shiftHolder.setBackground(origShiftHolderBg);
+        FrameLayout shiftInner = new FrameLayout(app);
+        shiftInner.setTag(".keytop.for-capslock-key");
+        ImageView shiftIcon = new ImageView(app);
+        shiftIcon.setTag(".icon.for-function-key.for-capslock-key");
+        shiftInner.addView(shiftIcon);
+        shiftHolder.addView(shiftInner);
+        body.addView(shiftHolder);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        for (String presetId : new String[] {"koi_glass", "neko_tactile", "porcelain_chime"}) {
+            RamblerLiveThemesSettings.applyPreset(app, presetId, true);
+            RamblerLiveThemesSettings.Config cfg = RamblerLiveThemesSettings.readConfig(app);
+            assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, cfg));
+            assertTrue(actionHolder.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+            assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) actionHolder.getBackground()).isAccentKey());
+            assertFalse(actionInner.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+            assertEquals(0, actionPill.getImageAlpha());
+            assertNotNull(actionIcon.getImageTintList());
+            assertEquals(Color.WHITE, actionIcon.getImageTintList().getDefaultColor());
+        }
+
+        // Verify Neko Tactile header replacement, null ConstantState, re-clear on refresh, and deck fill
+        RamblerLiveThemesSettings.applyPreset(app, "neko_tactile", true);
+        RamblerLiveThemesSettings.Config neko = RamblerLiveThemesSettings.readConfig(app);
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, neko));
+        assertTrue(header.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+        assertEquals(0, header.getBackground().getAlpha());
+        assertNull(header.getBackground().getConstantState());
+
+        // Simulate Gboard replacing header background with an opaque drawable
+        header.setBackground(new ColorDrawable(0xFFEEEDF4));
+        RamblerLiveThemesRuntime.refreshStylesForTesting();
+        assertTrue(header.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+
+        // Verify renderer fills full deck (header + body) with #141417
+        RamblerLiveThemeRenderer renderer = new RamblerLiveThemeRenderer();
+        Bitmap deckBmp = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888);
+        List<int[]> rects = new ArrayList<>();
+        Canvas spyCanvas = new Canvas(deckBmp) {
+            @Override public void drawRect(float left, float top, float right, float bottom, android.graphics.Paint paint) {
+                rects.add(new int[] {Math.round(left), Math.round(top), Math.round(right), Math.round(bottom), paint.getColor()});
+            }
+        };
+        renderer.drawBackground(spyCanvas, 400, 400, 100L, neko);
+        int expectedDeck = Color.rgb(0x14, 0x14, 0x17);
+        assertEquals(1, rects.size());
+        assertArrayEquals(new int[] {0, 0, 400, 400, expectedDeck}, rects.get(0));
+        deckBmp.recycle();
+
+        // Shift/CapsLock holder transitions from regular to accent when child becomes active
+        assertTrue(shiftHolder.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertFalse(((RamblerLiveThemesRuntime.LiveKeyDrawable) shiftHolder.getBackground()).isAccentKey());
+        shiftInner.setTag(".keytop.for-capslock-key.for-capslock-active");
+        RamblerLiveThemesRuntime.refreshStylesForTesting();
+        assertTrue(shiftHolder.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) shiftHolder.getBackground()).isAccentKey());
+        assertEquals(Color.WHITE, shiftIcon.getImageTintList().getDefaultColor());
+
+        // Disabling restores all original backgrounds, alphas, and tints
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(origHeaderBg, header.getBackground());
+        assertSame(origActionHolderBg, actionHolder.getBackground());
+        assertSame(origShiftHolderBg, shiftHolder.getBackground());
+        assertNull(actionInner.getBackground());
+        assertEquals(255, actionPill.getImageAlpha());
+        assertNull(actionIcon.getImageTintList());
+        assertNull(shiftIcon.getImageTintList());
+    }
 }
