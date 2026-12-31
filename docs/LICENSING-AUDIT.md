@@ -1,6 +1,6 @@
-# Licensing audit (`v44.4.14`)
+# Licensing audit (`v45.0.0`)
 
-Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v44.4.14`.
+Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/` — `legacy/standalone-patcher/`, `legacy/extension-src/`, `legacy/rename/`, `legacy/fixtures/`, `legacy/fingerprints/`, `legacy/tools-src/` — scripts, and data) and all upstream open-source dependencies integrated through `v45.0.0`.
 
 ## Open-source & third-party compliance
 
@@ -18,7 +18,8 @@ Scope: the Rambler Bangla source repository (`patches/`, `extensions/`, `legacy/
 | Google Gson (`com.google.code.gson:gson:2.14.0`, `patches/` JSON runtime & binding compiler) | Google LLC (`google/gson`) | **Apache License 2.0** | Bundled patch/tooling dependency; Apache-2.0 notice preserved in `NOTICE`, `THIRD-PARTY-NOTICES.md`, and `ATTRIBUTION.md`. GPL-3.0 compatible. |
 | Avro Keyboard phonetic dictionary | `OthmanAhmad/Avro` | **MPL 2.0** | Compatible with GPL-3.0 (MPL-2.0 §3.3); credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |
 | CMU Pronouncing Dictionary | Carnegie Mellon University | **BSD-style** | Verbatim notice in `NOTICE-cmudict.txt`; credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |
-| OpenBangla Keyboard Dictionary | `OpenBangla/OpenBangla-Keyboard` | **GNU GPL v3.0** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |
+| OpenBangla Keyboard Dictionary, Avro Phonetic Rules & Fixed Layouts | `OpenBangla/OpenBangla-Keyboard` | **GNU GPL v3.0** | Dictionary, `avrophonetic.json`, `autocorrect.json`, `Probhat.json`, `National_Jatiya.json`, and `riti` fixed-layout algorithm credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages. |
+| `m17n-db` `bn-unijoy.mim` (UniJoy reference for Jatiya 2018) | M17N / GNU Savannah | **GNU LGPL v2.1+** | Compatible with GPL-3.0; credited in `ATTRIBUTION.md` and `THIRD-PARTY-NOTICES.md`. |
 | LibreOffice `bn_BD` Hunspell Dictionary | `LibreOffice/dictionaries` | **GNU GPL v2.0+ / LGPL / MPL** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |
 | HermitDave FrequencyWords (`bn_full.txt`, `en_50k.txt`) | `hermitdave/FrequencyWords` | **MIT / CC-BY-SA** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |
 | AI4Bharat Aksharantar (`ben`) | `ai4bharat/Aksharantar` | **CC-BY-4.0** | Credited in `ATTRIBUTION.md`, `THIRD-PARTY-NOTICES.md`, and Pages (linked from README). |

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T16:59:00",
-  "description": "Rambler Bangla v44.4.14 \u2014 Adds opt-in Spoof Version patch for original-package installs, fixes 1-page toolbar edit-button reconciliation, clears stale Bangla AI chips on English switch, anchors SwiftKey Smart Space Trim, expands Bangla voice conjunct repair, and optimizes Bangla ZWNJ/ZWJ & Ridmik spacebar swipe.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v44.4.14/patches-44.4.14.mpp",
+  "created_at": "2026-12-31T07:15:00",
+  "description": "Rambler Bangla v45.0.0 \u2014 Adds all four Ridmik-style Bangla layouts under Bangla (Bangladesh): Avro (\u0985\u09ad\u09cd\u09b0) with deterministic OmicronLab Avro Phonetic 5, live preview & smart suggestions, Probhat (\u09aa\u09cd\u09b0\u09ad\u09be\u09a4), Jatiya (2018) / UniJoy, and Jatiya (\u099c\u09be\u09a4\u09c0\u09af\u09bc), all defaulting to Pure Bangla voice typing.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v45.0.0/patches-45.0.0.mpp",
   "signature_download_url": "",
-  "version": "44.4.14"
+  "version": "45.0.0"
 }

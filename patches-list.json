@@ -1,5 +1,5 @@
 {
-  "version": "44.4.14",
+  "version": "45.0.0",
   "patches": [
     {
       "name": "AI Writing Tools",
@@ -520,6 +520,19 @@
     {
       "name": "Rambler Bangla Akkhor Keyboard Layout",
       "description": "Adds the optional Akkhor Bengali keyboard layout (11-11-9 two-page Shift layout) under Bangla (Bangladesh) in Gboard's language settings. Stays unchecked/off by default so existing Bangla (Bangladesh) users keep their stock layout until they explicitly enable Akkhor. Hides the stock Bangla ZWNJ/ZWJ key (◀┆▶) by default on stock Bangla (Bangladesh) and Akkhor layouts; an optional toggle under Patches → Layout & Toolbar → Keyboard Layouts restores it. Verified on Gboard 18.5.4 (current GboardWu target); newer versions are best-effort and unverified.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a",
+          "18.8.0.1022711984-beta-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Rambler Bangla Avro & Ridmik Layouts",
+      "description": "Adds four optional Ridmik-style Bangla layouts under Bangla (Bangladesh): Avro (অভ্র, deterministic OmicronLab Avro Phonetic 5 with live composing & smart suggestions), Probhat (প্রভাত), Jatiya (2018) / UniJoy (জাতীয় ২০১৮), and Jatiya (জাতীয়). All stay off by default until enabled in Gboard Languages, and default to Pure Bangla voice typing. Verified on Gboard 18.5.4; newer versions are best-effort and unverified.",
       "use": true,
       "dependencies": [],
       "compatiblePackages": {

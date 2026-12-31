@@ -16,6 +16,17 @@ public final class GboardRamblerKeyboardPrefs {
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ENABLED = "pref_rambler_row_swipe_undo_enabled", PREF_KEY_ROW_SWIPE_UNDO_MODE = "pref_rambler_row_swipe_undo_mode";
     public static final String PREF_KEY_ROW_SWIPE_UNDO_ROWS = "pref_rambler_row_swipe_undo_rows", PREF_KEY_SPACEBAR_SWIPE_LANGUAGE = "pref_rambler_spacebar_swipe_language";
     public static final String PREF_KEY_AKKHOR_ZWNJ_KEY_ENABLED = "pref_rambler_akkhor_zwnj_key_enabled";
+    public static final String PREF_KEY_AVRO_LIVE_PREVIEW = "pref_rambler_avro_live_preview";
+    public static final String PREF_KEY_AVRO_SMART_SUGGESTIONS = "pref_rambler_avro_smart_suggestions";
+    public static final String PREF_KEY_AVRO_ENGLISH_CHIP = "pref_rambler_avro_english_chip";
+    public static final String PREF_KEY_AVRO_BENGALI_DIGITS = "pref_rambler_avro_bengali_digits";
+    public static final String PREF_KEY_AVRO_AUTO_DARI = "pref_rambler_avro_auto_dari";
+    public static final String PREF_KEY_AVRO_LEARNED_PICKS = "pref_rambler_avro_learned_picks";
+    public static final String PREF_KEY_FIXED_AUTO_VOWEL = "pref_rambler_fixed_auto_vowel";
+    public static final String PREF_KEY_FIXED_OLD_KAR_ORDER = "pref_rambler_fixed_old_kar_order";
+    public static final String PREF_KEY_FIXED_OLD_REPH = "pref_rambler_fixed_old_reph";
+    public static final String PREF_KEY_FIXED_AUTO_CHANDRA = "pref_rambler_fixed_auto_chandra";
+    public static final String PREF_KEY_FIXED_TRADITIONAL_KAR = "pref_rambler_fixed_traditional_kar";
     public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = "pref_rambler_spacebar_swipe_language_direction";
     public static final String PREF_KEY_SPACEBAR_SWIPE_LANGUAGE_STYLE = "pref_rambler_spacebar_swipe_language_style";
     public static final String PREF_KEY_BLUETOOTH_AUDIO_MODE = "pref_rambler_bluetooth_audio_mode", PREF_KEY_BLUETOOTH_SCO_KEEP_WARM_SEC = "pref_rambler_bluetooth_sco_keep_warm_sec";
@@ -37,6 +48,10 @@ public final class GboardRamblerKeyboardPrefs {
 
     public static final boolean DEFAULT_AMOLED_DARK_KEYBOARD = false, DEFAULT_CLIPBOARD_DRAG_REORDER = true, DEFAULT_ROW_SWIPE_UNDO_ENABLED = false, DEFAULT_SPACEBAR_SWIPE_LANGUAGE = false;
     public static final boolean DEFAULT_AKKHOR_ZWNJ_KEY_ENABLED = false;
+    public static final boolean DEFAULT_AVRO_LIVE_PREVIEW = true, DEFAULT_AVRO_SMART_SUGGESTIONS = true, DEFAULT_AVRO_ENGLISH_CHIP = true;
+    public static final boolean DEFAULT_AVRO_BENGALI_DIGITS = true, DEFAULT_AVRO_AUTO_DARI = true;
+    public static final boolean DEFAULT_FIXED_AUTO_VOWEL = true, DEFAULT_FIXED_OLD_KAR_ORDER = false, DEFAULT_FIXED_OLD_REPH = true;
+    public static final boolean DEFAULT_FIXED_AUTO_CHANDRA = true, DEFAULT_FIXED_TRADITIONAL_KAR = false;
     public static final String ROW_SWIPE_MODE_UNDO_REDO = "undo_redo", ROW_SWIPE_MODE_DELETE_WORD = "delete_word", DEFAULT_ROW_SWIPE_UNDO_MODE = ROW_SWIPE_MODE_UNDO_REDO;
     public static final String ROW_SWIPE_ROWS_BOTH = "both", ROW_SWIPE_ROWS_SECOND_ONLY = "row2", ROW_SWIPE_ROWS_THIRD_ONLY = "row3", DEFAULT_ROW_SWIPE_UNDO_ROWS = ROW_SWIPE_ROWS_BOTH;
     public static final String SPACEBAR_SWIPE_DIR_RIGHT_NEXT = "right_next", SPACEBAR_SWIPE_DIR_LEFT_NEXT = "left_next", DEFAULT_SPACEBAR_SWIPE_LANGUAGE_DIRECTION = SPACEBAR_SWIPE_DIR_RIGHT_NEXT;
@@ -58,6 +73,7 @@ public final class GboardRamblerKeyboardPrefs {
     private static final String HIDDEN_FLAG_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerHiddenFlagOverrideRuntime", FLAG_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerFlagRuntime";
     private static final String ROW_SWIPE_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerRowSwipeRuntime", BLUETOOTH_AUDIO_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerBluetoothAudioRuntime";
     private static final String AKKHOR_LAYOUT_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerAkkhorLayoutRuntime";
+    private static final String RIDMIK_SETTINGS_CLASS = "dev.abotmaker.ramblerenhancements.RamblerRidmikSettings";
     private static final String MUSE_STATS_BRIDGE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerMuseStatsBridge", PER_APP_AUTOCORRECT_RUNTIME_CLASS = "dev.abotmaker.ramblerenhancements.RamblerPerAppAutocorrectRuntime";
     private static final Pattern VALID_PACKAGE_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$");
 
@@ -88,6 +104,7 @@ public final class GboardRamblerKeyboardPrefs {
     public static boolean isCustomInstructionsAvailable() { return readDynamicConfigFlag("FEATURE_CUSTOM_INSTRUCTIONS", true); }
     public static boolean isPerAppAutocorrectAvailable() { return readDynamicConfigFlag("FEATURE_PER_APP_AUTOCORRECT", true); }
     public static boolean isAkkhorLayoutAvailable() { return readDynamicConfigFlag("FEATURE_BANGLA_AKKHOR_LAYOUT", true); }
+    public static boolean isRidmikLayoutsAvailable() { return readDynamicConfigFlag("FEATURE_BANGLA_RIDMIK_LAYOUTS", true); }
     public static boolean isRamblerEnhancementsAvailable() {
         Class<?> cfg = GboardReflect.classOrNull(DYNAMIC_CONFIG_CLASS); if (cfg == null) return true;
         try { for (Field f : cfg.getFields()) if (Modifier.isStatic(f.getModifiers()) && f.getType() == boolean.class && f.getName().startsWith("FEATURE_") && f.getBoolean(null)) return true; return false; }
@@ -124,6 +141,32 @@ public final class GboardRamblerKeyboardPrefs {
         GboardReflect.invokeWith(GboardReflect.classOrNull(AKKHOR_LAYOUT_RUNTIME_CLASS), null, "onPreferenceChanged", new Class<?>[] {boolean.class}, enabled);
         return saved;
     }
+    public static boolean readAvroLivePreviewEnabled(Context c) { return readBoolean(c, PREF_KEY_AVRO_LIVE_PREVIEW, DEFAULT_AVRO_LIVE_PREVIEW); }
+    public static boolean writeAvroLivePreviewEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_AVRO_LIVE_PREVIEW, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readAvroSmartSuggestionsEnabled(Context c) { return readBoolean(c, PREF_KEY_AVRO_SMART_SUGGESTIONS, DEFAULT_AVRO_SMART_SUGGESTIONS); }
+    public static boolean writeAvroSmartSuggestionsEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_AVRO_SMART_SUGGESTIONS, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readAvroEnglishChipEnabled(Context c) { return readBoolean(c, PREF_KEY_AVRO_ENGLISH_CHIP, DEFAULT_AVRO_ENGLISH_CHIP); }
+    public static boolean writeAvroEnglishChipEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_AVRO_ENGLISH_CHIP, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readAvroBengaliDigitsEnabled(Context c) { return readBoolean(c, PREF_KEY_AVRO_BENGALI_DIGITS, DEFAULT_AVRO_BENGALI_DIGITS); }
+    public static boolean writeAvroBengaliDigitsEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_AVRO_BENGALI_DIGITS, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readAvroAutoDariEnabled(Context c) { return readBoolean(c, PREF_KEY_AVRO_AUTO_DARI, DEFAULT_AVRO_AUTO_DARI); }
+    public static boolean writeAvroAutoDariEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_AVRO_AUTO_DARI, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean clearAvroLearnedPicks(Context c) {
+        Object res = GboardReflect.invokeWith(GboardReflect.classOrNull(RIDMIK_SETTINGS_CLASS), null, "clearLearnedPicks", new Class<?>[] {Context.class}, c);
+        if (res instanceof Boolean b) return b;
+        SharedPreferences p = preferencesOrNull(c);
+        return p != null && p.edit().remove(PREF_KEY_AVRO_LEARNED_PICKS).commit();
+    }
+    public static boolean readFixedAutoVowelEnabled(Context c) { return readBoolean(c, PREF_KEY_FIXED_AUTO_VOWEL, DEFAULT_FIXED_AUTO_VOWEL); }
+    public static boolean writeFixedAutoVowelEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_FIXED_AUTO_VOWEL, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readFixedOldKarOrderEnabled(Context c) { return readBoolean(c, PREF_KEY_FIXED_OLD_KAR_ORDER, DEFAULT_FIXED_OLD_KAR_ORDER); }
+    public static boolean writeFixedOldKarOrderEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_FIXED_OLD_KAR_ORDER, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readFixedOldRephEnabled(Context c) { return readBoolean(c, PREF_KEY_FIXED_OLD_REPH, DEFAULT_FIXED_OLD_REPH); }
+    public static boolean writeFixedOldRephEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_FIXED_OLD_REPH, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readFixedAutoChandraEnabled(Context c) { return readBoolean(c, PREF_KEY_FIXED_AUTO_CHANDRA, DEFAULT_FIXED_AUTO_CHANDRA); }
+    public static boolean writeFixedAutoChandraEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_FIXED_AUTO_CHANDRA, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
+    public static boolean readFixedTraditionalKarEnabled(Context c) { return readBoolean(c, PREF_KEY_FIXED_TRADITIONAL_KAR, DEFAULT_FIXED_TRADITIONAL_KAR); }
+    public static boolean writeFixedTraditionalKarEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_FIXED_TRADITIONAL_KAR, v, RIDMIK_SETTINGS_CLASS, "invalidateCache"); }
     public static boolean writeRowSwipeUndoEnabled(Context c, boolean e) { return writeAndInvalidate(c, PREF_KEY_ROW_SWIPE_UNDO_ENABLED, e, ROW_SWIPE_RUNTIME_CLASS, "invalidateSettingsCache"); }
     public static String readRowSwipeUndoMode(Context c) { return pickTwo(readString(c, PREF_KEY_ROW_SWIPE_UNDO_MODE, DEFAULT_ROW_SWIPE_UNDO_MODE), ROW_SWIPE_MODE_DELETE_WORD, ROW_SWIPE_MODE_UNDO_REDO); }
     public static boolean writeRowSwipeUndoMode(Context c, String m) { return writeAndInvalidate(c, PREF_KEY_ROW_SWIPE_UNDO_MODE, pickTwo(m, ROW_SWIPE_MODE_DELETE_WORD, ROW_SWIPE_MODE_UNDO_REDO), ROW_SWIPE_RUNTIME_CLASS, "invalidateSettingsCache"); }

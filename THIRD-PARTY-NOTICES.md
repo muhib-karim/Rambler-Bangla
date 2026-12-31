@@ -279,7 +279,9 @@ limitations under the License.
 > `Offline Voice Studio` include `muhib-karim/humming-keyboard` (Apache-2.0), `muhib-karim/shobdo`
 > (Apache-2.0), `k2-fsa/sherpa-onnx` (`v1.13.8`, Apache-2.0), `microsoft/onnxruntime` (`v1.28.2`
 > C/C++ runtime + `rambler_ort_abi.h` ABI v26 subset, MIT), `ggml-org/llama.cpp` (`b13510`, MIT),
-> `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), user-downloaded speech model packs (`snakers4/silero-vad` MIT;
+> `jbzip2` (`org.itadaki:bzip2:0.9.1`, MIT), `OpenBangla/OpenBangla-Keyboard` (GPL-3.0:
+> `avrophonetic.json`, `autocorrect.json`, `Probhat.json`, `National_Jatiya.json`, and `riti`
+> fixed-layout transforms), `m17n-db` `bn-unijoy.mim` (LGPL-2.1+: classic UniJoy layout reference), user-downloaded speech model packs (`snakers4/silero-vad` MIT;
 > NVIDIA Parakeet TDT CC-BY-4.0; FunAudioLLM SenseVoice Apache-2.0; OpenAI Whisper MIT;
 `SayedShaun/bangla-zipformer-onnx` CC-BY-SA-4.0, icefall/k2 Zipformer2 trained on IndicVoices,
 OpenSLR-53, OpenSLR-37, Vaani, Kathbath, Common Voice, Shrutilipi, and FLEURS — on-demand download only,

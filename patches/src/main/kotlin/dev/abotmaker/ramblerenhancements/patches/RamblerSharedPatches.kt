@@ -72,7 +72,7 @@ internal const val TYPE_EXPANDED_CHILD_LINEAR_LAYOUT = "Lcom/google/android/libr
 internal enum class RamblerFeature {
     WAVEFORM, CUSTOM_INSTRUCTIONS, PERSONAL_DICTIONARY, CONTACT_NAMES, CURSOR_EDITING, APP_CONTEXT, PRODUCTIVITY_TOOLS, BANGLA_LITE_SCRIPT, BANGLA_PHONETIC,
     RAMBLER_EXTRAS, HIDDEN_FLAGS, AT_MENTION_SUGGESTIONS, AMOLED_DARK_KEYBOARD, CLIPBOARD_REORDER, VOICE_ORB, ROW_SWIPE_UNDO, UNLIMITED_UNDO, UNLIMITED_TRANSLATE,
-    SPELL_CHECKER_CHIPS, ACCESSIBILITY_MENU_FIX, BANGLA_AKKHOR_LAYOUT,
+    SPELL_CHECKER_CHIPS, ACCESSIBILITY_MENU_FIX, BANGLA_AKKHOR_LAYOUT, BANGLA_RIDMIK_LAYOUTS,
 }
 
 internal class RamblerPatchRunState {
@@ -86,6 +86,7 @@ internal class RamblerPatchRunState {
     var voiceToolbarParityTargets: VoiceToolbarParityTargets? = null; var undoExtensionTargets: UndoExtensionTargets? = null; var bluetoothAudioTargets: BluetoothAudioTargets? = null
     var perAppAutocorrectTargets: PerAppAutocorrectTargets? = null; var perAppAutocorrectHookInstalled = false; var offlineVoiceTargets: OfflineVoiceTargets? = null
     var rowSwipeTouchHookInstalled = false; var agenticCtorHooked = false; var offlineVoiceDevUnlock = false
+    var ridmikImeTargets: RidmikImeTargets? = null
 }
 
 internal data class NativeAtMentionTargets(
@@ -672,6 +673,20 @@ internal fun rewriteDynamicConfigClinitOnClass(configClass: MutableClass, state:
         "SESSION_PARAMS_BUILDER_BUILD_METHOD" to (ov?.sessionParamsBuilderBuildMethod ?: "a"),
         "LANGUAGE_TAG_CLASS" to (ov?.languageTagClass ?: "sfc"),
         "LANGUAGE_TAG_FACTORY_METHOD" to (ov?.languageTagFactoryMethod ?: "f"),
+        "RIDMIK_IME_CONTEXT_FIELD" to (state.ridmikImeTargets?.imeContextField ?: "C"),
+        "RIDMIK_IME_DELEGATE_FIELD" to (state.ridmikImeTargets?.imeDelegateField ?: "D"),
+        "RIDMIK_IME_DEF_FIELD" to (state.ridmikImeTargets?.imeDefField ?: "F"),
+        "RIDMIK_IME_EDITOR_INFO_FIELD" to (state.ridmikImeTargets?.imeEditorInfoField ?: "H"),
+        "RIDMIK_IMEDEF_GROUP_FIELD" to (state.ridmikImeTargets?.imeDefGroupField ?: "h"),
+        "RIDMIK_KBDGROUP_VARIANT_FIELD" to (state.ridmikImeTargets?.kbdGroupVariantField ?: "c"),
+        "RIDMIK_KBDTYPE_NAME_FIELD" to (state.ridmikImeTargets?.kbdTypeNameField ?: "m"),
+        "RIDMIK_DELEGATE_SET_COMPOSING_METHOD" to (state.ridmikImeTargets?.delegateSetComposing ?: "t"),
+        "RIDMIK_DELEGATE_COMMIT_TEXT_METHOD" to (state.ridmikImeTargets?.delegateCommitText ?: "e"),
+        "RIDMIK_DELEGATE_FINISH_COMPOSING_METHOD" to (state.ridmikImeTargets?.delegateFinishComposing ?: "j"),
+        "RIDMIK_DELEGATE_TEXT_CANDIDATES_UPDATED_METHOD" to (state.ridmikImeTargets?.delegateTextCandidatesUpdated ?: "w"),
+        "RIDMIK_DELEGATE_APPEND_CANDIDATES_METHOD" to (state.ridmikImeTargets?.delegateAppendCandidates ?: "a"),
+        "RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD" to (state.ridmikImeTargets?.delegateBeforeCursor ?: "gg"),
+        "RIDMIK_DELEGATE_REPLACE_TEXT_METHOD" to (state.ridmikImeTargets?.delegateReplaceText ?: "r"),
     )
     for ((fieldName, value) in entries) sb.appendLine("const-string v0, \"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\"\nsput-object v0, $DYNAMIC_CONFIG_TYPE->$fieldName:Ljava/lang/String;")
     clinit.addInstructions(0, sb.appendLine("return-void").toString().trimIndent()); configClass.methods.add(clinit)
@@ -799,7 +814,7 @@ internal val RAMBLER_BANGLA_ICON_ASSET_PATHS = listOf(
 )
 internal const val RAMBLER_BANGLA_LAUNCHER_ICON_REF = "@mipmap/ic_rambler_bangla_launcher"
 private const val RAMBLER_ML_RESOURCE_ROOT = "rambler_ml"
-private val RAMBLER_ML_ASSET_NAMES = listOf("rblm_v5.bin.gz", "lexicon_spoken.bin.gz", "lexicon_valid.bin.gz", "loan_table.bin.gz", "banglish.bin.gz", "rblr_v2.bin.gz", "rbpn_v2.bin.gz", "english_words.bin.gz", "rbcs_v2.bin.gz")
+private val RAMBLER_ML_ASSET_NAMES = listOf("rblm_v5.bin.gz", "lexicon_spoken.bin.gz", "lexicon_valid.bin.gz", "loan_table.bin.gz", "banglish.bin.gz", "rblr_v2.bin.gz", "rbpn_v2.bin.gz", "english_words.bin.gz", "rbcs_v2.bin.gz", "avro_phonetic.bin.gz", "avro_autocorrect.bin.gz")
 private const val OFFLINE_NATIVE_RESOURCE_ROOT = "offline-voice-native/arm64-v8a"
 internal val OFFLINE_NATIVE_ASSET_NAMES = listOf("libonnxruntime.so.gz", "libsherpa-onnx-jni.so.gz", "librambler_shobdo_ort.so.gz", "libhexspeech.so.gz", "libhexllm.so.gz")
 internal const val OFFLINE_INFERENCE_SERVICE_CLASS = "dev.abotmaker.ramblerenhancements.RamblerOfflineInferenceService"

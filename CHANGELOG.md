@@ -2,6 +2,19 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [45.0.0] - 2026-12-31
+
+### Added
+- **Avro Phonetic & Ridmik-style Bangla layouts (Issue #313):** Adds four opt-in layouts directly under **Gboard Settings → Languages → Bangla (Bangladesh)** (alongside stock Bangla and Akkhor, all unchecked by default):
+  - **Avro (`অভ্র`, `bengali_avro`):** Deterministic OmicronLab Avro Phonetic 5 ruleset compiled from OpenBangla GPL-3.0 (`avrophonetic.json`, 289 patterns, 40 context rules) with live Bangla composing preview in the text box, OpenBangla `autocorrect.json` shortcuts (1,887 filtered entries), 150k lexicon / LM / phonetic-decoder suggestions with NFC deduplication, learned pick promotion (skipped in incognito), 1-tap raw English chip, Roman-character Backspace, Bengali digits (`০–৯`), mobile auto-dari (`.` → `।`, `..` → `.`, literal `.` after digits), and explicit hasanta+ZWNJ (`,,` → `্‌`).
+  - **Probhat (`প্রভাত`, `bengali_probhat`)**, **Jatiya (2018) / UniJoy (`জাতীয় (২০১৮)`, `bengali_jatiya_2018`)**, and **Jatiya (`জাতীয়`, `bengali_jatiya`)**: 11-11-9 two-page Shift layouts modeled on OpenBangla GPL-3.0 (`Probhat.json`, `National_Jatiya.json`) and `m17n` LGPL-2.1+ (`bn-unijoy.mim`) with a dedicated fixed-layout engine supporting Automatic Vowel Forming, optional Bijoy/UniJoy pre-base Kar ordering (`ি/ে/ৈ` before consonant, conjunct/phola/nukta aware), Old-Style Reph (`র্`), Zo-phola after র (`র‍্য`), Auto Chandra (`ঁ`), and optional Traditional Kar joining (ZWNJ).
+- **Pure Bangla voice dictation default:** All four new layouts resolve to Pure Bangla (`layout3 = 1`, even if Gboard reports `bn-Latn-BD` for Avro) with matching Voice Orb badges (`অভ্র`, `প্রভাত`, `জাতীয়`).
+- **Bangla Typing Suite (Avro & Ridmik) settings:** Added under **Patches → Layout & Toolbar → Keyboard Layouts** with a quick shortcut to Gboard Languages, 5 Avro toggles + Clear learned preferences, and 5 Fixed Layout toggles.
+- **Coexistence & fail-closed hardening:** Bails out of `RamblerAtMentionStripRuntime` and `GboardSwiftKeyRuntime` while composing in Avro/Fixed layouts; fails closed on password, numeric, phone, datetime, URI, email, and non-prime symbol keyboards.
+
+### Testing
+- Added `RamblerAvroPhoneticParserTest`, `RamblerAvroSuggesterTest`, `RamblerFixedBanglaEngineTest`, `RamblerRidmikImeRuntimeTest`, and `RamblerBanglaRidmikLayoutsPatchTest`; updated asset integrity (`9` → `11` assets), patch catalog (`22` → `23` Rambler patches, `71` → `72` total), and settings grouping/organization tests.
+
 ## [44.4.14] - 2026-12-30
 
 ### Added

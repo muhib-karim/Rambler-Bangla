@@ -286,6 +286,24 @@ import static org.junit.Assert.*;
         toggle.getToggleAction().accept(false);
         assertFalse(GboardRamblerKeyboardPrefs.readAkkhorZwnjKeyEnabled(app));
     }
+    @Test public void ridmikBanglaSuiteLivesUnderKeyboardLayoutsAndPersists() {
+        GboardKeyboardLayoutSettingsGroupFeature layouts = new GboardKeyboardLayoutSettingsGroupFeature(app);
+        GboardRidmikBanglaSettingsFeature feature = findFirst(layouts.getNavigationChildren(), GboardRidmikBanglaSettingsFeature.class);
+        assertNotNull("Ridmik Bangla settings must be inside Keyboard Layouts", feature);
+        assertTrue(feature.isAvailable(app));
+        GboardPatchesSettingsContract.Screen screen = feature.buildScreen(new GboardPatchesSettingsTestHost(app));
+        assertEquals(3, screen.getSections().size());
+        GboardPatchesSettingsContract.ToggleRow livePreview = (GboardPatchesSettingsContract.ToggleRow) screen.getSections().get(1).getItems().get(0);
+        assertTrue(livePreview.isChecked());
+        livePreview.getToggleAction().accept(false);
+        assertFalse(GboardRamblerKeyboardPrefs.readAvroLivePreviewEnabled(app));
+        livePreview.getToggleAction().accept(true);
+        assertTrue(GboardRamblerKeyboardPrefs.readAvroLivePreviewEnabled(app));
+        GboardPatchesSettingsContract.ToggleRow oldKar = (GboardPatchesSettingsContract.ToggleRow) screen.getSections().get(2).getItems().get(1);
+        assertFalse(oldKar.isChecked());
+        oldKar.getToggleAction().accept(true);
+        assertTrue(GboardRamblerKeyboardPrefs.readFixedOldKarOrderEnabled(app));
+    }
     private static void collectUniqueFeatureClasses(List<GboardPatchesSettingsContract.Feature> features, Set<String> seenClasses) {
         for (GboardPatchesSettingsContract.Feature feature : features) {
             String className = feature.getClass().getName();
