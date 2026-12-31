@@ -131,7 +131,7 @@ def measure_keys(ns, chars=("q", "a", "z")):
     return out
 
 
-def extract_strip_chips(ns, top_key_y, sh, sw):
+def extract_strip_chip_nodes(ns, top_key_y, sh, sw):
     band_top = max(0, top_key_y - int(sh * 0.16))
     chips = []
     seen = set()
@@ -162,8 +162,12 @@ def extract_strip_chips(ns, top_key_y, sh, sw):
         ):
             continue
         seen.add(txt)
-        chips.append(txt)
+        chips.append((txt, n))
     return chips
+
+
+def extract_strip_chips(ns, top_key_y, sh, sw):
+    return [txt for txt, _ in extract_strip_chip_nodes(ns, top_key_y, sh, sw)]
 
 
 def dismiss_gboard_promos(ns, label_prefix="promo"):
@@ -377,6 +381,45 @@ def main():
     chips_garden = extract_strip_chips(ns_garden, top_key_y, sh, sw)
     RESULTS["chips_after_garden"] = chips_garden
     _check("avro_english_word_chip", "garden" in chips_garden, f"Expected raw English chip 'garden' in strip, got {chips_garden}")
+
+    # 9. Tap the 'garden' suggestion chip -> must commit 'garden ' WITH trailing space (LatinIme.t selectTextCandidate).
+    garden_node = next((n for txt, n in extract_strip_chip_nodes(ns_garden, top_key_y, sh, sw) if txt == "garden"), None)
+    _check("avro_garden_chip_node", garden_node is not None, f"Could not find tappable node for 'garden' in {chips_garden}")
+    if garden_node is not None:
+        common.tap(garden_node["cx"], garden_node["cy"], wait=0.7)
+        ns_tapped = _snap_ns("09_avro_after_tap_garden_chip")
+        txt_tapped = common.read_first_edit_text(ns_tapped, field_res, PKG)
+        RESULTS["text_after_tap_garden"] = txt_tapped
+        _check(
+            "avro_chip_tap_commits_with_space",
+            txt_tapped.endswith("garden "),
+            f"Expected EditText to end with 'garden ' after tapping chip, got {txt_tapped!r}",
+        )
+
+    # 10. Type 'ami', tap the 'আমি' suggestion chip -> must commit 'আমি ' WITH trailing space AND show next-word predictions!
+    tap_word(ns_garden, "ami", wait=0.35)
+    time.sleep(0.7)
+    ns_ami2 = _snap_ns("10_avro_ami_for_chip_tap")
+    ami_node = next((n for txt, n in extract_strip_chip_nodes(ns_ami2, top_key_y, sh, sw) if "আমি" in txt), None)
+    _check("avro_ami_chip_node", ami_node is not None, f"Could not find tappable 'আমি' chip in {extract_strip_chips(ns_ami2, top_key_y, sh, sw)}")
+    if ami_node is not None:
+        common.tap(ami_node["cx"], ami_node["cy"], wait=0.7)
+        ns_ami_tapped = _snap_ns("11_avro_after_tap_ami_chip")
+        txt_ami_tapped = common.read_first_edit_text(ns_ami_tapped, field_res, PKG)
+        chips_after_ami_tap = extract_strip_chips(ns_ami_tapped, top_key_y, sh, sw)
+        bn_after_tap = [c for c in chips_after_ami_tap if BENGALI_RE.search(c)]
+        RESULTS["text_after_tap_ami"] = txt_ami_tapped
+        RESULTS["next_word_chips_after_tap"] = chips_after_ami_tap
+        _check(
+            "avro_bn_chip_tap_commits_with_space",
+            txt_ami_tapped.endswith("আমি "),
+            f"Expected EditText to end with 'আমি ' after tapping 'আমি' chip, got {txt_ami_tapped!r}",
+        )
+        _check(
+            "avro_bn_chip_tap_shows_next_words",
+            len(bn_after_tap) >= 2,
+            f"Expected >=2 next-word Bengali chips after tapping 'আমি' chip, got {chips_after_ami_tap}",
+        )
 
     _log("RESULT PASS")
     _finish(0)

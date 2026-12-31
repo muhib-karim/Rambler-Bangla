@@ -396,7 +396,10 @@ public final class RamblerOfflineVoiceSelectorRuntime {
         try {
             android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(act)
                     .setTitle("Download TinyASR Bangla?")
-                    .setMessage("Offline mode runs 100% on your phone and needs a one-time download.\n\nTinyASR Bangla (34.2 MB + 1.9 MB Silero VAD) handles both Bangla and English Mix accurately with low RAM.")
+                    .setMessage("Offline mode runs 100% on your phone and needs a one-time download:\n\n"
+                            + "\u2022 TinyASR Bangla (34.2 MB + 1.9 MB VAD) \u2014 Bangla dictation.\n"
+                            + "\u2022 Parakeet English (99.5 MB + 0.2 MB VAD) \u2014 add via Open Studio for English & accurate Latin-script Mix.\n"
+                            + "\u2022 Whisper Small (181.3 MB) \u2014 optional, for 99+ other languages.")
                     .setNegativeButton("Later", null)
                     .setNeutralButton("Open Studio", (d, w) -> HexInlineMenuView.openOfflineStudio(act));
             b.setPositiveButton("Download (34.2 MB)", (d, w) -> startDialogDownloadWithProgress(act, appCtx, rec, offlinePref));

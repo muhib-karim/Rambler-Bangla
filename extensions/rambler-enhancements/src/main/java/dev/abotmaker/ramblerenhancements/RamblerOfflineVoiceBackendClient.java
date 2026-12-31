@@ -53,21 +53,44 @@ public final class RamblerOfflineVoiceBackendClient
         RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(app, eng, lang);
         if (pack == null) return null;
         String rawEng = HexOfflineSettings.normalizeEngine(eng), normLang = HexOfflineSettings.normalizeLanguage(lang);
-        boolean isZipBnPack = RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
+        boolean isBnFusionPack = RamblerOfflineModelCatalog.PACK_TINYASR_BN.equals(pack.id)
+                || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
                 || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(pack.id);
         RamblerDirectAsrModelManager.ModelPackDescriptor enPack =
                 RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
-        // TinyASR bn.tzf natively includes both Bengali & English/Latin tokens in one 34 MB model;
-        // dual-engine Parakeet fusion is only needed for legacy Zipformer Bangla packs.
-        boolean dualEnabled = !partial && isZipBnPack
-                && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng) || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
+        // TinyASR bn.tzf writes spoken English loanwords in Bengali script (verified live on Android 15);
+        // pair it (or legacy Zipformer Bangla) with Parakeet English when installed for real Latin-script Mix.
+        boolean dualEnabled = !partial && isBnFusionPack
+                && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng)
+                || HexOfflineSettings.ENGINE_TINYASR_BN.equals(rawEng)
+                || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
                 && ("bn".equals(normLang) || normLang.startsWith("bn-") || ("auto".equals(normLang) && (layout3 == 1 || layout3 == 2)))
                 && enPack != null && RamblerDirectAsrModelManager.isPackInstalled(app, enPack);
         boolean mixMode = layout3 == 2;
-        String ipcLang = dualEnabled
-                ? (mixMode ? RamblerBilingualFusionEngine.IPC_LANG_BN_MIX : RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL)
-                : lang;
-        return new ResolvedPackLang(pack, ipcLang, mixMode);
+        if (dualEnabled) {
+            return new ResolvedPackLang(pack,
+                    mixMode ? RamblerBilingualFusionEngine.IPC_LANG_BN_MIX : RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL,
+                    mixMode);
+        }
+        // On English keyboard with Auto engine + Auto language setting, enable TinyASR Bangla fallback
+        // so spoken Bangla returns accurate phonetic Banglish instead of garbled English words.
+        boolean enAutoBn = !partial && layout3 == 3
+                && RamblerOfflineModelCatalog.PACK_PARAKEET_FAST.equals(pack.id)
+                && HexOfflineSettings.ENGINE_AUTO.equals(rawEng)
+                && HexOfflineSettings.LANG_AUTO.equals(HexOfflineSettings.normalizeLanguage(HexOfflineSettings.snapshot(app).language))
+                && RamblerOfflineNativeLoader.hasTinyAsrAsset(app)
+                && isTinyAsrPairInstalled(app);
+        return new ResolvedPackLang(pack, enAutoBn ? RamblerBilingualFusionEngine.IPC_LANG_EN_AUTO_BN : lang, mixMode);
+    }
+
+    private static boolean isTinyAsrPairInstalled(Context app) {
+        RamblerDirectAsrModelManager.ModelPackDescriptor tiny =
+                RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_TINYASR_BN);
+        RamblerDirectAsrModelManager.ModelPackDescriptor tvad =
+                RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_TINYASR_VAD);
+        return tiny != null && tvad != null
+                && RamblerDirectAsrModelManager.isPackInstalled(app, tiny)
+                && RamblerDirectAsrModelManager.isPackInstalled(app, tvad);
     }
 
     public static void prewarmAsync(Context ctx) {
@@ -242,13 +265,20 @@ public final class RamblerOfflineVoiceBackendClient
         try {
             String raw = callWithBinderRetry(app, b -> transcribeViaBinder(b, pack.id, ipcLang, pcm16, cnt, partial, safePrompt),
                     () -> getFallbackService().transcribeBufferedShorts(app, pack.id, ipcLang, pcm16, cnt, partial, !partial, safePrompt));
+            boolean usedDualFusion = false;
             if (raw != null && raw.startsWith(RamblerBilingualFusionEngine.DUAL_PAYLOAD_PREFIX)) {
+                usedDualFusion = true;
                 RamblerBilingualFusionEngine.TimedPair pair = RamblerBilingualFusionEngine.parseDualPayload(raw);
                 if (pair == null) return "";
+                if (RamblerBilingualFusionEngine.IPC_LANG_EN_AUTO_BN.equals(ipcLang)) {
+                    return RamblerBilingualFusionEngine.fuseEnglishKeyboardAutoBangla(pair.bn, pair.en);
+                }
                 raw = RamblerBilingualFusionEngine.fuse(pair.bn, pair.en, mixMode);
             }
-            return mixMode && raw != null && RamblerBilingualFusionEngine.IPC_LANG_BN_MIX.equals(ipcLang)
-                    ? GboardRamblerLoanSpell.restoreOfflineMixedLoans(raw) : raw;
+            boolean restoreMixed = mixMode && raw != null && (
+                    (!usedDualFusion && RamblerOfflineModelCatalog.PACK_TINYASR_BN.equals(pack.id))
+                    || (usedDualFusion && RamblerBilingualFusionEngine.containsLatinLetters(raw)));
+            return restoreMixed ? GboardRamblerLoanSpell.restoreOfflineMixedLoans(raw) : raw;
         } finally { inFlightCalls.decrementAndGet(); }
     }
 

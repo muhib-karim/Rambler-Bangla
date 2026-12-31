@@ -50,6 +50,14 @@ public final class RamblerTinyAsrAndFirstTimeUxTest {
         String pieces = "[[{\"text\":\"আমি\",\"start\":0.1,\"end\":0.3},{\"text\":\"বাংলায়\",\"start\":0.3,\"end\":0.7},{\"text\":\"।\",\"start\":0.7,\"end\":0.8,\"join\":true}],"
                 + "[{\"text\":\"Hello\",\"start\":1.0,\"end\":1.2},{\"text\":\",\",\"start\":1.2,\"end\":1.3},{\"text\":\"world!\",\"start\":1.3,\"end\":1.6}]]";
         assertEquals("আমি বাংলায়। Hello, world!", RamblerTinyAsrEngine.joinPiecesJson(pieces));
+        RamblerSherpaAsrEngine.TimedTranscript timed = RamblerTinyAsrEngine.parsePiecesTimedJson(pieces);
+        assertEquals("আমি বাংলায়। Hello, world!", timed.text);
+        assertEquals(4, timed.words.size());
+        assertEquals("বাংলায়।", timed.words.get(1).text);
+        assertEquals(0.3f, timed.words.get(1).startSec, 0.001f);
+        assertEquals(0.8f, timed.words.get(1).endSec, 0.001f);
+        assertEquals("Hello,", timed.words.get(2).text);
+        assertEquals(1.3f, timed.words.get(2).endSec, 0.001f);
         String flat = "[{\"text\":\"গোপালগঞ্জে\",\"start\":0.1,\"end\":0.5},{\"text\":\"যাও\",\"start\":0.5,\"end\":0.8}]";
         assertEquals("গোপালগঞ্জে যাও", RamblerTinyAsrEngine.joinPiecesJson(flat));
         assertEquals("bn", RamblerTinyAsrEngine.resolveSupportedLanguage(new String[]{"bn"}, "bn-BD"));
@@ -108,7 +116,13 @@ public final class RamblerTinyAsrAndFirstTimeUxTest {
         ActivityController<RamblerEnhancementsActivity> ctrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
         Shadows.shadowOf(app.getMainLooper()).idle();
         View root = ctrl.get().findViewById(android.R.id.content);
-        assertNotNull(root.findViewWithTag(HexOfflineStudioSection.TAG_FIRST_TIME_CARD));
+        View firstTimeCard = root.findViewWithTag(HexOfflineStudioSection.TAG_FIRST_TIME_CARD);
+        assertNotNull(firstTimeCard);
+        String firstText = collectText(firstTimeCard);
+        assertTrue(firstText, firstText.contains("34.2 MB") && firstText.contains("99.5 MB") && firstText.contains("181.3 MB"));
+        assertNotNull(firstTimeCard.findViewWithTag(HexOfflineStudioSection.TAG_DOWNLOAD_MIX_CTA));
+        assertTrue(firstText, firstText.contains("Download Bangla + English Mix (133.7 MB)"));
+        assertTrue(firstText, firstText.contains("Download TinyASR Bangla only (34.2 MB)"));
 
         RamblerDirectAsrModelManager.publishSnapshotForTesting(new RamblerDirectAsrModelManager.DownloadProgressSnapshot(
                 RamblerOfflineModelCatalog.PACK_TINYASR_BN, false, false, 0, 0L, 35_834_382L, "Network error", "Network timeout", false));
@@ -119,6 +133,28 @@ public final class RamblerTinyAsrAndFirstTimeUxTest {
         assertTrue(collectText(errCard).contains("Retry"));
         assertTrue(collectText(errCard).contains("Network timeout"));
         ctrl.pause().stop().destroy();
+    }
+
+    @Test public void readinessCardOffersParakeetWhenOnlyTinyAsrInstalled() throws Exception {
+        File tinyDir = RamblerDirectAsrModelManager.getPackDir(app, RamblerOfflineModelCatalog.PACK_TINYASR_BN);
+        assertNotNull(tinyDir);
+        assertTrue(tinyDir.mkdirs());
+        File bnTzf = new File(tinyDir, "bn.tzf");
+        try (FileOutputStream fos = new FileOutputStream(bnTzf)) { fos.write(new byte[]{1, 2, 3}); }
+        try {
+            Intent intent = new Intent(app, RamblerEnhancementsActivity.class)
+                    .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, RamblerEnhancementsActivity.SECTION_OFFLINE_VOICE);
+            ActivityController<RamblerEnhancementsActivity> ctrl = Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent).setup();
+            Shadows.shadowOf(app.getMainLooper()).idle();
+            View root = ctrl.get().findViewById(android.R.id.content);
+            assertNull(root.findViewWithTag(HexOfflineStudioSection.TAG_FIRST_TIME_CARD));
+            View addEn = root.findViewWithTag(HexOfflineStudioSection.TAG_ADD_PARAKEET_CTA);
+            assertNotNull(addEn);
+            assertTrue(collectText(addEn).contains("99.5 MB"));
+            ctrl.pause().stop().destroy();
+        } finally {
+            RamblerDirectAsrModelManager.deletePack(app, RamblerOfflineModelCatalog.PACK_TINYASR_BN);
+        }
     }
 
     private static String collectText(View v) {
