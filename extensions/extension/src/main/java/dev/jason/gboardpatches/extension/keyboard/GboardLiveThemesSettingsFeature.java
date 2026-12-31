@@ -158,7 +158,7 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
                         new GboardPatchesSettingsContract.SelectorRow(
                                 t(R.string.gboard_patches_live_themes_preset_title),
                                 t(R.string.gboard_patches_live_themes_preset_summary),
-                                curPresetLabel, enabled,
+                                curPresetLabel, true,
                                 () -> GboardKeyboardFeatureSupport.showChoice(host,
                                         t(R.string.gboard_patches_live_themes_preset_title),
                                         presetLabels, presetValues, presetId, selected -> {
@@ -173,7 +173,7 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
                         new GboardPatchesSettingsContract.ActionRow(
                                 t(R.string.gboard_patches_live_themes_surprise_title),
                                 t(R.string.gboard_patches_live_themes_surprise_summary),
-                                enabled, () -> {
+                                true, () -> {
                                     applySurprise(ctx);
                                     GboardPatchesSettingsContract.showMessage(host, t(R.string.gboard_patches_live_themes_toast_surprise));
                                     GboardPatchesSettingsContract.refresh(host);

@@ -63,9 +63,43 @@ public final class RamblerLiveThemesRuntime {
 
     private static boolean inputVisible;
     private static boolean frameLoopScheduled;
+    private static boolean restyleRefreshPosted;
+    private static int lastRootW, lastRootH;
     private static boolean hasLastTouch;
     private static float lastTouchRootX, lastTouchRootY;
     private static long lastTouchMs;
+
+    private static final Runnable FALLBACK_RETRY_1 = RamblerLiveThemesRuntime::runFallbackRetry;
+    private static final Runnable FALLBACK_RETRY_2 = RamblerLiveThemesRuntime::runFallbackRetry;
+    private static final Runnable RESTYLE_REFRESH = () -> {
+        restyleRefreshPosted = false;
+        if (!inputVisible) return;
+        View root = attachedRoot.get();
+        if (root == null || !root.isAttachedToWindow()) return;
+        RamblerLiveThemesSettings.Config cfg = RamblerLiveThemesSettings.readConfig(root.getContext());
+        if (!RamblerDynamicConfig.FEATURE_LIVE_THEMES || !cfg.enabled || !cfg.hasVisualLayer()) {
+            detachInternal();
+            return;
+        }
+        syncDrawableBounds(root);
+        restyleRoot(root, cfg);
+    };
+    private static final View.OnLayoutChangeListener ROOT_LAYOUT_LISTENER =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (!inputVisible || v != attachedRoot.get()) return;
+                syncDrawableBounds(v);
+                int newW = right - left;
+                int newH = bottom - top;
+                boolean boundsChanged = left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom;
+                if (newW > 0 && newH > 0 && (boundsChanged || newW != lastRootW || newH != lastRootH)) {
+                    lastRootW = newW;
+                    lastRootH = newH;
+                    if (!restyleRefreshPosted) {
+                        restyleRefreshPosted = true;
+                        MAIN.post(RESTYLE_REFRESH);
+                    }
+                }
+            };
 
     private static final Runnable FRAME_TICK = () -> {
         frameLoopScheduled = false;
@@ -81,6 +115,7 @@ public final class RamblerLiveThemesRuntime {
             detachInternal();
             return;
         }
+        syncDrawableBounds(root);
         if (!cfg.equals(appliedConfig)) {
             restyleRoot(root, cfg);
         }
@@ -113,15 +148,19 @@ public final class RamblerLiveThemesRuntime {
                 detachInternal();
                 return;
             }
+            cancelFallbackRetries();
             MAIN.post(() -> {
                 if (inputVisible && activeService.get() == ims) attachOrRefresh(ims);
             });
+            MAIN.postDelayed(FALLBACK_RETRY_1, 64L);
+            MAIN.postDelayed(FALLBACK_RETRY_2, 180L);
         } catch (Throwable ignored) {}
     }
 
     public static void onInputWindowHidden() {
         inputVisible = false;
         cancelFrameLoop();
+        cancelFallbackRetries();
         try {
             View root = attachedRoot.get();
             if (root != null) RENDERER.clearTransientEffects();
@@ -131,6 +170,7 @@ public final class RamblerLiveThemesRuntime {
     public static void onInputViewFinished() {
         inputVisible = false;
         cancelFrameLoop();
+        cancelFallbackRetries();
         detachInternal();
     }
 
@@ -236,17 +276,13 @@ public final class RamblerLiveThemesRuntime {
             detachInternal();
             return false;
         }
-        if (attachedRoot.get() != root) {
-            detachInternal();
-            originalRootBg = root.getBackground();
-            liveBgDrawable = new LiveBackgroundDrawable(originalRootBg, root);
-            liveFgDrawable = new LiveForegroundDrawable(root);
-            root.setBackground(liveBgDrawable);
-            try { root.getOverlay().add(liveFgDrawable); } catch (Throwable ignored) {}
-            attachedRoot = new WeakReference<>(root);
-        }
+        attachToRoot(root);
         restyleRoot(root, cfg);
         return true;
+    }
+
+    static Rect getForegroundBoundsForTesting() {
+        return liveFgDrawable != null ? new Rect(liveFgDrawable.getBounds()) : null;
     }
 
     static boolean isAttachedForTesting() {
@@ -270,6 +306,12 @@ public final class RamblerLiveThemesRuntime {
         View root = findKeyboardRoot(decor);
         if (root == null) return;
         RENDERER.setDensity(ims.getResources().getDisplayMetrics().density);
+        attachToRoot(root);
+        restyleRoot(root, cfg);
+        kickFrameLoop(ims, cfg);
+    }
+
+    private static void attachToRoot(View root) {
         if (attachedRoot.get() != root) {
             detachInternal();
             originalRootBg = root.getBackground();
@@ -277,10 +319,31 @@ public final class RamblerLiveThemesRuntime {
             liveFgDrawable = new LiveForegroundDrawable(root);
             root.setBackground(liveBgDrawable);
             try { root.getOverlay().add(liveFgDrawable); } catch (Throwable ignored) {}
+            root.addOnLayoutChangeListener(ROOT_LAYOUT_LISTENER);
             attachedRoot = new WeakReference<>(root);
+            lastRootW = root.getWidth();
+            lastRootH = root.getHeight();
         }
-        restyleRoot(root, cfg);
-        kickFrameLoop(ims, cfg);
+        syncDrawableBounds(root);
+    }
+
+    private static void syncDrawableBounds(View root) {
+        if (root == null) return;
+        int w = root.getWidth();
+        int h = root.getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (liveBgDrawable != null) {
+            Rect b = liveBgDrawable.getBounds();
+            if (b.left != 0 || b.top != 0 || b.right != w || b.bottom != h) {
+                liveBgDrawable.setBounds(0, 0, w, h);
+            }
+        }
+        if (liveFgDrawable != null) {
+            Rect b = liveFgDrawable.getBounds();
+            if (b.left != 0 || b.top != 0 || b.right != w || b.bottom != h) {
+                liveFgDrawable.setBounds(0, 0, w, h);
+            }
+        }
     }
 
     private static void restyleRoot(View root, RamblerLiveThemesSettings.Config cfg) {
@@ -288,6 +351,7 @@ public final class RamblerLiveThemesRuntime {
         appliedConfig = cfg;
         if (liveBgDrawable != null) liveBgDrawable.setConfig(cfg);
         if (liveFgDrawable != null) liveFgDrawable.setConfig(cfg);
+        syncDrawableBounds(root);
         if ("stock".equals(cfg.surface) && "none".equals(cfg.scene)) return;
 
         int accent = cfg.resolvedAccentArgb();
@@ -295,7 +359,8 @@ public final class RamblerLiveThemesRuntime {
         boolean matte3d = cfg.isMatte3dSurface();
         boolean light = cfg.isLightSurface();
         int keyAlpha = Math.max(38, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
-        int surfaceAlpha = "none".equals(cfg.scene) ? 255 : 0;
+        boolean drawsCustomDeck = !"none".equals(cfg.scene) || matte3d;
+        int surfaceAlpha = drawsCustomDeck ? 0 : 255;
 
         applyStyleWalk(root, root, cfg, matte3d, light, keyAlpha, surfaceAlpha, accent, density);
     }
@@ -321,7 +386,7 @@ public final class RamblerLiveThemesRuntime {
                     target.mutate();
                     setDrawableAlpha(target, surfaceAlpha);
                 }
-            } else if (isActionKeyTag(tag) || isDeleteKey(v)) {
+            } else if (isActionKeyTag(tag) || isDeleteKey(v) || (v.getParent() instanceof View pv && isDeleteKey(pv))) {
                 Drawable bg = v.getBackground();
                 if (bg != null && !ORIGINAL_KEY_BGS.containsKey(v)) {
                     ORIGINAL_KEY_BGS.put(v, bg);
@@ -336,10 +401,20 @@ public final class RamblerLiveThemesRuntime {
                         }
                     }
                 }
-                if (v instanceof ImageView img && img.getDrawable() != null && !ORIGINAL_IMG_DRAWABLES.containsKey(img)) {
-                    ORIGINAL_IMG_DRAWABLES.put(img, img.getDrawable());
-                    Drawable copy = img.getDrawable().mutate();
-                    copy.setTint(matte3d ? Color.WHITE : accent);
+                if (v instanceof ImageView img && img.getDrawable() != null) {
+                    if (!ORIGINAL_IMG_DRAWABLES.containsKey(img)) {
+                        ORIGINAL_IMG_DRAWABLES.put(img, img.getDrawable());
+                        Drawable copy = img.getDrawable().mutate();
+                        copy.setTint(matte3d ? Color.WHITE : accent);
+                    }
+                    if (cfg.isGlassSurface()) {
+                        Drawable t = unwrapAlphaTarget(img.getDrawable());
+                        if (t != null && !ORIGINAL_ALPHAS.containsKey(t)) {
+                            ORIGINAL_ALPHAS.put(t, t.getAlpha());
+                            t.mutate();
+                            setDrawableAlpha(t, Math.min(220, keyAlpha + 85));
+                        }
+                    }
                 }
             } else if (isKeycapTag(tag)) {
                 Drawable bg = v.getBackground();
@@ -434,9 +509,11 @@ public final class RamblerLiveThemesRuntime {
 
     private static void detachInternal() {
         cancelFrameLoop();
+        cancelFallbackRetries();
         restoreStylesOnly();
         View root = attachedRoot.get();
         if (root != null) {
+            try { root.removeOnLayoutChangeListener(ROOT_LAYOUT_LISTENER); } catch (Throwable ignored) {}
             if (liveFgDrawable != null) {
                 try { root.getOverlay().remove(liveFgDrawable); } catch (Throwable ignored) {}
             }
@@ -450,7 +527,26 @@ public final class RamblerLiveThemesRuntime {
         liveBgDrawable = null;
         liveFgDrawable = null;
         appliedConfig = null;
+        lastRootW = 0;
+        lastRootH = 0;
         hasLastTouch = false;
+    }
+
+    private static void runFallbackRetry() {
+        if (!inputVisible) return;
+        InputMethodService ims = activeService.get();
+        if (ims == null) return;
+        View root = attachedRoot.get();
+        if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
+            attachOrRefresh(ims);
+        }
+    }
+
+    private static void cancelFallbackRetries() {
+        MAIN.removeCallbacks(FALLBACK_RETRY_1);
+        MAIN.removeCallbacks(FALLBACK_RETRY_2);
+        MAIN.removeCallbacks(RESTYLE_REFRESH);
+        restyleRefreshPosted = false;
     }
 
     private static View findKeyboardRoot(View v) {
@@ -534,7 +630,7 @@ public final class RamblerLiveThemesRuntime {
             Rect b = getBounds();
             int w = b.width() > 0 ? b.width() : (root != null ? root.getWidth() : 0);
             int h = b.height() > 0 ? b.height() : (root != null ? root.getHeight() : 0);
-            if (base != null && (cfg == null || "none".equals(cfg.scene))) {
+            if (base != null && (cfg == null || ("none".equals(cfg.scene) && !cfg.isMatte3dSurface()))) {
                 base.setBounds(b);
                 base.draw(canvas);
             }
@@ -564,7 +660,6 @@ public final class RamblerLiveThemesRuntime {
             int w = root != null ? root.getWidth() : getBounds().width();
             int h = root != null ? root.getHeight() : getBounds().height();
             if (cfg != null && w > 0 && h > 0) {
-                setBounds(0, 0, w, h);
                 RENDERER.drawForeground(canvas, w, h, SystemClock.uptimeMillis(), cfg);
             }
         }
@@ -581,6 +676,7 @@ public final class RamblerLiveThemesRuntime {
         private final float radiusPx;
         private final float bevelPx;
         private final int alpha;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private boolean pressed;
 
         Matte3DKeyDrawable(int faceColor, boolean accentKey, int alpha, float density) {
@@ -618,17 +714,17 @@ public final class RamblerLiveThemesRuntime {
         @Override public void draw(Canvas canvas) {
             Rect b = getBounds();
             if (b.isEmpty()) return;
-            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             float insetX = 1.5f;
             float top = b.top + (pressed ? bevelPx * 0.7f : 0f);
-            p.setColor(Color.argb(alpha, Color.red(lipColor), Color.green(lipColor), Color.blue(lipColor)));
-            canvas.drawRoundRect(b.left + insetX, b.top + bevelPx, b.right - insetX, b.bottom, radiusPx, radiusPx, p);
-            p.setColor(Color.argb(alpha, Color.red(faceColor), Color.green(faceColor), Color.blue(faceColor)));
-            canvas.drawRoundRect(b.left + insetX, top, b.right - insetX, b.bottom - bevelPx, radiusPx, radiusPx, p);
-            p.setStyle(android.graphics.Paint.Style.STROKE);
-            p.setStrokeWidth(1.0f);
-            p.setColor(Color.argb(pressed ? 24 : 52, 255, 255, 255));
-            canvas.drawRoundRect(b.left + insetX + 0.5f, top + 0.5f, b.right - insetX - 0.5f, b.bottom - bevelPx - 0.5f, radiusPx, radiusPx, p);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(Color.argb(alpha, Color.red(lipColor), Color.green(lipColor), Color.blue(lipColor)));
+            canvas.drawRoundRect(b.left + insetX, b.top + bevelPx, b.right - insetX, b.bottom, radiusPx, radiusPx, paint);
+            paint.setColor(Color.argb(alpha, Color.red(faceColor), Color.green(faceColor), Color.blue(faceColor)));
+            canvas.drawRoundRect(b.left + insetX, top, b.right - insetX, b.bottom - bevelPx, radiusPx, radiusPx, paint);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(1.0f);
+            paint.setColor(Color.argb(pressed ? 24 : 52, 255, 255, 255));
+            canvas.drawRoundRect(b.left + insetX + 0.5f, top + 0.5f, b.right - insetX - 0.5f, b.bottom - bevelPx - 0.5f, radiusPx, radiusPx, paint);
         }
     }
 }

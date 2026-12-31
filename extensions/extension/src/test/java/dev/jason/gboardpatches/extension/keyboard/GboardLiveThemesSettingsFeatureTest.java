@@ -43,6 +43,8 @@ public final class GboardLiveThemesSettingsFeatureTest {
         assertEquals(3, initial.getSections().get(1).getItems().size());
         assertEquals(7, initial.getSections().get(2).getItems().size());
         assertEquals(6, initial.getSections().get(3).getItems().size());
+        assertTrue(initial.getSections().get(1).getItems().get(1).isEnabled());
+        assertTrue(initial.getSections().get(1).getItems().get(2).isEnabled());
 
         // Master toggle ON
         ((GboardPatchesSettingsContract.ToggleRow) initial.getSections().get(1).getItems().get(0)).getToggleAction().accept(true);

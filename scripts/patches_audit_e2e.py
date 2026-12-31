@@ -467,27 +467,48 @@ def live_themes_extras():
         tap_node(choice, wait=1.1)
         return True
 
-    def type_sample(sample_text, tag):
+    def type_sample(tag, wanted_keys=("a", "s", "d")):
         field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=STEP, log_fn=log)
         if not field:
             return False
-        time.sleep(1.0)
-        common.adb(f'shell input text "{sample_text}"', timeout=10)
-        time.sleep(0.8)
-        safe_shot(_base(f"lt-live-{tag}"))
+        time.sleep(0.9)
+        kb_ns = ui(f"lt-kb-{tag}")
+        tapped = 0
+        for key_ch in wanted_keys:
+            kn = common.find_node(kb_ns, rf"^{re.escape(key_ch)}$", ("text", "desc"), PKG)
+            if kn is None:
+                kn = common.find_node(kb_ns, rf"^{re.escape(key_ch.upper())}$", ("text", "desc"), PKG)
+            if kn is not None:
+                common.tap(kn["cx"], kn["cy"], wait=0.15)
+                tapped += 1
+        if tapped < 3:
+            fallback_pts = [
+                (int(W * 0.35), int(H * 0.72)),
+                (int(W * 0.52), int(H * 0.72)),
+                (int(W * 0.68), int(H * 0.76)),
+            ]
+            for fx, fy in fallback_pts[tapped:]:
+                common.tap(fx, fy, wait=0.15)
+        shot_base = _base(f"lt-live-{tag}")
+        safe_shot(shot_base)
+        ok = shot_file_ok(shot_base)
+        out[f"{tag}_tapped_keys"] = tapped
+        if tapped > 0:
+            after_ns = ui(f"lt-after-{tag}")
+            out[f"{tag}_typed_text"] = common.read_first_edit_text(after_ns, pkg=PKG)
         common.press_back(wait=0.7)
         common.press_back(wait=0.7)
-        return True
+        return ok
 
     # Ensure master toggle is enabled first by picking Koi Under Glass preset (auto-enables).
     if pick_preset(r"Koi Under Glass", "koi"):
-        out["koi_typed_ok"] = type_sample("koi", "koi")
+        out["koi_typed_ok"] = type_sample("koi", ("k", "o", "i"))
     # Reopen Patches -> Appearance & Theme -> Live Themes & Effects for Neko Tactile.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-neko"):
         if focus_open_screen("Live Themes & Effects", "lt-open-neko"):
             if pick_preset(r"Neko Tactile", "neko"):
-                out["neko_typed_ok"] = type_sample("neko", "neko")
+                out["neko_typed_ok"] = type_sample("neko", ("a", "s", "d"))
     # Reset back to default OFF state cleanly.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-reset"):

@@ -1106,7 +1106,7 @@ class RamblerEnhancementsPatchTest {
 
     @Test
     fun offlineVoiceDevUnlockOptionDefaultsFalseAndRewritesDynamicConfigClinit() {
-        assertEquals(23, PatchCatalog.morpheRegistrations.size)
+        assertEquals(24, PatchCatalog.morpheRegistrations.size)
         assertEquals(false, ramblerWaveformAnimationPatch.options["offline_voice_dev_unlock"].default)
 
         fun assertOfflineVoiceDevBuildInsn(state: RamblerPatchRunState, expectedLiteral: Int) {

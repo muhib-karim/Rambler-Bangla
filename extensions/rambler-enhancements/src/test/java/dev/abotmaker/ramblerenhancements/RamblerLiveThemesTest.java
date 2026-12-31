@@ -215,6 +215,15 @@ public final class RamblerLiveThemesTest {
         action.setBackground(origActionBg);
         body.addView(action);
 
+        FrameLayout delContainer = new FrameLayout(app);
+        delContainer.setContentDescription("Delete");
+        View delKeytop = new View(app);
+        delKeytop.setTag(".keytop");
+        ColorDrawable origDelBg = new ColorDrawable(Color.DKGRAY);
+        delKeytop.setBackground(origDelBg);
+        delContainer.addView(delKeytop);
+        body.addView(delContainer);
+
         root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
         root.layout(0, 0, 1080, 640);
@@ -224,8 +233,14 @@ public final class RamblerLiveThemesTest {
         assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, neko));
         assertTrue(RamblerLiveThemesRuntime.isAttachedForTesting());
         assertNotSame(origRootBg, root.getBackground());
+        assertEquals(0, body.getBackground().getAlpha());
+        android.graphics.Rect fgBounds = RamblerLiveThemesRuntime.getForegroundBoundsForTesting();
+        assertNotNull(fgBounds);
+        assertEquals(1080, fgBounds.width());
+        assertEquals(640, fgBounds.height());
         assertTrue(key.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
         assertTrue(action.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
+        assertTrue(delKeytop.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
 
         // Touch & sound hook fire cleanly without throwing
         MotionEvent down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 200f, 300f, 0);
@@ -245,6 +260,7 @@ public final class RamblerLiveThemesTest {
         assertSame(origRootBg, root.getBackground());
         assertSame(origKeyBg, key.getBackground());
         assertSame(origActionBg, action.getBackground());
+        assertSame(origDelBg, delKeytop.getBackground());
     }
 
     @Test public void previewViewMeasuresLayoutsDrawsAndHandlesTouch() {

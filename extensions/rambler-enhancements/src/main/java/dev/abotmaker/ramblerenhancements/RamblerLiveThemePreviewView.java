@@ -1,12 +1,15 @@
 package dev.abotmaker.ramblerenhancements;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Build;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -35,6 +38,7 @@ public final class RamblerLiveThemePreviewView extends View {
     private boolean loopScheduled;
     private float lastPressedX = -1f, lastPressedY = -1f;
     private long lastPressedMs;
+    private long lastTouchMs;
 
     private final Runnable frameRunnable = new Runnable() {
         @Override public void run() {
@@ -107,6 +111,7 @@ public final class RamblerLiveThemePreviewView extends View {
             lastPressedX = x;
             lastPressedY = y;
             lastPressedMs = now;
+            lastTouchMs = now;
             renderer.onTap(x, y, keyCode, now);
             RamblerLiveThemeSoundEngine.previewSound(getContext(), cfg.soundPack, cfg.soundVolume, keyCode);
             RamblerLiveThemeHapticsEngine.playPreviewHaptic(getContext(), cfg.hapticProfile, cfg.hapticStrength, keyCode);
@@ -114,6 +119,7 @@ public final class RamblerLiveThemePreviewView extends View {
             scheduleNext();
             return true;
         } else if (action == MotionEvent.ACTION_MOVE) {
+            lastTouchMs = now;
             renderer.onSwipeMove(x, y, now);
             invalidate();
             scheduleNext();
@@ -244,10 +250,24 @@ public final class RamblerLiveThemePreviewView extends View {
         return 29 + Math.max(0, Math.min(25, Math.round((x / Math.max(1, getWidth())) * 25f)));
     }
 
+    private boolean isReducedMotion() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return ValueAnimator.getDurationScale() <= 0f;
+            }
+            return Settings.Global.getFloat(
+                    getContext().getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void scheduleNext() {
         if (!attached || loopScheduled || getVisibility() != VISIBLE) return;
-        long delay = renderer.recommendedFrameDelayMs(SystemClock.uptimeMillis(), effectivePreviewConfig(), false, false);
-        if (delay < 0L) delay = 240L;
+        long now = SystemClock.uptimeMillis();
+        long delay = renderer.recommendedFrameDelayMs(now, effectivePreviewConfig(), false, isReducedMotion());
+        if (delay < 0L) return;
+        delay = (now - lastTouchMs) < 2500L ? Math.max(33L, delay) : Math.max(66L, delay);
         loopScheduled = true;
         postDelayed(frameRunnable, delay);
     }
