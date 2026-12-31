@@ -105,6 +105,42 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         }
     }
 
+    @Test public void issue315DistrictGanjSuffixAndHyphenatedCaseRepairsWork() {
+        loadAllAssets(1, 1);
+        try {
+            assertNormPairs(new String[][]{
+                    {"গপালগানয যাও। গপালগানয-এ গিয়ে ঘুরে আসো।", "গোপালগঞ্জ যাও। গোপালগঞ্জে গিয়ে ঘুরে আসো।"},
+                    {"গপালগানযে গিয়ে ঘুরে আসো।", "গোপালগঞ্জে গিয়ে ঘুরে আসো।"},
+                    {"গোপালগঞ্জ-এ থাকি।", "গোপালগঞ্জে থাকি।"},
+                    {"গোপালগঞ্জ-এর মানুষ।", "গোপালগঞ্জের মানুষ।"},
+                    {"নারায়নগনজ থেকে সিরাজগনজে যাব।", "নারায়ণগঞ্জ থেকে সিরাজগঞ্জে যাব।"},
+                    {"মুন্সিগানয ও কিশোরগনজ এবং হবিগনজ।", "মুন্সিগঞ্জ ও কিশোরগঞ্জ এবং হবিগঞ্জ।"},
+                    {"ব্রাহ্মনবাড়িয়া ও লক্ষীপুর এবং পঞ্চগর।", "ব্রাহ্মণবাড়িয়া ও লক্ষ্মীপুর এবং পঞ্চগড়।"},
+                    {"ময়মনসিং আর কুরিগ্রাম।", "ময়মনসিংহ আর কুড়িগ্রাম।"}
+            });
+            // Idempotency
+            String fixed = "গোপালগঞ্জ যাও। গোপালগঞ্জে গিয়ে ঘুরে আসো। বাজার করে আসো, পিকনিক খাও, এনজয় করো।";
+            assertEquals(fixed, GboardRamblerBanglaNormalizer.normalize(fixed, true));
+            // Pure Bangla mode end-to-end on Issue #315 sample
+            setMode("bn-BD", "ime_bengali_bangladesh", 1);
+            String raw = "Oye, গপালগানয যাও। গপালগানয-এ গিয়ে ঘুরে আসো। বাজার করে আসো, picnic খাও, enjoy করো।";
+            String pureOut = GboardRamblerScriptFix.processVoice(raw);
+            assertTrue(pureOut, pureOut.contains("গোপালগঞ্জ যাও।"));
+            assertTrue(pureOut, pureOut.contains("গোপালগঞ্জে গিয়ে ঘুরে আসো।"));
+            assertTrue(pureOut, pureOut.contains("পিকনিক"));
+            assertTrue(pureOut, pureOut.contains("এনজয়"));
+            assertFalse(pureOut, pureOut.contains("গপালগানয"));
+            // Mixed mode repairs Bengali spelling while keeping English words
+            setMode("bn-XU", "ime_bengali_india_transliteration", 2);
+            String mixOut = GboardRamblerScriptFix.processVoice(raw);
+            assertTrue(mixOut, mixOut.contains("গোপালগঞ্জ যাও।"));
+            assertTrue(mixOut, mixOut.contains("গোপালগঞ্জে গিয়ে ঘুরে আসো।"));
+            assertFalse(mixOut, mixOut.contains("গপালগানয"));
+        } finally {
+            setMode(null, null, 0);
+        }
+    }
+
     @Test public void homeNearAMotionVerbIsRepairedButWaterIsLeftAlone() {
         assertNormPairs(new String[][]{{"বারি যাব", "বাড়ি যাব"}, {"বারি থেকে", "বাড়ি থেকে"}, {"বারি অনেক ঠান্ডা", "বারি অনেক ঠান্ডা"}});
     }

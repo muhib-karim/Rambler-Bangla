@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [46.0.0] - 2026-12-31
+
+### Added
+- **Telegram TinyASR offline speech engine (Issue #315):** Integrates official `dkaraush/tinyasr` (Apache-2.0, pure Rust, statically linked into 16 KiB-aligned `libtinyasr_jni.so.gz` inside `:offline_voice`) and `TelegramMessenger/TinyASR` (`models/bn.tzf.gz`, 34.2 MiB, ~120 MB RAM) as the new recommended default Bangla offline model — natively handling **both Bangla and English Mix** from a single 34 MB pack without requiring Parakeet dual-engine fusion, plus auto-managed Silero VAD v5/v6 (`silero_vad.onnx.gz`, 1.9 MB) and `.gz` single-file decompression.
+- **First-time Offline Mode setup & live progress UX:**
+  - Selecting **Offline** in Gboard Voice Typing settings (or via the Radial Wheel) with no speech model installed now immediately prompts with a 1-tap **Download TinyASR Bangla (34.2 MB)** dialog/banner showing live percentage, `MB / total MB`, stage status, `Cancel`, and `Run in background`.
+  - **Offline Voice Studio** adds a top **First-Time Setup** card when no ASR model is installed, live inline `%` badges on downloading pack rows, and a persistent **Error Card with `Retry`** if a download fails.
+  - Tapping the mic in Offline mode with no model installed starts downloading directly from the IME header banner with live progress updates and a 1-tap `Dictate` button once ready.
+
+### Fixed
+- **Rambler+ & cross-mode Bengali district/conjunct spelling repairs (Issue #315):** Added hyphenated `-এ`/`-এর` case-suffix joining for `-গঞ্জ` words (`গপালগানয-এ` → `গোপালগঞ্জে`, `গোপালগঞ্জ-এর` → `গোপালগঞ্জের`), zero-false-positive `-গানয`/`-গনয`/`-গানজ`/`-গনজ`/`-গন্জ` → `-গঞ্জ` morphological suffix repair, and curated Bangladesh district/proper-noun ASR repairs across both Pure Bangla and Mixed dictation modes.
+- **Offline/Standard/Rambler+ status copy & engine picker clarity:** Updated voice selector summary to reflect live download/ready state (`Setup needed`, `Downloading… 42% · 14.4 / 34.2 MB`, `Ready · TinyASR Bangla`) and replaced stale `Hex × Humming × Shobdo` copy across Studio, inline menu, and settings search.
+
+### Testing
+- Added `RamblerTinyAsrAndFirstTimeUxTest`, extended `GboardRamblerBanglaNormalizerRepairTest` (Issue #315 exact sentence, `-গঞ্জ` suffix & district repairs, Pure Bangla & Mixed modes), and updated catalog/UI/patch/E2E assertions for `TinyASR Bangla` and `libtinyasr_jni.so.gz`.
+
 ## [45.0.1] - 2026-12-31
 
 ### Fixed

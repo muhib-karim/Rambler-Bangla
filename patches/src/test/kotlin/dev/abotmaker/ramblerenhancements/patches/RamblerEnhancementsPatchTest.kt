@@ -1137,6 +1137,10 @@ class RamblerEnhancementsPatchTest {
             "OFFLINE_NATIVE_ASSET_NAMES must include libhexllm.so.gz",
             "libhexllm.so.gz" in OFFLINE_NATIVE_ASSET_NAMES,
         )
+        assertTrue(
+            "OFFLINE_NATIVE_ASSET_NAMES must include libtinyasr_jni.so.gz",
+            "libtinyasr_jni.so.gz" in OFFLINE_NATIVE_ASSET_NAMES,
+        )
         val manifest = parseTestXml("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.inputmethod.latin"><application /></manifest>""")
         repeat(2) { registerBanglaAiContextServices(manifest) }
         val app = manifest.documentElement.childElements("application").single()

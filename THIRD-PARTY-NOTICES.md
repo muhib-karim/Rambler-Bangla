@@ -328,3 +328,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## 12. Telegram TinyASR (`dkaraush/tinyasr` & `TelegramMessenger/TinyASR`)
+
+- **Runtime:** https://github.com/dkaraush/tinyasr — commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` — **Apache License 2.0**.
+  Pure-Rust INT4 speech recognition library statically linked into `libtinyasr_jni.so.gz` inside `:offline_voice`.
+- **Weights:** https://huggingface.co/TelegramMessenger/TinyASR — revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` — **Apache License 2.0**.
+  Optional user-downloaded `models/bn.tzf.gz` (Bangla + English Mix, SHA-256 `acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791`)
+  and `models/silero_vad.onnx.gz` (Silero VAD v5/v6, SHA-256 `4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`).
+  Never bundled in git or APK; verified by pinned revision and SHA-256 checksum on download.

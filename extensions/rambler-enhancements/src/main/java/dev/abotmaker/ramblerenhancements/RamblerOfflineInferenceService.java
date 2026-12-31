@@ -43,6 +43,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private String cachedPackId = "", cachedSecondaryPackId = "", cachedLanguage = "", loadedVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
     private RamblerShobdoEarEngine earEngine;
     private RamblerSherpaAsrEngine sherpaEngine, secondarySherpaEngine;
+    private volatile RamblerTinyAsrEngine tinyAsrEngine;
     private volatile RamblerHexWhisperEngine hexWhisperEngine;
     private RamblerOnnxNmtEngine nmtEngine;
     private volatile RamblerBanglaLlmEngine llmEngine;
@@ -62,6 +63,8 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         try {
             return new JSONObject().put("ok", ok).put("nativeLoaded", RamblerOfflineNativeLoader.isLoaded())
                     .put("hexSpeechLoaded", RamblerOfflineNativeLoader.isHexSpeechLoaded())
+                    .put("tinyAsrLoaded", RamblerOfflineNativeLoader.isTinyAsrLoaded())
+                    .put("tinyAsrAvailable", RamblerOfflineNativeLoader.hasTinyAsrAsset(this))
                     .put("hexLlmLoaded", RamblerOfflineNativeLoader.isHexLlmLoaded())
                     .put("hexLlmAvailable", RamblerOfflineNativeLoader.hasHexLlmAsset(this))
                     .put("ortVersion", ortVer).put("error", err).put("process", ":offline_voice").toString();
@@ -96,6 +99,9 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         RamblerHexWhisperEngine hw = hexWhisperEngine;
         if (hw != null) hw.abortActiveJob();
         RamblerHexWhisperEngine.abortActive();
+        RamblerTinyAsrEngine ta = tinyAsrEngine;
+        if (ta != null) ta.abortActiveJob();
+        RamblerTinyAsrEngine.abortActive();
         RamblerBanglaLlmEngine llm = llmEngine;
         if (llm != null) llm.abortActive();
     }
@@ -113,22 +119,26 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
             if (pack == null || !RamblerDirectAsrModelManager.isPackInstalled(this, pack)) return false;
             File packDir = requirePackDir(this, pack.id, "Offline model directory missing: ");
             boolean isEar = RamblerOfflineModelCatalog.ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType),
-                    isHex = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_WHISPER.equals(pack.engineType);
-            if (isHex) {
+                    isHex = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_WHISPER.equals(pack.engineType),
+                    isTiny = RamblerOfflineModelCatalog.ENGINE_TYPE_TINYASR.equals(pack.engineType);
+            if (isTiny) {
+                if (!RamblerOfflineNativeLoader.ensureTinyAsrLoaded(this)) return false;
+            } else if (isHex) {
                 if (!RamblerOfflineNativeLoader.ensureHexSpeechLoaded(this)) return false;
             } else if (!RamblerOfflineNativeLoader.ensureLoaded(this)) return false;
             synchronized (engineLock) {
                 closeLlmLocked();
                 String langKey = lang == null ? "" : lang.trim();
-                File vadFile = isEar ? null : resolveInstalledSileroVad(this);
+                File vadFile = isTiny ? resolveInstalledTinyAsrVad(this) : (isEar ? null : resolveInstalledSileroVad(this));
                 String vadStamp = isEar ? "" : computeVadStamp(vadFile);
-                boolean hasEng = isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null));
+                boolean hasEng = isTiny ? (tinyAsrEngine != null) : (isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null)));
                 boolean langChanged = sherpaEngine != null && !langKey.equals(cachedLanguage)
                         && (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_WHISPER.equals(pack.engineType)
                         || RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_SENSEVOICE.equals(pack.engineType));
                 if (!pack.id.equals(cachedPackId) || !hasEng || (!isEar && hasEng && !vadStamp.equals(loadedVadStamp)) || langChanged) {
                     closeEnginesLocked();
-                    if (isEar) earEngine = RamblerShobdoEarEngine.open(this, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                    if (isTiny) { tinyAsrEngine = RamblerTinyAsrEngine.open(this, packDir, vadFile, langKey, RamblerSherpaAsrEngine.resolvePerformanceThreads()); loadedVadStamp = vadStamp; }
+                    else if (isEar) earEngine = RamblerShobdoEarEngine.open(this, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
                     else if (isHex) { hexWhisperEngine = RamblerHexWhisperEngine.open(this, pack, packDir, vadFile); loadedVadStamp = vadStamp; }
                     else { sherpaEngine = RamblerSherpaAsrEngine.open(this, pack, packDir, vadFile, langKey); loadedVadStamp = vadStamp; }
                     cachedPackId = pack.id; cachedLanguage = langKey;
@@ -137,7 +147,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                         || RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL.equals(langKey))) {
                     ensureSecondaryParakeetLocked(this, vadFile, vadStamp);
                 }
-                return isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null));
+                return isTiny ? (tinyAsrEngine != null) : (isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null)));
             }
         } catch (Throwable ignored) {
             return false;
@@ -230,8 +240,11 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
             long pEpoch = partial ? partialEpoch.get() : partialEpoch.incrementAndGet();
             File packDir = requirePackDir(safeCtx, pack.id, "Offline model directory missing: ");
             boolean isEar = RamblerOfflineModelCatalog.ENGINE_TYPE_SHOBDO_EAR.equals(pack.engineType),
-                    isHex = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_WHISPER.equals(pack.engineType);
-            if (isHex) {
+                    isHex = RamblerOfflineModelCatalog.ENGINE_TYPE_HEX_WHISPER.equals(pack.engineType),
+                    isTiny = RamblerOfflineModelCatalog.ENGINE_TYPE_TINYASR.equals(pack.engineType);
+            if (isTiny) {
+                if (!RamblerOfflineNativeLoader.ensureTinyAsrLoaded(safeCtx)) throw new IllegalStateException("TinyASR native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
+            } else if (isHex) {
                 if (!RamblerOfflineNativeLoader.ensureHexSpeechLoaded(safeCtx)) throw new IllegalStateException("HexSpeech native runtime load failed: " + RamblerOfflineNativeLoader.getLastError());
             } else ensureOrtLoaded(safeCtx);
             if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
@@ -239,20 +252,22 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                 if (abortEpoch.get() != startEpoch || (partial && partialEpoch.get() != pEpoch)) return "";
                 closeLlmLocked();
                 String langKey = lang == null ? "" : lang.trim();
-                File vadFile = isEar ? null : resolveInstalledSileroVad(safeCtx);
+                File vadFile = isTiny ? resolveInstalledTinyAsrVad(safeCtx) : (isEar ? null : resolveInstalledSileroVad(safeCtx));
                 String vadStamp = isEar ? "" : computeVadStamp(vadFile);
-                boolean hasEng = isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null));
+                boolean hasEng = isTiny ? (tinyAsrEngine != null) : (isEar ? (earEngine != null) : (isHex ? (hexWhisperEngine != null) : (sherpaEngine != null)));
                 boolean langChanged = sherpaEngine != null && !langKey.equals(cachedLanguage)
                         && (RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_WHISPER.equals(pack.engineType)
                         || RamblerOfflineModelCatalog.ENGINE_TYPE_SHERPA_SENSEVOICE.equals(pack.engineType));
                 if (!pack.id.equals(cachedPackId) || !hasEng || (!isEar && hasEng && !vadStamp.equals(loadedVadStamp)) || langChanged) {
                     closeEnginesLocked();
-                    if (isEar) earEngine = RamblerShobdoEarEngine.open(safeCtx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
+                    if (isTiny) { tinyAsrEngine = RamblerTinyAsrEngine.open(safeCtx, packDir, vadFile, langKey, RamblerSherpaAsrEngine.resolvePerformanceThreads()); loadedVadStamp = vadStamp; }
+                    else if (isEar) earEngine = RamblerShobdoEarEngine.open(safeCtx, packDir, RamblerSherpaAsrEngine.resolvePerformanceThreads());
                     else if (isHex) { hexWhisperEngine = RamblerHexWhisperEngine.open(safeCtx, pack, packDir, vadFile); loadedVadStamp = vadStamp; }
                     else { sherpaEngine = RamblerSherpaAsrEngine.open(safeCtx, pack, packDir, vadFile, langKey); loadedVadStamp = vadStamp; }
                     cachedPackId = pack.id; cachedLanguage = langKey;
                 }
                 if (abortEpoch.get() != startEpoch) return "";
+                if (tinyAsrEngine != null) return tinyAsrEngine.transcribePcm16(pcm16, count, langKey, partial, prompt);
                 if (earEngine != null) return earEngine.transcribePcm16(pcm16, count);
                 if (hexWhisperEngine != null) return hexWhisperEngine.transcribePcm16(pcm16, count, langKey, false, prompt, useVad && !partial);
                 if (sherpaEngine != null) {
@@ -324,8 +339,17 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
 
     boolean isVadReloadRequired(Context ctx) {
         synchronized (engineLock) {
-            return (sherpaEngine != null || hexWhisperEngine != null) && !computeVadStamp(resolveInstalledSileroVad(ctx != null ? ctx : this)).equals(loadedVadStamp);
+            Context c = ctx != null ? ctx : this;
+            if (tinyAsrEngine != null) return !computeVadStamp(resolveInstalledTinyAsrVad(c)).equals(loadedVadStamp);
+            return (sherpaEngine != null || hexWhisperEngine != null) && !computeVadStamp(resolveInstalledSileroVad(c)).equals(loadedVadStamp);
         }
+    }
+
+    private File resolveInstalledTinyAsrVad(Context ctx) {
+        RamblerDirectAsrModelManager.ModelPackDescriptor vp = RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_TINYASR_VAD);
+        if (vp == null || !RamblerDirectAsrModelManager.isPackInstalled(ctx, vp)) return null;
+        File dir = RamblerDirectAsrModelManager.getPackDir(ctx, vp.id), onnx = dir == null ? null : new File(dir, "silero_vad.onnx");
+        return (onnx != null && onnx.isFile() && onnx.length() > 0L) ? onnx : null;
     }
 
     private File resolveInstalledSileroVad(Context ctx) {
@@ -343,6 +367,7 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     }
     private void closeAsrAndNmtLocked() {
         cachedPackId = cachedSecondaryPackId = cachedLanguage = loadedVadStamp = "";
+        RamblerIo.closeQuietly(tinyAsrEngine); tinyAsrEngine = null;
         RamblerIo.closeQuietly(earEngine); earEngine = null; RamblerIo.closeQuietly(hexWhisperEngine); hexWhisperEngine = null;
         RamblerIo.closeQuietly(secondarySherpaEngine); secondarySherpaEngine = null;
         RamblerIo.closeQuietly(sherpaEngine); sherpaEngine = null; closeNmtLocked();

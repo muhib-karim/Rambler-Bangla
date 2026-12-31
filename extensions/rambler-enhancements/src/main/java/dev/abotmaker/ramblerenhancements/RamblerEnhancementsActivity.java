@@ -41,6 +41,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     public static final String EXTRA_SECTION = "section", EXTRA_OPEN_MANAGER = "open_manager",
             EXTRA_REQUEST_MIC_PERMISSION = "dev.abotmaker.ramblerenhancements.REQUEST_MIC_PERMISSION",
+            EXTRA_AUTO_PROMPT_DOWNLOAD = "dev.abotmaker.ramblerenhancements.AUTO_PROMPT_DOWNLOAD",
             EXTRA_OFFLINE_SELFTEST_WAV = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_WAV",
             EXTRA_OFFLINE_SELFTEST_ENGINE = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_ENGINE",
             EXTRA_OFFLINE_SELFTEST_LANG = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_LANG",
@@ -160,7 +161,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final SettingsSearchEntry[] SETTINGS_SEARCH_INDEX = {
             se("Bangla script correction (3-keyboard modes)", "বাংলা 100% Unicode, Mixed abc→বাংলা & English (US) phonetic dictation modes.", SECTION_BANGLA, "bangla bengali phonetic mixed english script modes keyboard engine"),
             se("On-Device Bangla AI", "Offline rewrite, summarize, smart replies, context suggestions & private local writing-style learning.", SECTION_BANGLA_AI, "bangla ai rewrite summarize smart reply context style learning writing profile"),
-            se("Offline Voice Studio", "Beta (may have errors) \u00B7 On-device speech models (Zipformer, Parakeet, Whisper) & voice settings.", SECTION_OFFLINE_VOICE, "offline voice beta on-device hex humming shobdo"),
+            se("Offline Voice Studio", "Beta (may have errors) \u00B7 On-device speech models (TinyASR, Parakeet, Whisper) & voice settings.", SECTION_OFFLINE_VOICE, "offline voice beta on-device tinyasr zipformer parakeet whisper hex humming shobdo"),
             se("Auto Translation", "Translate voice dictation across Rambler+, Standard & Offline (Google Translate or optional NMT packs).", SECTION_VOICE_TRANSLATE, "auto translation voice translate google translate nmt bangla english language pair"),
             se("Bengali numerals (০-৯) on Bangla keyboard", "Convert spoken numbers and percentages to Bengali digits on the native বাংলা keyboard.", SECTION_BANGLA, "digits numerals numbers bangla ascii zero nine percent"),
             se("Spoken Bangla ITN (numbers, currency & dates)", "Normalize spoken Bengali number phrases, taka amounts, percentages, and dates.", SECTION_BANGLA, "itn inverse text normalization numbers taka currency dates percentage"),
@@ -246,7 +247,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         scroll.setFitsSystemWindows(true); scroll.setBackgroundColor(pal.background); scroll.setFillViewport(true); setContentView(rootScrollView = scroll);
         activeActivityRef = new WeakReference<>(this); registerInstallResultReceiver(this); handleUpdateInstallIntent(launch);
         if (launch != null && RamblerAutoUpdater.ACTION_INSTALL_RESULT.equals(launch.getAction())) launch.setAction(null);
-        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch); maybeRunOfflineSelfTest(launch); maybeRunLlmSelfTest(launch);
+        refreshUi(); maybeAutoOpenStripManager(); maybeRunAutoUpdateCheck(); maybeHandleMicPermissionIntent(launch); maybeHandleAutoPromptDownloadIntent(launch); maybeRunOfflineSelfTest(launch); maybeRunLlmSelfTest(launch);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -267,6 +268,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (openManager) { pendingAutoOpenStripManager = true; finishOnStripManagerDismiss = SECTION_PERSONALIZED_STRIP.equals(activeSection); intent.removeExtra(EXTRA_OPEN_MANAGER); maybeAutoOpenStripManager(); }
         else finishOnStripManagerDismiss = false;
         maybeHandleMicPermissionIntent(intent);
+        maybeHandleAutoPromptDownloadIntent(intent);
         maybeRunOfflineSelfTest(intent);
         maybeRunLlmSelfTest(intent);
     }
@@ -558,6 +560,18 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (!hasRecordAudioPermission(this)) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERMISSION);
     }
 
+    private void maybeHandleAutoPromptDownloadIntent(Intent i) {
+        if (i == null || !i.getBooleanExtra(EXTRA_AUTO_PROMPT_DOWNLOAD, false)) return;
+        i.removeExtra(EXTRA_AUTO_PROMPT_DOWNLOAD);
+        if (SECTION_OFFLINE_VOICE.equals(activeSection)) {
+            HexOfflineStudioSection.maybeShowFirstTimeDownloadPrompt(this, new HexOfflineStudioSection.SafHost() {
+                @Override public void launchImportHexWords() {}
+                @Override public void launchExportHexWords() {}
+                @Override public void refreshUi() { RamblerEnhancementsActivity.this.refreshUi(); }
+            });
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int reqCode, String[] perms, int[] grants) {
         super.onRequestPermissionsResult(reqCode, perms, grants);
         boolean granted = grants != null && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED;
@@ -668,7 +682,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else {
             String activeMode = RamblerEnhancementsSettings.readVoiceTypingMode(this); HexOfflineSettings.Snapshot hex = HexOfflineSettings.snapshot(this);
             String badge = RamblerEnhancementsSettings.VOICE_MODE_OFFLINE.equals(activeMode) ? ("Beta \u00B7 " + HexOfflineSettings.displayStyleName(hex.style)) : "Beta";
-            addNavRow("Offline Voice Studio", "Beta (may have errors) \u00B7 On-device speech models (Zipformer, Parakeet, Whisper) & voice settings", badge, SECTION_OFFLINE_VOICE);
+            addNavRow("Offline Voice Studio", "Beta (may have errors) \u00B7 On-device speech models (TinyASR, Parakeet, Whisper) & voice settings", badge, SECTION_OFFLINE_VOICE);
         }
         if (isSectionAvailable(SECTION_VOICE_TRANSLATE)) {
             RamblerVoiceTranslateSettings.Snapshot vt = RamblerVoiceTranslateSettings.snapshot(this);
