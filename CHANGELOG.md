@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [46.0.1] - 2026-12-31
+
+### Added
+- **Easy / Detailed Patches menu toggle:** Added a live **Detailed menu** switch right beneath the **Patches** hero header. **Easy view** is now the default (showing the 7 core entries: Rambler Bangla & Voice, Floating Voice Toolbar & Orb, Appearance & Theme, Layout & Toolbar, Clipboard, App Updates, and Help & feedback); toggling on reveals all 20 settings (including Patch UI Language and Developer options). Search still indexes all settings in both views.
+- **English-keyboard Bangla → Banglish offline fallback:** When both Parakeet English and TinyASR Bangla are installed in Offline Auto mode on the English keyboard, pure English stays on the fast Parakeet-only path while spoken Bangla automatically runs a secondary TinyASR pass and outputs readable phonetic Banglish (keeping real English words intact).
+
+### Fixed
+- **Avro, Probhat & Jatiya chip taps, spacing & next-word predictions:** Hooked Gboard 18.5.4's `LatinIme.t(owu, Z)V` text-candidate click dispatch, added smart `afterCursor` spacing and punctuation auto-space trimming, preserved composing across `UNKNOWN` selection echoes, prioritized LM-first typing preload, and kept `RamblerAtMentionStripRuntime` out of active Avro/Ridmik strips.
+- **Offline Mix (TinyASR + Parakeet) fusion & pure-Bangla protection:** Enabled TinyASR + Parakeet dual-engine fusion, prevented fuzzy Parakeet hallucinations from overwriting valid native Bangla words on the Mix keyboard (while preserving `bn-BD` loanword rescue), and skipped loanword flipping when dual fusion detected pure Bangla.
+- **Offline Voice Studio 3-model clarity:** Clarified the 3-model optional setup UX in Offline Voice Studio.
+
+### Testing
+- Added `GboardPatchesMenuModeTest`, fixed-layout chip-tap/spacing/next-word regression tests for `Probhat`, `Jatiya (2018)`, and `Jatiya` in `RamblerRidmikImeRuntimeTest`, Banglish fallback and Mix fusion tests in `RamblerBilingualFusionEngineTest`, and chip-tap + next-word assertions in `scripts/ridmik_e2e.py`.
+
 ## [46.0.0] - 2026-12-31
 
 ### Added
