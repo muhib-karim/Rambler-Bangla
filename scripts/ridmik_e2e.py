@@ -112,20 +112,17 @@ def is_english_qwerty(ns, sw, sh):
     return "english" in get_space_label(ns, sw, sh).lower()
 
 
-def has_bn_xu_symbol_key(ns, pkg=PKG):
-    return any(
-        n["pkg"] == pkg and ("?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or ""))
-        for n in ns
-    )
+BN_EN_SPACE_RE = re.compile(r"bn\s*[•·]\s*en|abc\s*[→\-]", re.I)
 
 
 def is_avro_active(ns, sw, sh):
     q = find_key_node(ns, "q")
     a = find_key_node(ns, "a")
     z = find_key_node(ns, "z")
-    if not (q and a and z) or has_bn_xu_symbol_key(ns):
+    if not (q and a and z):
         return False
-    return bool(re.search(r"Avro|অভ্র", get_space_label(ns, sw, sh), re.I))
+    lbl = get_space_label(ns, sw, sh)
+    return bool(re.search(r"Avro|অভ্র|Bangla|বাংলা", lbl, re.I)) and not BN_EN_SPACE_RE.search(lbl)
 
 
 def is_bn_xu_active(ns, sw, sh):
@@ -136,7 +133,7 @@ def is_bn_xu_active(ns, sw, sh):
         for f in ("text", "desc")
         if len((n.get(f) or "").strip()) == 1 and (n.get(f) or "").strip().lower() in common.QWERTY_LETTERS
     }
-    return len(latin) >= 15 and has_bn_xu_symbol_key(ns)
+    return len(latin) >= 15 and bool(BN_EN_SPACE_RE.search(get_space_label(ns, sw, sh)))
 
 
 def find_period_or_dari_key(ns, sw, sh, prefer_dari=False, pkg=PKG):
@@ -233,10 +230,11 @@ def extract_strip_chips(ns, top_key_y, sh, sw):
 def dismiss_gboard_promos(ns, label_prefix="promo"):
     for attempt in range(2):
         has_kb = any(n["pkg"] == PKG and _res_suffix(n) in ("key_pos_space", "D01") for n in ns)
-        no_thanks = common.find_node(ns, r"^No thanks$", ("text", "desc"), PKG)
-        if not common.find_node(ns, r"Just speak naturally", ("text", "desc"), PKG) and not (no_thanks and not has_kb):
+        no_thanks = common.find_node(ns, r"^(No thanks|না থাক)$", ("text", "desc"), PKG)
+        has_voice_promo = common.find_node(ns, r"Just speak naturally|স্বাভাবিকভাবে কথা বলুন", ("text", "desc"), PKG)
+        if not has_voice_promo and not (no_thanks and not has_kb):
             break
-        btn = no_thanks or common.find_node(ns, r"^Close$", ("text", "desc"), PKG)
+        btn = no_thanks or common.find_node(ns, r"^(Close|বন্ধ করুন)$", ("text", "desc"), PKG)
         common.tap(btn["cx"], btn["cy"], wait=1.0) if btn else common.press_back(1.0)
         ns = _snap_ns(f"{label_prefix}-{attempt}")
     return ns
