@@ -17,7 +17,7 @@ public final class RamblerDynamicConfig {
             FEATURE_UNLIMITED_UNDO = false, FEATURE_UNLIMITED_TRANSLATE = false,
             FEATURE_SPELL_CHECKER_CHIPS = false, FEATURE_ACCESSIBILITY_MENU_FIX = false,
             FEATURE_PER_APP_AUTOCORRECT = false, FEATURE_BANGLA_AKKHOR_LAYOUT = false,
-            FEATURE_BANGLA_RIDMIK_LAYOUTS = false;
+            FEATURE_BANGLA_RIDMIK_LAYOUTS = false, FEATURE_LIVE_THEMES = false;
     public static boolean OFFLINE_VOICE_DEV_BUILD = false;
     public static int AKKHOR_ZWNJ_VIEW_ID = 0x7F0B0006;
 

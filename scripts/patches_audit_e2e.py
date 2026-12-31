@@ -44,7 +44,7 @@ GROUP_CHILDREN = {
     ],
     "Appearance & Theme": [
         "AMOLED Dark Keyboard (#000000)", "Frosted Glass", "Custom themes",
-        "Rounded Keyboard Panel", "Spacebar Logo", "Change emoji size",
+        "Rounded Keyboard Panel", "Live Themes & Effects", "Spacebar Logo", "Change emoji size",
         "Emoji Kitchen & Frequent", "Google Sans Flex",
     ],
     "Layout & Toolbar": [
@@ -443,6 +443,83 @@ def leave_to_home(label):
     return False
 
 
+def live_themes_extras():
+    """Smoke-test Live Themes presets (Koi Under Glass + Neko Tactile) on a live EditText."""
+    out = {"koi_typed_ok": False, "neko_typed_ok": False, "reset_ok": False}
+
+    def pick_preset(label_re, tag):
+        row, _ = locate_title("Theme preset", f"lt-preset-{tag}")
+        if row is None:
+            return False
+        tap_node(row, wait=1.0)
+        dlg = ui(f"lt-dialog-{tag}", shot=True)
+        choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
+        if choice is None:
+            for s in range(4):
+                swipe_up(0.55)
+                dlg = ui(f"lt-dialog-{tag}-s{s}")
+                choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
+                if choice is not None:
+                    break
+        if choice is None:
+            common.press_back(wait=0.8)
+            return False
+        tap_node(choice, wait=1.1)
+        return True
+
+    def type_sample(tag, wanted_keys=("a", "s", "d")):
+        field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=STEP, log_fn=log)
+        if not field:
+            return False
+        time.sleep(0.9)
+        kb_ns = ui(f"lt-kb-{tag}")
+        tapped = 0
+        for key_ch in wanted_keys:
+            kn = common.find_node(kb_ns, rf"^{re.escape(key_ch)}$", ("text", "desc"), PKG)
+            if kn is None:
+                kn = common.find_node(kb_ns, rf"^{re.escape(key_ch.upper())}$", ("text", "desc"), PKG)
+            if kn is not None:
+                common.tap(kn["cx"], kn["cy"], wait=0.15)
+                tapped += 1
+        if tapped < 3:
+            fallback_pts = [
+                (int(W * 0.35), int(H * 0.72)),
+                (int(W * 0.52), int(H * 0.72)),
+                (int(W * 0.68), int(H * 0.76)),
+            ]
+            for fx, fy in fallback_pts[tapped:]:
+                common.tap(fx, fy, wait=0.15)
+        shot_base = _base(f"lt-live-{tag}")
+        safe_shot(shot_base)
+        ok = shot_file_ok(shot_base)
+        out[f"{tag}_tapped_keys"] = tapped
+        if tapped > 0:
+            after_ns = ui(f"lt-after-{tag}")
+            out[f"{tag}_typed_text"] = common.read_first_edit_text(after_ns, pkg=PKG)
+        common.press_back(wait=0.7)
+        common.press_back(wait=0.7)
+        return ok
+
+    # Ensure master toggle is enabled first by picking Koi Under Glass preset (auto-enables).
+    if pick_preset(r"Koi Under Glass", "koi"):
+        out["koi_typed_ok"] = type_sample("koi", ("k", "o", "i"))
+    # Reopen Patches -> Appearance & Theme -> Live Themes & Effects for Neko Tactile.
+    open_patches_home()
+    if focus_open_screen("Appearance & Theme", "lt-app-neko"):
+        if focus_open_screen("Live Themes & Effects", "lt-open-neko"):
+            if pick_preset(r"Neko Tactile", "neko"):
+                out["neko_typed_ok"] = type_sample("neko", ("a", "s", "d"))
+    # Reset back to default OFF state cleanly.
+    open_patches_home()
+    if focus_open_screen("Appearance & Theme", "lt-app-reset"):
+        if focus_open_screen("Live Themes & Effects", "lt-open-reset"):
+            rst, _ = locate_title("Reset Live Themes", "lt-reset-row")
+            if rst is not None:
+                tap_node(rst, wait=1.0)
+                out["reset_ok"] = True
+    return out
+
+
 def run_focus(focus):
     for item in focus:
         rec = {"title": item}
@@ -508,6 +585,18 @@ def run_focus(focus):
                 except Exception as exc:
                     rec["custom_theme_pickers_error"] = repr(exc)
                     RESULTS["failures"].append(f"Custom themes pickers error: {exc!r}")
+            if item == "Live Themes & Effects":
+                try:
+                    rec["live_themes_smoke"] = live_themes_extras()
+                    if not rec["live_themes_smoke"].get("koi_typed_ok"):
+                        RESULTS["failures"].append("Live Themes -> Koi Under Glass live typing smoke failed")
+                    if not rec["live_themes_smoke"].get("neko_typed_ok"):
+                        RESULTS["failures"].append("Live Themes -> Neko Tactile live typing smoke failed")
+                    if not rec["live_themes_smoke"].get("reset_ok"):
+                        RESULTS["failures"].append("Live Themes -> Reset Live Themes did not run")
+                except Exception as exc:
+                    rec["live_themes_error"] = repr(exc)
+                    RESULTS["failures"].append(f"Live Themes smoke error: {exc!r}")
             if item == "Web Clipboard":
                 rec["has_enable_row"] = any(n["pkg"] == PKG and n["text"] == "Use Web Clipboard" for n in ns)
                 rec["has_pairing_row"] = any(n["pkg"] == PKG and n["text"] == "Require pairing code" for n in ns)
