@@ -116,7 +116,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             dexVoidMethod("Lpbd;", "j"),
             dexVoidMethod("Lpbd;", "w", listOf("Z")),
             dexVoidMethod("Lpbd;", "a", listOf("Ljava/util/List;", "Lowu;", "Z")),
-            dexMethod("Lpbd;", "gg", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 2, smali = "const/4 v0, 0x0\nreturn-object v0"),
+            dexMethod("Lpbd;", "gg", listOf("I"), TYPE_CHAR_SEQUENCE, regs = 3, smali = "const/4 v0, 0x0\nreturn-object v0"),
             dexVoidMethod("Lpbd;", "r", listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z")),
         ))
         val imeDef = dexClass("Lcom/google/android/libraries/inputmethod/metadata/ImeDef;", DEX_PUB, fields = listOf(

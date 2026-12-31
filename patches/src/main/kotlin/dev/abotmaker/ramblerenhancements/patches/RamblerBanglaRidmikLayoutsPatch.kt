@@ -214,7 +214,7 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
         ?: failPatch("FAIL-CLOSED: Missing name String field on ${kbdTypeCls.type}")
 
     // Resolve concrete IImeDelegate methods on Lpbd; (or matching subclass of Lpbc; / impl of delegateIfaceType).
-    val delegateSuper = allClasses.firstOrNull { delegateIfaceType in it.interfaces && it.instanceFields.size == 1 }
+    val delegateSuper = allClasses.firstOrNull { delegateIfaceType in it.interfaces && it.instanceFields.count() == 1 }
     val delegateImpl = allClasses.firstOrNull { it.superclass == delegateSuper?.type && it.methods.any { m -> m.name == "t" && m.paramTypeList == listOf(TYPE_CHAR_SEQUENCE, "I") } }
         ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType")
     fun reqDel(name: String, params: List<String>, ret: String): String =
