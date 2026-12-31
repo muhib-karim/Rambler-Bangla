@@ -213,10 +213,20 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
     val kbdTypeNameField = kbdTypeCls.instanceFields.singleOrNull { it.type == TYPE_STRING }?.name
         ?: failPatch("FAIL-CLOSED: Missing name String field on ${kbdTypeCls.type}")
 
-    // Resolve concrete IImeDelegate methods on Lpbd; (or matching subclass of Lpbc; / impl of delegateIfaceType).
-    val delegateSuper = allClasses.firstOrNull { delegateIfaceType in it.interfaces && it.instanceFields.count() == 1 }
-    val delegateImpl = allClasses.firstOrNull { it.superclass == delegateSuper?.type && it.methods.any { m -> m.name == "t" && m.paramTypeList == listOf(TYPE_CHAR_SEQUENCE, "I") } }
-        ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType")
+    // Resolve concrete IImeDelegate methods across any direct or superclass-backed implementation of delegateIfaceType
+    // (Gboard 18.5.4 has Lpbd;, Loxx;, Loys;, and Loxn; declaring all 7 methods; wrappers like Lnnw; override only a subset).
+    val delegateImpl = allClasses.firstOrNull { cls ->
+        val implementsDelegate = delegateIfaceType in cls.interfaces ||
+            (cls.superclass?.let { sup -> byType[sup]?.interfaces?.contains(delegateIfaceType) == true } == true)
+        implementsDelegate &&
+            cls.methods.any { it.matchesSig("t", listOf(TYPE_CHAR_SEQUENCE, "I"), "V") } &&
+            cls.methods.any { it.matchesSig("e", listOf(TYPE_CHAR_SEQUENCE, "I"), "V") } &&
+            cls.methods.any { it.matchesSig("j", emptyList(), "V") } &&
+            cls.methods.any { it.matchesSig("w", listOf("Z"), "V") } &&
+            cls.methods.any { m -> val p = m.paramTypeList; m.returnType == "V" && p.size == 3 && p[0] == "Ljava/util/List;" && p[1].startsWith("L") && p[2] == "Z" } &&
+            cls.methods.any { it.matchesSig("gg", listOf("I"), TYPE_CHAR_SEQUENCE) } &&
+            cls.methods.any { m -> m.returnType == "V" && m.paramTypeList == listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z") }
+    } ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType")
     fun reqDel(name: String, params: List<String>, ret: String): String =
         delegateImpl.methods.singleOrNull { it.matchesSig(name, params, ret) }?.name
             ?: failPatch("FAIL-CLOSED: Missing $name$params->$ret on ${delegateImpl.type}")

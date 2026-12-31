@@ -109,6 +109,15 @@ class RamblerBanglaRidmikLayoutsPatchTest {
         val loxk = dexClass("Loxk;", DEX_PUB_ABSTRACT, interfaces = listOf("Loxh;", "Loxj;", "Loxl;"), methods = listOf(
             dexMethod("Loxk;", "Q", emptyList(), "Lwpa;", DEX_PUB_ABSTRACT),
         ))
+        // Place a partial IImeDelegate wrapper (like Gboard 18.5.4's Lnnw;) before Lpbd; to ensure we skip incomplete wrappers.
+        val loxn = dexClass("Loxn;", DEX_PUB, interfaces = listOf("Loxk;"), fields = listOf(dexField("Loxn;", "a", "Loxk;")))
+        val lnnw = dexClass("Lnnw;", DEX_PUB, superClass = "Loxn;", methods = listOf(
+            dexVoidMethod("Lnnw;", "t", listOf(TYPE_CHAR_SEQUENCE, "I")),
+            dexVoidMethod("Lnnw;", "e", listOf(TYPE_CHAR_SEQUENCE, "I")),
+            dexVoidMethod("Lnnw;", "j"),
+            dexVoidMethod("Lnnw;", "w", listOf("Z")),
+            dexVoidMethod("Lnnw;", "a", listOf("Ljava/util/List;", "Lowu;", "Z")),
+        ))
         val lpbc = dexClass("Lpbc;", DEX_PUB, interfaces = listOf("Loxk;"), fields = listOf(dexField("Lpbc;", "a", "Lpbh;")))
         val lpbd = dexClass("Lpbd;", DEX_PUB, superClass = "Lpbc;", methods = listOf(
             dexVoidMethod("Lpbd;", "t", listOf(TYPE_CHAR_SEQUENCE, "I")),
@@ -136,7 +145,7 @@ class RamblerBanglaRidmikLayoutsPatchTest {
         val latin = dexClass("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", DEX_PUB, superClass = "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", methods = listOf(
             dexVoidMethod("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", "fC", listOf("Lqch;")),
         ))
-        val classes = listOf(loxj, loxk, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)
+        val classes = listOf(loxj, loxk, loxn, lnnw, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)
         val targets = resolveRidmikImeTargets(classes.associateBy { it.type }, classes)
         assertEquals("C", targets.imeContextField)
         assertEquals("D", targets.imeDelegateField)
