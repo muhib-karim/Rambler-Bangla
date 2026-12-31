@@ -12,14 +12,14 @@ MAX_PSS_KB = 512_000
 MIN_DATA_FREE_KB = 800_000
 
 VISIBLE_ASR_PACKS = (
-    "Zipformer Bangla",
+    "TinyASR Bangla",
     "Parakeet English",
     "Whisper Small (99 Languages)",
 )
 NMT_SECTION_TITLE = "On-Device NMT packs (optional)"
 NMT_BN_EN_TITLE = "Offline NMT: Bangla -> English"
 ADVANCED_SECTION_TITLE = "Advanced options"
-PRIMARY_PACK_TITLE = "Zipformer Bangla"
+PRIMARY_PACK_TITLE = "TinyASR Bangla"
 SELFTEST_OUT_NAME = "offline-selftest-result.json"
 SELFTEST_PREFIX = "dev.abotmaker.ramblerenhancements.OFFLINE_SELFTEST_"
 LLM_SELFTEST_OUT_NAME = "selftest_llm_result.json"

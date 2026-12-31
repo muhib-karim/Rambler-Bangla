@@ -53,11 +53,13 @@ public final class RamblerOfflineVoiceBackendClient
         RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(app, eng, lang);
         if (pack == null) return null;
         String rawEng = HexOfflineSettings.normalizeEngine(eng), normLang = HexOfflineSettings.normalizeLanguage(lang);
-        boolean isBnPack = RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
+        boolean isZipBnPack = RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN_V2.equals(pack.id)
                 || RamblerOfflineModelCatalog.PACK_ZIPFORMER_BN.equals(pack.id);
         RamblerDirectAsrModelManager.ModelPackDescriptor enPack =
                 RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_PARAKEET_FAST);
-        boolean dualEnabled = !partial && isBnPack
+        // TinyASR bn.tzf natively includes both Bengali & English/Latin tokens in one 34 MB model;
+        // dual-engine Parakeet fusion is only needed for legacy Zipformer Bangla packs.
+        boolean dualEnabled = !partial && isZipBnPack
                 && (HexOfflineSettings.ENGINE_AUTO.equals(rawEng) || HexOfflineSettings.ENGINE_ZIPFORMER_BN.equals(rawEng))
                 && ("bn".equals(normLang) || normLang.startsWith("bn-") || ("auto".equals(normLang) && (layout3 == 1 || layout3 == 2)))
                 && enPack != null && RamblerDirectAsrModelManager.isPackInstalled(app, enPack);
@@ -102,18 +104,26 @@ public final class RamblerOfflineVoiceBackendClient
     }
 
     @Override public boolean isReady(Context ctx, String engineId, String lang) {
-        return ctx != null && RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx) && RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, engineId, lang) != null;
+        if (ctx == null || !RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) return false;
+        RamblerDirectAsrModelManager.ModelPackDescriptor pack = RamblerOfflineModelCatalog.resolveInstalledPackFor(ctx, engineId, lang);
+        if (pack == null) return false;
+        if (RamblerOfflineModelCatalog.ENGINE_TYPE_TINYASR.equals(pack.engineType)) {
+            if (!RamblerOfflineNativeLoader.hasTinyAsrAsset(ctx)) return false;
+            RamblerDirectAsrModelManager.ModelPackDescriptor tvad = RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_TINYASR_VAD);
+            return tvad != null && RamblerDirectAsrModelManager.isPackInstalled(ctx, tvad);
+        }
+        return true;
     }
 
     @Override public String getMissingModelMessage(Context ctx, String engineId, String lang) {
         if (!RamblerDirectAsrModelManager.hasNativeRuntimeSupport(ctx)) return "Offline native runtime assets missing in this APK build.";
         String eng = HexOfflineSettings.normalizeEngine(engineId), normLang = HexOfflineSettings.normalizeLanguage(lang);
         if (HexOfflineSettings.ENGINE_AUTO.equals(eng)) {
-            if ("en".equals(normLang) || normLang.startsWith("en-")) return "Install Parakeet English for English keyboard";
-            if ("bn".equals(normLang) || normLang.startsWith("bn-")) return "Install Zipformer Bangla for Bangla keyboard";
+            if ("en".equals(normLang) || normLang.startsWith("en-")) return "Download Parakeet English (99.5 MB)";
+            if ("bn".equals(normLang) || normLang.startsWith("bn-") || "auto".equals(normLang)) return "Download TinyASR Bangla (34.2 MB)";
         }
         RamblerDirectAsrModelManager.ModelPackDescriptor rec = RamblerOfflineModelCatalog.recommendedPackFor(engineId, lang);
-        return "Install " + (rec != null ? rec.displayName : "Whisper Small (99 Languages)");
+        return "Download " + (rec != null ? (rec.displayName + String.format(Locale.US, " (%.1f MB)", rec.sizeBytes / (1024.0 * 1024.0))) : "TinyASR Bangla (34.2 MB)");
     }
 
     @Override public String transcribePartial(Context ctx, short[] pcm16, int cnt, String eng, String lang) throws Exception {
