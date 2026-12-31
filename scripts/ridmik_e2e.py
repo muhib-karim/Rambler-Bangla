@@ -296,15 +296,16 @@ def find_pref_switch_state(xml, title_pat, screen_w=1080):
         if not lbl or not title_pat.search(lbl) or not (b := bof(el)):
             continue
         row = cur = el
+        switches = []
         for _ in range(5):
             p = parent_of.get(cur)
-            if p is None or p.tag != "node" or not (pb := bof(p)):
+            if p is None or p.tag != "node" or p.get("scrollable") == "true":
                 break
             row = cur = p
-            if (pb[2] - pb[0]) >= int(screen_w * 0.72):
+            switches = [n for n in row.iter("node") if n.get("checkable") == "true" or "Switch" in (n.get("class") or "")]
+            if switches:
                 break
         rb = bof(row) or b
-        switches = [n for n in row.iter("node") if n.get("checkable") == "true" or "Switch" in (n.get("class") or "")]
         checked = any(n.get("checked") == "true" for n in switches) if switches else (row.get("checked") == "true")
         return {
             "label": lbl,
