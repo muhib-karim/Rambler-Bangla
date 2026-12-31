@@ -356,42 +356,43 @@ def verify_avro_settings_and_enable():
     _, _, err = common.open_gboard_bangla_layouts(PKG, _snap_ns, prefix="settings")
     if err:
         _fail(1 if "Bangla" in err else 2, err)
-    xml, _ = _snap("01_bangla_layouts_default")
+    xml, ns = _snap("01_bangla_layouts_default")
     sw, sh = common.get_screen_size()
-    avro_card, bangla_card = parse_layout_card_states(xml, screen_w=sw)
-    translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
-    for attempt in range(5):
-        if avro_card:
-            break
-        sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
-        common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=1.0)
-        xml, _ = _snap(f"01_scroll_{attempt}")
-        avro_card, ba = parse_layout_card_states(xml, screen_w=sw)
-        translit_card = translit_card or parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
-        bangla_card = bangla_card or ba
-    _check("avro_option_present", avro_card is not None, "Avro layout option missing under Bangla (Bangladesh)")
-    RESULTS["avro_default_active"] = avro_card["active"]
-    _check("avro_unchecked_by_default", not avro_card["active"], f"Avro layout MUST be unchecked by default: {avro_card}")
-    common.tap(avro_card["cx"], avro_card["cy"], wait=1.0)
-    xml_en, ns_en = _snap("02_avro_enabled")
-    avro_after, _ = parse_layout_card_states(xml_en, screen_w=sw)
-    _check("avro_toggled_on", avro_after is not None and avro_after["active"], f"Tapping Avro card did not enable it: {avro_after}")
+    bangla_card = parse_card_state(xml, BANGLA_STOCK_LABEL_RE, screen_w=sw)
 
-    # Also ensure abc → বাংলা (bn-XU) is enabled so we test universal Dari auto-space on mixed layout.
-    translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw) or translit_card
+    # Enable abc → বাংলা (bn-XU) FIRST while it is visible on the initial page (before scrolling right to Avro).
+    translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
     for attempt in range(4):
         if translit_card:
             break
         sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
         common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=0.9)
-        xml_en, ns_en = _snap(f"02_scroll_xu_{attempt}")
-        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+        xml, ns = _snap(f"01_scroll_xu_{attempt}")
+        translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
+        bangla_card = bangla_card or parse_card_state(xml, BANGLA_STOCK_LABEL_RE, screen_w=sw)
     if translit_card and not translit_card["active"]:
         common.tap(translit_card["cx"], translit_card["cy"], wait=1.0)
-        xml_en, ns_en = _snap("02_bn_xu_enabled")
-        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+        xml, ns = _snap("02_bn_xu_enabled")
+        translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
     RESULTS["bn_xu_enabled"] = bool(translit_card and translit_card["active"])
     _check("bn_xu_enabled", bool(translit_card and translit_card["active"]), f"Could not enable abc → বাংলা: {translit_card}")
+
+    # Scroll right from the updated screen to locate and enable Avro (অভ্র).
+    avro_card = parse_card_state(xml, AVRO_LABEL_RE, screen_w=sw)
+    for attempt in range(5):
+        if avro_card:
+            break
+        sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
+        common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=1.0)
+        xml, ns = _snap(f"02_scroll_avro_{attempt}")
+        avro_card = parse_card_state(xml, AVRO_LABEL_RE, screen_w=sw)
+    _check("avro_option_present", avro_card is not None, "Avro layout option missing under Bangla (Bangladesh)")
+    RESULTS["avro_default_active"] = avro_card["active"]
+    _check("avro_unchecked_by_default", not avro_card["active"], f"Avro layout MUST be unchecked by default: {avro_card}")
+    common.tap(avro_card["cx"], avro_card["cy"], wait=1.0)
+    xml_en, ns_en = _snap("02_avro_enabled")
+    avro_after = parse_card_state(xml_en, AVRO_LABEL_RE, screen_w=sw)
+    _check("avro_toggled_on", avro_after is not None and avro_after["active"], f"Tapping Avro card did not enable it: {avro_after}")
 
     done = common.find_node(ns_en, r"^Done$", ("text", "desc")) or _fail(1, "Done button missing on layout picker")
     common.tap(done["cx"], done["cy"], wait=1.5)
