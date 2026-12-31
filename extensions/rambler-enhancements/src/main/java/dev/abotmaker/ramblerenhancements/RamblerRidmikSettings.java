@@ -22,6 +22,9 @@ public final class RamblerRidmikSettings {
     public static final String PREF_KEY_AVRO_AUTO_DARI = "pref_rambler_avro_auto_dari";
     public static final String PREF_KEY_AVRO_LEARNED_PICKS = "pref_rambler_avro_learned_picks";
 
+    public static final String GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION = "enable_autospace_after_punctuation";
+    public static final boolean DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION = false;
+
     public static final String PREF_KEY_FIXED_AUTO_VOWEL = "pref_rambler_fixed_auto_vowel";
     public static final String PREF_KEY_FIXED_OLD_KAR_ORDER = "pref_rambler_fixed_old_kar_order";
     public static final String PREF_KEY_FIXED_OLD_REPH = "pref_rambler_fixed_old_reph";
@@ -200,6 +203,29 @@ public final class RamblerRidmikSettings {
             sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
         }
         return sb.toString();
+    }
+
+    public static boolean readGboardAutoSpaceAfterPunctuation(Context ctx) {
+        if (ctx == null) return DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION;
+        Context app = ctx.getApplicationContext();
+        Context base = app != null ? app : ctx;
+        String prefName = base.getPackageName() + "_preferences";
+        try {
+            Context de = base.isDeviceProtectedStorage() ? base : base.createDeviceProtectedStorageContext();
+            if (de != null) {
+                SharedPreferences dePrefs = de.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+                if (dePrefs != null && dePrefs.contains(GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION)) {
+                    return dePrefs.getBoolean(GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION, DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION);
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            SharedPreferences cePrefs = base.getSharedPreferences(prefName, Context.MODE_PRIVATE);
+            if (cePrefs != null && cePrefs.contains(GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION)) {
+                return cePrefs.getBoolean(GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION, DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION);
+            }
+        } catch (Throwable ignored) {}
+        return DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION;
     }
 
     static SharedPreferences openPrefs(Context ctx) {

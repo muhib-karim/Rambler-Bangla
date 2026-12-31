@@ -11,6 +11,7 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -59,6 +60,8 @@ public final class RamblerRidmikImeRuntime {
         final Constructor<?> builderCtor;
         final Field bText, bDesc, bDeletable, bRank, bPos, bData, bRenderStyle;
         final Method bBuild;
+        final Field gboardPrefsField;
+        final Method gboardPrefsGetBool;
 
         Handles(Object ime) throws Exception {
             imeClass = ime.getClass();
@@ -93,6 +96,28 @@ public final class RamblerRidmikImeRuntime {
             beforeCursor = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_BEFORE_CURSOR_METHOD, int.class) : null;
             afterCursor = delCls != null ? findMethod(delCls, "gh", int.class) : null;
             replaceText = delCls != null ? findMethod(delCls, RamblerDynamicConfig.RIDMIK_DELEGATE_REPLACE_TEXT_METHOD, int.class, int.class, CharSequence.class, boolean.class, boolean.class) : null;
+
+            Field prefsField = null;
+            Method prefsGetBool = null;
+            for (Class<?> c = imeClass; c != null && c != Object.class && prefsField == null; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    Class<?> ft = f.getType();
+                    if (ft.isPrimitive()) continue;
+                    String typeName = ft.getName();
+                    if (typeName.startsWith("android.") || typeName.startsWith("java.")) continue;
+                    Method getBool = findGboardPrefsBoolMethod(ft);
+                    if (getBool != null) {
+                        f.setAccessible(true);
+                        getBool.setAccessible(true);
+                        prefsField = f;
+                        prefsGetBool = getBool;
+                        break;
+                    }
+                }
+            }
+            gboardPrefsField = prefsField;
+            gboardPrefsGetBool = prefsGetBool;
         }
     }
 
@@ -116,6 +141,7 @@ public final class RamblerRidmikImeRuntime {
     private static boolean justInsertedDari;
     private static boolean justInsertedComma;
     private static boolean justCommittedAutoSpace;
+    private static boolean justCommittedPunctAutoSpace;
 
     private RamblerRidmikImeRuntime() {}
 
@@ -146,6 +172,9 @@ public final class RamblerRidmikImeRuntime {
             activeIncognito = incognito;
             activeSensitive = isSensitiveField(info);
             clearBuffers();
+            justInsertedDari = false;
+            justInsertedComma = false;
+            justCommittedPunctAutoSpace = false;
             if (RamblerFixedBanglaEngine.isRidmikVariant(activeVariant)) {
                 GboardRamblerScriptFix.setActiveGboardKeyboard("bn-BD", activeVariant);
                 RamblerAvroPhoneticParser.preload();
@@ -185,13 +214,15 @@ public final class RamblerRidmikImeRuntime {
             if (!nextPrime) {
                 justInsertedDari = false;
                 justInsertedComma = false;
+                justCommittedPunctAutoSpace = false;
             }
         } catch (Throwable ignored) {}
     }
 
     public static void onSelectionChanged(Object ime, Object reason, int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd) {
         try {
-            if ((!activelyComposing && !showingNextWords) || selfMutating || ime == null) return;
+            boolean hadActiveStrip = activelyComposing || showingNextWords;
+            if ((!hadActiveStrip && !justInsertedDari && !justInsertedComma && !justCommittedAutoSpace && !justCommittedPunctAutoSpace) || selfMutating || ime == null) return;
             String reasonName = readSelectionReasonName(reason);
             // Ignore echoes caused by our own setComposingText / commitText / delete calls.
             if ("IME".equals(reasonName) || "DELETE".equals(reasonName)
@@ -202,19 +233,23 @@ public final class RamblerRidmikImeRuntime {
                     && (nowUptimeMs() - lastSelfMutationUptimeMs) < 250L) {
                 return;
             }
-            Handles h = ensureHandles(ime);
-            Object delegate = h != null ? h.delegateField.get(ime) : null;
-            clearBuffers();
-            if (h != null && delegate != null && h.textCandidatesUpdated != null) {
-                markSelfMutating();
-                try {
-                    h.textCandidatesUpdated.invoke(delegate, Boolean.FALSE);
-                } finally {
-                    selfMutating = false;
+            if (hadActiveStrip) {
+                Handles h = ensureHandles(ime);
+                Object delegate = h != null ? h.delegateField.get(ime) : null;
+                clearBuffers();
+                if (h != null && delegate != null && h.textCandidatesUpdated != null) {
+                    markSelfMutating();
+                    try {
+                        h.textCandidatesUpdated.invoke(delegate, Boolean.FALSE);
+                    } finally {
+                        selfMutating = false;
+                    }
                 }
             }
             justInsertedDari = false;
             justInsertedComma = false;
+            justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
         } catch (Throwable ignored) {}
     }
 
@@ -252,9 +287,9 @@ public final class RamblerRidmikImeRuntime {
             RamblerRidmikSettings.Config cfg = RamblerRidmikSettings.read(ctx);
 
             if (RamblerFixedBanglaEngine.VARIANT_AVRO.equals(activeVariant)) {
-                return handleAvroEvent(h, delegate, ctx, cfg, code, text, isLongPress);
+                return handleAvroEvent(ime, h, delegate, ctx, cfg, code, text, isLongPress);
             }
-            return handleFixedEvent(h, delegate, ctx, cfg, code, text, isLongPress);
+            return handleFixedEvent(ime, h, delegate, ctx, cfg, code, text, isLongPress);
         } catch (Throwable ignored) {
             return false;
         }
@@ -320,6 +355,7 @@ public final class RamblerRidmikImeRuntime {
             justInsertedDari = false;
             justInsertedComma = false;
             justCommittedAutoSpace = appendSpace;
+            justCommittedPunctAutoSpace = false;
             RamblerRidmikSettings.Config cfg = RamblerRidmikSettings.read(ctx);
             if (!showNextWordSuggestions(h, delegate, ctx, cfg)) {
                 notifyCandidatesUpdated(h, delegate, false);
@@ -331,6 +367,7 @@ public final class RamblerRidmikImeRuntime {
     }
 
     private static boolean handleAvroEvent(
+            Object ime,
             Handles h,
             Object delegate,
             Context ctx,
@@ -343,6 +380,7 @@ public final class RamblerRidmikImeRuntime {
             justInsertedDari = false;
             justInsertedComma = false;
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (romanBuf.length() == 0) {
                 if (showingNextWords) clearNextWordsUi(h, delegate);
                 return false;
@@ -357,13 +395,18 @@ public final class RamblerRidmikImeRuntime {
             return true;
         }
 
-        // Space commits top candidate + space and displays next-word predictions; passes through when idle.
+        // Space commits top candidate + space and displays next-word predictions; absorbs single Space after punct auto-space.
         if (code == KEYCODE_SPACE && !isLongPress) {
+            boolean hadPunctAutoSpace = justCommittedPunctAutoSpace;
             justInsertedDari = false;
             justInsertedComma = false;
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (romanBuf.length() == 0) {
                 if (showingNextWords) clearNextWordsUi(h, delegate);
+                if (hadPunctAutoSpace && endsWithSpaceAfterPunct(readBeforeCursor(h, delegate, 2))) {
+                    return true;
+                }
                 return false;
             }
             String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
@@ -380,6 +423,7 @@ public final class RamblerRidmikImeRuntime {
             justInsertedDari = false;
             justInsertedComma = false;
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (romanBuf.length() > 0) {
                 String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
                 commitAndReset(h, delegate, top, true);
@@ -392,11 +436,60 @@ public final class RamblerRidmikImeRuntime {
 
         if (text == null || text.isEmpty()) return false;
 
-        // Long-press emits popup chars (e.g. digits/symbols): commit composing first and let popup pass through.
+        // Long-press emits popup chars: support punctuation auto-space for ?, !, ;, , when enabled; otherwise pass through.
         if (isLongPress) {
+            if (text.length() == 1) {
+                char lp = text.charAt(0);
+                if ((lp == '?' || lp == '!' || lp == ';' || lp == ',')
+                        && isAutoSpaceAfterPunctuationEnabled(h, ime, ctx)) {
+                    if (romanBuf.length() > 0) {
+                        String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
+                        boolean numericComma = lp == ',' && !top.isEmpty() && isAnyDigit(top.charAt(top.length() - 1));
+                        boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                        commitAndReset(h, delegate, addSpace ? (top + lp + " ") : (top + lp), true);
+                        advanceLastBanglaWord(top);
+                        justInsertedDari = false;
+                        justInsertedComma = lp == ',';
+                        justCommittedAutoSpace = false;
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    if (showingNextWords) clearNextWordsUi(h, delegate);
+                    CharSequence before = readBeforeCursor(h, delegate, 2);
+                    if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
+                        justCommittedAutoSpace = false;
+                        boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
+                        boolean numericComma = lp == ',' && prevDigit;
+                        boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                        replaceBeforeCursor(h, delegate, 1, addSpace ? (lp + " ") : String.valueOf(lp));
+                        justInsertedDari = false;
+                        justInsertedComma = lp == ',';
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    justCommittedAutoSpace = false;
+                    if (justCommittedPunctAutoSpace && (lp == '?' || lp == '!') && endsWithSpaceAfterPunct(before)) {
+                        boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, true);
+                        replaceBeforeCursor(h, delegate, 1, addSpace ? (lp + " ") : String.valueOf(lp));
+                        justInsertedDari = false;
+                        justInsertedComma = false;
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    boolean prevDigit = before != null && before.length() > 0 && isAnyDigit(before.charAt(before.length() - 1));
+                    boolean numericComma = lp == ',' && prevDigit;
+                    boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                    commitRaw(h, delegate, addSpace ? (lp + " ") : String.valueOf(lp));
+                    justInsertedDari = false;
+                    justInsertedComma = lp == ',';
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+            }
             justInsertedDari = false;
             justInsertedComma = false;
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (romanBuf.length() > 0) {
                 String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
                 commitAndReset(h, delegate, top, true);
@@ -409,21 +502,52 @@ public final class RamblerRidmikImeRuntime {
 
         char ch = text.length() == 1 ? text.charAt(0) : 0;
 
-        // Period / Dari key: handles auto-dari (. or । -> ।, double-tap -> ., digit-following ., and auto-dari off -> .).
+        // Period / Dari key: handles auto-dari, double-tap escape, ellipsis/decimal guards, and Gboard auto-space.
         if (ch == '.' || ch == '\u0964') {
+            boolean autoSpacePunct = isAutoSpaceAfterPunctuationEnabled(h, ime, ctx);
             justInsertedComma = false;
             if (!cfg.avroAutoDari) {
                 justInsertedDari = false;
                 if (romanBuf.length() > 0) {
                     justCommittedAutoSpace = false;
                     String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, false));
-                    commitAndReset(h, delegate, top + ".", true);
+                    boolean endsDigit = !top.isEmpty() && isAnyDigit(top.charAt(top.length() - 1));
+                    boolean addSpace = !endsDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                    commitAndReset(h, delegate, addSpace ? (top + ". ") : (top + "."), true);
                     advanceLastBanglaWord(top);
+                    justCommittedPunctAutoSpace = addSpace;
                     return true;
                 }
                 if (showingNextWords) clearNextWordsUi(h, delegate);
-                if (tryReplaceAutoSpaceWithPunct(h, delegate, ".")) return true;
+                CharSequence before = readBeforeCursor(h, delegate, 2);
+                if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
+                    justCommittedAutoSpace = false;
+                    boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
+                    boolean addSpace = !prevDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                    replaceBeforeCursor(h, delegate, 1, addSpace ? ". " : ".");
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
                 justCommittedAutoSpace = false;
+                if (justCommittedPunctAutoSpace && endsWithPair(before, '.', ' ')) {
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 2, "..");
+                    return true;
+                }
+                justCommittedPunctAutoSpace = false;
+                if (before != null && before.length() > 0
+                        && (isAnyDigit(before.charAt(before.length() - 1)) || before.charAt(before.length() - 1) == '.')) {
+                    if (ch == '\u0964') {
+                        commitRaw(h, delegate, ".");
+                        return true;
+                    }
+                    return false;
+                }
+                if (shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct)) {
+                    commitRaw(h, delegate, ". ");
+                    justCommittedPunctAutoSpace = true;
+                    return true;
+                }
                 if (ch == '\u0964') {
                     commitRaw(h, delegate, ".");
                     return true;
@@ -435,61 +559,104 @@ public final class RamblerRidmikImeRuntime {
                 String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
                 boolean endsDigit = !top.isEmpty() && isAnyDigit(top.charAt(top.length() - 1));
                 String suffix = endsDigit ? "." : "\u0964";
-                commitAndReset(h, delegate, top + suffix, true);
+                boolean addSpace = !endsDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                commitAndReset(h, delegate, addSpace ? (top + suffix + " ") : (top + suffix), true);
                 advanceLastBanglaWord(top);
                 justInsertedDari = !endsDigit;
+                justCommittedPunctAutoSpace = addSpace;
                 return true;
             }
             if (showingNextWords) clearNextWordsUi(h, delegate);
             CharSequence before = readBeforeCursor(h, delegate, 2);
-            if (justCommittedAutoSpace && before != null && before.length() > 0 && before.charAt(before.length() - 1) == ' ') {
+            if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
                 justCommittedAutoSpace = false;
                 boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
                 String repl = prevDigit ? "." : "\u0964";
-                replaceBeforeCursor(h, delegate, 1, repl);
+                boolean addSpace = !prevDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                replaceBeforeCursor(h, delegate, 1, addSpace ? (repl + " ") : repl);
                 justInsertedDari = !prevDigit;
+                justCommittedPunctAutoSpace = addSpace;
                 return true;
             }
             justCommittedAutoSpace = false;
-            if (justInsertedDari && before != null && before.length() > 0 && before.charAt(before.length() - 1) == '\u0964') {
-                justInsertedDari = false;
-                replaceBeforeCursor(h, delegate, 1, ".");
-                return true;
+            if (justInsertedDari) {
+                if (justCommittedPunctAutoSpace && endsWithPair(before, '\u0964', ' ')) {
+                    justInsertedDari = false;
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 2, ".");
+                    return true;
+                }
+                if (endsWithChar(before, '\u0964')) {
+                    justInsertedDari = false;
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 1, ".");
+                    return true;
+                }
             }
             justInsertedDari = false;
-            if (before != null && before.length() > 0 && isAnyDigit(before.charAt(before.length() - 1))) {
+            justCommittedPunctAutoSpace = false;
+            if (before != null && before.length() > 0
+                    && (isAnyDigit(before.charAt(before.length() - 1)) || before.charAt(before.length() - 1) == '.')) {
                 if (ch == '\u0964') {
                     commitRaw(h, delegate, ".");
                     return true;
                 }
                 return false;
             }
-            commitRaw(h, delegate, "\u0964");
+            boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+            commitRaw(h, delegate, addSpace ? "\u0964 " : "\u0964");
             justInsertedDari = true;
+            justCommittedPunctAutoSpace = addSpace;
             return true;
         }
 
-        // Comma: single comma commits immediately; double comma (,,) becomes Avro explicit hasanta+ZWNJ (্‌).
+        // Comma: single comma respects auto-space (except after digit); double comma (,,) becomes Avro explicit hasanta+ZWNJ (্‌).
         if (ch == ',') {
+            boolean autoSpacePunct = isAutoSpaceAfterPunctuationEnabled(h, ime, ctx);
             justInsertedDari = false;
             if (romanBuf.length() > 0) {
                 justCommittedAutoSpace = false;
                 String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
-                commitAndReset(h, delegate, top + ",", true);
+                boolean endsDigit = !top.isEmpty() && isAnyDigit(top.charAt(top.length() - 1));
+                boolean addSpace = !endsDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                commitAndReset(h, delegate, addSpace ? (top + ", ") : (top + ","), true);
                 advanceLastBanglaWord(top);
                 justInsertedComma = true;
+                justCommittedPunctAutoSpace = addSpace;
                 return true;
             }
             if (showingNextWords) clearNextWordsUi(h, delegate);
-            if (tryReplaceAutoSpaceWithPunct(h, delegate, ",")) {
+            CharSequence before = readBeforeCursor(h, delegate, 2);
+            if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
+                justCommittedAutoSpace = false;
+                boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
+                boolean addSpace = !prevDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                replaceBeforeCursor(h, delegate, 1, addSpace ? ", " : ",");
                 justInsertedComma = true;
+                justCommittedPunctAutoSpace = addSpace;
                 return true;
             }
             justCommittedAutoSpace = false;
-            CharSequence before = readBeforeCursor(h, delegate, 2);
-            if (justInsertedComma && before != null && before.length() > 0 && before.charAt(before.length() - 1) == ',') {
-                justInsertedComma = false;
-                replaceBeforeCursor(h, delegate, 1, "\u09CD\u200C");
+            if (justInsertedComma) {
+                if (justCommittedPunctAutoSpace && endsWithPair(before, ',', ' ')) {
+                    justInsertedComma = false;
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 2, "\u09CD\u200C");
+                    return true;
+                }
+                if (endsWithChar(before, ',')) {
+                    justInsertedComma = false;
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 1, "\u09CD\u200C");
+                    return true;
+                }
+            }
+            justCommittedPunctAutoSpace = false;
+            boolean prevDigit = before != null && before.length() > 0 && isAnyDigit(before.charAt(before.length() - 1));
+            if (!prevDigit && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct)) {
+                commitRaw(h, delegate, ", ");
+                justInsertedComma = true;
+                justCommittedPunctAutoSpace = true;
                 return true;
             }
             justInsertedComma = true;
@@ -499,11 +666,54 @@ public final class RamblerRidmikImeRuntime {
         justInsertedDari = false;
         justInsertedComma = false;
 
-        if (romanBuf.length() == 0 && (ch == '?' || ch == '!' || ch == ';')) {
+        if (ch == '?' || ch == '!' || ch == ';') {
+            boolean autoSpacePunct = isAutoSpaceAfterPunctuationEnabled(h, ime, ctx);
+            if (romanBuf.length() > 0) {
+                justCommittedAutoSpace = false;
+                justCommittedPunctAutoSpace = false;
+                String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
+                if (autoSpacePunct) {
+                    boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, true);
+                    commitAndReset(h, delegate, addSpace ? (top + ch + " ") : (top + ch), true);
+                    advanceLastBanglaWord(top);
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+                commitAndReset(h, delegate, top, true);
+                advanceLastBanglaWord(top);
+                return false;
+            }
             if (showingNextWords) clearNextWordsUi(h, delegate);
-            if (tryReplaceAutoSpaceWithPunct(h, delegate, String.valueOf(ch))) return true;
+            if (justCommittedAutoSpace) {
+                CharSequence before = readBeforeCursor(h, delegate, 1);
+                justCommittedAutoSpace = false;
+                if (endsWithChar(before, ' ')) {
+                    boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                    replaceBeforeCursor(h, delegate, 1, addSpace ? (ch + " ") : String.valueOf(ch));
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+            }
+            justCommittedAutoSpace = false;
+            if (justCommittedPunctAutoSpace && (ch == '?' || ch == '!')) {
+                CharSequence before = readBeforeCursor(h, delegate, 2);
+                if (endsWithSpaceAfterPunct(before)) {
+                    boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                    replaceBeforeCursor(h, delegate, 1, addSpace ? (ch + " ") : String.valueOf(ch));
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+            }
+            justCommittedPunctAutoSpace = false;
+            if (shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct)) {
+                commitRaw(h, delegate, ch + " ");
+                justCommittedPunctAutoSpace = true;
+                return true;
+            }
+            return false;
         }
         justCommittedAutoSpace = false;
+        justCommittedPunctAutoSpace = false;
 
         // Composable Avro characters: ASCII letters, `, ^, :, and digits (when composing or Bengali digits ON).
         boolean isAvroChar = text.length() == 1 && (
@@ -528,6 +738,7 @@ public final class RamblerRidmikImeRuntime {
     }
 
     private static boolean handleFixedEvent(
+            Object ime,
             Handles h,
             Object delegate,
             Context ctx,
@@ -538,6 +749,7 @@ public final class RamblerRidmikImeRuntime {
         if (!RamblerFixedBanglaEngine.needsEngine(activeVariant, cfg)) return false;
         if (code == KEYCODE_DEL && !isLongPress) {
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (!fixedEngine.isComposing()) {
                 if (showingNextWords) clearNextWordsUi(h, delegate);
                 return false;
@@ -552,9 +764,14 @@ public final class RamblerRidmikImeRuntime {
             return true;
         }
         if (code == KEYCODE_SPACE && !isLongPress) {
+            boolean hadPunctAutoSpace = justCommittedPunctAutoSpace;
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (!fixedEngine.isComposing()) {
                 if (showingNextWords) clearNextWordsUi(h, delegate);
+                if (hadPunctAutoSpace && endsWithSpaceAfterPunct(readBeforeCursor(h, delegate, 2))) {
+                    return true;
+                }
                 return false;
             }
             String word = fixedEngine.flushAndReset(cfg);
@@ -567,6 +784,7 @@ public final class RamblerRidmikImeRuntime {
         }
         if (code == KEYCODE_ENTER && !isLongPress) {
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (fixedEngine.isComposing()) {
                 String word = fixedEngine.flushAndReset(cfg);
                 commitAndReset(h, delegate, word, true);
@@ -578,7 +796,50 @@ public final class RamblerRidmikImeRuntime {
         }
         if (text == null || text.isEmpty()) return false;
         if (isLongPress) {
+            if (text.length() == 1) {
+                char lp = text.charAt(0);
+                if ((lp == '?' || lp == '!' || lp == ';' || lp == ',')
+                        && isAutoSpaceAfterPunctuationEnabled(h, ime, ctx)) {
+                    if (fixedEngine.isComposing()) {
+                        String word = fixedEngine.flushAndReset(cfg);
+                        boolean numericComma = lp == ',' && !word.isEmpty() && isAnyDigit(word.charAt(word.length() - 1));
+                        boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                        commitAndReset(h, delegate, addSpace ? (word + lp + " ") : (word + lp), true);
+                        advanceLastBanglaWord(word);
+                        justCommittedAutoSpace = false;
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    if (showingNextWords) clearNextWordsUi(h, delegate);
+                    CharSequence before = readBeforeCursor(h, delegate, 2);
+                    if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
+                        justCommittedAutoSpace = false;
+                        boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
+                        boolean numericComma = lp == ',' && prevDigit;
+                        boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                        replaceBeforeCursor(h, delegate, 1, addSpace ? (lp + " ") : String.valueOf(lp));
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    justCommittedAutoSpace = false;
+                    if (justCommittedPunctAutoSpace && (lp == '?' || lp == '!') && endsWithSpaceAfterPunct(before)) {
+                        boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, true);
+                        replaceBeforeCursor(h, delegate, 1, addSpace ? (lp + " ") : String.valueOf(lp));
+                        justInsertedDari = false;
+                        justInsertedComma = false;
+                        justCommittedPunctAutoSpace = addSpace;
+                        return true;
+                    }
+                    boolean prevDigit = before != null && before.length() > 0 && isAnyDigit(before.charAt(before.length() - 1));
+                    boolean numericComma = lp == ',' && prevDigit;
+                    boolean addSpace = !numericComma && shouldAppendPunctAutoSpace(h, delegate, true);
+                    commitRaw(h, delegate, addSpace ? (lp + " ") : String.valueOf(lp));
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+            }
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             if (fixedEngine.isComposing()) {
                 String word = fixedEngine.flushAndReset(cfg);
                 commitAndReset(h, delegate, word, true);
@@ -590,23 +851,76 @@ public final class RamblerRidmikImeRuntime {
         }
         if (isBengaliTypingInput(text)) {
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             fixedEngine.input(text, cfg);
             refreshFixedComposing(h, delegate);
             return true;
         }
+        char fch = text.length() == 1 ? text.charAt(0) : 0;
+        if (isAutoSpacePunctChar(fch)) {
+            boolean autoSpacePunct = isAutoSpaceAfterPunctuationEnabled(h, ime, ctx);
+            if (fixedEngine.isComposing()) {
+                String word = fixedEngine.flushAndReset(cfg);
+                justCommittedAutoSpace = false;
+                justCommittedPunctAutoSpace = false;
+                if (autoSpacePunct) {
+                    boolean numericPunct = (fch == '.' || fch == ',') && !word.isEmpty() && isAnyDigit(word.charAt(word.length() - 1));
+                    boolean addSpace = !numericPunct && shouldAppendPunctAutoSpace(h, delegate, true);
+                    commitAndReset(h, delegate, addSpace ? (word + fch + " ") : (word + fch), true);
+                    advanceLastBanglaWord(word);
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+                commitAndReset(h, delegate, word, true);
+                advanceLastBanglaWord(word);
+                return false;
+            }
+            if (showingNextWords) clearNextWordsUi(h, delegate);
+            CharSequence before = readBeforeCursor(h, delegate, 2);
+            if (justCommittedAutoSpace && endsWithChar(before, ' ')) {
+                justCommittedAutoSpace = false;
+                boolean prevDigit = before.length() >= 2 && isAnyDigit(before.charAt(before.length() - 2));
+                boolean numericPunct = (fch == '.' || fch == ',') && prevDigit;
+                boolean addSpace = !numericPunct && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                replaceBeforeCursor(h, delegate, 1, addSpace ? (fch + " ") : String.valueOf(fch));
+                justCommittedPunctAutoSpace = addSpace;
+                return true;
+            }
+            justCommittedAutoSpace = false;
+            if (justCommittedPunctAutoSpace) {
+                if (fch == '.' && endsWithPair(before, '.', ' ')) {
+                    justCommittedPunctAutoSpace = false;
+                    replaceBeforeCursor(h, delegate, 2, "..");
+                    return true;
+                }
+                if ((fch == '?' || fch == '!') && endsWithSpaceAfterPunct(before)) {
+                    boolean addSpace = shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct);
+                    replaceBeforeCursor(h, delegate, 1, addSpace ? (fch + " ") : String.valueOf(fch));
+                    justCommittedPunctAutoSpace = addSpace;
+                    return true;
+                }
+            }
+            justCommittedPunctAutoSpace = false;
+            boolean prevDigit = before != null && before.length() > 0 && isAnyDigit(before.charAt(before.length() - 1));
+            boolean prevDot = endsWithChar(before, '.');
+            boolean blockAutoSpace = (fch == '.' && (prevDigit || prevDot)) || (fch == ',' && prevDigit);
+            if (!blockAutoSpace && shouldAppendPunctAutoSpace(h, delegate, autoSpacePunct)) {
+                commitRaw(h, delegate, fch + " ");
+                justCommittedPunctAutoSpace = true;
+                return true;
+            }
+            return false;
+        }
         if (fixedEngine.isComposing()) {
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
             String word = fixedEngine.flushAndReset(cfg);
             commitAndReset(h, delegate, word, true);
             advanceLastBanglaWord(word);
         } else {
             if (showingNextWords) clearNextWordsUi(h, delegate);
-            char fch = text.length() == 1 ? text.charAt(0) : 0;
-            if ((fch == ',' || fch == '.' || fch == '\u0964' || fch == '?' || fch == '!' || fch == ';')
-                    && tryReplaceAutoSpaceWithPunct(h, delegate, String.valueOf(fch))) {
-                return true;
-            }
             justCommittedAutoSpace = false;
+            justCommittedPunctAutoSpace = false;
         }
         return false;
     }
@@ -756,15 +1070,58 @@ public final class RamblerRidmikImeRuntime {
         }
     }
 
-    private static boolean tryReplaceAutoSpaceWithPunct(Handles h, Object delegate, String punct) throws Exception {
-        if (!justCommittedAutoSpace) return false;
-        CharSequence before = readBeforeCursor(h, delegate, 1);
-        justCommittedAutoSpace = false;
-        if (before != null && before.length() > 0 && before.charAt(before.length() - 1) == ' ') {
-            replaceBeforeCursor(h, delegate, 1, punct);
-            return true;
+    private static boolean isAutoSpaceAfterPunctuationEnabled(Handles h, Object ime, Context ctx) {
+        if (h != null && h.gboardPrefsField != null && h.gboardPrefsGetBool != null && ime != null) {
+            try {
+                Object prefsObj = h.gboardPrefsField.get(ime);
+                if (prefsObj != null) {
+                    Object val = h.gboardPrefsGetBool.invoke(
+                            prefsObj,
+                            RamblerRidmikSettings.GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION,
+                            RamblerRidmikSettings.DEFAULT_GBOARD_AUTOSPACE_AFTER_PUNCTUATION);
+                    if (val instanceof Boolean b) return b;
+                }
+            } catch (Throwable ignored) {}
         }
-        return false;
+        return RamblerRidmikSettings.readGboardAutoSpaceAfterPunctuation(ctx);
+    }
+
+    private static boolean shouldAppendPunctAutoSpace(Handles h, Object delegate, boolean autoSpaceEnabled) {
+        if (!autoSpaceEnabled) return false;
+        CharSequence after = readAfterCursor(h, delegate, 1);
+        return after == null || after.length() == 0 || !Character.isWhitespace(after.charAt(0));
+    }
+
+    private static boolean isAutoSpacePunctChar(char c) {
+        return c == '.' || c == '\u0964' || c == ',' || c == '?' || c == '!' || c == ';';
+    }
+
+    private static boolean endsWithChar(CharSequence cs, char c) {
+        return cs != null && cs.length() > 0 && cs.charAt(cs.length() - 1) == c;
+    }
+
+    private static boolean endsWithPair(CharSequence cs, char c1, char c2) {
+        return cs != null && cs.length() >= 2 && cs.charAt(cs.length() - 2) == c1 && cs.charAt(cs.length() - 1) == c2;
+    }
+
+    private static boolean endsWithSpaceAfterPunct(CharSequence cs) {
+        return cs != null && cs.length() >= 2 && cs.charAt(cs.length() - 1) == ' ' && isAutoSpacePunctChar(cs.charAt(cs.length() - 2));
+    }
+
+    private static Method findGboardPrefsBoolMethod(Class<?> cls) {
+        boolean hasSharedPrefsGetter = false;
+        Method boolGetter = null;
+        for (Method m : cls.getMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 0 && m.getReturnType() == SharedPreferences.class) {
+                hasSharedPrefsGetter = true;
+            } else if (p.length == 2 && p[0] == String.class && p[1] == boolean.class && m.getReturnType() == boolean.class) {
+                if (boolGetter != null) return null;
+                boolGetter = m;
+            }
+        }
+        return hasSharedPrefsGetter ? boolGetter : null;
     }
 
     private static Object buildCandidate(Handles h, String text, int index, RidmikCandidateTag tag) {
@@ -1003,6 +1360,7 @@ public final class RamblerRidmikImeRuntime {
         activelyComposing = false;
         showingNextWords = false;
         justCommittedAutoSpace = false;
+        justCommittedPunctAutoSpace = false;
     }
 
     private static void resetSession(boolean keepVariant) {
@@ -1016,6 +1374,7 @@ public final class RamblerRidmikImeRuntime {
         justInsertedDari = false;
         justInsertedComma = false;
         justCommittedAutoSpace = false;
+        justCommittedPunctAutoSpace = false;
         prev2BanglaWord = null;
         lastCommittedBanglaWord = null;
     }

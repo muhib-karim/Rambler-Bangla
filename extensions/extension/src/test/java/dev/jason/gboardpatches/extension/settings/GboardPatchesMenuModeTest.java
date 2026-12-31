@@ -7,6 +7,10 @@ import static org.junit.Assert.*;
 
 import android.app.Application;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardAppearanceSettingsGroupFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardKeyboardLayoutSettingsGroupFeature;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -44,7 +48,7 @@ public final class GboardPatchesMenuModeTest {
         assertEquals(7, GboardPatchesSettingsActivity.countEasyRootFeatures(all));
 
         GboardPatchesSettingsContract.Screen easy = GboardPatchesSettingsActivity.createRootScreen(
-                host, all, "muhib-karim", "46.0.1", () -> { }, () -> { }, false);
+                host, all, "muhib-karim", "46.0.2", () -> { }, () -> { }, false);
         List<String> easyTitles = rowTitles(easy);
         assertEquals(Arrays.asList(
                 "Rambler Bangla & Voice",
@@ -60,7 +64,7 @@ public final class GboardPatchesMenuModeTest {
         assertFalse(easyTitles.contains("Waveform & Orb Animations"));
 
         GboardPatchesSettingsContract.Screen detailed = GboardPatchesSettingsActivity.createRootScreen(
-                host, all, "muhib-karim", "46.0.1", () -> { }, () -> { }, true);
+                host, all, "muhib-karim", "46.0.2", () -> { }, () -> { }, true);
         List<String> detailedTitles = rowTitles(detailed);
         assertEquals(all.size() + 1, detailedTitles.size());
         assertTrue(detailedTitles.contains("Patch UI Language"));
@@ -81,6 +85,67 @@ public final class GboardPatchesMenuModeTest {
         assertContainsAll(extractMethod(source, "private GboardPatchesSettingsContract.Screen buildRootScreen("),
                 "GboardPatchesSettings.readDetailedMenuEnabled(",
                 "detailedMenu");
+    }
+
+    @Test public void easyModeStreamlinesLayoutAndAppearanceSubGroupsWithoutRemovingFeatures() throws Exception {
+        Bundle prevMeta = app.getApplicationInfo().metaData;
+        Bundle allMarkers = new Bundle();
+        for (Field f : GboardPatchesFeatureAvailability.class.getFields()) {
+            if (f.getType() == String.class && f.getName().startsWith("FEATURE_")) {
+                allMarkers.putBoolean((String) f.get(null), true);
+            }
+        }
+        app.getApplicationInfo().metaData = allMarkers;
+        try {
+            GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
+            GboardKeyboardLayoutSettingsGroupFeature layoutGroup = new GboardKeyboardLayoutSettingsGroupFeature(app);
+            GboardKeyboardAppearanceSettingsGroupFeature appearanceGroup = new GboardKeyboardAppearanceSettingsGroupFeature(app);
+            assertEquals(14, layoutGroup.getNavigationChildren().size());
+            assertEquals(8, appearanceGroup.getNavigationChildren().size());
+
+            GboardPatchesSettings.writeDetailedMenuEnabled(app, false);
+            List<String> easyLayoutTitles = rowTitles(layoutGroup.buildScreen(host));
+            assertEquals(Arrays.asList(
+                    "Customize toolbar items",
+                    "Second Toolbar Row",
+                    "Split keyboard",
+                    "Bangla ZWNJ/ZWJ Key",
+                    "Bangla Typing Suite (Avro & Ridmik)",
+                    "Detailed menu"), easyLayoutTitles);
+            assertFalse(easyLayoutTitles.contains("Zhuyin Bottom Row Key Sizes"));
+            assertFalse(easyLayoutTitles.contains("Access Points menu style"));
+            assertFalse(easyLayoutTitles.contains("Dismiss Suggestions Button"));
+
+            List<String> easyAppearanceTitles = rowTitles(appearanceGroup.buildScreen(host));
+            assertEquals(Arrays.asList(
+                    "AMOLED Dark Keyboard (#000000)",
+                    "Frosted Glass",
+                    "Custom themes",
+                    "Rounded Keyboard Panel",
+                    "Change emoji size",
+                    "Detailed menu"), easyAppearanceTitles);
+            assertFalse(easyAppearanceTitles.contains("Spacebar Logo"));
+            assertFalse(easyAppearanceTitles.contains("Google Sans Flex"));
+
+            // Navigation children remain complete in Easy mode so search always indexes everything.
+            assertEquals(14, layoutGroup.getNavigationChildren().size());
+            assertEquals(8, appearanceGroup.getNavigationChildren().size());
+
+            GboardPatchesSettings.writeDetailedMenuEnabled(app, true);
+            List<String> detailedLayoutTitles = rowTitles(layoutGroup.buildScreen(host));
+            assertEquals(14, detailedLayoutTitles.size());
+            assertFalse(detailedLayoutTitles.contains("Detailed menu"));
+            assertTrue(detailedLayoutTitles.contains("Zhuyin Bottom Row Key Sizes"));
+            assertTrue(detailedLayoutTitles.contains("Access Points menu style"));
+
+            List<String> detailedAppearanceTitles = rowTitles(appearanceGroup.buildScreen(host));
+            assertEquals(8, detailedAppearanceTitles.size());
+            assertFalse(detailedAppearanceTitles.contains("Detailed menu"));
+            assertTrue(detailedAppearanceTitles.contains("Spacebar Logo"));
+            assertTrue(detailedAppearanceTitles.contains("Google Sans Flex"));
+        } finally {
+            app.getApplicationInfo().metaData = prevMeta != null ? prevMeta : new Bundle();
+        }
     }
 
     private static List<String> rowTitles(GboardPatchesSettingsContract.Screen screen) {

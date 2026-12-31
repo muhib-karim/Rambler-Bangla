@@ -87,6 +87,7 @@
     <string name="gboard_patches_detailed_menu_title">Detailed menu</string>
     <string name="gboard_patches_detailed_menu_easy_summary">Easy view · %1$d of %2$d shown. Turn on to see all settings.</string>
     <string name="gboard_patches_detailed_menu_detailed_summary">Showing all %1$d settings. Turn off for Easy view.</string>
+    <string name="gboard_patches_detailed_menu_group_easy_summary">Easy view · %1$d of %2$d shown here. Turn on to see all settings.</string>
     <string name="gboard_patches_language_system_label">System default</string>
     <string name="gboard_patches_language_english_label">English</string>
     <string name="gboard_patches_language_traditional_chinese_label">Traditional Chinese</string>

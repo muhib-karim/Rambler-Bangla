@@ -3,6 +3,7 @@ package dev.abotmaker.ramblerenhancements;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.inputmethod.EditorInfo;
@@ -110,12 +111,28 @@ public final class RamblerRidmikImeRuntimeTest {
         String visible() { return text.toString() + composing; }
     }
 
-    public static final class FakeLatinIme {
+    public static final class FakeGboardPrefs {
+        boolean autoSpaceAfterPunct;
+        public SharedPreferences D() { return null; }
+        public boolean k(String key, boolean def) {
+            if (RamblerRidmikSettings.GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION.equals(key)) {
+                return autoSpaceAfterPunct;
+            }
+            return def;
+        }
+    }
+
+    public static class FakeLatinIme {
         final Context C;
         final FakeDelegate D = new FakeDelegate();
         FakeImeDef F;
         EditorInfo H;
         FakeLatinIme(Context ctx, String variant) { this.C = ctx; this.F = new FakeImeDef(variant); }
+    }
+
+    public static final class FakeLatinImeWithPrefs extends FakeLatinIme {
+        final FakeGboardPrefs G = new FakeGboardPrefs();
+        FakeLatinImeWithPrefs(Context ctx, String variant) { super(ctx, variant); }
     }
 
     private Context ctx;
@@ -133,10 +150,14 @@ public final class RamblerRidmikImeRuntimeTest {
         RamblerDynamicConfig.AT_MENTION_CANDIDATE_BUILDER_CLASS = FakeCandidateBuilder.class.getName();
         RamblerRidmikImeRuntime.resetForTesting();
         RamblerRidmikSettings.clearLearnedPicks(ctx);
+        ctx.getSharedPreferences(ctx.getPackageName() + "_preferences", Context.MODE_PRIVATE)
+                .edit().remove(RamblerRidmikSettings.GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION).commit();
     }
 
     @After
     public void tearDown() {
+        ctx.getSharedPreferences(ctx.getPackageName() + "_preferences", Context.MODE_PRIVATE)
+                .edit().remove(RamblerRidmikSettings.GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION).commit();
         RamblerRidmikImeRuntime.resetForTesting();
         RamblerDynamicConfig.FEATURE_BANGLA_RIDMIK_LAYOUTS = savedFeature;
         RamblerDynamicConfig.AT_MENTION_CANDIDATE_CLASS = savedCandCls;
@@ -413,6 +434,187 @@ public final class RamblerRidmikImeRuntimeTest {
             // Punctuation right after fixed-layout chip tap trims the auto-space cleanly
             assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
             assertEquals(variant, "আমি\u0964", ime.D.text.toString());
+        }
+    }
+
+    @Test
+    public void avroFollowsGboardAutoSpaceAfterPunctuationWithSmartEdgeCases() {
+        FakeLatinImeWithPrefs ime = new FakeLatinImeWithPrefs(ctx, "bengali_avro");
+        ime.G.autoSpaceAfterPunct = true;
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+
+        // Period / Dari auto-space while composing
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 ", ime.D.visible());
+        typeText(ime, "bhalo");
+        assertEquals("আমি\u0964 ভালো", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+        assertEquals("আমি\u0964 ভালো\u0964 ", ime.D.visible());
+
+        // Single muscle-memory Space after punct auto-space is absorbed; second Space passes through
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+        assertEquals("আমি\u0964 ভালো\u0964 ", ime.D.visible());
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+
+        // Double-tap '.' right after "আমি। " collapses to literal '.' (no space), 3rd '.' passes through
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 ", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি.", ime.D.visible());
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        ime.D.text.append(".");
+        assertEquals("আমি..", ime.D.visible());
+
+        // Comma auto-space + double-tap ',,' -> explicit hasanta + ZWNJ (্‌)
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        assertEquals("আমি, ", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        assertEquals("আমি\u09CD\u200C", ime.D.visible());
+
+        // ?, repeated ?, !, ;, and long-press ?
+        ime.D.text.setLength(0);
+        typeText(ime, "kemon");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "?")));
+        assertEquals("কেমন? ", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "?")));
+        assertEquals("কেমন?? ", ime.D.visible());
+        typeText(ime, "khub");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "!")));
+        assertEquals("কেমন?? খুব! ", ime.D.visible());
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ";")));
+        assertEquals("কেমন?? খুব! আমি; ", ime.D.visible());
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.LONG_PRESS, 0, "?")));
+        assertEquals("আমি? ", ime.D.visible());
+
+        // Chip tap ("আমি ") followed by ., ,, ? trims chip space and adds punct + auto-space
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+        assertEquals("আমি ", ime.D.text.toString());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 ", ime.D.text.toString());
+
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        assertEquals("আমি\u0964 আমি, ", ime.D.text.toString());
+
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "?")));
+        assertEquals("আমি\u0964 আমি, আমি? ", ime.D.text.toString());
+
+        // Numeric decimal '.' and thousands ',' do NOT append space
+        ime.D.text.setLength(0);
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "3")));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("৩.", ime.D.visible());
+        ime.D.text.setLength(0);
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "1")));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ",")));
+        assertEquals("১,", ime.D.visible());
+
+        // Mid-sentence edit where afterCursor already begins with whitespace does NOT double-space
+        ime.D.text.setLength(0);
+        ime.D.afterCursor = " ভালো";
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964", ime.D.visible());
+        ime.D.afterCursor = "";
+
+        // avroAutoDari = false emits ". " and double-tap collapses to ".."
+        RamblerRidmikSettings.openPrefs(ctx).edit()
+                .putBoolean(RamblerRidmikSettings.PREF_KEY_AVRO_AUTO_DARI, false).commit();
+        RamblerRidmikSettings.invalidateCache();
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি. ", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি..", ime.D.visible());
+        RamblerRidmikSettings.openPrefs(ctx).edit()
+                .putBoolean(RamblerRidmikSettings.PREF_KEY_AVRO_AUTO_DARI, true).commit();
+        RamblerRidmikSettings.invalidateCache();
+
+        // External selection change clears justInsertedDari and justCommittedPunctAutoSpace
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 ", ime.D.visible());
+        RamblerRidmikImeRuntime.onSelectionChanged(ime, new FakeSelectionReason(FakeReasonKind.OTHER_SELECTION_CHANGE), 0, 0, 2, 2);
+        assertFalse(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 \u0964 ", ime.D.visible());
+
+        // Toggling Gboard setting OFF takes effect immediately without restart
+        ime.G.autoSpaceAfterPunct = false;
+        ime.D.text.setLength(0);
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964", ime.D.visible());
+    }
+
+    @Test
+    public void gboardAutoSpaceFallbackReadsDefaultSharedPreferences() {
+        assertFalse(RamblerRidmikSettings.readGboardAutoSpaceAfterPunctuation(ctx));
+        ctx.getSharedPreferences(ctx.getPackageName() + "_preferences", Context.MODE_PRIVATE)
+                .edit().putBoolean(RamblerRidmikSettings.GBOARD_PREF_KEY_AUTOSPACE_AFTER_PUNCTUATION, true).commit();
+        assertTrue(RamblerRidmikSettings.readGboardAutoSpaceAfterPunctuation(ctx));
+
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+        assertEquals("আমি\u0964 ", ime.D.visible());
+    }
+
+    @Test
+    public void fixedLayoutsFollowGboardAutoSpaceAfterPunctuation() {
+        for (String variant : new String[]{"bengali_probhat", "bengali_jatiya_2018", "bengali_jatiya"}) {
+            RamblerRidmikImeRuntime.resetForTesting();
+            FakeLatinImeWithPrefs ime = new FakeLatinImeWithPrefs(ctx, variant);
+            ime.G.autoSpaceAfterPunct = true;
+            RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+
+            // Composing "আমি" + '।' -> "আমি। "
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "আ")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ম")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ি")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+            assertEquals(variant, "আমি\u0964 ", ime.D.visible());
+
+            // Muscle-memory Space right after "আমি। " is absorbed
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+            assertEquals(variant, "আমি\u0964 ", ime.D.visible());
+
+            // Chip tap ("আমি ") + '।' -> "আমি। "
+            ime.D.text.setLength(0);
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "আ")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ম")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ি")));
+            assertTrue(variant, RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+            assertTrue(variant, RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+            assertEquals(variant, "আমি ", ime.D.text.toString());
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+            assertEquals(variant, "আমি\u0964 ", ime.D.text.toString());
+
+            // Numeric "৩" + '.' -> "৩." (no auto-space)
+            ime.D.text.setLength(0);
+            ime.D.text.append("৩");
+            assertFalse(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, ".")));
+            ime.D.text.append(".");
+            assertEquals(variant, "৩.", ime.D.text.toString());
         }
     }
 }

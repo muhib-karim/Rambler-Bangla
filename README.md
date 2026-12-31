@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v46.0.1 — Voice-first Bangla typing for Gboard" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v46.0.2 — Voice-first Bangla typing for Gboard" width="100%"></p>
 
 <h1 align="center">Bangla typing that feels natural.</h1>
 
@@ -23,7 +23,7 @@
   <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-coffee.svg" alt="Buy Me a Coffee"></a>
 </p>
 
-> **v46.0.1** · Gboard 18.5.4 · arm64-v8a · verified on Android 15 · GPL-3.0
+> **v46.0.2** · Gboard 18.5.4 · arm64-v8a · verified on Android 15 · GPL-3.0
 > Core Bangla typing runs on your phone with no account, no API key, no telemetry, and no required model downloads.
 
 Rambler Bangla installs alongside stock Gboard as its own app. It turns natural Bangla speech into clean, punctuated text, keeps English words and brands where they belong, and adds a floating Voice Orb plus practical keyboard tools that stay out of your way.
@@ -36,8 +36,8 @@ Installs side by side with stock Gboard as **Rambler Bangla** using its own <spa
 
 | Method | Best for | How to install |
 | --- | --- | --- |
-| **Signed APK** | One-tap setup | Download `RamblerBangla-v46.0.1-gboard-18.5.4-arm64-v8a.apk` from **[GitHub Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in **Settings → About → App updates**. |
-| **Morphe Manager** | Patching your own Gboard | **[Add this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)**, choose Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**. Prebuilt bundle: `patches-46.0.1.mpp` on Releases. |
+| **Signed APK** | One-tap setup | Download `RamblerBangla-v46.0.2-gboard-18.5.4-arm64-v8a.apk` from **[GitHub Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in **Settings → About → App updates**. |
+| **Morphe Manager** | Patching your own Gboard | **[Add this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)**, choose Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**. Prebuilt bundle: `patches-46.0.2.mpp` on Releases. |
 | **Obtainium** | Automatic updates | **[One-tap add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D)**, or add the repository URL in Obtainium. |
 
 **Compatibility:** Gboard 18.5.4 on `arm64-v8a`, verified on Android 15. After installing, enable Rambler Bangla in Android's keyboard settings and choose **Rambler+** under **Settings → Voice typing**.
@@ -97,9 +97,9 @@ Open **Patches → Layout & Toolbar → Keyboard Layouts → Bangla ZWNJ/ZWJ Key
 
 ## Roadmap
 
-**Current release: [v46.0.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v46.0.1)** — the latest production release for Gboard 18.5.4.
+**Current release: [v46.0.2](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v46.0.2)** — the latest production release for Gboard 18.5.4.
 
-- **v46.0.1 — Avro/Ridmik chip-tap fix, Easy/Detailed Patches toggle & offline Mix fusion:** Hooks `LatinIme.t` so suggestion taps insert cleanly with smart spacing and next-word predictions across Avro, Probhat, Jatiya (2018), and Jatiya; adds a top **Detailed menu** toggle (Easy default: 7 core entries, Detailed: all 20); pairs TinyASR Bangla + Parakeet English for Mix dictation and English-keyboard Bangla → Banglish fallback.
+- **v46.0.2 — Avro/Ridmik chip-tap fix, Easy/Detailed Patches toggle & offline Mix fusion:** Hooks `LatinIme.t` so suggestion taps insert cleanly with smart spacing and next-word predictions across Avro, Probhat, Jatiya (2018), and Jatiya; adds a top **Detailed menu** toggle (Easy default: 7 core entries, Detailed: all 20); pairs TinyASR Bangla + Parakeet English for Mix dictation and English-keyboard Bangla → Banglish fallback.
 - **v46.0.0 — TinyASR offline engine & Avro geometry fixes:** Clean 3-row keyboard groups match stock English QWERTY key sizes and Number Row; keeps Avro composing and suggestions intact across async IME selection updates; adds 1-char/mid-word phonetic suggestions, next-word predictions, fast typing preload, `।` auto-dari handling, and Bengali voice ASR vowel-glide & orthography repairs.
 - **v45.0.0 — Avro Phonetic & Ridmik-style Bangla layouts:** Adds four opt-in layouts under **Gboard Settings → Languages → Bangla (Bangladesh)** — **Avro (অভ্র)** with deterministic OmicronLab Avro Phonetic 5, live preview & smart suggestions, **Probhat (প্রভাত)**, **Jatiya (2018) / UniJoy**, and **Jatiya (জাতীয়)** — all defaulting to Pure Bangla voice typing, with full settings under **Patches → Layout & Toolbar → Keyboard Layouts → Bangla Typing Suite (Avro & Ridmik)**.
 - **v44.4.14 — Spoof Version & past-10-issue hardening:** Adds opt-in **Spoof Version** (`default = false`) to suppress Play Store updates when patching the original Gboard package name; fixes single-page toolbar edit-button reconciliation, Bangla AI chip clearing on English switch, anchored SwiftKey Smart Space Trim, broader Bangla voice conjunct repairs, cached Akkhor marker lookup, and Ridmik spacebar swipe cancel-on-backtrack.

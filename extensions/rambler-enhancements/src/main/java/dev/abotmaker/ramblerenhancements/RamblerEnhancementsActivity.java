@@ -662,14 +662,22 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void buildHubBodyContent() {
+        boolean detailedMenu = RamblerEnhancementsSettings.readDetailedMenuEnabled(this);
         RamblerAutoUpdater.ReleaseInfo pendingUpdate = availableUpdateInfo;
         boolean hasNewer = pendingUpdate != null && RamblerAutoUpdater.isNewerVersion(pendingUpdate.tagName, RamblerAutoUpdater.CURRENT_VERSION);
         if (hasNewer) addRow("App update available (" + pendingUpdate.tagName + ")", "SHA-256-verified release ready — tap to view notes and update.", "Update", true, () -> showUpdateAvailableDialog(pendingUpdate));
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) contentContainer.addView(RamblerStatsCardView.buildCard(this, true, () -> openSection(SECTION_HISTORY), this::refreshUi), RamblerUiFactory.matchWrap(this, 0, 10));
+        addToggle(
+                "Detailed menu",
+                detailedMenu
+                        ? "Showing all voice, automation, stats & dictionary settings. Turn off for Easy view."
+                        : "Easy view · Essential Bangla & voice settings. Turn on for rules, stats & advanced tools.",
+                detailedMenu,
+                checked -> RamblerEnhancementsSettings.writeDetailedMenuEnabled(this, checked));
+        if (detailedMenu && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) contentContainer.addView(RamblerStatsCardView.buildCard(this, true, () -> openSection(SECTION_HISTORY), this::refreshUi), RamblerUiFactory.matchWrap(this, 0, 10));
 
         addSectionHeader("Bangla & voice engine");
         if (isSectionAvailable(SECTION_BANGLA)) {
-            addNavRow("Per-language voice mode", "Standard, Rambler+ or Offline for বাংলা, BN • EN and English (US)", "Choose", SECTION_VOICE_ROUTING);
+            if (detailedMenu) addNavRow("Per-language voice mode", "Standard, Rambler+ or Offline for বাংলা, BN • EN and English (US)", "Choose", SECTION_VOICE_ROUTING);
             int converted = GboardRamblerScriptFixSettings.getConvertedCount(this); String base = RamblerDynamicConfig.FEATURE_BANGLA_PHONETIC ? "3-keyboard modes, ITN & auto-punctuation" : "Lite Bangla script policy";
             addNavRow("Rambler Bangla (engine & modes)", converted > 0 ? (base + " · " + converted + " converted") : base, GboardRamblerScriptFixSettings.isEnabled(this) ? "ON" : "OFF", SECTION_BANGLA);
         }
@@ -704,14 +712,14 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         addNavRow("Live Dictation Playground", "Test Bangla modes live with stage trace & Fix & Learn", "Test", SECTION_PLAYGROUND);
 
-        if (isSectionAvailable(SECTION_CUSTOM_INSTRUCTIONS) || isSectionAvailable(SECTION_BEHAVIOR)) addSectionHeader("Dictation rules & automation");
-        if (RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
+        if (detailedMenu && (isSectionAvailable(SECTION_CUSTOM_INSTRUCTIONS) || isSectionAvailable(SECTION_BEHAVIOR))) addSectionHeader("Dictation rules & automation");
+        if (detailedMenu && RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
             String defInstr = RamblerMuseStatsBridge.readCustomInstruction(this).trim();
             int rules = RamblerCustomInstructionRules.readRules(this).size(), locs = RamblerCustomInstructionRules.readLocaleRules(this).size(), dis = RamblerCustomInstructionRules.readDisabledApps(this).size(), total = rules + locs;
             addNavRow("Instructions & app rules", (defInstr.isEmpty() ? "No default" : "Default set") + " · " + plural(rules, "app", "apps") + (locs == 0 ? "" : (" · " + locs + " lang")) + (dis == 0 ? "" : (" · " + dis + " off")),
                     total > 0 ? plural(total, "rule", "rules") : (defInstr.isEmpty() ? "Empty" : "Default"), SECTION_CUSTOM_INSTRUCTIONS);
         }
-        if (isSectionAvailable(SECTION_BEHAVIOR)) {
+        if (detailedMenu && isSectionAvailable(SECTION_BEHAVIOR)) {
             List<String> parts = new ArrayList<>();
             if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) { parts.add("Cursor " + (RamblerEnhancementsSettings.readCursorEditingEnabled(this) ? "ON" : "OFF")); if (RamblerEnhancementsSettings.readAppendOnly(this)) parts.add("Append-only"); }
             if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
@@ -723,7 +731,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             addNavRow("Dictation & reliability", parts.isEmpty() ? "Haptics, sounds, auto-stop & triggers" : String.join(" · ", parts),
                     RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS ? RamblerTextPipeline.formatDurationBadge(RamblerEnhancementsSettings.readMaxSessionSeconds(this)) : "Configure", SECTION_BEHAVIOR);
         }
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+        if (detailedMenu && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             boolean sendOn = RamblerEnhancementsSettings.readVoiceSendEnabled(this), searchOn = RamblerEnhancementsSettings.readVoiceSearchEnabled(this);
             int asApps = RamblerEnhancementsSettings.readAutoSearchApps(this).size(), snips = RamblerTextPipeline.readSnippets(this).size(), reps = RamblerTextPipeline.readReplaceRules(this).size();
             boolean asActive = RamblerEnhancementsSettings.readAutoSearchOnCommitEnabled(this) && asApps > 0;
@@ -732,8 +740,8 @@ public final class RamblerEnhancementsActivity extends Activity {
             addNavRow("Voice actions, spoken snippets & replace", plural(snips, "snippet", "snippets") + " · " + reps + " replace" + (sendOn ? " · Send ON" : "") + (asActive ? (" · Auto-search (" + asApps + ")") : ""), badge, SECTION_PRODUCTIVITY);
         }
 
-        if (isSectionAvailable(SECTION_DICTIONARY) || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) addSectionHeader("Vocabulary & history");
-        if (isSectionAvailable(SECTION_DICTIONARY)) {
+        if (detailedMenu && (isSectionAvailable(SECTION_DICTIONARY) || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS)) addSectionHeader("Vocabulary & history");
+        if (detailedMenu && isSectionAvailable(SECTION_DICTIONARY)) {
             List<String> parts = new ArrayList<>(); String badge = "Manage";
             if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
                 ensureDictWordsLoadedAsync(false); parts.add("Dictionary " + (RamblerEnhancementsSettings.readUseDictionaryWords(this) ? "ON" : "OFF"));
@@ -742,14 +750,14 @@ public final class RamblerEnhancementsActivity extends Activity {
             if (RamblerDynamicConfig.FEATURE_CONTACT_NAMES) { int seeded = RamblerContactsRuntime.readSeededCount(this); parts.add(seeded + " contacts"); if (!RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) badge = seeded + " synced"; }
             addNavRow("Voice dictionary & contacts", String.join(" · ", parts), badge, SECTION_DICTIONARY);
         }
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+        if (detailedMenu && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             addNavRow("Dictation stats & history", (RamblerEnhancementsSettings.readHistoryEnabled(this) ? "History ON" : "History OFF")
                     + " · On-device WPM, time saved & recent dictations", RamblerTextPipeline.readHistory(this).size() + " saved", SECTION_HISTORY);
         }
 
         addSectionHeader("About & updates");
         addNavRow("App updates", hasNewer ? ("Update " + pendingUpdate.tagName + " ready to install") : "Check GitHub Releases for verified updates", hasNewer ? ("Update " + pendingUpdate.tagName) : ("v" + RamblerAutoUpdater.CURRENT_VERSION), SECTION_UPDATES);
-        addRow("Help & feedback", "Report an issue or request a feature on GitHub", "GitHub", true, () -> openUrl(GITHUB_ISSUES_URL, "Open " + GITHUB_ISSUES_URL));
+        if (detailedMenu) addRow("Help & feedback", "Report an issue or request a feature on GitHub", "GitHub", true, () -> openUrl(GITHUB_ISSUES_URL, "Open " + GITHUB_ISSUES_URL));
         addFooterNote("Rambler Bangla v" + RamblerAutoUpdater.CURRENT_VERSION + " — by muhib-karim (GPLv3)", 10);
     }
 

@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [46.0.2] - 2026-12-31
+
+### Fixed
+- **Avro & Ridmik auto-space after punctuation:** `RamblerRidmikImeRuntime` now follows Gboard's live **Settings → Preferences → Auto-space after punctuation** (`enable_autospace_after_punctuation`) toggle without restart across **Avro**, **Probhat**, **Jatiya (2018)**, and **Jatiya** (including long-press `?`/`!`/`;`/`,` and chip-tap-then-punctuation), while absorbing a single muscle-memory Space, keeping Avro double-tap escapes (`..`/`।।` → `.`, `,,` → `্‌`), collapsing `..` and repeated `?`/`!`, and skipping auto-space after digits (`৩.`, `১,`) or before existing whitespace.
+
+### Changed
+- **Unified Easy / Detailed menus:** Extended the synced **Detailed menu** toggle (Easy view by default, zero features removed, search always indexes everything) from the Patches root screen into **Layout & Toolbar** (`5` of `14` in Easy view), **Appearance & Theme** (`5` of `8` in Easy view), and the **Rambler Bangla & Voice** Hub (`8` core cards in Easy view; rules, automation, stats & dictionary appear in Detailed view).
+
+### Testing
+- Added Robolectric unit tests for Gboard-synced punctuation auto-space (Avro, fixed layouts & `SharedPreferences` fallback), Patches sub-group Easy/Detailed filtering, and synced Rambler Hub Easy/Detailed toggling.
+
 ## [46.0.1] - 2026-12-31
 
 ### Added
