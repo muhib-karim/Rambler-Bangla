@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-31T11:11:58",
+  "created_at": "2026-12-31T12:40:02",
   "description": "Rambler Bangla v46.0.0 \u2014 Fixes Avro & fixed-layout button sizing and Number Row by using clean 3-row Gboard keyboard groups, keeps Avro composing and suggestions intact across async IME selection updates, adds 1-char and mid-word phonetic prefix suggestions, post-Space next-word predictions, fast typing preload, and Bengali voice ASR vowel-glide & orthography repairs.",
   "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v46.0.0/patches-46.0.0.mpp",
   "signature_download_url": "",
