@@ -392,4 +392,27 @@ public final class RamblerRidmikImeRuntimeTest {
         assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
         assertEquals("আমি\u0964আমি,আমি?আমি", ime.D.text.toString());
     }
+
+    @Test
+    public void fixedLayoutsCommitChipWithSmartSpacingPunctuationTrimAndNextWords() {
+        for (String variant : new String[]{"bengali_probhat", "bengali_jatiya_2018", "bengali_jatiya"}) {
+            RamblerRidmikImeRuntime.resetForTesting();
+            FakeLatinIme ime = new FakeLatinIme(ctx, variant);
+            RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "আ")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ম")));
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "ি")));
+            assertEquals(variant, "আমি", ime.D.composing);
+            assertTrue(variant, RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+            assertFalse(variant, ime.D.appended.isEmpty());
+            assertTrue(variant, RamblerRidmikImeRuntime.selectTextCandidate(ime, ime.D.appended.get(0), true));
+            assertEquals(variant, "আমি ", ime.D.text.toString());
+            assertTrue(variant, RamblerRidmikImeRuntime.hasActiveStripCandidates());
+            assertTrue(variant, RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+            assertFalse(variant + " should show next-word chips after tap", ime.D.appended.isEmpty());
+            // Punctuation right after fixed-layout chip tap trims the auto-space cleanly
+            assertTrue(variant, RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+            assertEquals(variant, "আমি\u0964", ime.D.text.toString());
+        }
+    }
 }

@@ -40,10 +40,11 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
     private final AtomicLong abortEpoch = new AtomicLong(0L), partialEpoch = new AtomicLong(0L);
     private final ConcurrentHashMap<String, AudioSessionBuffer> audioBuffers = new ConcurrentHashMap<>();
 
-    private String cachedPackId = "", cachedSecondaryPackId = "", cachedLanguage = "", loadedVadStamp = "", secondaryVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
+    private String cachedPackId = "", cachedSecondaryPackId = "", cachedSecondaryTinyPackId = "", cachedLanguage = "",
+            loadedVadStamp = "", secondaryVadStamp = "", secondaryTinyVadStamp = "", cachedNmtPackId = "", cachedLlmPackId = "";
     private RamblerShobdoEarEngine earEngine;
     private RamblerSherpaAsrEngine sherpaEngine, secondarySherpaEngine;
-    private volatile RamblerTinyAsrEngine tinyAsrEngine;
+    private volatile RamblerTinyAsrEngine tinyAsrEngine, secondaryTinyAsrEngine;
     private volatile RamblerHexWhisperEngine hexWhisperEngine;
     private RamblerOnnxNmtEngine nmtEngine;
     private volatile RamblerBanglaLlmEngine llmEngine;
@@ -101,6 +102,8 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         RamblerHexWhisperEngine.abortActive();
         RamblerTinyAsrEngine ta = tinyAsrEngine;
         if (ta != null) ta.abortActiveJob();
+        RamblerTinyAsrEngine sta = secondaryTinyAsrEngine;
+        if (sta != null) sta.abortActiveJob();
         RamblerTinyAsrEngine.abortActive();
         RamblerBanglaLlmEngine llm = llmEngine;
         if (llm != null) llm.abortActive();
@@ -173,6 +176,21 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
             secondarySherpaEngine = RamblerSherpaAsrEngine.open(safeCtx, enPack, enDir, vadFile, "en", dualThreads);
             cachedSecondaryPackId = enPack.id;
             secondaryVadStamp = vadStamp;
+        }
+    }
+
+    private void ensureSecondaryTinyAsrLocked(Context safeCtx, File vadFile, String vadStamp) {
+        RamblerDirectAsrModelManager.ModelPackDescriptor bnPack =
+                RamblerOfflineModelCatalog.findPack(RamblerOfflineModelCatalog.PACK_TINYASR_BN);
+        if (bnPack == null || vadFile == null || !RamblerDirectAsrModelManager.isPackInstalled(safeCtx, bnPack)) return;
+        if (!RamblerOfflineNativeLoader.ensureTinyAsrLoaded(safeCtx)) return;
+        File bnDir = requirePackDir(safeCtx, bnPack.id, "Offline secondary TinyASR directory missing: ");
+        if (secondaryTinyAsrEngine == null || !bnPack.id.equals(cachedSecondaryTinyPackId) || !vadStamp.equals(secondaryTinyVadStamp)) {
+            RamblerIo.closeQuietly(secondaryTinyAsrEngine); secondaryTinyAsrEngine = null;
+            int dualThreads = Math.max(2, RamblerSherpaAsrEngine.resolvePerformanceThreads() / 2);
+            secondaryTinyAsrEngine = RamblerTinyAsrEngine.open(safeCtx, bnDir, vadFile, "bn", dualThreads);
+            cachedSecondaryTinyPackId = bnPack.id;
+            secondaryTinyVadStamp = vadStamp;
         }
     }
 
@@ -319,6 +337,25 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
                 if (earEngine != null) return earEngine.transcribePcm16(pcm16, count);
                 if (hexWhisperEngine != null) return hexWhisperEngine.transcribePcm16(pcm16, count, langKey, false, prompt, useVad && !partial);
                 if (sherpaEngine != null) {
+                    if (!partial && RamblerBilingualFusionEngine.IPC_LANG_EN_AUTO_BN.equals(langKey)) {
+                        RamblerSherpaAsrEngine.TimedTranscript enRes = sherpaEngine.transcribePcm16Timed(pcm16, count, useVad);
+                        if (abortEpoch.get() != startEpoch) return "";
+                        if (enRes.text.isEmpty() || RamblerBilingualFusionEngine.shouldCheckBanglaFallbackForEnglish(enRes.text)) {
+                            try {
+                                File tVad = resolveInstalledTinyAsrVad(safeCtx);
+                                ensureSecondaryTinyAsrLocked(safeCtx, tVad, computeVadStamp(tVad));
+                            } catch (RuntimeException unavailable) {
+                                RamblerIo.closeQuietly(secondaryTinyAsrEngine);
+                                secondaryTinyAsrEngine = null;
+                                secondaryTinyVadStamp = "";
+                            }
+                            if (secondaryTinyAsrEngine != null && abortEpoch.get() == startEpoch) {
+                                RamblerSherpaAsrEngine.TimedTranscript bnRes = secondaryTinyAsrEngine.transcribePcm16Timed(pcm16, count, "bn", false, prompt);
+                                return abortEpoch.get() != startEpoch ? "" : RamblerBilingualFusionEngine.serializeDualPayload(bnRes, enRes);
+                            }
+                        }
+                        return enRes.text;
+                    }
                     boolean dualMode = !partial && (RamblerBilingualFusionEngine.IPC_LANG_BN_MIX.equals(langKey)
                             || RamblerBilingualFusionEngine.IPC_LANG_BN_DUAL.equals(langKey));
                     if (dualMode) {
@@ -414,8 +451,9 @@ public final class RamblerOfflineInferenceService extends Service implements Ram
         closeLlmLocked();
     }
     private void closeAsrAndNmtLocked() {
-        cachedPackId = cachedSecondaryPackId = cachedLanguage = loadedVadStamp = secondaryVadStamp = "";
+        cachedPackId = cachedSecondaryPackId = cachedSecondaryTinyPackId = cachedLanguage = loadedVadStamp = secondaryVadStamp = secondaryTinyVadStamp = "";
         RamblerIo.closeQuietly(tinyAsrEngine); tinyAsrEngine = null;
+        RamblerIo.closeQuietly(secondaryTinyAsrEngine); secondaryTinyAsrEngine = null;
         RamblerIo.closeQuietly(earEngine); earEngine = null; RamblerIo.closeQuietly(hexWhisperEngine); hexWhisperEngine = null;
         RamblerIo.closeQuietly(secondarySherpaEngine); secondarySherpaEngine = null;
         RamblerIo.closeQuietly(sherpaEngine); sherpaEngine = null; closeNmtLocked();
