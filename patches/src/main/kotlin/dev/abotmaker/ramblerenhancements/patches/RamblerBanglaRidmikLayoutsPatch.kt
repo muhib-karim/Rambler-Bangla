@@ -37,6 +37,9 @@ internal const val RIDMIK_PROBHAT_LABEL_KEY = "rambler_layout_probhat"
 internal const val RIDMIK_JATIYA_2018_LABEL_KEY = "rambler_layout_jatiya_2018"
 internal const val RIDMIK_JATIYA_LABEL_KEY = "rambler_layout_jatiya"
 
+internal const val RIDMIK_AVRO_GROUP_XML = "rambler_keyboard_group_bn_avro"
+internal const val RIDMIK_FIXED_GROUP_XML = "rambler_keyboard_group_bn_fixed"
+
 internal const val RIDMIK_BODY_TABLET_LAYOUT = "rambler_ridmik_body_tablet"
 internal const val RIDMIK_BODY_SPLIT_DUP_LAYOUT = "rambler_ridmik_body_split_dup"
 internal const val RIDMIK_BODY_SPLIT_NORMAL_LAYOUT = "rambler_ridmik_body_split_normal"
@@ -117,6 +120,13 @@ internal data class RidmikDexAnchors(
     val bnBdXmlIds: Set<Int>,
     val ruRuXmlIds: Set<Int>,
     val enUsXmlIds: Set<Int>,
+)
+
+internal data class EnUsQwertyRefs(
+    val langDefRef: String,
+    val mainDefRef: String,
+    val layoutThemeIncRef: String,
+    val nonPrimeIncRef: String,
 )
 
 internal data class RidmikImeTargets(
@@ -381,11 +391,17 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
 
         val (bnBdImePath, bnGroupRef, bnStockMainDefRef) = resolveRidmikBnBdImeDetails(bnCandidates)
         val ruMainDefRef = resolveRidmikRuMainDefRef(ruCandidates)
-        val (enLangDefRef, enMainDefRef) = resolveEnUsQwertyRefs(enCandidates)
+        val enRefs = resolveEnUsQwertyRefs(enCandidates)
         val bnGroupPath = xmlRefToResPath(bnGroupRef)
         val bnStockMainDefPath = xmlRefToResPath(bnStockMainDefRef)
         val ruMainDefPath = xmlRefToResPath(ruMainDefRef)
         decode(bnGroupPath, bnStockMainDefPath, ruMainDefPath)
+
+        val bnGroupRoot = parseXmlReadOnly(this[bnGroupPath, false]).documentElement
+        val bnLangDefRef = bnGroupRoot.getAttribute("lang_def").takeIf { it.startsWith("@xml/") }
+            ?: failPatch("FAIL-CLOSED: Missing lang_def attr on $bnGroupPath")
+        val bnNonPrimeRef = bnGroupRoot.getAttribute("non_prime_def").takeIf { it.startsWith("@xml/") }
+            ?: failPatch("FAIL-CLOSED: Missing non_prime_def attr on $bnGroupPath")
 
         val (basePrimeRef, bnSoftkeysRef, bottomPunctRef) = resolveRidmikBnMainDefRefs(bnStockMainDefPath)
         val ruLayoutRefs = parseRuLayoutRefs(parseXmlReadOnly(this[ruMainDefPath, false]))
@@ -400,16 +416,25 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
 
         // Append fixed variants to bengali_bangladesh conditional helper XMLs (including ZWNJ/Dari/currency).
         // Do NOT append bengali_avro to ZWNJ/bottom-row key XMLs so Avro's QWERTY bottom row stays clean.
-        val extraGroupElseRefs = extractNonPkKeyboardGroupRefs(parseXmlReadOnly(this[bnGroupPath, false]))
+        val extraGroupElseRefs = extractNonPkKeyboardGroupRefs(bnGroupRoot)
         val helperXmlPaths = findRidmikConditionalHelperXmls((listOf(basePrimeRef, bottomPunctRef) + extraGroupElseRefs).map(::xmlRefToResPath).distinct(), bnBdImePath)
         if (helperXmlPaths.size < MIN_RIDMIK_HELPER_XMLS) {
             failPatch("FAIL-CLOSED: Expected at least $MIN_RIDMIK_HELPER_XMLS bengali_bangladesh helper XMLs, found ${helperXmlPaths.size}: $helperXmlPaths")
         }
         helperXmlPaths.forEach { path -> document(path).use { appendRidmikVariantsToConditionalXml(it, RIDMIK_FIXED_VARIANTS) } }
 
+        // Write clean 3-row keyboard groups (no Indic 5-row layout_theme=0x7f15038e / o2z.xml override)
+        // so Avro matches stock English QWERTY button geometry and Number Row behavior pixel-for-pixel.
+        this["res/xml/$RIDMIK_AVRO_GROUP_XML.xml", false].writeUtf8WithParents(
+            buildAvroKeyboardGroupXml(enRefs.layoutThemeIncRef, enRefs.nonPrimeIncRef),
+        )
+        this["res/xml/$RIDMIK_FIXED_GROUP_XML.xml", false].writeUtf8WithParents(
+            buildFixedRidmikKeyboardGroupXml(bnLangDefRef, enRefs.layoutThemeIncRef, bnNonPrimeRef),
+        )
+
         // Write fixed-layout softkeys, keymappings, and keyboard XMLs.
         val allNewIds = mutableListOf<String>()
-        val allNewXmls = mutableListOf<String>()
+        val allNewXmls = mutableListOf(RIDMIK_AVRO_GROUP_XML, RIDMIK_FIXED_GROUP_XML)
         for (spec in RIDMIK_FIXED_LAYOUTS) {
             this["res/xml/${spec.softkeysXml}.xml", false].writeUtf8WithParents(
                 buildAkkhorSoftkeysXml(softkeyTemplatesRef, simpleTemplateIdRef, spec.keys),
@@ -444,7 +469,7 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
             allNewIds.distinct().forEach { ensurePublic("id", it) }
         }
         document(bnBdImePath).use { doc ->
-            injectRidmikVariantsIntoImeDocument(doc, bnGroupRef, enLangDefRef, enMainDefRef)
+            injectRidmikVariantsIntoImeDocument(doc, "@xml/$RIDMIK_AVRO_GROUP_XML", "@xml/$RIDMIK_FIXED_GROUP_XML", enRefs.langDefRef, enRefs.mainDefRef)
         }
     }
 }
@@ -478,8 +503,8 @@ private fun ResourcePatchContext.resolveRidmikRuMainDefRef(candidates: List<Stri
     return matches.distinct().singleOrNull() ?: failPatch("FAIL-CLOSED: Expected unique russian main_def among $candidates, got $matches")
 }
 
-private fun ResourcePatchContext.resolveEnUsQwertyRefs(enCandidates: List<String>): Pair<String, String> {
-    var fallback: Pair<String, String>? = null
+private fun ResourcePatchContext.resolveEnUsQwertyRefs(enCandidates: List<String>): EnUsQwertyRefs {
+    var fallback: EnUsQwertyRefs? = null
     for (path in enCandidates) {
         val file = this[path, false].takeIf { it.isFile } ?: continue
         val includes = parseXmlReadOnly(file).documentElement.childElements("ime")
@@ -490,28 +515,71 @@ private fun ResourcePatchContext.resolveEnUsQwertyRefs(enCandidates: List<String
             if (incVariant.isNotEmpty() && incVariant != "qwerty") continue
             var langDef = inc.getAttribute("lang_def").takeIf { it.startsWith("@xml/") }
             var mainDef = inc.getAttribute("main_def").takeIf { it.startsWith("@xml/") }
+            var layoutThemeInc: String? = null
+            var nonPrimeInc: String? = null
             var groupIsQwerty = incVariant == "qwerty"
-            if (langDef == null || mainDef == null || !groupIsQwerty) {
-                val href = inc.getAttribute("href").takeIf { it.startsWith("@xml/") } ?: continue
+            val href = inc.getAttribute("href").takeIf { it.startsWith("@xml/") }
+            if (href != null) {
                 val grpPath = xmlRefToResPath(href)
                 decode(grpPath)
                 val grpRoot = parseXmlReadOnly(this[grpPath, false]).documentElement
-                if (grpRoot.childElements("keyboard_group").any { it.getAttribute("variant") == "qwerty" }) {
-                    groupIsQwerty = true
+                val kbdGroup = grpRoot.childElements("keyboard_group").firstOrNull { it.getAttribute("variant") == "qwerty" }
+                    ?: grpRoot.childElements("keyboard_group").firstOrNull()
+                if (kbdGroup != null) {
+                    if (kbdGroup.getAttribute("variant") == "qwerty") groupIsQwerty = true
+                    val children = kbdGroup.childElements()
+                    val kbdIdx = children.indexOfFirst { it.tagName == "keyboard" && it.getAttribute("type") == "prime" }
+                    val grpIncludes = children.mapIndexedNotNull { idx, el -> if (el.tagName == "include") idx to el else null }
+                    layoutThemeInc = grpIncludes.firstOrNull { (_, el) -> el.getAttribute("support_a11y_keyboard") == "true" }
+                        ?.second?.getAttribute("href")?.takeIf { it.startsWith("@xml/") }
+                        ?: grpIncludes.firstOrNull { (idx, _) -> kbdIdx < 0 || idx < kbdIdx }
+                            ?.second?.getAttribute("href")?.takeIf { it.startsWith("@xml/") }
+                    nonPrimeInc = grpIncludes.firstOrNull { (idx, el) ->
+                        !el.hasAttribute("support_a11y_keyboard") && (kbdIdx < 0 || idx > kbdIdx)
+                    }?.second?.getAttribute("href")?.takeIf { it.startsWith("@xml/") }
+                        ?: grpIncludes.lastOrNull { (_, el) -> !el.hasAttribute("support_a11y_keyboard") }
+                            ?.second?.getAttribute("href")?.takeIf { it.startsWith("@xml/") }
                 }
                 if (langDef == null) langDef = grpRoot.getAttribute("lang_def").takeIf { it.startsWith("@xml/") }
                     ?: collectElementsByTag(grpRoot, "keyboard").firstOrNull { it.getAttribute("type") == "prime" }?.getAttribute("def")?.takeIf { it.startsWith("@xml/") }
                 if (mainDef == null) mainDef = grpRoot.getAttribute("main_def").takeIf { it.startsWith("@xml/") }
                     ?: collectElementsByTag(grpRoot, "keyboard").firstOrNull { it.getAttribute("type") == "prime" }?.childElements("merge")?.firstOrNull()?.getAttribute("def")?.takeIf { it.startsWith("@xml/") }
             }
-            if (langDef != null && mainDef != null) {
-                if (groupIsQwerty) return langDef to mainDef
-                if (fallback == null) fallback = langDef to mainDef
+            if (langDef != null && mainDef != null && layoutThemeInc != null && nonPrimeInc != null) {
+                val refs = EnUsQwertyRefs(langDef, mainDef, layoutThemeInc, nonPrimeInc)
+                if (groupIsQwerty) return refs
+                if (fallback == null) fallback = refs
             }
         }
     }
-    return fallback ?: failPatch("FAIL-CLOSED: Could not resolve en-US QWERTY lang_def/main_def from $enCandidates")
+    return fallback ?: failPatch("FAIL-CLOSED: Could not resolve en-US QWERTY refs (lang_def/main_def/layoutThemeInc/nonPrimeInc) from $enCandidates")
 }
+
+internal fun buildAvroKeyboardGroupXml(layoutThemeIncRef: String, nonPrimeIncRef: String): String = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <framework lang_def="" main_def="" pk_language_tag="" pk_layout_type="" variant="" variant_label="" variant_name_mandatory="true">
+      <keyboard_group pk_language_tag="{pk_language_tag}" pk_layout_type="{pk_layout_type}" supports_one_handed_mode="true" supports_split_mode="true" variant="{variant}" variant_label="{variant_label}" variant_name_mandatory="{variant_name_mandatory}">
+        <include href="${escapeXmlAttr(layoutThemeIncRef)}" support_a11y_keyboard="true" />
+        <keyboard def="{lang_def}" type="prime">
+          <merge def="{main_def}" />
+        </keyboard>
+        <include href="${escapeXmlAttr(nonPrimeIncRef)}" />
+      </keyboard_group>
+    </framework>
+""".trimIndent() + "\n"
+
+internal fun buildFixedRidmikKeyboardGroupXml(bnLangDefRef: String, layoutThemeIncRef: String, bnNonPrimeRef: String): String = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <framework lang_def="${escapeXmlAttr(bnLangDefRef)}" main_def="" pk_language_tag="" pk_layout_type="" variant="" variant_label="" variant_name_mandatory="true">
+      <keyboard_group pk_language_tag="{pk_language_tag}" pk_layout_type="{pk_layout_type}" supports_one_handed_mode="true" supports_split_mode="true" variant="{variant}" variant_label="{variant_label}" variant_name_mandatory="{variant_name_mandatory}">
+        <include href="${escapeXmlAttr(layoutThemeIncRef)}" support_a11y_keyboard="false" />
+        <keyboard def="{lang_def}" type="prime">
+          <merge def="{main_def}" />
+        </keyboard>
+        <include href="${escapeXmlAttr(bnNonPrimeRef)}" />
+      </keyboard_group>
+    </framework>
+""".trimIndent() + "\n"
 
 internal fun buildRidmikKeyboardXml(
     basePrimeKeyboardRef: String,
@@ -633,7 +701,8 @@ internal fun appendRidmikVariantsToConditionalXml(doc: Document, variantsToAdd: 
 
 internal fun injectRidmikVariantsIntoImeDocument(
     imeDoc: Document,
-    bnGroupRef: String,
+    avroGroupRef: String,
+    fixedGroupRef: String,
     enLangDefRef: String,
     enMainDefRef: String,
 ): Int {
@@ -655,7 +724,7 @@ internal fun injectRidmikVariantsIntoImeDocument(
     }
 
     addInclude({
-        setAttribute("href", bnGroupRef)
+        setAttribute("href", avroGroupRef)
         setAttribute("lang_def", enLangDefRef)
         setAttribute("main_def", enMainDefRef)
         setAttribute("pk_language_tag", "bn-Latn-BD")
@@ -666,7 +735,7 @@ internal fun injectRidmikVariantsIntoImeDocument(
 
     for (spec in RIDMIK_FIXED_LAYOUTS) {
         addInclude({
-            setAttribute("href", bnGroupRef)
+            setAttribute("href", fixedGroupRef)
             setAttribute("main_def", "@xml/${spec.keyboardXml}")
             setAttribute("pk_language_tag", "bn-Beng-BD")
             setAttribute("pk_layout_type", "extended")

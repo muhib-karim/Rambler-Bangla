@@ -22,6 +22,12 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 33, manifest = Config.NONE)
 public final class RamblerRidmikImeRuntimeTest {
     public enum FakeAction { PRESS, LONG_PRESS, UP }
+    public enum FakeReasonKind { UNKNOWN, IME, DELETE, OTHER_SELECTION_CHANGE, OTHER_TEXT_CHANGE, RELOAD, IGNORE, EXTENSION }
+
+    public static final class FakeSelectionReason {
+        public final FakeReasonKind i;
+        FakeSelectionReason(FakeReasonKind kind) { this.i = kind; }
+    }
 
     public static final class FakeKeyData {
         public final int c;
@@ -266,5 +272,82 @@ public final class RamblerRidmikImeRuntimeTest {
         assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_jatiya_2018"));
         assertEquals(1, GboardRamblerScriptFix.classifyActiveKeyboard("bn-BD", "bengali_jatiya"));
         assertEquals(2, GboardRamblerScriptFix.classifyActiveKeyboard("bn-XU", "qwerty"));
+    }
+
+    @Test
+    public void selectionChangedFromImeKeepsComposingWhileExternalClearsIt() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "a")));
+        for (FakeReasonKind k : new FakeReasonKind[]{FakeReasonKind.IME, FakeReasonKind.DELETE, FakeReasonKind.IGNORE, FakeReasonKind.EXTENSION}) {
+            RamblerRidmikImeRuntime.onSelectionChanged(ime, new FakeSelectionReason(k), 0, 0, 1, 1);
+            assertTrue("Reason " + k + " must preserve composing state", RamblerRidmikImeRuntime.isActivelyComposing());
+        }
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "m")));
+        RamblerRidmikImeRuntime.onSelectionChanged(ime, new FakeSelectionReason(FakeReasonKind.IME), 1, 1, 2, 2);
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "i")));
+        assertEquals("আমি", ime.D.composing);
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertFalse(ime.D.appended.isEmpty());
+
+        RamblerRidmikImeRuntime.onSelectionChanged(ime, new FakeSelectionReason(FakeReasonKind.OTHER_SELECTION_CHANGE), 3, 3, 0, 0);
+        assertFalse("External cursor move must clear composing", RamblerRidmikImeRuntime.isActivelyComposing());
+        assertFalse(ime.D.lastCandidatesFlag);
+    }
+
+    @Test
+    public void dariKeyDoubleTapDecimalAndAutoDariOffWorkProperly() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        // bn-BD bottom-right key emits । (\u0964)
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+        assertEquals("আমি\u0964", ime.D.visible());
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+        assertEquals("আমি.", ime.D.visible());
+
+        // Digit followed by । emits literal dot
+        ime.D.text.append("3");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+        assertEquals("আমি.3.", ime.D.visible());
+
+        // Auto-dari OFF emits ASCII dot even when key sends ।
+        RamblerRidmikSettings.openPrefs(ctx).edit()
+                .putBoolean(RamblerRidmikSettings.PREF_KEY_AVRO_AUTO_DARI, false).commit();
+        RamblerRidmikSettings.invalidateCache();
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, 0, "\u0964")));
+        assertEquals("আমি.3.আমি.", ime.D.visible());
+    }
+
+    @Test
+    public void nextWordSuggestionsShowAfterSpaceAndPreviewSelectDoesNotCommit() {
+        FakeLatinIme ime = new FakeLatinIme(ctx, "bengali_avro");
+        RamblerRidmikImeRuntime.onActivate(ime, textField(InputType.TYPE_CLASS_TEXT), false, new FakeKbdType("prime"));
+        typeText(ime, "ami");
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        FakeCandidate previewCand = ime.D.appended.get(0);
+        // commit=false must NOT commit text
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, previewCand, false));
+        assertTrue(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertEquals("", ime.D.text.toString());
+
+        // Space commits and triggers next-word predictions (hasActiveStripCandidates=true, isActivelyComposing=false)
+        assertTrue(RamblerRidmikImeRuntime.handleEvent(ime, new FakeEvent(FakeAction.PRESS, KeyEvent.KEYCODE_SPACE, " ")));
+        assertFalse(RamblerRidmikImeRuntime.isActivelyComposing());
+        assertTrue(RamblerRidmikImeRuntime.hasActiveStripCandidates());
+        assertTrue(ime.D.lastCandidatesFlag);
+        assertTrue(RamblerRidmikImeRuntime.requestCandidates(ime, 6, false));
+        assertFalse(ime.D.appended.isEmpty());
+        // Coexistence guard yields while next-word chips are active
+        assertTrue(RamblerAtMentionStripRuntime.onTextCandidatesUpdated(new Object(), true));
+        assertFalse(RamblerAtMentionStripRuntime.onNativeAppendTextCandidates(ime.D, List.of(), null, false));
+
+        // Tapping a next-word chip commits it without overwriting learned picks for ""
+        FakeCandidate nextChip = ime.D.appended.get(0);
+        String nextWord = nextChip.a.toString();
+        assertTrue(RamblerRidmikImeRuntime.selectTextCandidate(ime, nextChip, true));
+        assertEquals("আমি " + nextWord + " ", ime.D.text.toString());
+        assertNull(RamblerRidmikSettings.getLearnedPick(ctx, ""));
     }
 }

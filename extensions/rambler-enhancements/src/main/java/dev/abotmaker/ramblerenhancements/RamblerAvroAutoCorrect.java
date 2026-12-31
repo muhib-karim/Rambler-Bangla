@@ -42,6 +42,15 @@ public final class RamblerAvroAutoCorrect {
         return map == null ? 0 : map.size();
     }
 
+    static void preload() {
+        if (table != null) return;
+        try {
+            Thread t = new Thread(RamblerAvroAutoCorrect::load, "rambler-avro-ac");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable ignored) {}
+    }
+
     private static Map<String, String> load() {
         Map<String, String> m = table;
         if (m != null) return m;
