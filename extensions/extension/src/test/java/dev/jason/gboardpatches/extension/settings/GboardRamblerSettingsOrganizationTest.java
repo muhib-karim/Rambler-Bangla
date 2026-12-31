@@ -19,6 +19,7 @@ import dev.jason.gboardpatches.extension.developeroptions.GboardDeveloperOptions
 import dev.jason.gboardpatches.extension.keyboard.GboardAmoledDarkKeyboardSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardAtMentionSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardAkkhorLayoutSettingsFeature;
+import dev.jason.gboardpatches.extension.keyboard.GboardRidmikBanglaSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardBluetoothAudioLatencySettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardFloatingVoiceToolbarSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboard.GboardRamblerCustomInstructionsSettingsFeature;
