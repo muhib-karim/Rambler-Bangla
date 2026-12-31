@@ -51,6 +51,29 @@ class RamblerBanglaRidmikLayoutsPatchTest {
     }
 
     @Test
+    fun `clean 3-row keyboard groups omit Indic 5-row layout_theme and o2z override`() {
+        val avroXml = buildAvroKeyboardGroupXml("@xml/G89", "@xml/jaz")
+        val avroDoc = parseTestXml(avroXml, namespaceAware = false)
+        assertEquals("true", avroDoc.documentElement.getAttribute("variant_name_mandatory"))
+        assertFalse(avroXml.contains("layout_theme"))
+        assertFalse(avroXml.contains("o2z"))
+        val avroGrp = avroDoc.documentElement.childElements("keyboard_group").single()
+        assertEquals("true", avroGrp.childElements("include")[0].getAttribute("support_a11y_keyboard"))
+        assertEquals("@xml/G89", avroGrp.childElements("include")[0].getAttribute("href"))
+        assertEquals("@xml/jaz", avroGrp.childElements("include")[1].getAttribute("href"))
+
+        val fixedXml = buildFixedRidmikKeyboardGroupXml("@xml/fxB", "@xml/G89", "@xml/YoI")
+        val fixedDoc = parseTestXml(fixedXml, namespaceAware = false)
+        assertEquals("@xml/fxB", fixedDoc.documentElement.getAttribute("lang_def"))
+        assertEquals("true", fixedDoc.documentElement.getAttribute("variant_name_mandatory"))
+        assertFalse(fixedXml.contains("layout_theme"))
+        val fixedGrp = fixedDoc.documentElement.childElements("keyboard_group").single()
+        assertEquals("false", fixedGrp.childElements("include")[0].getAttribute("support_a11y_keyboard"))
+        assertEquals("@xml/G89", fixedGrp.childElements("include")[0].getAttribute("href"))
+        assertEquals("@xml/YoI", fixedGrp.childElements("include")[1].getAttribute("href"))
+    }
+
+    @Test
     fun `injectRidmikVariantsIntoImeDocument adds all 4 layouts alongside Akkhor and is idempotent`() {
         val doc = parseTestXml(
             """
@@ -64,8 +87,8 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             """,
             namespaceAware = false,
         )
-        assertEquals(4, injectRidmikVariantsIntoImeDocument(doc, "@xml/kop", "@xml/nY4", "@xml/PVV"))
-        assertEquals(0, injectRidmikVariantsIntoImeDocument(doc, "@xml/kop", "@xml/nY4", "@xml/PVV"))
+        assertEquals(4, injectRidmikVariantsIntoImeDocument(doc, "@xml/$RIDMIK_AVRO_GROUP_XML", "@xml/$RIDMIK_FIXED_GROUP_XML", "@xml/nY4", "@xml/PVV"))
+        assertEquals(0, injectRidmikVariantsIntoImeDocument(doc, "@xml/$RIDMIK_AVRO_GROUP_XML", "@xml/$RIDMIK_FIXED_GROUP_XML", "@xml/nY4", "@xml/PVV"))
 
         val includes = doc.documentElement.childElements("ime").single().childElements("include")
         assertEquals(
@@ -73,13 +96,17 @@ class RamblerBanglaRidmikLayoutsPatchTest {
             includes.map { it.getAttribute("variant") },
         )
         val avro = includes[2]
+        assertEquals("@xml/$RIDMIK_AVRO_GROUP_XML", avro.getAttribute("href"))
         assertEquals("@xml/nY4", avro.getAttribute("lang_def"))
         assertEquals("@xml/PVV", avro.getAttribute("main_def"))
         assertEquals("bn-Latn-BD", avro.getAttribute("pk_language_tag"))
         assertEquals("qwerty", avro.getAttribute("pk_layout_type"))
         assertFalse(avro.hasAttribute("dynamic_layout"))
+        assertEquals("@xml/$RIDMIK_FIXED_GROUP_XML", includes[3].getAttribute("href"))
         assertEquals("@xml/rambler_keyboard_bn_probhat", includes[3].getAttribute("main_def"))
+        assertEquals("@xml/$RIDMIK_FIXED_GROUP_XML", includes[4].getAttribute("href"))
         assertEquals("@xml/rambler_keyboard_bn_jatiya_2018", includes[4].getAttribute("main_def"))
+        assertEquals("@xml/$RIDMIK_FIXED_GROUP_XML", includes[5].getAttribute("href"))
         assertEquals("@xml/rambler_keyboard_bn_jatiya", includes[5].getAttribute("main_def"))
     }
 

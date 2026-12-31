@@ -69,6 +69,42 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         } finally { GboardRamblerBanglaNormalizer.setUserDictionaryWords(null); }
     }
 
+    @Test public void vowelGlideAndVoiceAsrRepairsWorkAcrossPureBanglaAndMixedModes() {
+        loadAllAssets(1, 1);
+        try {
+            // Pure Bangla (bn-BD and bengali_avro)
+            setMode("bn-BD", "bengali_avro", 1);
+            assertEquals("শহীদ প্রেসিডেন্ট জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("শহীদ প্রেসিডেন্ট যিঔর রহমান।"));
+            assertEquals("বঙ্গবন্ধু শেখ মুজিবুর রহমান, শহীদ জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("বঙ্গবন্ধু শেখ মুজিবুর রহমান, শহীদ যিঔর রহমান।"));
+            assertEquals("শহীদ জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("শহীদ যিয়াউর রহমান।"));
+            assertEquals("শহীদ জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("শহীদ জিআউর রহমান।"));
+            assertEquals("জিয়াউর রহমান",
+                    GboardRamblerScriptFix.processVoice("ziaur রহমান"));
+            // Mixed mode (bn-XU)
+            setMode("bn-XU", "ime_bengali_india_transliteration", 2);
+            assertEquals("শহীদ প্রেসিডেন্ট জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("শহীদ প্রেসিডেন্ট যিঔর রহমান।"));
+            assertEquals("শহীদ জিয়াউর রহমান।",
+                    GboardRamblerScriptFix.processVoice("শহীদ ziaur রহমান।"));
+            assertEquals("জিয়াউরের বক্তব্য।",
+                    GboardRamblerScriptFix.processVoice("যিঔরের বক্তব্য।"));
+            // General lexicon-verified িআ -> িয়া repair
+            assertEquals("দিয়ে", GboardRamblerBanglaLexicon.correctWord("দিয়ে"));
+            assertEquals("জিয়া", GboardRamblerBanglaLexicon.correctWord("জিআ"));
+            assertEquals("বিয়া", GboardRamblerBanglaLexicon.correctWord("বিআ"));
+            // User dictionary override keeps literal input intact
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(Collections.singleton("যিঔর"));
+            assertEquals("যিঔর", GboardRamblerBanglaNormalizer.normalize("যিঔর", true));
+        } finally {
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(null);
+            setMode(null, null, 0);
+        }
+    }
+
     @Test public void homeNearAMotionVerbIsRepairedButWaterIsLeftAlone() {
         assertNormPairs(new String[][]{{"বারি যাব", "বাড়ি যাব"}, {"বারি থেকে", "বাড়ি থেকে"}, {"বারি অনেক ঠান্ডা", "বারি অনেক ঠান্ডা"}});
     }

@@ -16,14 +16,63 @@ import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerBanglaLexicon;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPhoneticDecoder;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
-/** Produces ranked candidate chips for live Avro Phonetic composing. */
+/** Produces ranked candidate chips for live Avro Phonetic composing, fixed layouts, and next-word prediction. */
 public final class RamblerAvroSuggester {
-    private static final int MAX_BANGLA_CANDIDATES = 7;
+    private static final int MAX_BANGLA_CANDIDATES = 8;
+    private static final String AVRO_CASE_SENSITIVE_UPPER = "OIUDGJNRSTYZ";
+
+    private static final Map<String, String[]> COLD_START_1CHAR = Map.ofEntries(
+            Map.entry("\u0985", new String[]{"অনেক", "অবশ্যই", "অফিস", "অল্প", "অন্য"}),
+            Map.entry("\u0986", new String[]{"আমি", "আমার", "আমরা", "আজ", "আছে", "আর"}),
+            Map.entry("\u0987", new String[]{"ইংরেজি", "ইচ্ছা", "ইতিহাস", "ইসলাম", "ইত্যাদি"}),
+            Map.entry("\u0988", new String[]{"ঈদ", "ঈশ্বর", "ঈমান", "ঈগল"}),
+            Map.entry("\u0989", new String[]{"উত্তর", "উপায়", "উদাহরণ", "উচিত", "উপরে"}),
+            Map.entry("\u098F", new String[]{"একটি", "এখন", "এবং", "একটা", "এই", "এটা"}),
+            Map.entry("\u0993", new String[]{"ওটা", "ওরা", "ওর", "ওখানে", "ওষুধ"}),
+            Map.entry("\u0995", new String[]{"কি", "কী", "করে", "কথা", "কাজ", "কেমন"}),
+            Map.entry("\u0996", new String[]{"খুব", "খবর", "খাবার", "খাওয়া", "খুশি"}),
+            Map.entry("\u0997", new String[]{"গল্প", "গাড়ি", "গান", "গেছি", "গিয়ে"}),
+            Map.entry("\u0998", new String[]{"ঘুম", "ঘরে", "ঘর", "ঘটনা", "ঘণ্টা"}),
+            Map.entry("\u099A", new String[]{"চলে", "চাই", "চলো", "চমৎকার", "চিন্তা"}),
+            Map.entry("\u099B", new String[]{"ছবি", "ছোট", "ছেলে", "ছিল", "ছাড়া"}),
+            Map.entry("\u099C", new String[]{"জন্য", "জানি", "জীবন", "জায়গা", "জানতে"}),
+            Map.entry("\u099F", new String[]{"টাকা", "টেবিল", "টিভি", "টেলিফোন", "টিম"}),
+            Map.entry("\u09A4", new String[]{"তুমি", "তোমার", "তাই", "তার", "তবে"}),
+            Map.entry("\u09A5", new String[]{"থেকে", "থাকো", "থাকি", "থাকে", "থাকবে"}),
+            Map.entry("\u09A6", new String[]{"দিন", "দিয়ে", "দেখা", "দেশ", "দরকার"}),
+            Map.entry("\u09A7", new String[]{"ধন্যবাদ", "ধরে", "ধরন", "ধীরে", "ধর্ম"}),
+            Map.entry("\u09A8", new String[]{"না", "নতুন", "নাম", "নিয়ে", "নেই"}),
+            Map.entry("\u09AA", new String[]{"পারে", "পাঠিয়েছি", "পড়া", "পানি", "প্রথম"}),
+            Map.entry("\u09AB", new String[]{"ফোন", "ফিরে", "ফুল", "ফল", "ফ্রি"}),
+            Map.entry("\u09AC", new String[]{"বাংলা", "বাংলাদেশ", "বলে", "বল", "বই"}),
+            Map.entry("\u09AD", new String[]{"ভালো", "ভালোবাসা", "ভাই", "ভুল", "ভিতরে"}),
+            Map.entry("\u09AE", new String[]{"মনে", "মানুষ", "মাস", "মা", "মোবাইল"}),
+            Map.entry("\u09AF", new String[]{"যদি", "যায়", "যাব", "যেন", "যে"}),
+            Map.entry("\u09B0", new String[]{"রাত", "রাতে", "রাস্তা", "রঙ", "রকম"}),
+            Map.entry("\u09B2", new String[]{"লেখা", "লাগে", "লোক", "লাল", "লাইক"}),
+            Map.entry("\u09B6", new String[]{"শুরু", "শেষ", "শব্দ", "শহর", "শান্তি"}),
+            Map.entry("\u09B8", new String[]{"সব", "সবাই", "সময়", "সমস্যা", "সুন্দর"}),
+            Map.entry("\u09B9", new String[]{"হয়", "হবে", "হচ্ছে", "হয়েছে", "হাত"}));
+
+    private static final Map<String, String[]> COLD_START_NEXT = Map.ofEntries(
+            Map.entry("আমি", new String[]{"এখন", "ভালো", "একটু", "আজ", "বাংলা", "খুব"}),
+            Map.entry("তুমি", new String[]{"কেমন", "কোথায়", "কখন", "কি", "ভালো"}),
+            Map.entry("আপনি", new String[]{"কেমন", "কোথায়", "কখন", "ভালো", "কি"}),
+            Map.entry("আমরা", new String[]{"সবাই", "এখন", "আজ", "ভালো", "একসাথে"}),
+            Map.entry("বাংলা", new String[]{"ভাষা", "লিখতে", "কিবোর্ড", "দেশ", "টাইপিং"}),
+            Map.entry("ভালো", new String[]{"আছি", "আছো", "আছেন", "হয়েছে", "লাগছে"}),
+            Map.entry("এখন", new String[]{"আমি", "তুমি", "কি", "কাজ", "সমস্যা"}),
+            Map.entry("আজ", new String[]{"আমি", "সকালে", "রাতে", "অনেক", "ভালো"}),
+            Map.entry("অনেক", new String[]{"ধন্যবাদ", "ভালো", "সুন্দর", "কাজ", "সময়"}),
+            Map.entry("কেমন", new String[]{"আছো", "আছেন", "লাগছে", "হয়েছে", "আছিস"}));
 
     public static final class SuggestionItem {
         public final String text;
@@ -39,20 +88,31 @@ public final class RamblerAvroSuggester {
 
     private RamblerAvroSuggester() {}
 
+    /** Generates ranked candidates for the active Avro Roman buffer (bigram context overload). */
+    public static List<SuggestionItem> suggest(
+            Context ctx,
+            String rawRoman,
+            String prevBn,
+            RamblerRidmikSettings.Config cfg) {
+        return suggest(ctx, rawRoman, null, prevBn, cfg);
+    }
+
     /**
      * Generates ranked candidates for the active Avro Roman buffer.
      *
      * @param ctx application/IME context (may be {@code null} in pure JVM tests)
      * @param rawRoman exact typed ASCII buffer (case preserved)
+     * @param prev2Bn Bengali word two positions back for trigram ranking (may be {@code null})
      * @param prevBn previous committed Bengali word for bigram ranking (may be {@code null})
      * @param cfg live Ridmik settings snapshot
      */
     public static List<SuggestionItem> suggest(
             Context ctx,
             String rawRoman,
+            String prev2Bn,
             String prevBn,
             RamblerRidmikSettings.Config cfg) {
-        List<SuggestionItem> out = new ArrayList<>(8);
+        List<SuggestionItem> out = new ArrayList<>(10);
         if (rawRoman == null || rawRoman.isEmpty()) return out;
         RamblerRidmikSettings.Config c = cfg != null ? cfg : RamblerRidmikSettings.Config.defaults();
 
@@ -68,6 +128,9 @@ public final class RamblerAvroSuggester {
 
         String lower = rawRoman.toLowerCase(Locale.US);
         boolean alphaOnly = isAsciiAlpha(lower);
+        boolean explicitShift = hasExplicitAvroShiftOrControl(rawRoman);
+        String normPrev2 = toNfc(prev2Bn);
+        String normPrev1 = toNfc(prevBn);
         Set<String> seen = new LinkedHashSet<>();
 
         // 1. User's learned pick for this exact Roman token.
@@ -76,56 +139,72 @@ public final class RamblerAvroSuggester {
             out.add(new SuggestionItem(learned, false, learned.equals(exactAvro)));
         }
 
-        // 2. OpenBangla curated autocorrect (e.g., shortcuts or refined phonetic spellings)
-        //    vs exact deterministic Avro output (always guaranteed in top 2 slots).
+        // Gather candidate sources.
         String autoCorr = alphaOnly || rawRoman.indexOf('^') >= 0 || rawRoman.indexOf(':') >= 0 || rawRoman.indexOf('`') >= 0
                 ? toNfc(RamblerAvroAutoCorrect.lookupBangla(rawRoman))
                 : null;
+        String banglishCurated = alphaOnly ? toNfc(safeLookupBanglish(lower)) : null;
         boolean exactValid = GboardRamblerBanglaLexicon.isValid(exactAvro);
-        if (autoCorr != null && !autoCorr.equals(exactAvro)) {
-            if (exactValid && seen.add(exactAvro)) {
-                out.add(new SuggestionItem(exactAvro, false, true));
-                if (seen.add(autoCorr)) out.add(new SuggestionItem(autoCorr, false, false));
-            } else {
-                if (seen.add(autoCorr)) out.add(new SuggestionItem(autoCorr, false, false));
-                if (seen.add(exactAvro)) out.add(new SuggestionItem(exactAvro, false, true));
+        String lexFixed = null;
+        if (!exactValid && !explicitShift && exactAvro.length() >= 2) {
+            String fixed = toNfc(safeCorrectWord(exactAvro));
+            if (fixed != null && !fixed.isEmpty() && !fixed.equals(exactAvro) && GboardRamblerBanglaLexicon.isValid(fixed)) {
+                lexFixed = fixed;
             }
+        }
+        List<String> phoneticTop = alphaOnly && lower.length() >= 2
+                ? safeDecodeTopCandidates(lower, normPrev1, 4)
+                : Collections.emptyList();
+
+        // 2. Primary Bangla ranking: explicit Shift keeps deterministic Avro #1;
+        //    otherwise prefer curated/higher-frequency valid Bangla words while keeping exactAvro in top 2.
+        if (explicitShift) {
+            if (seen.add(exactAvro)) out.add(new SuggestionItem(exactAvro, false, true));
+        } else if (exactValid) {
+            boolean preferBanglish = banglishCurated != null && !banglishCurated.equals(exactAvro)
+                    && GboardRamblerBanglaLM.isLoaded()
+                    && safeUnigramLogP(banglishCurated) > safeUnigramLogP(exactAvro) + 0.25;
+            if (preferBanglish && seen.add(banglishCurated)) {
+                out.add(new SuggestionItem(banglishCurated, false, false));
+            }
+            if (seen.add(exactAvro)) out.add(new SuggestionItem(exactAvro, false, true));
         } else {
+            String bestValid = (autoCorr != null && !autoCorr.isEmpty()) ? autoCorr
+                    : (banglishCurated != null && !banglishCurated.isEmpty()) ? banglishCurated
+                    : (!phoneticTop.isEmpty()) ? toNfc(phoneticTop.get(0))
+                    : lexFixed;
+            if (bestValid != null && !bestValid.isEmpty() && !bestValid.equals(exactAvro) && seen.add(bestValid)) {
+                out.add(new SuggestionItem(bestValid, false, false));
+            }
             if (seen.add(exactAvro)) out.add(new SuggestionItem(exactAvro, false, true));
         }
 
-        // Check whether this looks like a real English word not matching a valid Bangla word,
-        // so English chips like "update", "WhatsApp", "Android" sit in slot 2 for effortless 1-tap commit.
+        // Promote real English words not matching valid Bangla/Banglish into slot 2 for 1-tap commit.
         boolean promoteEnglish = showRaw && alphaOnly && lower.length() >= 3
-                && !exactValid && autoCorr == null
+                && !exactValid && autoCorr == null && banglishCurated == null
                 && safeIsEnglishWord(lower);
-        if (promoteEnglish) {
+        if (promoteEnglish && seen.add(rawRoman)) {
             out.add(new SuggestionItem(rawRoman, true, false));
-            seen.add(rawRoman);
         }
 
-        // 3. Dictionary-backed phonetic decoder alternative (handles colloquial spellings without Shift).
-        if (alphaOnly && lower.length() >= 2 && countBangla(out) < MAX_BANGLA_CANDIDATES) {
-            String decoded = toNfc(safePhoneticDecode(lower, prevBn));
-            if (decoded != null && !decoded.isEmpty() && seen.add(decoded)) {
-                out.add(new SuggestionItem(decoded, false, decoded.equals(exactAvro)));
+        // 3. Remaining curated, phonetic-beam, and lexicon-repaired Bangla alternatives.
+        addBanglaIfRoom(out, seen, autoCorr, exactAvro);
+        addBanglaIfRoom(out, seen, banglishCurated, exactAvro);
+        for (String ph : phoneticTop) {
+            if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
+            addBanglaIfRoom(out, seen, toNfc(ph), exactAvro);
+        }
+        addBanglaIfRoom(out, seen, lexFixed, exactAvro);
+
+        // 4. Context-aware LM prefix completions starting from length >= 1 (with cold-start table before LM loads).
+        //    Rank exact-prefix and phonetic-stem completions together by LM frequency so high-frequency
+        //    words like বাংলা / বাংলাদেশ (for "ban") or সময় / সমস্যা (for "shom") are not starved.
+        if (countBangla(out) < MAX_BANGLA_CANDIDATES) {
+            if (GboardRamblerBanglaLM.isLoaded()) {
+                appendRankedLmPrefixes(out, seen, normPrev2, normPrev1, exactAvro, alphaOnly && lower.length() >= 2 ? lower : null);
+            } else if (exactAvro.length() == 1) {
+                addColdStartList(out, seen, COLD_START_1CHAR.get(exactAvro), exactAvro);
             }
-        }
-
-        // 4. Context-aware LM completions / next-word matches starting with exactAvro.
-        if (exactAvro.length() >= 2 && countBangla(out) < MAX_BANGLA_CANDIDATES && GboardRamblerBanglaLM.isLoaded()) {
-            try {
-                List<String> preds = GboardRamblerBanglaLM.predictNextWords(null, toNfc(prevBn), exactAvro, 4);
-                if (preds != null) {
-                    for (String p : preds) {
-                        if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
-                        String normP = toNfc(p);
-                        if (normP != null && !normP.isEmpty() && seen.add(normP)) {
-                            out.add(new SuggestionItem(normP, false, normP.equals(exactAvro)));
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
         }
 
         // 5. Fallback raw English/Latin 1-tap chip.
@@ -135,17 +214,60 @@ public final class RamblerAvroSuggester {
         return out;
     }
 
-    /** Generates dictionary prefix completions for fixed layouts (Probhat / Jatiya 2018 / Jatiya). */
+    /** Generates dictionary prefix completions for fixed layouts (bigram context overload). */
     public static List<SuggestionItem> suggestFixed(String composingBangla, String prevBn, int maxResults) {
+        return suggestFixed(composingBangla, null, prevBn, maxResults);
+    }
+
+    /** Generates dictionary prefix completions for fixed layouts (Probhat / Jatiya 2018 / Jatiya). */
+    public static List<SuggestionItem> suggestFixed(String composingBangla, String prev2Bn, String prevBn, int maxResults) {
         List<SuggestionItem> out = new ArrayList<>(Math.max(1, maxResults));
         if (composingBangla == null || composingBangla.isEmpty()) return out;
         String normComp = toNfc(composingBangla);
         Set<String> seen = new LinkedHashSet<>();
         seen.add(normComp);
         out.add(new SuggestionItem(normComp, false, true));
-        if (normComp.length() >= 2 && GboardRamblerBanglaLM.isLoaded()) {
+        if (out.size() < maxResults) {
+            if (GboardRamblerBanglaLM.isLoaded()) {
+                try {
+                    List<String> preds = GboardRamblerBanglaLM.predictNextWords(
+                            toNfc(prev2Bn), toNfc(prevBn), normComp, Math.max(2, maxResults - 1));
+                    if (preds != null) {
+                        for (String p : preds) {
+                            if (out.size() >= maxResults) break;
+                            String normP = toNfc(p);
+                            if (normP != null && !normP.isEmpty() && seen.add(normP)) {
+                                out.add(new SuggestionItem(normP, false, false));
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            } else if (normComp.length() == 1) {
+                String[] cold = COLD_START_1CHAR.get(normComp);
+                if (cold != null) {
+                    for (String w : cold) {
+                        if (out.size() >= maxResults) break;
+                        String nw = toNfc(w);
+                        if (nw != null && !nw.isEmpty() && seen.add(nw)) {
+                            out.add(new SuggestionItem(nw, false, false));
+                        }
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Generates next-word Bengali predictions shown in the strip right after committing a word with Space. */
+    public static List<SuggestionItem> suggestNextWords(Context ctx, String prev2Bn, String prev1Bn, int maxResults) {
+        if (maxResults <= 0 || prev1Bn == null || prev1Bn.trim().isEmpty()) return Collections.emptyList();
+        String normPrev1 = toNfc(prev1Bn.trim());
+        String normPrev2 = prev2Bn == null ? null : toNfc(prev2Bn.trim());
+        List<SuggestionItem> out = new ArrayList<>(maxResults);
+        Set<String> seen = new LinkedHashSet<>();
+        if (GboardRamblerBanglaLM.isLoaded()) {
             try {
-                List<String> preds = GboardRamblerBanglaLM.predictNextWords(null, toNfc(prevBn), normComp, Math.max(2, maxResults - 1));
+                List<String> preds = GboardRamblerBanglaLM.predictNextWords(normPrev2, normPrev1, "", maxResults);
                 if (preds != null) {
                     for (String p : preds) {
                         if (out.size() >= maxResults) break;
@@ -156,6 +278,18 @@ public final class RamblerAvroSuggester {
                     }
                 }
             } catch (Throwable ignored) {}
+        }
+        if (out.size() < maxResults) {
+            String[] cold = COLD_START_NEXT.get(normPrev1);
+            if (cold != null) {
+                for (String w : cold) {
+                    if (out.size() >= maxResults) break;
+                    String nw = toNfc(w);
+                    if (nw != null && !nw.isEmpty() && seen.add(nw)) {
+                        out.add(new SuggestionItem(nw, false, false));
+                    }
+                }
+            }
         }
         return out;
     }
@@ -191,11 +325,112 @@ public final class RamblerAvroSuggester {
         return n;
     }
 
-    private static String safePhoneticDecode(String lower, String prevBn) {
+    private static boolean hasExplicitAvroShiftOrControl(String raw) {
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '`' || c == '^' || c == ':' || AVRO_CASE_SENSITIVE_UPPER.indexOf(c) >= 0) return true;
+        }
+        return false;
+    }
+
+    private static void addBanglaIfRoom(List<SuggestionItem> out, Set<String> seen, String word, String exactAvro) {
+        if (word == null || word.isEmpty() || countBangla(out) >= MAX_BANGLA_CANDIDATES) return;
+        if (seen.add(word)) out.add(new SuggestionItem(word, false, word.equals(exactAvro)));
+    }
+
+    private static void appendRankedLmPrefixes(
+            List<SuggestionItem> out,
+            Set<String> seen,
+            String prev2Bn,
+            String prev1Bn,
+            String exactAvro,
+            String phoneticLower) {
+        LinkedHashMap<String, Double> pool = new LinkedHashMap<>();
+        collectLmPrefixScores(pool, seen, prev2Bn, prev1Bn, exactAvro, 6);
+        if (phoneticLower != null) {
+            Set<String> seenStems = new LinkedHashSet<>();
+            seenStems.add(exactAvro);
+            for (String stem : safeDecodePrefixHypotheses(phoneticLower, 6)) {
+                String normStem = toNfc(stem);
+                if (normStem == null || normStem.isEmpty() || !seenStems.add(normStem)) continue;
+                collectLmPrefixScores(pool, seen, prev2Bn, prev1Bn, normStem, 4);
+            }
+        }
+        if (pool.isEmpty()) return;
+        List<Map.Entry<String, Double>> ranked = new ArrayList<>(pool.entrySet());
+        ranked.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        for (Map.Entry<String, Double> entry : ranked) {
+            if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
+            addBanglaIfRoom(out, seen, entry.getKey(), exactAvro);
+        }
+    }
+
+    private static void collectLmPrefixScores(
+            LinkedHashMap<String, Double> pool,
+            Set<String> seen,
+            String prev2Bn,
+            String prev1Bn,
+            String stem,
+            int limit) {
+        if (stem == null || stem.isEmpty()) return;
         try {
-            return GboardRamblerPhoneticDecoder.decode(lower, prevBn, null);
+            List<String> preds = GboardRamblerBanglaLM.predictNextWords(prev2Bn, prev1Bn, stem, limit);
+            if (preds == null) return;
+            for (int i = 0; i < preds.size(); i++) {
+                String normP = toNfc(preds.get(i));
+                if (normP == null || normP.isEmpty() || seen.contains(normP)) continue;
+                double score = safeUnigramLogP(normP) + (prev1Bn != null ? 0.35 * (limit - i) / limit : 0.0);
+                Double prev = pool.get(normP);
+                if (prev == null || score > prev) pool.put(normP, score);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void addColdStartList(List<SuggestionItem> out, Set<String> seen, String[] words, String exactAvro) {
+        if (words == null) return;
+        for (String w : words) {
+            if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
+            addBanglaIfRoom(out, seen, toNfc(w), exactAvro);
+        }
+    }
+
+    private static String safeLookupBanglish(String lower) {
+        try {
+            return GboardRamblerScriptFix.lookupBanglishForTyping(lower);
         } catch (Throwable ignored) {
             return null;
+        }
+    }
+
+    private static String safeCorrectWord(String word) {
+        try {
+            return GboardRamblerBanglaLexicon.correctWord(word);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static double safeUnigramLogP(String word) {
+        try {
+            return GboardRamblerBanglaLM.wordUnigramLogP(word);
+        } catch (Throwable ignored) {
+            return -99.0;
+        }
+    }
+
+    private static List<String> safeDecodeTopCandidates(String lower, String prevBn, int limit) {
+        try {
+            return GboardRamblerPhoneticDecoder.decodeTopCandidates(lower, prevBn, limit);
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    private static List<String> safeDecodePrefixHypotheses(String lower, int limit) {
+        try {
+            return GboardRamblerPhoneticDecoder.decodePrefixHypotheses(lower, limit);
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
         }
     }
 

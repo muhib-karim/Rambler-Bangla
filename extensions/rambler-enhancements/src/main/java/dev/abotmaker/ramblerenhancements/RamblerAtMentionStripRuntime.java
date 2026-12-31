@@ -307,7 +307,7 @@ public final class RamblerAtMentionStripRuntime {
 
     public static boolean onTextCandidatesUpdated(Object inputBundle, boolean hasCandidates) {
         try {
-            if (RamblerRidmikImeRuntime.isActivelyComposing()) return hasCandidates;
+            if (RamblerRidmikImeRuntime.hasActiveStripCandidates()) return hasCandidates;
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || inputBundle == null) return hasCandidates;
             InputMethodService service;
             boolean noSuggest, stripRender = pendingStripCaseRender;
@@ -332,7 +332,7 @@ public final class RamblerAtMentionStripRuntime {
     /** Hooked onto Gboard's {@code IImeDelegate.appendTextCandidates(List, Candidate, boolean)}. */
     public static boolean onNativeAppendTextCandidates(Object delegate, List<?> candidates, Object bestCandidate, boolean hasMore) {
         try {
-            if (RamblerRidmikImeRuntime.isActivelyComposing()) return false;
+            if (RamblerRidmikImeRuntime.hasActiveStripCandidates()) return false;
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || delegate == null) return false;
             int caseMode = RamblerSwiftKeyStripCase.currentShiftCaseMode();
             InputMethodService cachedSvc = getActiveService();
@@ -403,7 +403,7 @@ public final class RamblerAtMentionStripRuntime {
 
     public static boolean trySupplyNativeCandidatesFromDelegate(Object keyboardDelegate, int maxCount) {
         try {
-            if (RamblerRidmikImeRuntime.isActivelyComposing()) return false;
+            if (RamblerRidmikImeRuntime.hasActiveStripCandidates()) return false;
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS || keyboardDelegate == null) return false;
             Object inputBundle = resolveBundleFromDelegate(keyboardDelegate);
             if (inputBundle == null) return false;

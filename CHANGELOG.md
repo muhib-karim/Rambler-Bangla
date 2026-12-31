@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [45.0.1] - 2026-12-31
+
+### Fixed
+- **Avro & fixed-layout button geometry and Number Row:** Replaced the 5-row Indic `res/kop.xml` keyboard group reference (which pulled in `layout_theme=0x7f15038e` and `res/o2z.xml`, forcing `four_or_more_letter_rows=true`, `enable_number_row=false`, and `show_secondary_digits=true`) with clean 3-row keyboard groups (`rambler_keyboard_group_bn_avro.xml` and `rambler_keyboard_group_bn_fixed.xml`). Avro now matches stock English QWERTY button sizes and respects Gboard's Number Row toggle.
+- **Avro composing & suggestion bar persistence:** Updated `RamblerRidmikImeRuntime.onSelectionChanged` to ignore self-caused selection echoes (`IME`, `DELETE`, `IGNORE`, and `EXTENSION` change reasons, plus a short 150ms grace window when reason is unknown) instead of wiping `romanBuf` and clearing candidate chips after every keystroke. External cursor moves and text reloads continue to clear cleanly.
+- **Richer, faster Avro & fixed-layout suggestions:** Enabled 1-character prefix completions and cold-start fallback tables (`COLD_START_1CHAR` / `COLD_START_NEXT`), prioritized normal-priority typing preload (`preloadForTypingAsync`, parser/autocorrect preload, and LM prefix index warm-up), added multi-candidate phonetic beam decoding and mid-word prefix hypotheses, integrated curated Banglish and lexicon repair alternatives while preserving explicit Shift choices, added post-Space next-word predictions (with coexistence guard on `RamblerAtMentionStripRuntime`), handled `।` (`U+0964`) in auto-dari / double-tap / auto-dari-off logic, and respected `selectTextCandidate(..., commit=false)`.
+- **Bengali voice ASR vowel-glide & orthography repairs:** Added lexicon-verified `িআ` → `িয়া` vowel-glide repair in `GboardRamblerBanglaLexicon` and broadened ASR/Romanized Bengali orthography repairs across both Pure Bangla and Mixed dictation modes (preserving user dictionary overrides).
+
+### Testing
+- Expanded `RamblerBanglaRidmikLayoutsPatchTest`, `RamblerAvroSuggesterTest`, `RamblerRidmikImeRuntimeTest`, and `GboardRamblerBanglaNormalizerRepairTest` covering clean 3-row keyboard groups, selection-echo handling, 1-char & mid-word phonetic suggestions, next-word predictions, dari key modes, and vowel-glide voice repairs.
+- Added `scripts/ridmik_e2e.py` and `.github/workflows/ridmik-e2e.yml` for live Android 15 KVM emulator verification of Avro button geometry vs English QWERTY, composing persistence, Backspace, and suggestion/next-word chips.
+
 ## [45.0.0] - 2026-12-31
 
 ### Added

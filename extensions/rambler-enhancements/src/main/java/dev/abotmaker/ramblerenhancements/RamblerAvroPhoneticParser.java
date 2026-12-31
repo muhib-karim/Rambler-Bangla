@@ -180,7 +180,16 @@ public final class RamblerAvroPhoneticParser {
     }
 
     static boolean isLoaded() {
-        return loadRules() != null;
+        return cachedRules != null;
+    }
+
+    static void preload() {
+        if (cachedRules != null) return;
+        try {
+            Thread t = new Thread(RamblerAvroPhoneticParser::loadRules, "rambler-avro-rules");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable ignored) {}
     }
 
     private static boolean allDots(String s) {
