@@ -17,6 +17,7 @@ import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerPhoneticDecoder
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerScriptFix;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -162,7 +163,7 @@ public final class RamblerAvroSuggester {
         } else if (exactValid) {
             boolean preferBanglish = banglishCurated != null && !banglishCurated.equals(exactAvro)
                     && GboardRamblerBanglaLM.isLoaded()
-                    && safeUnigramLogP(banglishCurated) > safeUnigramLogP(exactAvro) + 0.5;
+                    && safeUnigramLogP(banglishCurated) > safeUnigramLogP(exactAvro) + 0.25;
             if (preferBanglish && seen.add(banglishCurated)) {
                 out.add(new SuggestionItem(banglishCurated, false, false));
             }
@@ -196,17 +197,11 @@ public final class RamblerAvroSuggester {
         addBanglaIfRoom(out, seen, lexFixed, exactAvro);
 
         // 4. Context-aware LM prefix completions starting from length >= 1 (with cold-start table before LM loads).
+        //    Rank exact-prefix and phonetic-stem completions together by LM frequency so high-frequency
+        //    words like বাংলা / বাংলাদেশ (for "ban") or সময় / সমস্যা (for "shom") are not starved.
         if (countBangla(out) < MAX_BANGLA_CANDIDATES) {
             if (GboardRamblerBanglaLM.isLoaded()) {
-                appendLmPrefixes(out, seen, normPrev2, normPrev1, exactAvro, 6);
-                if (alphaOnly && lower.length() >= 2 && countBangla(out) < MAX_BANGLA_CANDIDATES) {
-                    for (String stem : safeDecodePrefixHypotheses(lower, 3)) {
-                        if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
-                        String normStem = toNfc(stem);
-                        if (normStem == null || normStem.isEmpty() || normStem.equals(exactAvro)) continue;
-                        appendLmPrefixes(out, seen, normPrev2, normPrev1, normStem, 3);
-                    }
-                }
+                appendRankedLmPrefixes(out, seen, normPrev2, normPrev1, exactAvro, alphaOnly && lower.length() >= 2 ? lower : null);
             } else if (exactAvro.length() == 1) {
                 addColdStartList(out, seen, COLD_START_1CHAR.get(exactAvro), exactAvro);
             }
@@ -343,15 +338,50 @@ public final class RamblerAvroSuggester {
         if (seen.add(word)) out.add(new SuggestionItem(word, false, word.equals(exactAvro)));
     }
 
-    private static void appendLmPrefixes(
-            List<SuggestionItem> out, Set<String> seen, String prev2Bn, String prev1Bn, String prefix, int limit) {
+    private static void appendRankedLmPrefixes(
+            List<SuggestionItem> out,
+            Set<String> seen,
+            String prev2Bn,
+            String prev1Bn,
+            String exactAvro,
+            String phoneticLower) {
+        LinkedHashMap<String, Double> pool = new LinkedHashMap<>();
+        collectLmPrefixScores(pool, seen, prev2Bn, prev1Bn, exactAvro, 6);
+        if (phoneticLower != null) {
+            Set<String> seenStems = new LinkedHashSet<>();
+            seenStems.add(exactAvro);
+            for (String stem : safeDecodePrefixHypotheses(phoneticLower, 6)) {
+                String normStem = toNfc(stem);
+                if (normStem == null || normStem.isEmpty() || !seenStems.add(normStem)) continue;
+                collectLmPrefixScores(pool, seen, prev2Bn, prev1Bn, normStem, 4);
+            }
+        }
+        if (pool.isEmpty()) return;
+        List<Map.Entry<String, Double>> ranked = new ArrayList<>(pool.entrySet());
+        ranked.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        for (Map.Entry<String, Double> entry : ranked) {
+            if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
+            addBanglaIfRoom(out, seen, entry.getKey(), exactAvro);
+        }
+    }
+
+    private static void collectLmPrefixScores(
+            LinkedHashMap<String, Double> pool,
+            Set<String> seen,
+            String prev2Bn,
+            String prev1Bn,
+            String stem,
+            int limit) {
+        if (stem == null || stem.isEmpty()) return;
         try {
-            List<String> preds = GboardRamblerBanglaLM.predictNextWords(prev2Bn, prev1Bn, prefix, limit);
-            if (preds != null) {
-                for (String p : preds) {
-                    if (countBangla(out) >= MAX_BANGLA_CANDIDATES) break;
-                    addBanglaIfRoom(out, seen, toNfc(p), prefix);
-                }
+            List<String> preds = GboardRamblerBanglaLM.predictNextWords(prev2Bn, prev1Bn, stem, limit);
+            if (preds == null) return;
+            for (int i = 0; i < preds.size(); i++) {
+                String normP = toNfc(preds.get(i));
+                if (normP == null || normP.isEmpty() || seen.contains(normP)) continue;
+                double score = safeUnigramLogP(normP) + (prev1Bn != null ? 0.35 * (limit - i) / limit : 0.0);
+                Double prev = pool.get(normP);
+                if (prev == null || score > prev) pool.put(normP, score);
             }
         } catch (Throwable ignored) {}
     }

@@ -354,7 +354,10 @@ public final class RamblerRidmikImeRuntime {
         if (code == KEYCODE_SPACE && !isLongPress) {
             justInsertedDari = false;
             justInsertedComma = false;
-            if (romanBuf.length() == 0) return false;
+            if (romanBuf.length() == 0) {
+                if (showingNextWords) clearNextWordsUi(h, delegate);
+                return false;
+            }
             String top = topCandidateOr(RamblerAvroPhoneticParser.parse(romanBuf.toString(), cfg.avroBengaliDigits, cfg.avroAutoDari));
             commitAndReset(h, delegate, top + " ", false);
             advanceLastBanglaWord(top);
@@ -513,7 +516,10 @@ public final class RamblerRidmikImeRuntime {
             return true;
         }
         if (code == KEYCODE_SPACE && !isLongPress) {
-            if (!fixedEngine.isComposing()) return false;
+            if (!fixedEngine.isComposing()) {
+                if (showingNextWords) clearNextWordsUi(h, delegate);
+                return false;
+            }
             String word = fixedEngine.flushAndReset(cfg);
             commitAndReset(h, delegate, word + " ", false);
             advanceLastBanglaWord(word);
