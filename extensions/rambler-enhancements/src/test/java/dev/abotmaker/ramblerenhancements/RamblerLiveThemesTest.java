@@ -15,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,8 +45,15 @@ public final class RamblerLiveThemesTest {
         RamblerLiveThemesRuntime.resetForTesting();
     }
 
-    @Test public void all22PresetsApplyNormalizePersistAndSupportSurpriseAndReset() {
-        assertEquals(22, RamblerLiveThemesSettings.PRESETS.size());
+    @Test public void all40PresetsApplyNormalizePersistAndSupportSurpriseAndReset() {
+        assertEquals(40, RamblerLiveThemesSettings.PRESETS.size());
+        assertEquals(33, RamblerLiveThemesSettings.SCENES.length);
+        assertEquals(8, RamblerLiveThemesSettings.SURFACES.length);
+        assertEquals(14, RamblerLiveThemesSettings.TAP_EFFECTS.length);
+        assertEquals(6, RamblerLiveThemesSettings.BUDDIES.length);
+        assertEquals(13, RamblerLiveThemesSettings.SOUND_PACKS.length);
+        assertEquals(11, RamblerLiveThemeSoundEngine.SYNTH_PACKS.length);
+        assertEquals(7, RamblerLiveThemesSettings.HAPTIC_PROFILES.length);
         assertFalse(RamblerLiveThemesSettings.readConfig(app).enabled);
         assertNull(RamblerLiveThemesSettings.badgeLabel(app));
 
@@ -66,11 +74,19 @@ public final class RamblerLiveThemesTest {
             assertEquals(p.badge, RamblerLiveThemesSettings.badgeLabel(app));
         }
 
-        RamblerLiveThemesSettings.Config surprise = RamblerLiveThemesSettings.applySurpriseMe(app, 42L);
-        assertTrue(surprise.enabled);
-        assertEquals("custom", surprise.presetId);
-        assertNotEquals("none", surprise.scene);
-        assertEquals("Custom", RamblerLiveThemesSettings.badgeLabel(app));
+        for (long seed = 1L; seed <= 40L; seed++) {
+            RamblerLiveThemesSettings.Config surprise = RamblerLiveThemesSettings.applySurpriseMe(app, seed);
+            assertTrue(surprise.enabled);
+            assertEquals("custom", surprise.presetId);
+            assertNotEquals("none", surprise.scene);
+            assertEquals("Custom", RamblerLiveThemesSettings.badgeLabel(app));
+            if ("win98".equals(surprise.scene)) {
+                assertEquals("seed=" + seed, "retro_bevel", surprise.surface);
+            } else {
+                assertEquals("Harmony mismatch for seed=" + seed + " scene=" + surprise.scene + " surface=" + surprise.surface,
+                        surprise.isLightSceneOrDeck(), surprise.isLightSurface());
+            }
+        }
 
         assertTrue(RamblerLiveThemesSettings.resetDefaults(app));
         RamblerLiveThemesSettings.Config reset = RamblerLiveThemesSettings.readConfig(app);
@@ -109,12 +125,14 @@ public final class RamblerLiveThemesTest {
             renderer.drawForeground(canvas, 480, 260, now + 160L, cfg);
         }
 
-        // Tok spacebar buddy (awake/hop/wince + sleeping)
-        RamblerLiveThemesSettings.Config tokCfg = new RamblerLiveThemesSettings.Config(
-                true, "tok_spacebar", "lofi", "glass_dark", 46, "sound_rings", true, "tok_spacebar",
-                "cyan", "kalimba", 65, "bouncy", 70, "auto_60");
-        renderer.drawForeground(canvas, 480, 260, now + 150L, tokCfg);
-        renderer.drawForeground(canvas, 480, 260, now + 6000L, tokCfg);
+        // All corner & spacebar buddies (awake + sleeping)
+        for (String buddy : new String[]{"tok_spacebar", "shiba_pup", "android_bot", "neko_cat", "bengal_cub"}) {
+            RamblerLiveThemesSettings.Config buddyCfg = new RamblerLiveThemesSettings.Config(
+                    true, "custom", "lofi", "glass_dark", 46, "sound_rings", true, buddy,
+                    "cyan", "kalimba", 65, "bouncy", 70, "auto_60");
+            renderer.drawForeground(canvas, 480, 260, now + 150L, buddyCfg);
+            renderer.drawForeground(canvas, 480, 260, now + 6000L, buddyCfg);
+        }
 
         // Adaptive power: reduced_static stops idle loop when transients end
         RamblerLiveThemesSettings.Config staticCfg = new RamblerLiveThemesSettings.Config(
@@ -169,6 +187,14 @@ public final class RamblerLiveThemesTest {
         assertTrue(RamblerLiveThemeSoundEngine.playKeySound(app, lofiCfg, 66)); // enter advances chord
         assertEquals(2, RamblerLiveThemeSoundEngine.getChordStepForTesting());
         assertEquals(3, played.size());
+
+        // Marimba chord progression also advances on space/enter
+        RamblerLiveThemesSettings.Config marimbaCfg = new RamblerLiveThemesSettings.Config(
+                true, "solar_dune", "dune", "glass_dark", 48, "ember_sparks", true, "none", "amber",
+                "marimba", 70, "soft", 60, "auto_60");
+        int beforeMarimba = RamblerLiveThemeSoundEngine.getChordStepForTesting();
+        assertTrue(RamblerLiveThemeSoundEngine.playKeySound(app, marimbaCfg, 62));
+        assertEquals((beforeMarimba + 1) & 3, RamblerLiveThemeSoundEngine.getChordStepForTesting());
 
         // Silent ringer suppresses live sound
         played.clear();
@@ -281,13 +307,135 @@ public final class RamblerLiveThemesTest {
         assertTrue(action.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
         assertEquals(Color.rgb(0xF4, 0xF7, 0xFA), keyLabel.getCurrentTextColor());
         assertNotNull(toolbarIcon.getImageTintList());
-        assertEquals(Color.WHITE, toolbarIcon.getImageTintList().getDefaultColor());
+        assertEquals(Color.rgb(0xF4, 0xF7, 0xFA), toolbarIcon.getImageTintList().getDefaultColor());
+        assertNotNull(toolbarIcon.getColorFilter());
 
         RamblerLiveThemesSettings.resetDefaults(app);
         RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
         assertSame(origKeyBg, key.getBackground());
         assertEquals(origTextColors.getDefaultColor(), keyLabel.getCurrentTextColor());
         assertNull(toolbarIcon.getImageTintList());
+        assertNull(toolbarIcon.getColorFilter());
+    }
+
+    @Test public void contrastNestedKeycapsActionKeysAndRestoreWorkCleanly() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        root.setBackground(new ColorDrawable(Color.DKGRAY));
+
+        FrameLayout header = new FrameLayout(app);
+        header.setTag(".keyboard-header-area");
+        root.addView(header);
+
+        ImageView accessIcon = new ImageView(app);
+        accessIcon.setTag(".icon.for-access-point-icon");
+        header.addView(accessIcon);
+
+        TextView suggestion = new TextView(app);
+        suggestion.setTextColor(Color.BLACK);
+        android.content.res.ColorStateList origSuggColors = suggestion.getTextColors();
+        header.addView(suggestion);
+
+        ImageView micIcon = new ImageView(app);
+        micIcon.setTag(".icon.for-header-icon.for-mic");
+        header.addView(micIcon);
+
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        root.addView(body);
+
+        // Nested .keytop must only style outer keycap and zero inner background alpha
+        FrameLayout outerKey = new FrameLayout(app);
+        outerKey.setTag(".keytop");
+        ColorDrawable origOuterBg = new ColorDrawable(Color.LTGRAY);
+        outerKey.setBackground(origOuterBg);
+        View innerKey = new View(app);
+        innerKey.setTag(".keytop");
+        ColorDrawable origInnerBg = new ColorDrawable(Color.LTGRAY);
+        innerKey.setBackground(origInnerBg);
+        TextView keyLabel = new TextView(app);
+        keyLabel.setTextColor(Color.GRAY);
+        outerKey.addView(innerKey);
+        outerKey.addView(keyLabel);
+        body.addView(outerKey);
+
+        // Stock res/Ytt.xml action key pattern: null outer background + ImageView pill + icon
+        FrameLayout actionOuter = new FrameLayout(app);
+        actionOuter.setTag(".keytop.for-action-key");
+        ImageView actionPill = new ImageView(app);
+        actionPill.setTag(".background-icon.for-action-key");
+        actionPill.setImageAlpha(255);
+        ImageView actionIcon = new ImageView(app);
+        actionIcon.setTag(".icon.for-action-key");
+        actionOuter.addView(actionPill);
+        actionOuter.addView(actionIcon);
+        body.addView(actionOuter);
+
+        // Stock res/pSj.xml active Shift/CapsLock pattern
+        FrameLayout shiftOuter = new FrameLayout(app);
+        shiftOuter.setTag(".keytop.for-capslock-key.for-capslock-active");
+        ImageView shiftPill = new ImageView(app);
+        shiftPill.setTag(".background-icon.for-capslock-key.for-capslock-active");
+        shiftPill.setImageAlpha(255);
+        ImageView shiftIcon = new ImageView(app);
+        shiftIcon.setTag(".icon.for-capslock-key.for-capslock-active");
+        shiftOuter.addView(shiftPill);
+        shiftOuter.addView(shiftIcon);
+        body.addView(shiftOuter);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        int white = Color.rgb(0xF4, 0xF7, 0xFA);
+        int charcoal = Color.rgb(0x1B, 0x1E, 0x24);
+
+        // Dark scene (vector_hud) + light surface (glass_light)
+        RamblerLiveThemesSettings.Config mixed = new RamblerLiveThemesSettings.Config(
+                true, "custom", "vector_hud", "glass_light", 65, "hud_lock", true, "neko_cat",
+                "emerald", "click", 65, "crisp", 70, "auto_60");
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, mixed));
+        assertEquals(white, accessIcon.getImageTintList().getDefaultColor());
+        assertNotNull(accessIcon.getColorFilter());
+        assertEquals(white, suggestion.getCurrentTextColor());
+        assertEquals(charcoal, keyLabel.getCurrentTextColor());
+        assertEquals(charcoal, micIcon.getImageTintList().getDefaultColor());
+        assertTrue(outerKey.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertFalse(innerKey.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertEquals(0, innerKey.getBackground().getAlpha());
+        assertTrue(actionOuter.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) actionOuter.getBackground()).isAccentKey());
+        assertEquals(0, actionPill.getImageAlpha());
+        assertEquals(Color.WHITE, actionIcon.getImageTintList().getDefaultColor());
+        assertNotNull(actionIcon.getColorFilter());
+        assertTrue(shiftOuter.getBackground() instanceof RamblerLiveThemesRuntime.LiveKeyDrawable);
+        assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) shiftOuter.getBackground()).isAccentKey());
+        assertEquals(0, shiftPill.getImageAlpha());
+        assertEquals(Color.WHITE, shiftIcon.getImageTintList().getDefaultColor());
+
+        // Light scene (porcelain) + retro_bevel
+        RamblerLiveThemesSettings.applyPreset(app, "porcelain_chime", true);
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app)));
+        assertEquals(charcoal, accessIcon.getImageTintList().getDefaultColor());
+        assertEquals(charcoal, suggestion.getCurrentTextColor());
+        assertTrue(outerKey.getBackground() instanceof RamblerLiveThemesRuntime.RetroBevelKeyDrawable);
+
+        // Disabling restores drawables, tints, color filters, and pill imageAlpha
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(origOuterBg, outerKey.getBackground());
+        assertSame(origInnerBg, innerKey.getBackground());
+        assertNull(actionOuter.getBackground());
+        assertNull(shiftOuter.getBackground());
+        assertEquals(255, actionPill.getImageAlpha());
+        assertEquals(255, shiftPill.getImageAlpha());
+        assertNull(accessIcon.getImageTintList());
+        assertNull(accessIcon.getColorFilter());
+        assertNull(actionIcon.getImageTintList());
+        assertNull(actionIcon.getColorFilter());
+        assertNull(shiftIcon.getImageTintList());
+        assertNull(shiftIcon.getColorFilter());
+        assertEquals(origSuggColors.getDefaultColor(), suggestion.getCurrentTextColor());
     }
 
     @Test public void previewViewMeasuresLayoutsDrawsAndHandlesTouch() {

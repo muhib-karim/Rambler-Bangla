@@ -466,8 +466,8 @@ def leave_to_home(label):
 
 
 def live_themes_extras():
-    """Smoke-test Live Themes presets (Koi Under Glass + Neko Tactile) on a live EditText."""
-    out = {"koi_typed_ok": False, "neko_typed_ok": False, "reset_ok": False}
+    """Smoke-test Live Themes presets (Koi Under Glass, Neko Tactile, Porcelain Ceramic) on a live EditText."""
+    out = {"koi_typed_ok": False, "neko_typed_ok": False, "porcelain_typed_ok": False, "reset_ok": False}
 
     def pick_preset(label_re, tag):
         row, _ = locate_title("Theme preset", f"lt-preset-{tag}")
@@ -477,7 +477,7 @@ def live_themes_extras():
         dlg = ui(f"lt-dialog-{tag}", shot=True)
         choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
         if choice is None:
-            for s in range(4):
+            for s in range(8):
                 swipe_up(0.55)
                 dlg = ui(f"lt-dialog-{tag}-s{s}")
                 choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
@@ -535,6 +535,12 @@ def live_themes_extras():
         if focus_open_screen("Live Themes & Effects", "lt-open-neko"):
             if pick_preset(r"Neko Tactile", "neko"):
                 out["neko_typed_ok"] = type_sample("neko", ("a", "s", "d"))
+    # Reopen for Porcelain Ceramic (light scene + retro_bevel + charcoal header icons).
+    open_patches_home()
+    if focus_open_screen("Appearance & Theme", "lt-app-porcelain"):
+        if focus_open_screen("Live Themes & Effects", "lt-open-porcelain"):
+            if pick_preset(r"Porcelain Ceramic", "porcelain"):
+                out["porcelain_typed_ok"] = type_sample("porcelain", ("p", "o", "r"))
     # Reset back to default OFF state cleanly.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-reset"):
@@ -618,6 +624,8 @@ def run_focus(focus):
                         RESULTS["failures"].append("Live Themes -> Koi Under Glass live typing smoke failed")
                     if not rec["live_themes_smoke"].get("neko_typed_ok"):
                         RESULTS["failures"].append("Live Themes -> Neko Tactile live typing smoke failed")
+                    if not rec["live_themes_smoke"].get("porcelain_typed_ok"):
+                        RESULTS["failures"].append("Live Themes -> Porcelain Ceramic live typing smoke failed")
                     if not rec["live_themes_smoke"].get("reset_ok"):
                         RESULTS["failures"].append("Live Themes -> Reset Live Themes did not run")
                 except Exception as exc:

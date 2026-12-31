@@ -28,7 +28,8 @@ final class RamblerLiveThemeSoundEngine {
     static final int SAMPLE_RATE_HZ = 22050;
     static final int VOICES_PER_PACK = 7; // 0..3 letters/chords, 4 space, 5 backspace, 6 enter
     static final String[] SYNTH_PACKS = {
-        "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock"
+        "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop",
+        "raindrop", "woodblock", "porcelain", "typewriter", "marimba"
     };
     private static final double TWO_PI = 2.0 * Math.PI;
 
@@ -127,18 +128,22 @@ final class RamblerLiveThemeSoundEngine {
         } catch (Throwable ignored) {}
     }
 
+    private static boolean usesChordProgression(String pack) {
+        return "lofi_chords".equals(pack) || "kalimba".equals(pack) || "marimba".equals(pack);
+    }
+
     static int selectVoiceIndex(String pack, int keyCode) {
         if (keyCode == KEYCODE_SPACE) {
-            if ("lofi_chords".equals(pack) || "kalimba".equals(pack)) chordStep = (chordStep + 1) & 3;
+            if (usesChordProgression(pack)) chordStep = (chordStep + 1) & 3;
             return 4;
         }
         if (keyCode == KEYCODE_DEL) return 5;
         if (keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION) {
-            if ("lofi_chords".equals(pack) || "kalimba".equals(pack)) chordStep = (chordStep + 1) & 3;
+            if (usesChordProgression(pack)) chordStep = (chordStep + 1) & 3;
             return 6;
         }
         int idx;
-        if ("lofi_chords".equals(pack) || "kalimba".equals(pack)) {
+        if (usesChordProgression(pack)) {
             idx = (chordStep + (letterCounter++ & 3)) & 3;
         } else {
             idx = (letterCounter++) & 3;
@@ -305,6 +310,9 @@ final class RamblerLiveThemeSoundEngine {
             case "bitpop" -> synthBitpop(v);
             case "raindrop" -> synthRaindrop(v, seed);
             case "woodblock" -> synthWoodblock(v, seed);
+            case "porcelain" -> synthPorcelain(v);
+            case "typewriter" -> synthTypewriter(v, seed);
+            case "marimba" -> synthMarimba(v);
             default -> synthPebble(v, seed);
         };
         return encodeWav16BitMono(samples, SAMPLE_RATE_HZ);
@@ -451,6 +459,76 @@ final class RamblerLiveThemeSoundEngine {
             }
             return tap;
         });
+    }
+
+    private static double[] synthPorcelain(int v) {
+        double[] baseFreq = {1046.5, 1174.66, 1318.51, 1567.98, 523.25, 783.99, 1396.91};
+        double f = baseFreq[v];
+        double dur = v == 6 ? 0.190 : (v == 4 ? 0.120 : 0.095);
+        return render(dur, 140, 0.62, t -> {
+            double env = raisedCos(t, 0.0012) * Math.exp(-t / (v == 6 ? 0.068 : 0.032));
+            double ring = Math.sin(TWO_PI * f * t)
+                    + 0.34 * Math.sin(TWO_PI * f * 2.71 * t) * Math.exp(-t / 0.018)
+                    + 0.16 * Math.sin(TWO_PI * f * 4.92 * t) * Math.exp(-t / 0.008);
+            return ring * env * 0.72;
+        });
+    }
+
+    private static double[] synthTypewriter(int v, int seed) {
+        Rng rng = new Rng(seed);
+        double[] prev = new double[1];
+        if (v == 6) {
+            // Classic mechanical carriage return bell ding!
+            return render(0.240, 220, 0.66, t -> {
+                double bell = Math.sin(TWO_PI * 2489.0 * t) * Math.exp(-t / 0.095)
+                        + 0.40 * Math.sin(TWO_PI * 4978.0 * t) * Math.exp(-t / 0.042)
+                        + 0.15 * Math.sin(TWO_PI * 6840.0 * t) * Math.exp(-t / 0.020);
+                double clack = rng.next() * Math.exp(-t / 0.0025) * 0.35;
+                return (bell * 0.78 + clack) * raisedCos(t, 0.0005);
+            });
+        }
+        double f = v == 4 ? 210 : (v == 5 ? 320 : 280 + v * 35);
+        return render(0.046, 80, 0.78, t -> {
+            double n = rng.next();
+            double hp = n - prev[0] * 0.72;
+            prev[0] = n;
+            double strike = Math.sin(TWO_PI * (f + 420.0 * Math.exp(-t / 0.002)) * t) * Math.exp(-t / 0.007);
+            double snap = hp * Math.exp(-t / 0.0018) * 0.85;
+            double rebound = t > 0.015 ? (hp * Math.exp(-(t - 0.015) / 0.0015) * 0.32) : 0.0;
+            return (strike * 0.65 + snap + rebound) * raisedCos(t, 0.0004);
+        });
+    }
+
+    private static double[] synthMarimba(int v) {
+        if (v == 4) {
+            return render(0.155, 160, 0.68, t ->
+                    (Math.sin(TWO_PI * 196.0 * t) + 0.22 * Math.sin(TWO_PI * 784.0 * t) * Math.exp(-t / 0.010))
+                            * raisedCos(t, 0.0016) * Math.exp(-t / 0.056));
+        }
+        if (v == 5) {
+            return render(0.072, 100, 0.58, t ->
+                    (Math.sin(TWO_PI * 293.66 * t) + 0.18 * Math.sin(TWO_PI * 1174.66 * t) * Math.exp(-t / 0.008))
+                            * raisedCos(t, 0.0012) * Math.exp(-t / 0.024));
+        }
+        if (v == 6) {
+            double[] chord = KALIMBA_CHORD_HZ[chordStep & 3];
+            return render(0.210, 220, 0.64, t -> {
+                double sum = 0.0;
+                for (int i = 0; i < chord.length; i++) {
+                    double dt = t - i * 0.014;
+                    if (dt > 0) {
+                        double f = chord[i];
+                        sum += (Math.sin(TWO_PI * f * dt) + 0.20 * Math.sin(TWO_PI * f * 4.0 * dt) * Math.exp(-dt / 0.009))
+                                * raisedCos(dt, 0.0018) * Math.exp(-dt / 0.072);
+                    }
+                }
+                return sum * 0.36;
+            });
+        }
+        double f = KALIMBA_CHORD_HZ[chordStep & 3][v & 3];
+        return render(0.135, 150, 0.66, t ->
+                (Math.sin(TWO_PI * f * t) + 0.24 * Math.sin(TWO_PI * f * 4.0 * t) * Math.exp(-t / 0.009))
+                        * raisedCos(t, 0.0014) * Math.exp(-t / 0.046));
     }
 
     private static double[] render(double durSec, int fadeSamples, double peak, SampleFn fn) {

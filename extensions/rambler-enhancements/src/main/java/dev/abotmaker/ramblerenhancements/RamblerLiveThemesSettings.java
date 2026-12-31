@@ -51,24 +51,29 @@ public final class RamblerLiveThemesSettings {
     public static final String[] SCENES = {
         "none", "koi", "sakura", "fireflies", "monsoon", "lanterns", "saturn", "skyline",
         "liquid_glass", "spectrum", "neon_drive", "lumen", "bitpop", "hifi", "lofi",
-        "kalimba", "vector_hud", "jelly"
+        "kalimba", "vector_hud", "jelly",
+        "aurora", "matrix", "cyber_rain", "jellyfish", "nothing_dot", "magma",
+        "snowfall", "dune", "walnut", "titanium", "circuit",
+        "porcelain", "sakura_day", "matcha_paper", "win98"
     };
     public static final String[] SURFACES = {
-        "stock", "glass_dark", "glass_light", "matte_3d_dark", "matte_3d_light"
+        "stock", "glass_dark", "glass_light", "liquid_lens",
+        "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"
     };
     public static final String[] TAP_EFFECTS = {
         "none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks",
-        "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble"
+        "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble",
+        "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"
     };
     public static final String[] BUDDIES = {
-        "none", "neko_cat", "bengal_cub", "tok_spacebar"
+        "none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"
     };
     public static final String[] ACCENTS = {
         "auto", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
     };
     public static final String[] SOUND_PACKS = {
         "stock", "pebble", "thock", "click", "lofi_chords", "kalimba",
-        "bitpop", "raindrop", "woodblock", "silent"
+        "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"
     };
     public static final String[] HAPTIC_PROFILES = {
         "stock", "plip", "thock", "crisp", "bouncy", "soft", "off"
@@ -111,25 +116,43 @@ public final class RamblerLiveThemesSettings {
 
     public static final List<Preset> PRESETS = Collections.unmodifiableList(Arrays.asList(
         new Preset("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
+        new Preset("liquid_glass", "Liquid Glass Lens", "Glass", "liquid_glass", "liquid_lens", 46, "prism_ring", true, "none", "cyan", "pebble", "plip"),
         new Preset("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
         new Preset("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
-        new Preset("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 46, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
-        new Preset("liquid_glass", "Liquid Glass", "Glass", "liquid_glass", "glass_dark", 34, "water_ripple", true, "none", "cyan", "pebble", "plip"),
-        new Preset("spectrum_dance", "Spectrum Bars", "Spectrum", "spectrum", "glass_dark", 40, "neon_wave", true, "none", "violet", "lofi_chords", "crisp"),
-        new Preset("sakura_glass", "Sakura Breeze", "Sakura", "sakura", "glass_dark", 42, "sakura_burst", true, "none", "sakura", "kalimba", "soft"),
-        new Preset("firefly_dusk", "Firefly Dusk", "Fireflies", "fireflies", "glass_dark", 40, "sound_rings", true, "none", "emerald", "lofi_chords", "soft"),
-        new Preset("monsoon_storm", "Monsoon Storm", "Monsoon", "monsoon", "glass_dark", 38, "water_ripple", true, "none", "cyan", "raindrop", "plip"),
-        new Preset("sky_lanterns", "Sky Lanterns", "Lanterns", "lanterns", "glass_dark", 42, "sound_rings", true, "none", "amber", "kalimba", "soft"),
-        new Preset("saturn_cosmos", "Saturn Cosmos", "Saturn", "saturn", "glass_dark", 38, "neon_wave", true, "none", "violet", "lofi_chords", "plip"),
-        new Preset("night_skyline", "Night Skyline", "Skyline", "skyline", "glass_dark", 44, "lumen_glow", true, "none", "amber", "lofi_chords", "soft"),
-        new Preset("neon_drive", "Neon Drive (Synthwave)", "Neon", "neon_drive", "glass_dark", 42, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
-        new Preset("lumen_rgb", "Lumen RGB", "Lumen", "lumen", "glass_dark", 46, "lumen_glow", true, "none", "auto", "click", "crisp"),
-        new Preset("bitpop_arcade", "Bitpop Arcade", "Bitpop", "bitpop", "glass_dark", 52, "pixel_sparks", true, "none", "cyan", "bitpop", "bouncy"),
-        new Preset("hifi_amp", "Hi-Fi Vintage Amp", "Hi-Fi", "hifi", "matte_3d_dark", 88, "sound_rings", false, "none", "amber", "thock", "thock"),
-        new Preset("lofi_room", "Lo-Fi Room", "Lo-Fi", "lofi", "glass_dark", 48, "sound_rings", true, "none", "amber", "lofi_chords", "soft"),
+        new Preset("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 48, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
+        new Preset("tok_night", "Tok Night (Starlight)", "Tok Night", "saturn", "glass_dark", 48, "neon_wave", true, "tok_spacebar", "violet", "lofi_chords", "bouncy"),
+        new Preset("shiba_tactile", "Shiba Tactile (Pup Buddy)", "Shiba", "walnut", "matte_3d_dark", 92, "paw_print", false, "shiba_pup", "amber", "thock", "bouncy"),
+        new Preset("android_glass", "Android Bot (Glass Buddy)", "Droid", "aurora", "liquid_lens", 48, "prism_ring", true, "android_bot", "emerald", "click", "crisp"),
+        new Preset("aurora_borealis", "Aurora Borealis", "Aurora", "aurora", "liquid_lens", 46, "prism_ring", true, "none", "emerald", "kalimba", "soft"),
+        new Preset("matrix_rain", "Matrix Rain", "Matrix", "matrix", "glass_dark", 52, "matrix_glyph", true, "none", "emerald", "click", "crisp"),
+        new Preset("cyber_tokyo", "Tokyo Cyber Rain", "Cyber", "cyber_rain", "liquid_lens", 48, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
+        new Preset("deep_jellyfish", "Bioluminescent Jellyfish", "Jellyfish", "jellyfish", "liquid_lens", 46, "water_ripple", true, "none", "cyan", "pebble", "plip"),
+        new Preset("nothing_matrix", "Nothing Dot Matrix", "Dot", "nothing_dot", "matte_3d_dark", 92, "pixel_sparks", false, "none", "vermilion", "click", "crisp"),
+        new Preset("porcelain_chime", "Porcelain Ceramic", "Porcelain", "porcelain", "retro_bevel", 94, "water_ripple", false, "none", "teal", "porcelain", "soft"),
+        new Preset("titanium_machined", "Titanium Machined", "Titanium", "titanium", "brushed_metal", 92, "hud_lock", false, "none", "cyan", "click", "crisp"),
+        new Preset("vintage_typewriter", "Vintage Typewriter", "Typewriter", "walnut", "brushed_metal", 94, "sound_rings", false, "none", "amber", "typewriter", "crisp"),
+        new Preset("cyborg_industrial", "Cyborg Industrial", "Cyborg", "circuit", "brushed_metal", 92, "hud_lock", true, "none", "vermilion", "thock", "thock"),
+        new Preset("obsidian_magma", "Obsidian Magma", "Magma", "magma", "matte_3d_dark", 90, "ember_sparks", true, "none", "vermilion", "thock", "thock"),
+        new Preset("winter_snowfall", "Winter Snowfall", "Snow", "snowfall", "liquid_lens", 48, "frost_crystal", true, "none", "cyan", "porcelain", "soft"),
+        new Preset("solar_dune", "Solar Dune Sunset", "Dune", "dune", "glass_dark", 48, "ember_sparks", true, "none", "amber", "marimba", "soft"),
+        new Preset("retro_win98", "Retro Desktop 98", "Win98", "win98", "retro_bevel", 96, "pixel_sparks", false, "none", "cyan", "click", "crisp"),
+        new Preset("matcha_cream", "Matcha Cream", "Matcha", "matcha_paper", "matte_3d_light", 94, "sakura_burst", false, "none", "emerald", "marimba", "soft"),
+        new Preset("sakura_daylight", "Sakura Daylight", "Sakura Lt", "sakura_day", "glass_light", 70, "sakura_burst", true, "none", "sakura", "porcelain", "soft"),
+        new Preset("sakura_glass", "Sakura Breeze", "Sakura", "sakura", "glass_dark", 48, "sakura_burst", true, "none", "sakura", "kalimba", "soft"),
+        new Preset("spectrum_dance", "Spectrum Bars", "Spectrum", "spectrum", "glass_dark", 48, "neon_wave", true, "none", "violet", "lofi_chords", "crisp"),
+        new Preset("firefly_dusk", "Firefly Dusk", "Fireflies", "fireflies", "glass_dark", 48, "sound_rings", true, "none", "emerald", "lofi_chords", "soft"),
+        new Preset("monsoon_storm", "Monsoon Storm", "Monsoon", "monsoon", "glass_dark", 48, "water_ripple", true, "none", "cyan", "raindrop", "plip"),
+        new Preset("sky_lanterns", "Sky Lanterns", "Lanterns", "lanterns", "glass_dark", 48, "ember_sparks", true, "none", "amber", "kalimba", "soft"),
+        new Preset("saturn_cosmos", "Saturn Cosmos", "Saturn", "saturn", "glass_dark", 48, "neon_wave", true, "none", "violet", "lofi_chords", "plip"),
+        new Preset("night_skyline", "Night Skyline", "Skyline", "skyline", "glass_dark", 50, "lumen_glow", true, "none", "amber", "lofi_chords", "soft"),
+        new Preset("neon_drive", "Neon Drive (Synthwave)", "Neon", "neon_drive", "glass_dark", 48, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
+        new Preset("lumen_rgb", "Lumen RGB", "Lumen", "lumen", "glass_dark", 50, "lumen_glow", true, "none", "auto", "click", "crisp"),
+        new Preset("bitpop_arcade", "Bitpop Arcade", "Bitpop", "bitpop", "glass_dark", 54, "pixel_sparks", true, "none", "cyan", "bitpop", "bouncy"),
+        new Preset("hifi_amp", "Hi-Fi Vintage Amp", "Hi-Fi", "hifi", "matte_3d_dark", 90, "sound_rings", false, "none", "amber", "thock", "thock"),
+        new Preset("lofi_room", "Lo-Fi Room", "Lo-Fi", "lofi", "glass_dark", 50, "sound_rings", true, "none", "amber", "lofi_chords", "soft"),
         new Preset("kalimba_wood", "Kalimba Acoustic", "Kalimba", "kalimba", "glass_dark", 52, "sound_rings", true, "none", "amber", "kalimba", "plip"),
-        new Preset("vector_hud", "Vector HUD", "HUD", "vector_hud", "glass_dark", 40, "hud_lock", true, "none", "emerald", "click", "crisp"),
-        new Preset("gelato_jelly", "Gelato & Jelly", "Jelly", "jelly", "glass_light", 46, "jelly_wobble", true, "none", "sakura", "woodblock", "bouncy"),
+        new Preset("vector_hud", "Vector HUD", "HUD", "vector_hud", "glass_dark", 48, "hud_lock", true, "none", "emerald", "click", "crisp"),
+        new Preset("gelato_jelly", "Gelato & Jelly", "Jelly", "jelly", "glass_light", 70, "jelly_wobble", true, "none", "sakura", "woodblock", "bouncy"),
         new Preset("matte_3d_dark", "Matte 3D Mechanical (Dark)", "Matte", "none", "matte_3d_dark", 96, "none", false, "none", "vermilion", "thock", "thock"),
         new Preset("matte_3d_light", "Matte 3D Mechanical (Light)", "Matte Lt", "none", "matte_3d_light", 96, "none", false, "none", "vermilion", "click", "crisp")
     ));
@@ -182,7 +205,11 @@ public final class RamblerLiveThemesSettings {
         }
 
         public boolean isLightSurface() {
-            return "glass_light".equals(surface) || "matte_3d_light".equals(surface);
+            return "glass_light".equals(surface) || "matte_3d_light".equals(surface) || "retro_bevel".equals(surface);
+        }
+
+        public boolean isLightSceneOrDeck() {
+            return isLightScene(scene) || ("none".equals(scene) && isLightSurface());
         }
 
         public boolean isMatte3dSurface() {
@@ -191,6 +218,22 @@ public final class RamblerLiveThemesSettings {
 
         public boolean isGlassSurface() {
             return "glass_dark".equals(surface) || "glass_light".equals(surface);
+        }
+
+        public boolean isLiquidLensSurface() {
+            return "liquid_lens".equals(surface);
+        }
+
+        public boolean isBrushedMetalSurface() {
+            return "brushed_metal".equals(surface);
+        }
+
+        public boolean isRetroBevelSurface() {
+            return "retro_bevel".equals(surface);
+        }
+
+        public boolean drawsCustomDeck() {
+            return !"none".equals(scene) || isMatte3dSurface() || isBrushedMetalSurface() || isRetroBevelSurface();
         }
 
         public boolean hasAnimatedScene() {
@@ -262,16 +305,22 @@ public final class RamblerLiveThemesSettings {
         return Math.max(min, Math.min(max, val));
     }
 
+    public static boolean isLightScene(String scene) {
+        return "jelly".equals(scene) || "porcelain".equals(scene)
+                || "sakura_day".equals(scene) || "matcha_paper".equals(scene);
+    }
+
     public static int resolveAccentArgb(String accent, String scene) {
         String key = normalize(accent, ACCENTS, DEFAULT_ACCENT);
         if ("auto".equals(key)) {
             key = switch (normalize(scene, SCENES, "none")) {
-                case "koi", "monsoon", "liquid_glass" -> "teal";
-                case "sakura", "neon_drive", "jelly" -> "sakura";
-                case "fireflies", "vector_hud" -> "emerald";
-                case "lanterns", "skyline", "hifi", "lofi", "kalimba" -> "amber";
+                case "koi", "monsoon", "liquid_glass", "porcelain" -> "teal";
+                case "sakura", "sakura_day", "neon_drive", "jelly", "cyber_rain" -> "sakura";
+                case "fireflies", "vector_hud", "aurora", "matrix", "matcha_paper" -> "emerald";
+                case "lanterns", "skyline", "hifi", "lofi", "kalimba", "dune", "walnut" -> "amber";
                 case "saturn", "spectrum" -> "violet";
-                case "bitpop" -> "cyan";
+                case "bitpop", "jellyfish", "snowfall", "titanium", "win98" -> "cyan";
+                case "magma", "nothing_dot", "circuit" -> "vermilion";
                 default -> "vermilion";
             };
         }
@@ -347,15 +396,36 @@ public final class RamblerLiveThemesSettings {
 
     public static Config applySurpriseMe(Context context, long seed) {
         Random rng = new Random(seed);
-        String scene = SCENES[1 + rng.nextInt(SCENES.length - 1)]; // avoid "none" for surprise
-        String surface = SURFACES[1 + rng.nextInt(SURFACES.length - 1)];
-        int keyOpacity = ("matte_3d_dark".equals(surface) || "matte_3d_light".equals(surface))
-                ? 88 + rng.nextInt(10) : 34 + rng.nextInt(26);
+        String scene = SCENES[1 + rng.nextInt(SCENES.length - 1)]; // avoid "none"
+        String surface;
+        int keyOpacity;
+        String accent;
+        String soundPack;
+        if ("win98".equals(scene)) {
+            surface = "retro_bevel";
+            keyOpacity = 96;
+            accent = "cyan";
+            soundPack = "click";
+        } else if (isLightScene(scene)) {
+            String[] lightSurfaces = {"glass_light", "matte_3d_light", "retro_bevel"};
+            String[] lightAccents = {"sakura", "teal", "emerald", "amber"};
+            String[] lightSounds = {"porcelain", "kalimba", "marimba", "woodblock", "pebble", "click"};
+            surface = lightSurfaces[rng.nextInt(lightSurfaces.length)];
+            keyOpacity = "glass_light".equals(surface) ? (66 + rng.nextInt(11)) : (92 + rng.nextInt(5));
+            accent = lightAccents[rng.nextInt(lightAccents.length)];
+            soundPack = lightSounds[rng.nextInt(lightSounds.length)];
+        } else {
+            String[] darkSurfaces = {"glass_dark", "liquid_lens", "matte_3d_dark", "brushed_metal"};
+            String[] darkSounds = {"pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
+            surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
+            keyOpacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
+                    ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));
+            accent = rng.nextInt(2) == 0 ? "auto" : ACCENTS[1 + rng.nextInt(ACCENTS.length - 1)];
+            soundPack = darkSounds[rng.nextInt(darkSounds.length)];
+        }
         String tapEffect = TAP_EFFECTS[1 + rng.nextInt(TAP_EFFECTS.length - 1)];
         boolean swipeTrail = rng.nextInt(4) != 0;
         String buddy = rng.nextInt(2) == 0 ? "none" : BUDDIES[1 + rng.nextInt(BUDDIES.length - 1)];
-        String accent = ACCENTS[rng.nextInt(ACCENTS.length)];
-        String soundPack = SOUND_PACKS[1 + rng.nextInt(SOUND_PACKS.length - 2)]; // skip stock/silent
         String hapticProfile = HAPTIC_PROFILES[1 + rng.nextInt(HAPTIC_PROFILES.length - 2)]; // skip stock/off
         SharedPreferences p = openPrefs(context);
         if (p != null) {

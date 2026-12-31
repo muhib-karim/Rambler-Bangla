@@ -43,47 +43,69 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
 
     static final PresetEntry[] PRESETS = {
         new PresetEntry("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
+        new PresetEntry("liquid_glass", "Liquid Glass Lens", "Glass", "liquid_glass", "liquid_lens", 46, "prism_ring", true, "none", "cyan", "pebble", "plip"),
         new PresetEntry("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
         new PresetEntry("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
-        new PresetEntry("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 46, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
-        new PresetEntry("liquid_glass", "Liquid Glass", "Glass", "liquid_glass", "glass_dark", 34, "water_ripple", true, "none", "cyan", "pebble", "plip"),
-        new PresetEntry("spectrum_dance", "Spectrum Bars", "Spectrum", "spectrum", "glass_dark", 40, "neon_wave", true, "none", "violet", "lofi_chords", "crisp"),
-        new PresetEntry("sakura_glass", "Sakura Breeze", "Sakura", "sakura", "glass_dark", 42, "sakura_burst", true, "none", "sakura", "kalimba", "soft"),
-        new PresetEntry("firefly_dusk", "Firefly Dusk", "Fireflies", "fireflies", "glass_dark", 40, "sound_rings", true, "none", "emerald", "lofi_chords", "soft"),
-        new PresetEntry("monsoon_storm", "Monsoon Storm", "Monsoon", "monsoon", "glass_dark", 38, "water_ripple", true, "none", "cyan", "raindrop", "plip"),
-        new PresetEntry("sky_lanterns", "Sky Lanterns", "Lanterns", "lanterns", "glass_dark", 42, "sound_rings", true, "none", "amber", "kalimba", "soft"),
-        new PresetEntry("saturn_cosmos", "Saturn Cosmos", "Saturn", "saturn", "glass_dark", 38, "neon_wave", true, "none", "violet", "lofi_chords", "plip"),
-        new PresetEntry("night_skyline", "Night Skyline", "Skyline", "skyline", "glass_dark", 44, "lumen_glow", true, "none", "amber", "lofi_chords", "soft"),
-        new PresetEntry("neon_drive", "Neon Drive (Synthwave)", "Neon", "neon_drive", "glass_dark", 42, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
-        new PresetEntry("lumen_rgb", "Lumen RGB", "Lumen", "lumen", "glass_dark", 46, "lumen_glow", true, "none", "auto", "click", "crisp"),
-        new PresetEntry("bitpop_arcade", "Bitpop Arcade", "Bitpop", "bitpop", "glass_dark", 52, "pixel_sparks", true, "none", "cyan", "bitpop", "bouncy"),
-        new PresetEntry("hifi_amp", "Hi-Fi Vintage Amp", "Hi-Fi", "hifi", "matte_3d_dark", 88, "sound_rings", false, "none", "amber", "thock", "thock"),
-        new PresetEntry("lofi_room", "Lo-Fi Room", "Lo-Fi", "lofi", "glass_dark", 48, "sound_rings", true, "none", "amber", "lofi_chords", "soft"),
+        new PresetEntry("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 48, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
+        new PresetEntry("tok_night", "Tok Night (Starlight)", "Tok Night", "saturn", "glass_dark", 48, "neon_wave", true, "tok_spacebar", "violet", "lofi_chords", "bouncy"),
+        new PresetEntry("shiba_tactile", "Shiba Tactile (Pup Buddy)", "Shiba", "walnut", "matte_3d_dark", 92, "paw_print", false, "shiba_pup", "amber", "thock", "bouncy"),
+        new PresetEntry("android_glass", "Android Bot (Glass Buddy)", "Droid", "aurora", "liquid_lens", 48, "prism_ring", true, "android_bot", "emerald", "click", "crisp"),
+        new PresetEntry("aurora_borealis", "Aurora Borealis", "Aurora", "aurora", "liquid_lens", 46, "prism_ring", true, "none", "emerald", "kalimba", "soft"),
+        new PresetEntry("matrix_rain", "Matrix Rain", "Matrix", "matrix", "glass_dark", 52, "matrix_glyph", true, "none", "emerald", "click", "crisp"),
+        new PresetEntry("cyber_tokyo", "Tokyo Cyber Rain", "Cyber", "cyber_rain", "liquid_lens", 48, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
+        new PresetEntry("deep_jellyfish", "Bioluminescent Jellyfish", "Jellyfish", "jellyfish", "liquid_lens", 46, "water_ripple", true, "none", "cyan", "pebble", "plip"),
+        new PresetEntry("nothing_matrix", "Nothing Dot Matrix", "Dot", "nothing_dot", "matte_3d_dark", 92, "pixel_sparks", false, "none", "vermilion", "click", "crisp"),
+        new PresetEntry("porcelain_chime", "Porcelain Ceramic", "Porcelain", "porcelain", "retro_bevel", 94, "water_ripple", false, "none", "teal", "porcelain", "soft"),
+        new PresetEntry("titanium_machined", "Titanium Machined", "Titanium", "titanium", "brushed_metal", 92, "hud_lock", false, "none", "cyan", "click", "crisp"),
+        new PresetEntry("vintage_typewriter", "Vintage Typewriter", "Typewriter", "walnut", "brushed_metal", 94, "sound_rings", false, "none", "amber", "typewriter", "crisp"),
+        new PresetEntry("cyborg_industrial", "Cyborg Industrial", "Cyborg", "circuit", "brushed_metal", 92, "hud_lock", true, "none", "vermilion", "thock", "thock"),
+        new PresetEntry("obsidian_magma", "Obsidian Magma", "Magma", "magma", "matte_3d_dark", 90, "ember_sparks", true, "none", "vermilion", "thock", "thock"),
+        new PresetEntry("winter_snowfall", "Winter Snowfall", "Snow", "snowfall", "liquid_lens", 48, "frost_crystal", true, "none", "cyan", "porcelain", "soft"),
+        new PresetEntry("solar_dune", "Solar Dune Sunset", "Dune", "dune", "glass_dark", 48, "ember_sparks", true, "none", "amber", "marimba", "soft"),
+        new PresetEntry("retro_win98", "Retro Desktop 98", "Win98", "win98", "retro_bevel", 96, "pixel_sparks", false, "none", "cyan", "click", "crisp"),
+        new PresetEntry("matcha_cream", "Matcha Cream", "Matcha", "matcha_paper", "matte_3d_light", 94, "sakura_burst", false, "none", "emerald", "marimba", "soft"),
+        new PresetEntry("sakura_daylight", "Sakura Daylight", "Sakura Lt", "sakura_day", "glass_light", 70, "sakura_burst", true, "none", "sakura", "porcelain", "soft"),
+        new PresetEntry("sakura_glass", "Sakura Breeze", "Sakura", "sakura", "glass_dark", 48, "sakura_burst", true, "none", "sakura", "kalimba", "soft"),
+        new PresetEntry("spectrum_dance", "Spectrum Bars", "Spectrum", "spectrum", "glass_dark", 48, "neon_wave", true, "none", "violet", "lofi_chords", "crisp"),
+        new PresetEntry("firefly_dusk", "Firefly Dusk", "Fireflies", "fireflies", "glass_dark", 48, "sound_rings", true, "none", "emerald", "lofi_chords", "soft"),
+        new PresetEntry("monsoon_storm", "Monsoon Storm", "Monsoon", "monsoon", "glass_dark", 48, "water_ripple", true, "none", "cyan", "raindrop", "plip"),
+        new PresetEntry("sky_lanterns", "Sky Lanterns", "Lanterns", "lanterns", "glass_dark", 48, "ember_sparks", true, "none", "amber", "kalimba", "soft"),
+        new PresetEntry("saturn_cosmos", "Saturn Cosmos", "Saturn", "saturn", "glass_dark", 48, "neon_wave", true, "none", "violet", "lofi_chords", "plip"),
+        new PresetEntry("night_skyline", "Night Skyline", "Skyline", "skyline", "glass_dark", 50, "lumen_glow", true, "none", "amber", "lofi_chords", "soft"),
+        new PresetEntry("neon_drive", "Neon Drive (Synthwave)", "Neon", "neon_drive", "glass_dark", 48, "neon_wave", true, "none", "sakura", "bitpop", "crisp"),
+        new PresetEntry("lumen_rgb", "Lumen RGB", "Lumen", "lumen", "glass_dark", 50, "lumen_glow", true, "none", "auto", "click", "crisp"),
+        new PresetEntry("bitpop_arcade", "Bitpop Arcade", "Bitpop", "bitpop", "glass_dark", 54, "pixel_sparks", true, "none", "cyan", "bitpop", "bouncy"),
+        new PresetEntry("hifi_amp", "Hi-Fi Vintage Amp", "Hi-Fi", "hifi", "matte_3d_dark", 90, "sound_rings", false, "none", "amber", "thock", "thock"),
+        new PresetEntry("lofi_room", "Lo-Fi Room", "Lo-Fi", "lofi", "glass_dark", 50, "sound_rings", true, "none", "amber", "lofi_chords", "soft"),
         new PresetEntry("kalimba_wood", "Kalimba Acoustic", "Kalimba", "kalimba", "glass_dark", 52, "sound_rings", true, "none", "amber", "kalimba", "plip"),
-        new PresetEntry("vector_hud", "Vector HUD", "HUD", "vector_hud", "glass_dark", 40, "hud_lock", true, "none", "emerald", "click", "crisp"),
-        new PresetEntry("gelato_jelly", "Gelato & Jelly", "Jelly", "jelly", "glass_light", 46, "jelly_wobble", true, "none", "sakura", "woodblock", "bouncy"),
+        new PresetEntry("vector_hud", "Vector HUD", "HUD", "vector_hud", "glass_dark", 48, "hud_lock", true, "none", "emerald", "click", "crisp"),
+        new PresetEntry("gelato_jelly", "Gelato & Jelly", "Jelly", "jelly", "glass_light", 70, "jelly_wobble", true, "none", "sakura", "woodblock", "bouncy"),
         new PresetEntry("matte_3d_dark", "Matte 3D Mechanical (Dark)", "Matte", "none", "matte_3d_dark", 96, "none", false, "none", "vermilion", "thock", "thock"),
         new PresetEntry("matte_3d_light", "Matte 3D Mechanical (Light)", "Matte Lt", "none", "matte_3d_light", 96, "none", false, "none", "vermilion", "click", "crisp"),
     };
 
     private static final String[] SCENE_VALUES = {
         "none", "koi", "sakura", "fireflies", "monsoon", "lanterns", "saturn", "skyline",
-        "liquid_glass", "spectrum", "neon_drive", "lumen", "bitpop", "hifi", "lofi", "kalimba", "vector_hud", "jelly"
+        "liquid_glass", "spectrum", "neon_drive", "lumen", "bitpop", "hifi", "lofi", "kalimba", "vector_hud", "jelly",
+        "aurora", "matrix", "cyber_rain", "jellyfish", "nothing_dot", "magma", "snowfall", "dune", "walnut",
+        "titanium", "circuit", "porcelain", "sakura_day", "matcha_paper", "win98"
     };
     private static final String[] SCENE_LABELS = {
-        "None (Clean)", "Koi Pond", "Sakura Petals", "Fireflies", "Monsoon Storm", "Sky Lanterns", "Saturn Cosmos", "Night Skyline",
-        "Liquid Glass", "Spectrum Bars", "Neon Drive", "Lumen RGB", "Bitpop Arcade", "Hi-Fi Vintage Amp", "Lo-Fi Room", "Kalimba Wood", "Vector HUD", "Gelato & Jelly"
+        "None (Clean)", "Koi Pond", "Sakura Night", "Fireflies", "Monsoon Storm", "Sky Lanterns", "Saturn Cosmos", "Night Skyline",
+        "Liquid Glass", "Spectrum Bars", "Neon Drive", "Lumen RGB", "Bitpop Arcade", "Hi-Fi Vintage Amp", "Lo-Fi Room", "Kalimba Wood", "Vector HUD", "Gelato & Jelly",
+        "Aurora Borealis", "Matrix Rain", "Tokyo Cyber Rain", "Bioluminescent Jellyfish", "Nothing Dot Matrix", "Obsidian Magma", "Winter Snowfall", "Solar Dune", "Walnut Wood",
+        "Titanium Machined", "Circuit Board", "Porcelain Ceramic", "Sakura Daylight", "Matcha Paper", "Retro Desktop 98"
     };
-    private static final String[] SURFACE_VALUES = {"stock", "glass_dark", "glass_light", "matte_3d_dark", "matte_3d_light"};
-    private static final String[] SURFACE_LABELS = {"Follow Gboard", "Translucent Glass (Dark)", "Translucent Glass (Light)", "Matte 3D Mechanical (Dark)", "Matte 3D Mechanical (Light)"};
-    private static final String[] TAP_VALUES = {"none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks", "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble"};
-    private static final String[] TAP_LABELS = {"None", "Water Ripples", "Paw Prints", "Sakura Burst", "Pixel Sparks", "Neon Wave", "Lumen Rainbow Glow", "HUD Lock Reticle", "Sound Rings", "Jelly Wobble"};
-    private static final String[] BUDDY_VALUES = {"none", "neko_cat", "bengal_cub", "tok_spacebar"};
-    private static final String[] BUDDY_LABELS = {"None", "Neko Cat (Top-Right)", "Bengal Tiger Cub (Top-Right)", "Tok Companion (Spacebar)"};
+    private static final String[] SURFACE_VALUES = {"stock", "glass_dark", "glass_light", "liquid_lens", "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"};
+    private static final String[] SURFACE_LABELS = {"Follow Gboard", "Smoked Glass (Dark)", "Frosted Glass (Light)", "Liquid Glass Lens", "Matte 3D Mechanical (Dark)", "Matte 3D Mechanical (Light)", "Brushed Titanium Metal", "Retro 3D Bevel"};
+    private static final String[] TAP_VALUES = {"none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks", "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble", "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"};
+    private static final String[] TAP_LABELS = {"None", "Water Ripples", "Paw Prints", "Sakura Burst", "Pixel Sparks", "Neon Wave", "Lumen Rainbow Glow", "HUD Lock Reticle", "Sound Rings", "Jelly Wobble", "Ember Sparks", "Frost Crystal", "Matrix Glyph", "Prism Ring"};
+    private static final String[] BUDDY_VALUES = {"none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"};
+    private static final String[] BUDDY_LABELS = {"None", "Neko Cat (Top-Right)", "Bengal Tiger Cub (Top-Right)", "Tok Companion (Spacebar)", "Shiba Pup (Top-Right)", "Android Bot (Top-Right)"};
     private static final String[] ACCENT_VALUES = {"auto", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
     private static final String[] ACCENT_LABELS = {"Auto (Match Scene)", "Vermilion Orange", "Pond Teal", "Sakura Pink", "Warm Amber", "Neon Cyan", "Cosmos Violet", "Firefly Emerald"};
-    private static final String[] SOUND_VALUES = {"stock", "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "silent"};
-    private static final String[] SOUND_LABELS = {"Follow Gboard", "Pebble (Water Drop)", "Mechanical Thock", "Crisp Click", "Lo-Fi Chords", "Kalimba", "Bitpop 8-Bit", "Raindrop", "Woodblock", "Silent"};
+    private static final String[] SOUND_VALUES = {"stock", "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"};
+    private static final String[] SOUND_LABELS = {"Follow Gboard", "Pebble (Water Drop)", "Mechanical Thock", "Crisp Click", "Lo-Fi Chords", "Kalimba", "Bitpop 8-Bit", "Raindrop", "Woodblock", "Porcelain Chime", "Vintage Typewriter", "Marimba Chords", "Silent"};
     private static final String[] HAPTIC_VALUES = {"stock", "plip", "thock", "crisp", "bouncy", "soft", "off"};
     private static final String[] HAPTIC_LABELS = {"Follow Gboard", "Plip (Water)", "Deep Thock", "Crisp Mechanical", "Bouncy", "Soft Whisper", "Off"};
     private static final String[] PERF_VALUES = {"auto_60", "battery_30", "reduced_static"};
@@ -292,17 +314,40 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
                 () -> GboardKeyboardFeatureSupport.showChoice(host, title, labels, values, current, onSelected));
     }
 
+    static boolean isLightScene(String scene) {
+        return "jelly".equals(scene) || "porcelain".equals(scene)
+                || "sakura_day".equals(scene) || "matcha_paper".equals(scene);
+    }
+
     private static void applySurprise(Context ctx) {
         Random rng = new Random(System.nanoTime());
         String scene = SCENE_VALUES[1 + rng.nextInt(SCENE_VALUES.length - 1)];
-        String surface = SURFACE_VALUES[1 + rng.nextInt(SURFACE_VALUES.length - 1)];
-        int opacity = ("matte_3d_dark".equals(surface) || "matte_3d_light".equals(surface))
-                ? 88 + rng.nextInt(10) : 34 + rng.nextInt(26);
+        String surface;
+        int opacity;
+        String accent;
+        String sound;
+        if ("win98".equals(scene)) {
+            surface = "retro_bevel"; opacity = 96; accent = "cyan"; sound = "click";
+        } else if (isLightScene(scene)) {
+            String[] lightSurfaces = {"glass_light", "matte_3d_light", "retro_bevel"};
+            String[] lightAccents = {"sakura", "teal", "emerald", "amber"};
+            String[] lightSounds = {"porcelain", "kalimba", "marimba", "woodblock", "pebble", "click"};
+            surface = lightSurfaces[rng.nextInt(lightSurfaces.length)];
+            opacity = "glass_light".equals(surface) ? (66 + rng.nextInt(11)) : (92 + rng.nextInt(5));
+            accent = lightAccents[rng.nextInt(lightAccents.length)];
+            sound = lightSounds[rng.nextInt(lightSounds.length)];
+        } else {
+            String[] darkSurfaces = {"glass_dark", "liquid_lens", "matte_3d_dark", "brushed_metal"};
+            String[] darkSounds = {"pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
+            surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
+            opacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
+                    ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));
+            accent = rng.nextInt(2) == 0 ? "auto" : ACCENT_VALUES[1 + rng.nextInt(ACCENT_VALUES.length - 1)];
+            sound = darkSounds[rng.nextInt(darkSounds.length)];
+        }
         String tap = TAP_VALUES[1 + rng.nextInt(TAP_VALUES.length - 1)];
         boolean trail = rng.nextInt(4) != 0;
         String buddy = rng.nextInt(2) == 0 ? "none" : BUDDY_VALUES[1 + rng.nextInt(BUDDY_VALUES.length - 1)];
-        String accent = ACCENT_VALUES[rng.nextInt(ACCENT_VALUES.length)];
-        String sound = SOUND_VALUES[1 + rng.nextInt(SOUND_VALUES.length - 2)];
         String haptic = HAPTIC_VALUES[1 + rng.nextInt(HAPTIC_VALUES.length - 2)];
         GboardRamblerKeyboardPrefs.applyLiveThemePresetValues(
                 ctx, "custom", scene, surface, opacity, tap, trail, buddy, accent, sound, haptic, true);
