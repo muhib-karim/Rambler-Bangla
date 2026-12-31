@@ -176,11 +176,30 @@ def looks_like_patches_root(ns):
             and common.find_node(ns, r"^Rambler Bangla & Voice$", ("text",), PKG) is not None)
 
 
+def dismiss_system_anr(ns):
+    anr = common.find_node(ns, r"isn't responding", ("text",), "android")
+    if anr is None:
+        return False
+    btn = (common.find_node(ns, r"^Close app$", ("text",), "android")
+           or common.find_node(ns, r"^Wait$", ("text",), "android"))
+    if btn is not None:
+        log("dismissing system ANR dialog:", anr["text"], "via", btn["text"])
+        tap_node(btn, wait=1.5)
+        return True
+    return False
+
+
 def open_patches_home():
     ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home",
                                    tap_fn=lambda b, _l: tap_node(b, wait=2.0))
+    if dismiss_system_anr(ns):
+        ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home-anr",
+                                       tap_fn=lambda b, _l: tap_node(b, wait=2.0))
     w, h = W, H
     for attempt in range(9):
+        if dismiss_system_anr(ns):
+            ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label=f"gboard-home-anr-{attempt}",
+                                           tap_fn=lambda b, _l: tap_node(b, wait=2.0))
         row = common.find_node(ns, r"^Patches$", ("text",), PKG)
         if row:
             tap_node(row, wait=1.6)
@@ -198,6 +217,9 @@ def open_patches_home():
             wake_device()
             ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home-retry",
                                            tap_fn=lambda b, _l: tap_node(b, wait=2.0))
+            if dismiss_system_anr(ns):
+                ns = common.launch_gboard_home(PKG, lambda name, _audit: ui(name), label="gboard-home-retry-anr",
+                                               tap_fn=lambda b, _l: tap_node(b, wait=2.0))
             if not pkg_nodes(ns):
                 time.sleep(2.0)
                 ns = ui("gboard-home-retry-loaded")
@@ -468,7 +490,7 @@ def live_themes_extras():
         return True
 
     def type_sample(tag, wanted_keys=("a", "s", "d")):
-        field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=STEP, log_fn=log)
+        field = common.open_text_field(pkg=PKG, out_dir=OUT, step_ref=STEP, clear_task=True, log_fn=log)
         if not field:
             return False
         time.sleep(0.9)
@@ -498,6 +520,10 @@ def live_themes_extras():
             out[f"{tag}_typed_text"] = common.read_first_edit_text(after_ns, pkg=PKG)
         common.press_back(wait=0.7)
         common.press_back(wait=0.7)
+        after_back = ui(f"lt-exit-{tag}")
+        discard = common.find_node(after_back, r"^Discard$", ("text",))
+        if discard is not None:
+            tap_node(discard, wait=0.9)
         return ok
 
     # Ensure master toggle is enabled first by picking Koi Under Glass preset (auto-enables).

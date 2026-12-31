@@ -155,7 +155,7 @@ public final class GboardRamblerKeyboardPrefs {
     public static boolean writeLiveThemeScene(Context c, String v) { return writeLiveThemeCustomStr(c, PREF_KEY_LIVE_THEME_SCENE, v); }
     public static String readLiveThemeSurface(Context c) { return readString(c, PREF_KEY_LIVE_THEME_SURFACE, "glass_dark"); }
     public static boolean writeLiveThemeSurface(Context c, String v) { return writeLiveThemeCustomStr(c, PREF_KEY_LIVE_THEME_SURFACE, v); }
-    public static int readLiveThemeKeyOpacity(Context c) { return readIntClamped(c, PREF_KEY_LIVE_THEME_KEY_OPACITY, 42, 15, 100); }
+    public static int readLiveThemeKeyOpacity(Context c) { return readIntClamped(c, PREF_KEY_LIVE_THEME_KEY_OPACITY, 50, 15, 100); }
     public static boolean writeLiveThemeKeyOpacity(Context c, int v) { return writeLiveThemeCustomInt(c, PREF_KEY_LIVE_THEME_KEY_OPACITY, v, 15, 100); }
     public static String readLiveThemeTapEffect(Context c) { return readString(c, PREF_KEY_LIVE_THEME_TAP_EFFECT, "water_ripple"); }
     public static boolean writeLiveThemeTapEffect(Context c, String v) { return writeLiveThemeCustomStr(c, PREF_KEY_LIVE_THEME_TAP_EFFECT, v); }
@@ -192,7 +192,7 @@ public final class GboardRamblerKeyboardPrefs {
         boolean ok = p.edit()
                 .putBoolean(PREF_KEY_LIVE_THEMES_ENABLED, false).putString(PREF_KEY_LIVE_THEME_PRESET, "koi_glass")
                 .putString(PREF_KEY_LIVE_THEME_SCENE, "koi").putString(PREF_KEY_LIVE_THEME_SURFACE, "glass_dark")
-                .putInt(PREF_KEY_LIVE_THEME_KEY_OPACITY, 42).putString(PREF_KEY_LIVE_THEME_TAP_EFFECT, "water_ripple")
+                .putInt(PREF_KEY_LIVE_THEME_KEY_OPACITY, 50).putString(PREF_KEY_LIVE_THEME_TAP_EFFECT, "water_ripple")
                 .putBoolean(PREF_KEY_LIVE_THEME_SWIPE_TRAIL, true).putString(PREF_KEY_LIVE_THEME_BUDDY, "none")
                 .putString(PREF_KEY_LIVE_THEME_ACCENT, "teal").putString(PREF_KEY_LIVE_THEME_SOUND_PACK, "pebble")
                 .putInt(PREF_KEY_LIVE_THEME_SOUND_VOLUME, 65).putString(PREF_KEY_LIVE_THEME_HAPTIC_PROFILE, "plip")

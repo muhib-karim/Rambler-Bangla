@@ -2,9 +2,11 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -24,7 +26,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -56,7 +60,8 @@ public final class RamblerLiveThemesRuntime {
 
     private static final Map<Drawable, Integer> ORIGINAL_ALPHAS = new IdentityHashMap<>();
     private static final Map<View, Drawable> ORIGINAL_KEY_BGS = new IdentityHashMap<>();
-    private static final Map<ImageView, Drawable> ORIGINAL_IMG_DRAWABLES = new IdentityHashMap<>();
+    private static final Map<TextView, ColorStateList> ORIGINAL_TEXT_COLORS = new IdentityHashMap<>();
+    private static final Map<ImageView, ColorStateList> ORIGINAL_IMG_TINTS = new IdentityHashMap<>();
     private static final int[] TMP_ROOT_LOC = new int[2];
     private static final int[] TMP_VIEW_LOC = new int[2];
     private static final RectF TMP_SPACE_RECT = new RectF();
@@ -362,14 +367,18 @@ public final class RamblerLiveThemesRuntime {
         boolean drawsCustomDeck = !"none".equals(cfg.scene) || matte3d;
         int surfaceAlpha = drawsCustomDeck ? 0 : 255;
 
-        applyStyleWalk(root, root, cfg, matte3d, light, keyAlpha, surfaceAlpha, accent, density);
+        applyStyleWalk(root, root, cfg, matte3d, light, keyAlpha, surfaceAlpha, accent, density, false);
     }
 
     private static void applyStyleWalk(View v, View root, RamblerLiveThemesSettings.Config cfg,
-            boolean matte3d, boolean light, int keyAlpha, int surfaceAlpha, int accent, float density) {
+            boolean matte3d, boolean light, int keyAlpha, int surfaceAlpha, int accent, float density,
+            boolean inAccentKey) {
         if (v == null) return;
-        if (v.getTag() instanceof String tag) {
-            if (tag.contains(".space_bar") && v.getWidth() > 0 && v.getHeight() > 0) {
+        String tagStr = v.getTag() instanceof String s ? s : "";
+        boolean isDel = isDeleteKey(v) || (v.getParent() instanceof View pv && isDeleteKey(pv));
+        boolean thisInAccent = inAccentKey;
+        if (!tagStr.isEmpty()) {
+            if (tagStr.contains(".space_bar") && v.getWidth() > 0 && v.getHeight() > 0) {
                 v.getLocationInWindow(TMP_VIEW_LOC);
                 root.getLocationInWindow(TMP_ROOT_LOC);
                 TMP_SPACE_RECT.set(
@@ -379,44 +388,25 @@ public final class RamblerLiveThemesRuntime {
                         TMP_VIEW_LOC[1] - TMP_ROOT_LOC[1] + v.getHeight());
                 RENDERER.setSpacebarRect(TMP_SPACE_RECT);
             }
-            if (isSurfaceAreaTag(tag) && v != root) {
+            if (isSurfaceAreaTag(tagStr) && v != root) {
                 Drawable target = unwrapAlphaTarget(v.getBackground());
                 if (target != null && !ORIGINAL_ALPHAS.containsKey(target)) {
                     ORIGINAL_ALPHAS.put(target, target.getAlpha());
                     target.mutate();
                     setDrawableAlpha(target, surfaceAlpha);
                 }
-            } else if (isActionKeyTag(tag) || isDeleteKey(v) || (v.getParent() instanceof View pv && isDeleteKey(pv))) {
+            } else if (isActionKeyTag(tagStr) || isDel) {
+                thisInAccent = true;
                 Drawable bg = v.getBackground();
                 if (bg != null && !ORIGINAL_KEY_BGS.containsKey(v)) {
                     ORIGINAL_KEY_BGS.put(v, bg);
                     if (matte3d) {
                         v.setBackground(new Matte3DKeyDrawable(accent, true, Math.max(200, keyAlpha), density));
                     } else if (cfg.isGlassSurface()) {
-                        Drawable t = unwrapAlphaTarget(bg);
-                        if (t != null && !ORIGINAL_ALPHAS.containsKey(t)) {
-                            ORIGINAL_ALPHAS.put(t, t.getAlpha());
-                            t.mutate();
-                            setDrawableAlpha(t, Math.min(220, keyAlpha + 85));
-                        }
+                        v.setBackground(new GlassKeyDrawable(accent, true, Math.min(225, keyAlpha + 75), light, density));
                     }
                 }
-                if (v instanceof ImageView img && img.getDrawable() != null) {
-                    if (!ORIGINAL_IMG_DRAWABLES.containsKey(img)) {
-                        ORIGINAL_IMG_DRAWABLES.put(img, img.getDrawable());
-                        Drawable copy = img.getDrawable().mutate();
-                        copy.setTint(matte3d ? Color.WHITE : accent);
-                    }
-                    if (cfg.isGlassSurface()) {
-                        Drawable t = unwrapAlphaTarget(img.getDrawable());
-                        if (t != null && !ORIGINAL_ALPHAS.containsKey(t)) {
-                            ORIGINAL_ALPHAS.put(t, t.getAlpha());
-                            t.mutate();
-                            setDrawableAlpha(t, Math.min(220, keyAlpha + 85));
-                        }
-                    }
-                }
-            } else if (isKeycapTag(tag)) {
+            } else if (isKeycapTag(tagStr)) {
                 Drawable bg = v.getBackground();
                 if (matte3d) {
                     if (!ORIGINAL_KEY_BGS.containsKey(v)) {
@@ -424,21 +414,57 @@ public final class RamblerLiveThemesRuntime {
                         int face = light ? Color.rgb(0xF6, 0xF5, 0xF2) : Color.rgb(0x28, 0x29, 0x2E);
                         v.setBackground(new Matte3DKeyDrawable(face, false, keyAlpha, density));
                     }
-                } else if (cfg.isGlassSurface() && bg != null) {
-                    Drawable target = unwrapAlphaTarget(bg);
-                    if (target != null && !ORIGINAL_ALPHAS.containsKey(target)) {
-                        ORIGINAL_ALPHAS.put(target, target.getAlpha());
-                        target.mutate();
-                        setDrawableAlpha(target, keyAlpha);
+                } else if (cfg.isGlassSurface()) {
+                    if (!ORIGINAL_KEY_BGS.containsKey(v)) {
+                        ORIGINAL_KEY_BGS.put(v, bg);
+                        int fill = light ? Color.rgb(0xF4, 0xF7, 0xFA) : Color.rgb(0x0E, 0x1D, 0x24);
+                        v.setBackground(new GlassKeyDrawable(fill, false, keyAlpha, light, density));
                     }
                 }
             }
         }
-        if (v instanceof ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) {
-                applyStyleWalk(g.getChildAt(i), root, cfg, matte3d, light, keyAlpha, surfaceAlpha, accent, density);
+        if (!"stock".equals(cfg.surface)) {
+            if (v instanceof TextView tv && !(v instanceof EditText)) {
+                if (!ORIGINAL_TEXT_COLORS.containsKey(tv)) {
+                    ORIGINAL_TEXT_COLORS.put(tv, tv.getTextColors());
+                }
+                String lowTag = tagStr.toLowerCase();
+                boolean isSub = lowTag.contains("sub") || lowTag.contains("hint");
+                int color;
+                if (thisInAccent) {
+                    color = Color.WHITE;
+                } else if (light) {
+                    color = isSub ? Color.argb(175, 0x1B, 0x1E, 0x24) : Color.rgb(0x1B, 0x1E, 0x24);
+                } else {
+                    color = isSub ? Color.argb(185, 0xD4, 0xE2, 0xEC) : Color.rgb(0xF4, 0xF7, 0xFA);
+                }
+                tv.setTextColor(color);
+            } else if (v instanceof ImageView img && (isMonochromeIconTag(tagStr) || isDel)) {
+                if (!ORIGINAL_IMG_TINTS.containsKey(img)) {
+                    ORIGINAL_IMG_TINTS.put(img, img.getImageTintList());
+                }
+                int iconColor = (thisInAccent || !light) ? Color.WHITE : Color.rgb(0x1B, 0x1E, 0x24);
+                img.setImageTintList(ColorStateList.valueOf(iconColor));
             }
         }
+        if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                applyStyleWalk(g.getChildAt(i), root, cfg, matte3d, light, keyAlpha, surfaceAlpha, accent, density, thisInAccent);
+            }
+        }
+    }
+
+    private static boolean isMonochromeIconTag(String tag) {
+        if (tag == null || tag.isEmpty()) return false;
+        String low = tag.toLowerCase();
+        if (low.contains("emoji") || low.contains("sticker") || low.contains("gif")
+                || low.contains("avatar") || low.contains("thumbnail")) {
+            return false;
+        }
+        return tag.equals(".icon") || tag.startsWith(".icon.")
+                || tag.contains(".for-access-point-icon")
+                || tag.contains(".for-mic")
+                || tag.contains(".for-action-key");
     }
 
     private static boolean isSurfaceAreaTag(String tag) {
@@ -493,14 +519,16 @@ public final class RamblerLiveThemesRuntime {
             try { e.getKey().setBackground(e.getValue()); } catch (Throwable ignored) {}
         }
         ORIGINAL_KEY_BGS.clear();
-        for (Map.Entry<ImageView, Drawable> e : ORIGINAL_IMG_DRAWABLES.entrySet()) {
+        for (Map.Entry<TextView, ColorStateList> e : ORIGINAL_TEXT_COLORS.entrySet()) {
             try {
-                Drawable d = e.getValue();
-                d.setTintList(null);
-                e.getKey().setImageDrawable(d);
+                if (e.getValue() != null) e.getKey().setTextColor(e.getValue());
             } catch (Throwable ignored) {}
         }
-        ORIGINAL_IMG_DRAWABLES.clear();
+        ORIGINAL_TEXT_COLORS.clear();
+        for (Map.Entry<ImageView, ColorStateList> e : ORIGINAL_IMG_TINTS.entrySet()) {
+            try { e.getKey().setImageTintList(e.getValue()); } catch (Throwable ignored) {}
+        }
+        ORIGINAL_IMG_TINTS.clear();
         for (Map.Entry<Drawable, Integer> e : ORIGINAL_ALPHAS.entrySet()) {
             try { setDrawableAlpha(e.getKey(), e.getValue()); } catch (Throwable ignored) {}
         }
@@ -725,6 +753,71 @@ public final class RamblerLiveThemesRuntime {
             paint.setStrokeWidth(1.0f);
             paint.setColor(Color.argb(pressed ? 24 : 52, 255, 255, 255));
             canvas.drawRoundRect(b.left + insetX + 0.5f, top + 0.5f, b.right - insetX - 0.5f, b.bottom - bevelPx - 0.5f, radiusPx, radiusPx, paint);
+        }
+    }
+
+    /** Crisp translucent glass keycap drawable with subtle specular border and pressed shift. */
+    static final class GlassKeyDrawable extends GradientDrawable {
+        private final int fillColor;
+        private final boolean accentKey;
+        private final int alpha;
+        private final boolean light;
+        private final float radiusPx;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean pressed;
+
+        GlassKeyDrawable(int fillColor, boolean accentKey, int alpha, boolean light, float density) {
+            this.fillColor = fillColor;
+            this.accentKey = accentKey;
+            this.alpha = Math.max(0, Math.min(255, alpha));
+            this.light = light;
+            this.radiusPx = 8f * density;
+            setCornerRadius(radiusPx);
+        }
+
+        @Override public boolean isStateful() { return true; }
+
+        @Override protected boolean onStateChange(int[] stateSet) {
+            boolean nowPressed = false;
+            if (stateSet != null) {
+                for (int s : stateSet) {
+                    if (s == android.R.attr.state_pressed) { nowPressed = true; break; }
+                }
+            }
+            if (nowPressed != pressed) {
+                pressed = nowPressed;
+                invalidateSelf();
+                return true;
+            }
+            return super.onStateChange(stateSet);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float insetX = 1.5f;
+            float insetY = 1.5f;
+            int drawAlpha = pressed ? Math.min(255, alpha + 44) : alpha;
+            int r = Color.red(fillColor);
+            int g = Color.green(fillColor);
+            int bl = Color.blue(fillColor);
+            if (pressed && !light && !accentKey) {
+                r = Math.min(255, r + 24);
+                g = Math.min(255, g + 30);
+                bl = Math.min(255, bl + 34);
+            } else if (pressed && light && !accentKey) {
+                r = Math.max(0, r - 18);
+                g = Math.max(0, g - 18);
+                bl = Math.max(0, bl - 18);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(drawAlpha, r, g, bl));
+            canvas.drawRoundRect(b.left + insetX, b.top + insetY, b.right - insetX, b.bottom - insetY, radiusPx, radiusPx, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.0f);
+            paint.setColor(Color.argb(light ? 115 : (pressed ? 96 : 56), 255, 255, 255));
+            canvas.drawRoundRect(b.left + insetX + 0.5f, b.top + insetY + 0.5f,
+                    b.right - insetX - 0.5f, b.bottom - insetY - 0.5f, radiusPx, radiusPx, paint);
         }
     }
 }

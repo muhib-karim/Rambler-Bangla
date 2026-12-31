@@ -42,7 +42,7 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
     }
 
     static final PresetEntry[] PRESETS = {
-        new PresetEntry("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 38, "water_ripple", true, "none", "teal", "pebble", "plip"),
+        new PresetEntry("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
         new PresetEntry("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
         new PresetEntry("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
         new PresetEntry("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 46, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),

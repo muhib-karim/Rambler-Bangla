@@ -37,7 +37,7 @@ public final class RamblerLiveThemesSettings {
     public static final String DEFAULT_PRESET = "koi_glass";
     public static final String DEFAULT_SCENE = "koi";
     public static final String DEFAULT_SURFACE = "glass_dark";
-    public static final int DEFAULT_KEY_OPACITY = 42;
+    public static final int DEFAULT_KEY_OPACITY = 50;
     public static final String DEFAULT_TAP_EFFECT = "water_ripple";
     public static final boolean DEFAULT_SWIPE_TRAIL = true;
     public static final String DEFAULT_BUDDY = "none";
@@ -110,7 +110,7 @@ public final class RamblerLiveThemesSettings {
     }
 
     public static final List<Preset> PRESETS = Collections.unmodifiableList(Arrays.asList(
-        new Preset("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 38, "water_ripple", true, "none", "teal", "pebble", "plip"),
+        new Preset("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
         new Preset("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
         new Preset("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
         new Preset("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 46, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),

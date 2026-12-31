@@ -568,6 +568,8 @@ public final class RamblerLiveThemeRenderer {
         for (int i = 0; i < MAX_KOI; i++) {
             drawSingleKoi(canvas, i);
         }
+        // Deep-water glaze so koi sit authentically submerged beneath glass keys & crisp labels
+        canvas.drawColor(Color.argb(64, 0x06, 0x26, 0x2B));
 
         // Floating lily pads along corners with notch & radial veins
         for (int i = 0; i < MAX_PADS; i++) {
@@ -1108,8 +1110,8 @@ public final class RamblerLiveThemeRenderer {
     }
 
     private void drawCornerCatOrTiger(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean tiger) {
-        float bx = w - 26f * density;
-        float by = 18f * density;
+        float bx = Math.max(24f * density, w - 72f * density);
+        float by = 20f * density;
         float r = 12.5f * density;
 
         // Draw reaching paw FIRST (under head) if active
