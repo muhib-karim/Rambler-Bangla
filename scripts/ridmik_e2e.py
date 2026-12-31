@@ -369,14 +369,14 @@ def main():
         f"Expected 'ভালো' in EditText ({txt_bhalo!r}) or chips ({chips_bhalo})",
     )
 
-    # 8. Commit 'ভালো' with Space, type real English word 'update' -> expect 'update' promoted into 3-slot strip.
+    # 8. Commit 'ভালো' with Space, type non-autocorrect English word 'garden' -> expect 'garden' promoted into 3-slot strip.
     common.tap(space["cx"], space["cy"], wait=0.6)
-    tap_word(ns_bhalo, "update", wait=0.30)
+    tap_word(ns_bhalo, "garden", wait=0.30)
     time.sleep(0.8)
-    ns_update = _snap_ns("08_avro_after_update")
-    chips_update = extract_strip_chips(ns_update, top_key_y, sh, sw)
-    RESULTS["chips_after_update"] = chips_update
-    _check("avro_english_word_chip", "update" in chips_update, f"Expected raw English chip 'update' in strip, got {chips_update}")
+    ns_garden = _snap_ns("08_avro_after_garden")
+    chips_garden = extract_strip_chips(ns_garden, top_key_y, sh, sw)
+    RESULTS["chips_after_garden"] = chips_garden
+    _check("avro_english_word_chip", "garden" in chips_garden, f"Expected raw English chip 'garden' in strip, got {chips_garden}")
 
     _log("RESULT PASS")
     _finish(0)
