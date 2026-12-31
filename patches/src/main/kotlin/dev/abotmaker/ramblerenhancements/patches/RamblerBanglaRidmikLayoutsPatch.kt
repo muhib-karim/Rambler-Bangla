@@ -397,7 +397,8 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
         val ruMainDefPath = xmlRefToResPath(ruMainDefRef)
         decode(bnGroupPath, bnStockMainDefPath, ruMainDefPath)
 
-        val bnGroupRoot = parseXmlReadOnly(this[bnGroupPath, false]).documentElement
+        val bnGroupDoc = parseXmlReadOnly(this[bnGroupPath, false])
+        val bnGroupRoot = bnGroupDoc.documentElement
         val bnLangDefRef = bnGroupRoot.getAttribute("lang_def").takeIf { it.startsWith("@xml/") }
             ?: failPatch("FAIL-CLOSED: Missing lang_def attr on $bnGroupPath")
         val bnNonPrimeRef = bnGroupRoot.getAttribute("non_prime_def").takeIf { it.startsWith("@xml/") }
@@ -416,7 +417,7 @@ internal val ramblerBanglaRidmikLayoutsResourcePatch = resourcePatch(
 
         // Append fixed variants to bengali_bangladesh conditional helper XMLs (including ZWNJ/Dari/currency).
         // Do NOT append bengali_avro to ZWNJ/bottom-row key XMLs so Avro's QWERTY bottom row stays clean.
-        val extraGroupElseRefs = extractNonPkKeyboardGroupRefs(bnGroupRoot)
+        val extraGroupElseRefs = extractNonPkKeyboardGroupRefs(bnGroupDoc)
         val helperXmlPaths = findRidmikConditionalHelperXmls((listOf(basePrimeRef, bottomPunctRef) + extraGroupElseRefs).map(::xmlRefToResPath).distinct(), bnBdImePath)
         if (helperXmlPaths.size < MIN_RIDMIK_HELPER_XMLS) {
             failPatch("FAIL-CLOSED: Expected at least $MIN_RIDMIK_HELPER_XMLS bengali_bangladesh helper XMLs, found ${helperXmlPaths.size}: $helperXmlPaths")
