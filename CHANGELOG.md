@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.0.0] - 2026-12-31
+
+### Added
+- **Rambler Live Themes & Effects (`Patches → Appearance & Theme → Live Themes & Effects`, off by default):**
+  - **22 one-tap presets** inspired by KliKey (*Koi Under Glass*, *Tok Companion*, *Liquid Glass*, *Spectrum Bars*, *Sakura Breeze*, *Firefly Dusk*, *Monsoon Storm*, *Sky Lanterns*, *Saturn Cosmos*, *Night Skyline*, *Neon Drive*, *Lumen RGB*, *Bitpop Arcade*, *Hi-Fi Vintage Amp*, *Lo-Fi Room*, *Kalimba Acoustic*, *Vector HUD*, *Gelato & Jelly*) and One4Keys (*Neko Tactile* with beveled Matte 3D dark keys + orange accent + fading paw-print tap stamps + sleeping/typing/paw-reaching Cat buddy, *Matte 3D Mechanical Dark/Light*), plus Rambler Bangla's exclusive **Bengal Cub** tiger buddy.
+  - **Build Your Own & Surprise Me:** Independently mix 18 animated background scenes (adaptive 60/30 fps, optional API 33+ AGSL Liquid Glass shader, 0% idle drain when hidden), 5 keycap surfaces (translucent glass dark/light, beveled Matte 3D mechanical dark/light, stock), key glass opacity slider, 10 touch-reactive tap effects, swipe glow trail, 4 buddy modes, 8 accents, and 3 battery/motion profiles.
+  - **Zero-asset procedural audio & haptics:** `PressEffectPlayerImpl` (`playSound` & `performBasicTapEffect`) hook feeds a polyphonic 22.05 kHz `SoundPool` synth (8 packs including *Pebble*, *Thock*, *Click*, *Lo-Fi Chords*, *Kalimba*, *Bitpop*, *Raindrop*, *Woodblock*) and API 26–33 `VibrationEffect.Composition` haptics (*Plip*, *Thock*, *Crisp*, *Bouncy*, *Soft*).
+  - **Interactive live preview card:** Tap and swipe a mini keyboard right inside settings to test scenes, buddies, sounds, and haptics before enabling.
+
+### Testing
+- Added `RamblerLiveThemesPatchTest`, `RamblerLiveThemesTest` (all 22 presets, 18 scenes, 10 tap effects, 3 buddies, WAV headers, SDK 26–33 haptics, runtime attach/restore & preview touch), and `GboardLiveThemesSettingsFeatureTest`, updated menu/grouping/search-index/metadata tests (`73` patches), and added live Koi + Neko typing verification to `scripts/patches_audit_e2e.py`.
+
 ## [46.0.3] - 2026-12-31
 
 ### Fixed

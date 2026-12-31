@@ -67,12 +67,13 @@ internal const val VOICE_TRANSLATE_RUNTIME_TYPE = "$EXT_PKG/RamblerVoiceTranslat
 internal const val STANDARD_VOICE_RUNTIME_TYPE = "$EXT_PKG/RamblerStandardVoiceRuntime;"
 internal const val XML_CACHE_GUARD_TYPE = "$EXT_PKG/RamblerXmlCacheGuard;"
 internal const val AKKHOR_LAYOUT_RUNTIME_TYPE = "$EXT_PKG/RamblerAkkhorLayoutRuntime;"
+internal const val LIVE_THEMES_RUNTIME_TYPE = "$EXT_PKG/RamblerLiveThemesRuntime;"
 internal const val TYPE_EXPANDED_CHILD_LINEAR_LAYOUT = "Lcom/google/android/libraries/inputmethod/widgets/ExpandedChildLinearLayout;"
 
 internal enum class RamblerFeature {
     WAVEFORM, CUSTOM_INSTRUCTIONS, PERSONAL_DICTIONARY, CONTACT_NAMES, CURSOR_EDITING, APP_CONTEXT, PRODUCTIVITY_TOOLS, BANGLA_LITE_SCRIPT, BANGLA_PHONETIC,
     RAMBLER_EXTRAS, HIDDEN_FLAGS, AT_MENTION_SUGGESTIONS, AMOLED_DARK_KEYBOARD, CLIPBOARD_REORDER, VOICE_ORB, ROW_SWIPE_UNDO, UNLIMITED_UNDO, UNLIMITED_TRANSLATE,
-    SPELL_CHECKER_CHIPS, ACCESSIBILITY_MENU_FIX, BANGLA_AKKHOR_LAYOUT, BANGLA_RIDMIK_LAYOUTS,
+    SPELL_CHECKER_CHIPS, ACCESSIBILITY_MENU_FIX, BANGLA_AKKHOR_LAYOUT, BANGLA_RIDMIK_LAYOUTS, LIVE_THEMES,
 }
 
 internal class RamblerPatchRunState {
@@ -104,7 +105,7 @@ internal object RamblerPatchStateStore {
 private val FLAG_HOOK_FEATURES = setOf(CUSTOM_INSTRUCTIONS, PERSONAL_DICTIONARY, CONTACT_NAMES, CURSOR_EDITING, APP_CONTEXT, PRODUCTIVITY_TOOLS, BANGLA_LITE_SCRIPT, BANGLA_PHONETIC, RAMBLER_EXTRAS, HIDDEN_FLAGS, AT_MENTION_SUGGESTIONS, VOICE_ORB, ROW_SWIPE_UNDO, UNLIMITED_UNDO, UNLIMITED_TRANSLATE, SPELL_CHECKER_CHIPS)
 private val HIDDEN_FLAG_OVERRIDE_FEATURES = setOf(HIDDEN_FLAGS, RAMBLER_EXTRAS, VOICE_ORB, PRODUCTIVITY_TOOLS, PERSONAL_DICTIONARY, CONTACT_NAMES)
 private val ACTIVATE_HOOK_FEATURES = setOf(CUSTOM_INSTRUCTIONS, PRODUCTIVITY_TOOLS, BANGLA_PHONETIC, BANGLA_LITE_SCRIPT)
-private val INPUT_VIEW_LIFECYCLE_FEATURES = setOf(AT_MENTION_SUGGESTIONS, VOICE_ORB, ROW_SWIPE_UNDO)
+private val INPUT_VIEW_LIFECYCLE_FEATURES = setOf(AT_MENTION_SUGGESTIONS, VOICE_ORB, ROW_SWIPE_UNDO, LIVE_THEMES)
 private fun Set<RamblerFeature>.anyOf(vararg f: RamblerFeature) = f.any { it in this }
 
 internal val ramblerSharedExtensionPatch = bytecodePatch(description = "Attach Rambler Enhancements runtime extension and wire dynamically fingerprinted bindings.") {
@@ -779,6 +780,7 @@ internal val gboardUnlimitedUndoResourcePatch = resPatch(UNLIMITED_UNDO, "Expose
 internal val gboardUnlimitedTranslateResourcePatch = resPatch(UNLIMITED_TRANSLATE, "Expose Unlimited Translate & Chunking controls inside Patches -> Typing Tools & Gestures.")
 internal val gboardSpellCheckerChipsResourcePatch = resPatch(SPELL_CHECKER_CHIPS, "Expose Android 12+ Inline Spell Checker Chips controls inside Patches -> Typing Tools & Gestures.")
 internal val gboardFeaturesMenuAccessibilityResourcePatch = resPatch(ACCESSIBILITY_MENU_FIX, "Expose TalkBack Features Menu Focus fix inside Rambler Enhancements.")
+internal val ramblerLiveThemesResourcePatch = resPatch(LIVE_THEMES, "Expose Live Themes & Effects inside Patches -> Appearance & Theme.")
 
 private fun Element.appendSettingsPreference(key: String, title: String = "@string/rambler_enhancements_entry_title", summary: String = "@string/rambler_enhancements_entry_summary", sectionExtra: String? = null) {
     appendElement("Preference", "key" to key, "persistent" to "false", "title" to title, "summary" to summary) {

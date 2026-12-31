@@ -28,7 +28,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun catalogPublishesEverySingleAppGboardRamblerPatch() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(23, patches.size)
+        assertEquals(24, patches.size)
         assertEquals(
             setOf(
                 "Rambler Bangla Lite Script Policy", "Rambler Bangla Phonetic & Multilingual Engine", "AMOLED Dark Keyboard",
@@ -37,7 +37,7 @@ class RamblerEnhancementsPatchTest {
                 "Rambler Personal Dictionary", "Rambler Contact Names", "Rambler Cursor-Aware Editing", "Rambler App Context",
                 "Rambler Productivity Tools", "Rambler Voice Toolbar", "Row Swipe Undo & Redo", "Unlimited Undo History",
                 "Unlimited Translate", "Inline Spell Checker Chips", "TalkBack Features Menu Fix", "Rambler Bangla Akkhor Keyboard Layout",
-                "Rambler Bangla Avro & Ridmik Layouts", "Spoof Version",
+                "Rambler Bangla Avro & Ridmik Layouts", "Rambler Live Themes & Effects", "Spoof Version",
             ),
             patches.mapNotNull { it.name }.toSet(),
         )

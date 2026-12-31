@@ -101,7 +101,7 @@ public final class GboardPatchesMenuModeTest {
             GboardKeyboardLayoutSettingsGroupFeature layoutGroup = new GboardKeyboardLayoutSettingsGroupFeature(app);
             GboardKeyboardAppearanceSettingsGroupFeature appearanceGroup = new GboardKeyboardAppearanceSettingsGroupFeature(app);
             assertEquals(14, layoutGroup.getNavigationChildren().size());
-            assertEquals(8, appearanceGroup.getNavigationChildren().size());
+            assertEquals(9, appearanceGroup.getNavigationChildren().size());
 
             GboardPatchesSettings.writeDetailedMenuEnabled(app, false);
             List<String> easyLayoutTitles = rowTitles(layoutGroup.buildScreen(host));
@@ -122,6 +122,7 @@ public final class GboardPatchesMenuModeTest {
                     "Frosted Glass",
                     "Custom themes",
                     "Rounded Keyboard Panel",
+                    "Live Themes & Effects",
                     "Change emoji size",
                     "Detailed menu"), easyAppearanceTitles);
             assertFalse(easyAppearanceTitles.contains("Spacebar Logo"));
@@ -129,7 +130,7 @@ public final class GboardPatchesMenuModeTest {
 
             // Navigation children remain complete in Easy mode so search always indexes everything.
             assertEquals(14, layoutGroup.getNavigationChildren().size());
-            assertEquals(8, appearanceGroup.getNavigationChildren().size());
+            assertEquals(9, appearanceGroup.getNavigationChildren().size());
 
             GboardPatchesSettings.writeDetailedMenuEnabled(app, true);
             List<String> detailedLayoutTitles = rowTitles(layoutGroup.buildScreen(host));
@@ -139,7 +140,7 @@ public final class GboardPatchesMenuModeTest {
             assertTrue(detailedLayoutTitles.contains("Access Points menu style"));
 
             List<String> detailedAppearanceTitles = rowTitles(appearanceGroup.buildScreen(host));
-            assertEquals(8, detailedAppearanceTitles.size());
+            assertEquals(9, detailedAppearanceTitles.size());
             assertFalse(detailedAppearanceTitles.contains("Detailed menu"));
             assertTrue(detailedAppearanceTitles.contains("Spacebar Logo"));
             assertTrue(detailedAppearanceTitles.contains("Google Sans Flex"));

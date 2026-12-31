@@ -210,6 +210,7 @@ public final class RamblerAtMentionStripRuntime {
                 RamblerOfflineVoiceController.onInputViewStarted(ims);
                 RamblerStandardWaveformHost.onInputViewStarted(ims);
                 RamblerVoiceTranslateStripOverlay.onInputViewStarted(ims);
+                RamblerLiveThemesRuntime.onInputViewStarted(ims);
             }
             activeTranslationUndo = null; activeAiRewriteUndo = null; undoArmedBeforeTail = null;
             RamblerVoiceTranslateRuntime.clearPendingUndo();
@@ -239,6 +240,7 @@ public final class RamblerAtMentionStripRuntime {
             activeTranslationUndo = null; activeAiRewriteUndo = null; undoArmedBeforeTail = null;
             RamblerVoiceTranslateRuntime.clearPendingUndo();
             RamblerVoiceOrbRuntime.onInputViewFinished(); RamblerRowSwipeRuntime.onInputSessionChanged();
+            RamblerLiveThemesRuntime.onInputViewFinished();
             RamblerTextPipeline.cancelPendingBanglaPreload();
             if (!RamblerDynamicConfig.FEATURE_AT_MENTION_SUGGESTIONS) return;
             flushPendingToken(receiver instanceof InputMethodService ims ? ims : getActiveService());
@@ -301,6 +303,7 @@ public final class RamblerAtMentionStripRuntime {
             RamblerVoiceTranslateRuntime.clearPendingUndo();
             RamblerOfflineVoiceController.cancelActive(); RamblerTextPipeline.clearActiveEditorInfo();
             RamblerLearnedFixesTracker.onKeyboardHidden(); RamblerVoiceOrbRuntime.onInputWindowHidden();
+            RamblerLiveThemesRuntime.onInputWindowHidden();
             RamblerRowSwipeRuntime.onInputSessionChanged();
         }
     }

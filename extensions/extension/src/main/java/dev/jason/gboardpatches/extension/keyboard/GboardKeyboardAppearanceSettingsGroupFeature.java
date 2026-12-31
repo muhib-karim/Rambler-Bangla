@@ -37,7 +37,8 @@ public final class GboardKeyboardAppearanceSettingsGroupFeature implements Gboar
                                         new GboardAmoledDarkKeyboardSettingsFeature(context),
                                         new GboardFrostedGlassSettingsFeature(context),
                                         new GboardCustomThemeSettingsFeature(context),
-                                        new GboardRoundedKeyboardSettingsFeature(context))),
+                                        new GboardRoundedKeyboardSettingsFeature(context),
+                                        new GboardLiveThemesSettingsFeature(context))),
                         new GboardFeatureGroup.SubSection(
                                 GboardSettingsText.get(context, R.string.gboard_patches_subgroup_branding_emoji_font),
                                 Arrays.asList(

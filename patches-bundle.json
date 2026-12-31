@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T18:04:52",
-  "description": "Rambler Bangla v46.0.3 \u2014 Fixes swapped Gboard IImeDelegate cursor methods (gh/gg) for Avro/Probhat/Jatiya auto-space, chip-tap spacing & double-tap escapes, and adds universal Dari (\u0964) auto-space across abc \u2192 \u09ac\u09be\u0982\u09b2\u09be (bn-XU), stock Bangla, Akkhor & Symbols.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v46.0.3/patches-46.0.3.mpp",
+  "created_at": "2026-12-31T18:36:30",
+  "description": "Rambler Bangla v47.0.0 \u2014 Introduces Rambler Live Themes & Effects: 22 animated, touch-reactive keyboard themes (KliKey Koi Under Glass, Tok spacebar buddy, Sakura, Fireflies, Monsoon Storm, Sky Lanterns, Saturn Cosmos, Night Skyline, Liquid Glass, Spectrum Bars, Neon Drive, Lumen RGB, Bitpop Arcade, Hi-Fi Amp, Lo-Fi Room, Kalimba, Vector HUD & Jelly; One4Keys Neko Tactile Matte 3D dark/light keys with paw-print tap stamps & paw-reaching Cat buddy; plus Bengal Cub buddy), Surprise Me, interactive live preview, procedural SoundPool packs & VibrationEffect haptics.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v47.0.0/patches-47.0.0.mpp",
   "signature_download_url": "",
-  "version": "46.0.3"
+  "version": "47.0.0"
 }

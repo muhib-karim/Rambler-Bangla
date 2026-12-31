@@ -8,7 +8,7 @@
   "mpp_downloads": 23112,
   "apk_downloads": 1559,
   "other_downloads": 1186,
-  "latest_tag": "v46.0.3",
+  "latest_tag": "v47.0.0",
   "latest_downloads": 16,
   "issues_closed": 37,
   "issues_open": 0,
@@ -52,7 +52,7 @@
       "downloads": 110
     },
     {
-      "tag": "v46.0.3",
+      "tag": "v47.0.0",
       "date": "2026-12-31",
       "downloads": 16
     }
