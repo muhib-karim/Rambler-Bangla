@@ -316,7 +316,7 @@ def main():
     bs = find_backspace_node(ns_avro, sh) or _fail(1, "Backspace key not found on Avro")
     space = find_space_node(ns_avro, sw, sh) or _fail(1, "Spacebar not found on Avro")
 
-    # 3. Type 'e' -> expect 'এ' in EditText + >= 2 Bengali chips + raw 'e' chip.
+    # 3. Type 'e' -> expect 'এ' in EditText + all 3 slots of fixed strip populated with Bengali chips.
     tap_word(ns_avro, "e", wait=0.9)
     ns_e = _snap_ns("03_avro_after_e")
     RESULTS["text_after_e"] = txt_e = common.read_first_edit_text(ns_e, field_res, PKG)
@@ -324,8 +324,7 @@ def main():
     bn_chips_e = [c for c in chips_e if BENGALI_RE.search(c)]
     RESULTS["chips_after_e"] = chips_e
     _check("avro_e_composing", "এ" in txt_e, f"Expected 'এ' in EditText after typing 'e', got {txt_e!r}")
-    _check("avro_e_bengali_chips", len(bn_chips_e) >= 2, f"Expected >=2 Bengali chips after 'e', got {chips_e}")
-    _check("avro_e_raw_chip", "e" in chips_e, f"Expected raw 'e' chip after 'e', got {chips_e}")
+    _check("avro_e_bengali_chips", len(bn_chips_e) >= 3, f"Expected >=3 Bengali chips after 'e', got {chips_e}")
 
     # Clear 'e'
     common.tap(bs["cx"], bs["cy"], wait=0.5)
@@ -369,6 +368,15 @@ def main():
         "ভালো" in txt_bhalo or any("ভালো" in c for c in chips_bhalo),
         f"Expected 'ভালো' in EditText ({txt_bhalo!r}) or chips ({chips_bhalo})",
     )
+
+    # 8. Commit 'ভালো' with Space, type real English word 'update' -> expect 'update' promoted into 3-slot strip.
+    common.tap(space["cx"], space["cy"], wait=0.6)
+    tap_word(ns_bhalo, "update", wait=0.30)
+    time.sleep(0.8)
+    ns_update = _snap_ns("08_avro_after_update")
+    chips_update = extract_strip_chips(ns_update, top_key_y, sh, sw)
+    RESULTS["chips_after_update"] = chips_update
+    _check("avro_english_word_chip", "update" in chips_update, f"Expected raw English chip 'update' in strip, got {chips_update}")
 
     _log("RESULT PASS")
     _finish(0)
