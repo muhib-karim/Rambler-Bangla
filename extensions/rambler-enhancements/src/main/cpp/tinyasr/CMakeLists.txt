@@ -58,6 +58,8 @@ target_link_options(tinyasr_jni PRIVATE
     -Wl,--exclude-libs,ALL
     -Wl,-z,max-page-size=16384
     -Wl,-soname,libtinyasr_jni.so
+    # Rust std's optional prctl() calls resolve to the ENOSYS stub in tinyasr_jni.cpp.
+    -Wl,--wrap=prctl
 )
 
 set(_tinyasr_nm "${CMAKE_NM}")

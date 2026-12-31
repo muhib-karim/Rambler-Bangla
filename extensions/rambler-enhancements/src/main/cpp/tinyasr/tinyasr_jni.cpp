@@ -7,6 +7,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
+#include <cerrno>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -15,6 +16,13 @@
 #include "tinyasr.h"
 
 #define LOG_TAG "RamblerTinyAsrJni"
+
+// Rust std references prctl() for optional thread/VMA naming; stub it out so
+// libtinyasr_jni.so has zero prctl imports and passes check-imports.cmake strictly.
+extern "C" int __wrap_prctl(int /*option*/, ...) {
+    errno = ENOSYS;
+    return -1;
+}
 
 namespace {
 
