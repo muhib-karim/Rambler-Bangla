@@ -552,10 +552,16 @@ public final class RamblerLiveThemesTest {
         // Verify renderer fills full deck (header + body) with #141417
         RamblerLiveThemeRenderer renderer = new RamblerLiveThemeRenderer();
         Bitmap deckBmp = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888);
-        renderer.drawBackground(new Canvas(deckBmp), 400, 400, 100L, neko);
+        List<int[]> rects = new ArrayList<>();
+        Canvas spyCanvas = new Canvas(deckBmp) {
+            @Override public void drawRect(float left, float top, float right, float bottom, android.graphics.Paint paint) {
+                rects.add(new int[] {Math.round(left), Math.round(top), Math.round(right), Math.round(bottom), paint.getColor()});
+            }
+        };
+        renderer.drawBackground(spyCanvas, 400, 400, 100L, neko);
         int expectedDeck = Color.rgb(0x14, 0x14, 0x17);
-        assertEquals(expectedDeck, deckBmp.getPixel(50, 20));
-        assertEquals(expectedDeck, deckBmp.getPixel(50, 300));
+        assertEquals(1, rects.size());
+        assertArrayEquals(new int[] {0, 0, 400, 400, expectedDeck}, rects.get(0));
         deckBmp.recycle();
 
         // Shift/CapsLock holder transitions from regular to accent when child becomes active
