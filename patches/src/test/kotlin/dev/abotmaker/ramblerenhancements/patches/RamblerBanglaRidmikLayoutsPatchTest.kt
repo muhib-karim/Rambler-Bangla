@@ -136,7 +136,8 @@ class RamblerBanglaRidmikLayoutsPatchTest {
         val latin = dexClass("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", DEX_PUB, superClass = "Lcom/google/android/libraries/inputmethod/ime/AbstractIme;", methods = listOf(
             dexVoidMethod("Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;", "fC", listOf("Lqch;")),
         ))
-        val targets = resolveRidmikImeTargets(RamblerDexIndex(listOf(loxj, loxk, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)))
+        val classes = listOf(loxj, loxk, lpbc, lpbd, imeDef, grpDef, kbdType, absIme, latin)
+        val targets = resolveRidmikImeTargets(classes.associateBy { it.type }, classes)
         assertEquals("C", targets.imeContextField)
         assertEquals("D", targets.imeDelegateField)
         assertEquals("F", targets.imeDefField)

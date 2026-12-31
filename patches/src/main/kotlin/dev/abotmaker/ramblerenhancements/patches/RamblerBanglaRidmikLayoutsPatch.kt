@@ -17,6 +17,7 @@ import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.resource.PublicXmlManager
+import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import java.util.concurrent.atomic.AtomicReference
@@ -41,7 +42,7 @@ internal const val RIDMIK_BODY_SPLIT_DUP_LAYOUT = "rambler_ridmik_body_split_dup
 internal const val RIDMIK_BODY_SPLIT_NORMAL_LAYOUT = "rambler_ridmik_body_split_normal"
 internal const val RIDMIK_BODY_PHONE_LAYOUT = "rambler_ridmik_body_phone"
 
-internal const val RIDMIK_IME_RUNTIME_TYPE = "$EXT_PKG/RamblerRidmikImeRuntime;"
+internal const val RIDMIK_IME_RUNTIME_TYPE = "Ldev/abotmaker/ramblerenhancements/RamblerRidmikImeRuntime;"
 private const val TYPE_LATIN_IME = "Lcom/google/android/apps/inputmethod/libs/latin5/LatinIme;"
 private const val TYPE_KEYBOARD_GROUP_DEF = "Lcom/google/android/libraries/inputmethod/metadata/KeyboardGroupDef;"
 private const val TYPE_IME_DEF = "Lcom/google/android/libraries/inputmethod/metadata/ImeDef;"
@@ -150,14 +151,16 @@ internal fun resolveRidmikDexAnchors(context: BytecodePatchContext): RidmikDexAn
     return RidmikDexAnchors(bnBd, ruRu, enUs)
 }
 
-internal fun resolveRidmikImeTargets(context: BytecodePatchContext): RidmikImeTargets =
-    resolveRidmikImeTargets(RamblerDynamicResolver.dexIndex(context))
+internal fun resolveRidmikImeTargets(context: BytecodePatchContext): RidmikImeTargets {
+    val dex = RamblerDynamicResolver.dexIndex(context)
+    return resolveRidmikImeTargets(dex.byType, dex.allClasses)
+}
 
-internal fun resolveRidmikImeTargets(dex: RamblerDexIndex): RidmikImeTargets {
-    val latinDef = dex.byType[TYPE_LATIN_IME]
+internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: List<ClassDef>): RidmikImeTargets {
+    val latinDef = byType[TYPE_LATIN_IME]
         ?: failPatch("FAIL-CLOSED: Missing $TYPE_LATIN_IME for Avro/Ridmik layouts")
     val abstractType = latinDef.superclass ?: failPatch("FAIL-CLOSED: $TYPE_LATIN_IME has no superclass")
-    val abstractDef = dex.byType[abstractType]
+    val abstractDef = byType[abstractType]
         ?: failPatch("FAIL-CLOSED: Missing AbstractIme class $abstractType")
     val ctxField = abstractDef.instanceFields.singleOrNull { it.type == TYPE_CONTEXT }?.name
         ?: failPatch("FAIL-CLOSED: Ambiguous Context field on $abstractType")
@@ -174,7 +177,7 @@ internal fun resolveRidmikImeTargets(dex: RamblerDexIndex): RidmikImeTargets {
         while (queue.isNotEmpty()) {
             val t = queue.removeFirst()
             if (!visited.add(t)) continue
-            val cls = dex.byType[t] ?: continue
+            val cls = byType[t] ?: continue
             if (cls.methods.any(pred)) return true
             cls.interfaces.forEach(queue::addLast)
             cls.superclass?.let(queue::addLast)
@@ -182,7 +185,7 @@ internal fun resolveRidmikImeTargets(dex: RamblerDexIndex): RidmikImeTargets {
         return false
     }
     val delegateFields = abstractDef.instanceFields.filter { f ->
-        val fCls = dex.byType[f.type] ?: return@filter false
+        val fCls = byType[f.type] ?: return@filter false
         fCls.interfaces.isNotEmpty() && interfaceHasMethod(f.type) {
             it.matchesSig(params = listOf("I", "I", "I"), returnType = "Lpdx;") ||
                 (it.parameterTypes.size == 3 && it.returnType.startsWith("L"))
@@ -192,10 +195,10 @@ internal fun resolveRidmikImeTargets(dex: RamblerDexIndex): RidmikImeTargets {
         ?: delegateFields.firstOrNull()?.name
         ?: failPatch("FAIL-CLOSED: Could not find IImeDelegate field on $abstractType")
     val delegateIfaceType = abstractDef.instanceFields.first { it.name == delegateField }.type
-    val imeDefCls = dex.byType[TYPE_IME_DEF] ?: failPatch("FAIL-CLOSED: Missing $TYPE_IME_DEF")
+    val imeDefCls = byType[TYPE_IME_DEF] ?: failPatch("FAIL-CLOSED: Missing $TYPE_IME_DEF")
     val grpField = imeDefCls.instanceFields.singleOrNull { it.type == TYPE_KEYBOARD_GROUP_DEF }?.name
         ?: failPatch("FAIL-CLOSED: Missing KeyboardGroupDef field on $TYPE_IME_DEF")
-    val grpCls = dex.byType[TYPE_KEYBOARD_GROUP_DEF] ?: failPatch("FAIL-CLOSED: Missing $TYPE_KEYBOARD_GROUP_DEF")
+    val grpCls = byType[TYPE_KEYBOARD_GROUP_DEF] ?: failPatch("FAIL-CLOSED: Missing $TYPE_KEYBOARD_GROUP_DEF")
     val variantField = grpCls.instanceFields.firstOrNull { it.name == "c" && it.type == TYPE_STRING }?.name
         ?: grpCls.instanceFields.firstOrNull { it.type == TYPE_STRING }?.name
         ?: failPatch("FAIL-CLOSED: Missing variant String field on $TYPE_KEYBOARD_GROUP_DEF")
@@ -203,16 +206,16 @@ internal fun resolveRidmikImeTargets(dex: RamblerDexIndex): RidmikImeTargets {
     val onKeyboardActivated = latinDef.methods.singleOrNull { it.name == "fC" && it.parameterTypes.size == 1 && it.returnType == "V" }
         ?: latinDef.methods.singleOrNull { m ->
             m.returnType == "V" && m.parameterTypes.size == 1 &&
-                dex.byType[m.parameterTypes[0].toString()]?.instanceFields?.singleOrNull { it.type == TYPE_STRING } != null
+                byType[m.parameterTypes[0].toString()]?.instanceFields?.singleOrNull { it.type == TYPE_STRING } != null
         } ?: failPatch("FAIL-CLOSED: Missing onKeyboardActivated(KeyboardType)V on $TYPE_LATIN_IME")
-    val kbdTypeCls = dex.byType[onKeyboardActivated.parameterTypes[0].toString()]
+    val kbdTypeCls = byType[onKeyboardActivated.parameterTypes[0].toString()]
         ?: failPatch("FAIL-CLOSED: Missing KeyboardType class ${onKeyboardActivated.parameterTypes[0]}")
     val kbdTypeNameField = kbdTypeCls.instanceFields.singleOrNull { it.type == TYPE_STRING }?.name
         ?: failPatch("FAIL-CLOSED: Missing name String field on ${kbdTypeCls.type}")
 
     // Resolve concrete IImeDelegate methods on Lpbd; (or matching subclass of Lpbc; / impl of delegateIfaceType).
-    val delegateSuper = dex.allClasses.firstOrNull { delegateIfaceType in it.interfaces && it.instanceFields.size == 1 }
-    val delegateImpl = dex.allClasses.firstOrNull { it.superclass == delegateSuper?.type && it.methods.any { m -> m.name == "t" && m.paramTypeList == listOf(TYPE_CHAR_SEQUENCE, "I") } }
+    val delegateSuper = allClasses.firstOrNull { delegateIfaceType in it.interfaces && it.instanceFields.size == 1 }
+    val delegateImpl = allClasses.firstOrNull { it.superclass == delegateSuper?.type && it.methods.any { m -> m.name == "t" && m.paramTypeList == listOf(TYPE_CHAR_SEQUENCE, "I") } }
         ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType")
     fun reqDel(name: String, params: List<String>, ret: String): String =
         delegateImpl.methods.singleOrNull { it.matchesSig(name, params, ret) }?.name
