@@ -71,12 +71,30 @@ def find_key_node(ns, ch, pkg=PKG):
 
 
 def find_space_node(ns, sw, sh, pkg=PKG):
+    by_res = common.find_node(ns, r"key_pos_space", ("res",), pkg)
+    if by_res:
+        return by_res
     for n in ns:
         if n["pkg"] == pkg and n["cy"] > int(sh * 0.78) and n["w"] >= int(sw * 0.22):
             meta = (n.get("res", "") + " " + n.get("desc", "") + " " + n.get("text", "")).lower()
-            if any(k in meta for k in ("space", "english", "bangla", "বাংলা", "avro", "অভ্র")):
+            if any(k in meta for k in ("space", "স্পেস", "english", "bangla", "বাংলা", "avro", "অভ্র")):
                 return n
     return None
+
+
+def get_space_label(ns, sw, sh, pkg=PKG):
+    sp = find_space_node(ns, sw, sh, pkg)
+    if not sp:
+        return ""
+    x0, y0, x1, y1 = sp["b"]
+    parts = []
+    for n in ns:
+        if n["pkg"] == pkg and x0 <= n["cx"] <= x1 and y0 <= n["cy"] <= y1:
+            for field in ("desc", "text"):
+                val = (n.get(field) or "").strip()
+                if val:
+                    parts.append(val)
+    return " ".join(parts)
 
 
 def find_backspace_node(ns, sh, pkg=PKG):
@@ -89,22 +107,18 @@ def find_backspace_node(ns, sh, pkg=PKG):
 
 def is_english_qwerty(ns, sw, sh):
     q = find_key_node(ns, "q")
-    sp = find_space_node(ns, sw, sh)
-    if not q or not sp:
+    if not q:
         return False
-    label = ((sp.get("desc") or "") + " " + (sp.get("text") or "")).lower()
-    return "english" in label
+    return "english" in get_space_label(ns, sw, sh).lower()
 
 
 def is_avro_active(ns, sw, sh):
     q = find_key_node(ns, "q")
     a = find_key_node(ns, "a")
     z = find_key_node(ns, "z")
-    sp = find_space_node(ns, sw, sh)
-    if not (q and a and z and sp):
+    if not (q and a and z):
         return False
-    label = (sp.get("desc") or "") + " " + (sp.get("text") or "")
-    return bool(re.search(r"Avro|অভ্র|Bangla|বাংলা", label, re.I))
+    return bool(re.search(r"Avro|অভ্র|Bangla|বাংলা", get_space_label(ns, sw, sh), re.I))
 
 
 def measure_keys(ns, chars=("q", "a", "z")):
@@ -117,7 +131,7 @@ def measure_keys(ns, chars=("q", "a", "z")):
     return out
 
 
-def extract_strip_chips(ns, top_key_y, sh):
+def extract_strip_chips(ns, top_key_y, sh, sw):
     band_top = max(0, top_key_y - int(sh * 0.16))
     chips = []
     seen = set()
@@ -126,13 +140,26 @@ def extract_strip_chips(ns, top_key_y, sh):
             continue
         if not (band_top <= n["cy"] < top_key_y - 2):
             continue
+        if n["cx"] < 120 or n["cx"] > sw - 120:
+            continue
         txt = (n.get("text") or n.get("desc") or "").strip()
         if not txt or txt in seen:
             continue
         if n["w"] < 16 or n["h"] < 16:
             continue
         res = (n.get("res") or "").lower()
-        if any(skip in res for skip in ("access_points", "toolbar_key", "voice_dictation", "mic")):
+        if any(
+            skip in res
+            for skip in (
+                "access_points",
+                "toolbar_key",
+                "voice_dictation",
+                "mic",
+                "header_power_key",
+                "power_key",
+                "key_pos_header",
+            )
+        ):
             continue
         seen.add(txt)
         chips.append(txt)
@@ -225,7 +252,8 @@ def pick_subtype(pattern, label, ns, sw, sh):
     if item:
         common.tap(item["cx"], item["cy"], wait=1.4)
         return dismiss_gboard_promos(_snap_ns(f"after-pick-{label}"), f"promo-{label}")
-    common.press_back(0.8)
+    if common.find_node(dismiss_gboard_promos(nsp, f"picker-promo-{label}"), r"Change keyboard|Choose input method"):
+        common.press_back(0.8)
     return dismiss_gboard_promos(_snap_ns(f"picker-back-{label}"), f"back-{label}")
 
 
@@ -234,12 +262,9 @@ def switch_to_layout(pred, picker_regex, label):
     ns = dismiss_gboard_promos(_snap_ns(f"init-{label}"), f"promo-init-{label}")
     if pred(ns, sw, sh):
         return ns
-    ns = pick_subtype(picker_regex, label, ns, sw, sh)
-    if pred(ns, sw, sh):
-        return ns
     for idx in range(6):
         lb = common.find_node(ns, r"key_pos_switch_to_next_language", ("res",), PKG) or common.find_node(
-            ns, r"switch to next language|next language", ("desc",), PKG
+            ns, r"switch to next language|next language|পরবর্তী ভাষা", ("desc",), PKG
         )
         if not lb:
             break
@@ -247,7 +272,7 @@ def switch_to_layout(pred, picker_regex, label):
         ns = dismiss_gboard_promos(_snap_ns(f"cycle-{label}-{idx}"), f"promo-cycle-{label}-{idx}")
         if pred(ns, sw, sh):
             return ns
-    return ns
+    return pick_subtype(picker_regex, label, ns, sw, sh)
 
 
 def tap_word(ns, word, wait=0.35):
@@ -295,7 +320,7 @@ def main():
     tap_word(ns_avro, "e", wait=0.9)
     ns_e = _snap_ns("03_avro_after_e")
     RESULTS["text_after_e"] = txt_e = common.read_first_edit_text(ns_e, field_res, PKG)
-    chips_e = extract_strip_chips(ns_e, top_key_y, sh)
+    chips_e = extract_strip_chips(ns_e, top_key_y, sh, sw)
     bn_chips_e = [c for c in chips_e if BENGALI_RE.search(c)]
     RESULTS["chips_after_e"] = chips_e
     _check("avro_e_composing", "এ" in txt_e, f"Expected 'এ' in EditText after typing 'e', got {txt_e!r}")
@@ -310,7 +335,7 @@ def main():
     time.sleep(0.7)
     ns_ami = _snap_ns("04_avro_after_ami")
     RESULTS["text_after_ami"] = txt_ami = common.read_first_edit_text(ns_ami, field_res, PKG)
-    chips_ami = extract_strip_chips(ns_ami, top_key_y, sh)
+    chips_ami = extract_strip_chips(ns_ami, top_key_y, sh, sw)
     RESULTS["chips_after_ami"] = chips_ami
     _check("avro_ami_composing", "আমি" in txt_ami, f"Expected 'আমি' in EditText after 'ami', got {txt_ami!r}")
     _check("avro_ami_strip_has_ami", any("আমি" in c for c in chips_ami), f"Expected 'আমি' chip in strip, got {chips_ami}")
@@ -326,7 +351,7 @@ def main():
     common.tap(space["cx"], space["cy"], wait=0.8)
     ns_space = _snap_ns("06_avro_after_space_next_words")
     RESULTS["text_after_space"] = txt_sp = common.read_first_edit_text(ns_space, field_res, PKG)
-    chips_next = extract_strip_chips(ns_space, top_key_y, sh)
+    chips_next = extract_strip_chips(ns_space, top_key_y, sh, sw)
     bn_chips_next = [c for c in chips_next if BENGALI_RE.search(c)]
     RESULTS["next_word_chips"] = chips_next
     _check("avro_space_commits_ami", "আমি" in txt_sp, f"Expected 'আমি' committed after Space, got {txt_sp!r}")
@@ -337,7 +362,7 @@ def main():
     time.sleep(0.8)
     ns_bhalo = _snap_ns("07_avro_after_bhalo")
     RESULTS["text_after_bhalo"] = txt_bhalo = common.read_first_edit_text(ns_bhalo, field_res, PKG)
-    chips_bhalo = extract_strip_chips(ns_bhalo, top_key_y, sh)
+    chips_bhalo = extract_strip_chips(ns_bhalo, top_key_y, sh, sw)
     RESULTS["chips_after_bhalo"] = chips_bhalo
     _check(
         "avro_bhalo_present",
