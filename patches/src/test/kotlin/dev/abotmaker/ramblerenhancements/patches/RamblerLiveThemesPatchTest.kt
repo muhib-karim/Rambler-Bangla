@@ -44,8 +44,23 @@ class RamblerLiveThemesPatchTest {
 
     @Test
     fun resolveAndWrapPressEffectPlayerImplHooksCleanlyAndIdempotently() {
+        val decoy = dexMutableClass(
+            "Lfgy;",
+            methods = listOf(
+                dexMethod(
+                    "Lfgy;", "gb", listOf("Ljava/lang/Object;", "Ljava/lang/String;"), "V", DEX_PUB_FINAL, regs = 4,
+                    smali = """
+                        const-string v0, "com/google/android/libraries/inputmethod/keypresseffect/module/PressEffectPlayerImpl"
+                        return-void
+                    """.trimIndent(),
+                ),
+            ),
+        )
         val cls = makePressEffectClass()
-        val targets = RamblerDynamicResolver.resolvePressEffectTargets({ emit -> emit(cls) }) { cls }
+        val classes = listOf(decoy, cls)
+        val targets = RamblerDynamicResolver.resolvePressEffectTargets({ emit -> classes.forEach(emit) }) { t ->
+            classes.single { it.type == t }
+        }
         assertEquals("Lpun;", targets.playerClass.type)
         assertEquals("g", targets.playSoundMethod.name)
         assertEquals("d", targets.basicTapMethod.name)
