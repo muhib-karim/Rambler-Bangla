@@ -20,6 +20,9 @@ import app.morphe.patcher.resource.PublicXmlManager
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
+import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.util.concurrent.atomic.AtomicReference
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -143,6 +146,7 @@ internal data class RidmikImeTargets(
     val delegateTextCandidatesUpdated: String,
     val delegateAppendCandidates: String,
     val delegateBeforeCursor: String,
+    val delegateAfterCursor: String,
     val delegateReplaceText: String,
 )
 
@@ -223,8 +227,38 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
     val kbdTypeNameField = kbdTypeCls.instanceFields.singleOrNull { it.type == TYPE_STRING }?.name
         ?: failPatch("FAIL-CLOSED: Missing name String field on ${kbdTypeCls.type}")
 
+    // Resolve getTextBeforeCursor (gh on 18.5.4) and getTextAfterCursor (gg on 18.5.4) from
+    // InputConnectionWrapper trace markers instead of assuming obfuscated method names.
+    val pcnCursorInfo = allClasses.mapNotNull { cls ->
+        val beforeName = cls.methods.singleOrNull {
+            it.paramTypeList == listOf("I") && it.returnType == TYPE_CHAR_SEQUENCE &&
+                it.containsString("InputConnectionWrapper.getTextBeforeCursor")
+        }?.name
+        val afterName = cls.methods.singleOrNull {
+            it.paramTypeList == listOf("I") && it.returnType == TYPE_CHAR_SEQUENCE &&
+                it.containsString("InputConnectionWrapper.getTextAfterCursor")
+        }?.name
+        if (beforeName != null && afterName != null) Triple(cls, beforeName, afterName) else null
+    }.singleOrNull()
+        ?: failPatch("FAIL-CLOSED: Could not uniquely locate InputConnectionWrapper getTextBeforeCursor/getTextAfterCursor methods")
+    val (pcgClass, pcnBeforeName, pcnAfterName) = pcnCursorInfo
+    if (pcnBeforeName == pcnAfterName) {
+        failPatch("FAIL-CLOSED: Resolved identical before/after cursor methods ($pcnBeforeName) on ${pcgClass.type}")
+    }
+    val pcnTypes = pcgClass.interfaces.toSet() + pcgClass.type
+    fun invokesCursorMethod(m: Method, targetName: String): Boolean {
+        if (m.paramTypeList != listOf("I") || m.returnType != TYPE_CHAR_SEQUENCE) return false
+        val insns = m.implementation?.instructions ?: return false
+        return insns.any { insn ->
+            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: return@any false
+            ref.name == targetName && ref.definingClass in pcnTypes &&
+                ref.parameterTypes.map { it.toString() } == listOf("I") &&
+                ref.returnType == TYPE_CHAR_SEQUENCE
+        }
+    }
+
     // Resolve concrete IImeDelegate methods across any direct or superclass-backed implementation of delegateIfaceType
-    // (Gboard 18.5.4 has Lpbd;, Loxx;, Loys;, and Loxn; declaring all 7 methods; wrappers like Lnnw; override only a subset).
+    // (Gboard 18.5.4 has Lpbd; invoking Lpcn;->L for beforeCursor (gh) and Lpcn;->K for afterCursor (gg)).
     val delegateImpl = allClasses.firstOrNull { cls ->
         val implementsDelegate = delegateIfaceType in cls.interfaces ||
             (cls.superclass?.let { sup -> byType[sup]?.interfaces?.contains(delegateIfaceType) == true } == true)
@@ -234,9 +268,10 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
             cls.methods.any { it.matchesSig("j", emptyList(), "V") } &&
             cls.methods.any { it.matchesSig("w", listOf("Z"), "V") } &&
             cls.methods.any { m -> val p = m.paramTypeList; m.returnType == "V" && p.size == 3 && p[0] == "Ljava/util/List;" && p[1].startsWith("L") && p[2] == "Z" } &&
-            cls.methods.any { it.matchesSig("gg", listOf("I"), TYPE_CHAR_SEQUENCE) } &&
+            cls.methods.singleOrNull { invokesCursorMethod(it, pcnBeforeName) } != null &&
+            cls.methods.singleOrNull { invokesCursorMethod(it, pcnAfterName) } != null &&
             cls.methods.any { m -> m.returnType == "V" && m.paramTypeList == listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z") }
-    } ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType")
+    } ?: failPatch("FAIL-CLOSED: Could not find concrete IImeDelegate implementation for $delegateIfaceType with before/after cursor methods ($pcnBeforeName/$pcnAfterName)")
     fun reqDel(name: String, params: List<String>, ret: String): String =
         delegateImpl.methods.singleOrNull { it.matchesSig(name, params, ret) }?.name
             ?: failPatch("FAIL-CLOSED: Missing $name$params->$ret on ${delegateImpl.type}")
@@ -244,8 +279,13 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
         val p = m.paramTypeList
         m.returnType == "V" && p.size == 3 && p[0] == "Ljava/util/List;" && p[1].startsWith("L") && p[2] == "Z"
     }?.name ?: failPatch("FAIL-CLOSED: Missing appendTextCandidates on ${delegateImpl.type}")
-    val beforeCursorMethod = delegateImpl.methods.singleOrNull { m -> m.name == "gg" && m.paramTypeList == listOf("I") && m.returnType == TYPE_CHAR_SEQUENCE }?.name
+    val beforeCursorMethod = delegateImpl.methods.singleOrNull { invokesCursorMethod(it, pcnBeforeName) }?.name
         ?: failPatch("FAIL-CLOSED: Missing getTextBeforeCursor(I)CharSequence on ${delegateImpl.type}")
+    val afterCursorMethod = delegateImpl.methods.singleOrNull { invokesCursorMethod(it, pcnAfterName) }?.name
+        ?: failPatch("FAIL-CLOSED: Missing getTextAfterCursor(I)CharSequence on ${delegateImpl.type}")
+    if (beforeCursorMethod == afterCursorMethod) {
+        failPatch("FAIL-CLOSED: Resolved identical delegate before/after cursor methods ($beforeCursorMethod) on ${delegateImpl.type}")
+    }
     val replaceMethod = delegateImpl.methods.singleOrNull { m ->
         m.returnType == "V" && m.paramTypeList == listOf("I", "I", TYPE_CHAR_SEQUENCE, "Z", "Z")
     }?.name ?: failPatch("FAIL-CLOSED: Missing replaceText(IICharSequenceZZ)V on ${delegateImpl.type}")
@@ -264,6 +304,7 @@ internal fun resolveRidmikImeTargets(byType: Map<String, ClassDef>, allClasses: 
         delegateTextCandidatesUpdated = reqDel("w", listOf("Z"), "V"),
         delegateAppendCandidates = appendMethod,
         delegateBeforeCursor = beforeCursorMethod,
+        delegateAfterCursor = afterCursorMethod,
         delegateReplaceText = replaceMethod,
     )
 }
@@ -276,14 +317,29 @@ internal fun installRidmikLatinImeHooksOnClass(latinCls: MutableClass) {
         ?.parameterTypes?.single()?.toString()
         ?: failPatch("FAIL-CLOSED: Could not find KeyboardType param on $TYPE_LATIN_IME->fC")
 
-    // handle(Event)Z — regs=35 -> use /range!
+    // handle(Event)Z — wrap via private helper so afterStockHandleEvent runs on every stock exit path.
     val handleMethod = latinCls.singleMethodOrFail("p(Event)Z") {
         it.name == "p" && it.returnType == "Z" && it.parameterTypes.size == 1
     }
-    handleMethod.prependGuardedHookIfMissing(
-        "LatinIme.handle", "rambler_ridmik_stock_handle",
-        "invoke-static/range {p0 .. p1}, $RIDMIK_IME_RUNTIME_TYPE->handleEvent(Ljava/lang/Object;Ljava/lang/Object;)Z\nmove-result v0\nif-eqz v0, :rambler_ridmik_stock_handle\nconst/4 v0, 0x1\nreturn v0",
-        minRegs = 3, guardRefSubstr = "RamblerRidmikImeRuntime;->handleEvent",
+    val eventDescriptor = handleMethod.parameterTypes.single().toString()
+    latinCls.wrapMethodWithHelper(
+        original = handleMethod,
+        helperName = "ramblerRidmikStockHandle",
+        wrapperRegisters = 5,
+        withLabels = true,
+        body = """
+            invoke-static {p0, p1}, $RIDMIK_IME_RUNTIME_TYPE->handleEvent(Ljava/lang/Object;Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :rambler_ridmik_stock_handle
+            const/4 v0, 0x1
+            return v0
+            :rambler_ridmik_stock_handle
+            invoke-direct {p0, p1}, $TYPE_LATIN_IME->ramblerRidmikStockHandle($eventDescriptor)Z
+            move-result v0
+            invoke-static {p0, p1, v0}, $RIDMIK_IME_RUNTIME_TYPE->afterStockHandleEvent(Ljava/lang/Object;Ljava/lang/Object;Z)Z
+            move-result v0
+            return v0
+        """,
     )
 
     // onActivate(EditorInfo, Z, KeyboardType)V — regs=30 -> use /range!

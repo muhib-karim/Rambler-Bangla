@@ -112,13 +112,73 @@ def is_english_qwerty(ns, sw, sh):
     return "english" in get_space_label(ns, sw, sh).lower()
 
 
+def has_bn_xu_symbol_key(ns, pkg=PKG):
+    return any(
+        n["pkg"] == pkg and ("?১২৩" in (n.get("text") or "") or "?১২৩" in (n.get("desc") or ""))
+        for n in ns
+    )
+
+
 def is_avro_active(ns, sw, sh):
     q = find_key_node(ns, "q")
     a = find_key_node(ns, "a")
     z = find_key_node(ns, "z")
-    if not (q and a and z):
+    if not (q and a and z) or has_bn_xu_symbol_key(ns):
         return False
-    return bool(re.search(r"Avro|অভ্র|Bangla|বাংলা", get_space_label(ns, sw, sh), re.I))
+    return bool(re.search(r"Avro|অভ্র", get_space_label(ns, sw, sh), re.I))
+
+
+def is_bn_xu_active(ns, sw, sh):
+    latin = {
+        (n.get(f) or "").strip().lower()
+        for n in ns
+        if n["pkg"] == PKG
+        for f in ("text", "desc")
+        if len((n.get(f) or "").strip()) == 1 and (n.get(f) or "").strip().lower() in common.QWERTY_LETTERS
+    }
+    return len(latin) >= 15 and has_bn_xu_symbol_key(ns)
+
+
+def find_period_or_dari_key(ns, sw, sh, prefer_dari=False, pkg=PKG):
+    pats = (
+        (r"^(\u0964|dari|danda)$", r"^(\.|period|full stop)$")
+        if prefer_dari
+        else (r"^(\.|period|full stop)$", r"^(\u0964|dari|danda)$")
+    )
+    for pat in pats:
+        n = common.find_node(ns, pat, ("text", "desc"), pkg)
+        if n:
+            return n
+    space = find_space_node(ns, sw, sh, pkg)
+    if space:
+        sy0, sy1 = space["b"][1] - 12, space["b"][3] + 12
+        sx1 = space["b"][2]
+        cands = [
+            n
+            for n in ns
+            if n["pkg"] == pkg
+            and sy0 <= n["cy"] <= sy1
+            and sx1 - 4 <= n["cx"] < int(sw * 0.88)
+            and n["w"] >= 40
+            and ("period" in (n.get("res") or "").lower() or "symbol" in (n.get("res") or "").lower() or (n.get("desc") or "").strip() in (".", "\u0964") or (n.get("text") or "").strip() in (".", "\u0964"))
+        ]
+        if cands:
+            cands.sort(key=lambda x: x["cx"])
+            return cands[0]
+        # Fallback: leftmost key directly to the right of the spacebar in the same row
+        right_keys = [
+            n
+            for n in ns
+            if n["pkg"] == pkg
+            and sy0 <= n["cy"] <= sy1
+            and n["cx"] > sx1
+            and n["cx"] < int(sw * 0.86)
+            and n["w"] >= 40
+        ]
+        if right_keys:
+            right_keys.sort(key=lambda x: x["cx"])
+            return right_keys[0]
+    return None
 
 
 def measure_keys(ns, chars=("q", "a", "z")):
@@ -182,41 +242,114 @@ def dismiss_gboard_promos(ns, label_prefix="promo"):
     return ns
 
 
-def parse_layout_card_states(xml, screen_w=1080):
+TRANSLIT_LABEL_RE = re.compile(r"abc\s*→\s*বাংলা|abc\s*->\s*বাংলা|Transliteration", re.I)
+
+
+def parse_card_state(xml, pat, screen_w=1080):
     if not xml or "<hierarchy" not in xml:
-        return None, None
+        return None
     xml = xml[xml.index("<"):]
     if (end := xml.rfind(">")) < 0:
-        return None, None
+        return None
     root = ET.fromstring(xml[: end + 1])
     parent_of = {c: p for p in root.iter() for c in p}
     bof = lambda el: tuple(map(int, b)) if len(b := re.findall(r"-?\d+", el.get("bounds", ""))) == 4 else None
+    for el in root.iter("node"):
+        lbl = (el.get("text") or el.get("content-desc") or "").strip()
+        if not lbl or not pat.search(lbl) or not (b := bof(el)):
+            continue
+        card = cur = el
+        for _ in range(5):
+            p = parent_of.get(cur)
+            if p is None or p.tag != "node" or not (pb := bof(p)) or (pb[2] - pb[0]) >= int(screen_w * 0.72):
+                break
+            card = cur = p
+        checked = any(n.get("checked") == "true" for n in card.iter("node"))
+        selected = any(n.get("selected") == "true" for n in card.iter("node"))
+        return {
+            "label": lbl,
+            "checked": checked,
+            "selected": selected,
+            "active": checked or selected,
+            "b": b,
+            "cx": (b[0] + b[2]) // 2,
+            "cy": (b[1] + b[3]) // 2,
+        }
+    return None
 
-    def find_card(pat):
-        for el in root.iter("node"):
-            lbl = (el.get("text") or el.get("content-desc") or "").strip()
-            if not lbl or not pat.search(lbl) or not (b := bof(el)):
-                continue
-            card = cur = el
-            for _ in range(5):
-                p = parent_of.get(cur)
-                if p is None or p.tag != "node" or not (pb := bof(p)) or (pb[2] - pb[0]) >= int(screen_w * 0.72):
-                    break
-                card = cur = p
-            checked = any(n.get("checked") == "true" for n in card.iter("node"))
-            selected = any(n.get("selected") == "true" for n in card.iter("node"))
-            return {
-                "label": lbl,
-                "checked": checked,
-                "selected": selected,
-                "active": checked or selected,
-                "b": b,
-                "cx": (b[0] + b[2]) // 2,
-                "cy": (b[1] + b[3]) // 2,
-            }
+
+def parse_layout_card_states(xml, screen_w=1080):
+    return parse_card_state(xml, AVRO_LABEL_RE, screen_w), parse_card_state(xml, BANGLA_STOCK_LABEL_RE, screen_w)
+
+
+def find_pref_switch_state(xml, title_pat, screen_w=1080):
+    if not xml or "<hierarchy" not in xml:
         return None
+    xml = xml[xml.index("<"):]
+    if (end := xml.rfind(">")) < 0:
+        return None
+    root = ET.fromstring(xml[: end + 1])
+    parent_of = {c: p for p in root.iter() for c in p}
+    bof = lambda el: tuple(map(int, b)) if len(b := re.findall(r"-?\d+", el.get("bounds", ""))) == 4 else None
+    for el in root.iter("node"):
+        lbl = (el.get("text") or el.get("content-desc") or "").strip()
+        if not lbl or not title_pat.search(lbl) or not (b := bof(el)):
+            continue
+        row = cur = el
+        for _ in range(5):
+            p = parent_of.get(cur)
+            if p is None or p.tag != "node" or not (pb := bof(p)):
+                break
+            row = cur = p
+            if (pb[2] - pb[0]) >= int(screen_w * 0.72):
+                break
+        rb = bof(row) or b
+        switches = [n for n in row.iter("node") if n.get("checkable") == "true" or "Switch" in (n.get("class") or "")]
+        checked = any(n.get("checked") == "true" for n in switches) if switches else (row.get("checked") == "true")
+        return {
+            "label": lbl,
+            "checked": checked,
+            "has_switch": bool(switches),
+            "cx": (rb[0] + rb[2]) // 2,
+            "cy": (rb[1] + rb[3]) // 2,
+        }
+    return None
 
-    return find_card(AVRO_LABEL_RE), find_card(BANGLA_STOCK_LABEL_RE)
+
+def enable_autospace_after_punctuation():
+    ns = common.launch_gboard_home(
+        PKG,
+        lambda name, _aud: _snap_ns(name, f"{name}-anr"),
+        label="prefs-home",
+        tap_fn=lambda b, _l: common.tap(b["cx"], b["cy"], wait=1.8),
+        sleep_s=2.4,
+    )
+    pref_row = common.find_node(ns, r"^Preferences$", ("text", "desc"), PKG) or _fail(
+        1, "Preferences row not found on Gboard home"
+    )
+    common.tap(pref_row["cx"], pref_row["cy"], wait=1.6)
+    sw, sh = common.get_screen_size()
+    title_pat = re.compile(r"Auto-space after punctuation", re.I)
+    xml, _ = _snap("prefs_top")
+    state = find_pref_switch_state(xml, title_pat, sw)
+    for idx in range(8):
+        if state:
+            break
+        common.adb(f"shell input swipe {int(sw * 0.5)} {int(sh * 0.78)} {int(sw * 0.5)} {int(sh * 0.25)} 400")
+        time.sleep(0.8)
+        xml, _ = _snap(f"prefs_scroll_{idx}")
+        state = find_pref_switch_state(xml, title_pat, sw)
+    _check("autospace_pref_found", state is not None, "Auto-space after punctuation toggle not found in Preferences")
+    if not state["checked"]:
+        common.tap(state["cx"], state["cy"], wait=0.9)
+        xml_after, _ = _snap("prefs_autospace_toggled")
+        state = find_pref_switch_state(xml_after, title_pat, sw)
+    RESULTS["autospace_pref_enabled"] = bool(state and state["checked"])
+    _check(
+        "autospace_pref_enabled",
+        bool(state and state["checked"]),
+        f"Could not enable Auto-space after punctuation: {state}",
+    )
 
 
 def verify_avro_settings_and_enable():
@@ -226,12 +359,15 @@ def verify_avro_settings_and_enable():
     xml, _ = _snap("01_bangla_layouts_default")
     sw, sh = common.get_screen_size()
     avro_card, bangla_card = parse_layout_card_states(xml, screen_w=sw)
-    for attempt in range(4):
+    translit_card = parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
+    for attempt in range(5):
         if avro_card:
             break
         sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
         common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=1.0)
-        avro_card, ba = parse_layout_card_states(_snap(f"01_scroll_{attempt}")[0], screen_w=sw)
+        xml, _ = _snap(f"01_scroll_{attempt}")
+        avro_card, ba = parse_layout_card_states(xml, screen_w=sw)
+        translit_card = translit_card or parse_card_state(xml, TRANSLIT_LABEL_RE, screen_w=sw)
         bangla_card = bangla_card or ba
     _check("avro_option_present", avro_card is not None, "Avro layout option missing under Bangla (Bangladesh)")
     RESULTS["avro_default_active"] = avro_card["active"]
@@ -240,9 +376,27 @@ def verify_avro_settings_and_enable():
     xml_en, ns_en = _snap("02_avro_enabled")
     avro_after, _ = parse_layout_card_states(xml_en, screen_w=sw)
     _check("avro_toggled_on", avro_after is not None and avro_after["active"], f"Tapping Avro card did not enable it: {avro_after}")
+
+    # Also ensure abc → বাংলা (bn-XU) is enabled so we test universal Dari auto-space on mixed layout.
+    translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw) or translit_card
+    for attempt in range(4):
+        if translit_card:
+            break
+        sy = bangla_card["cy"] if bangla_card else int(sh * 0.28)
+        common.fast_drag(int(sw * 0.85), sy, int(sw * 0.15), sy, duration_ms=300, wait=0.9)
+        xml_en, ns_en = _snap(f"02_scroll_xu_{attempt}")
+        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+    if translit_card and not translit_card["active"]:
+        common.tap(translit_card["cx"], translit_card["cy"], wait=1.0)
+        xml_en, ns_en = _snap("02_bn_xu_enabled")
+        translit_card = parse_card_state(xml_en, TRANSLIT_LABEL_RE, screen_w=sw)
+    RESULTS["bn_xu_enabled"] = bool(translit_card and translit_card["active"])
+    _check("bn_xu_enabled", bool(translit_card and translit_card["active"]), f"Could not enable abc → বাংলা: {translit_card}")
+
     done = common.find_node(ns_en, r"^Done$", ("text", "desc")) or _fail(1, "Done button missing on layout picker")
     common.tap(done["cx"], done["cy"], wait=1.5)
     _snap_ns("settings-languages-after")
+    enable_autospace_after_punctuation()
 
 
 def pick_subtype(pattern, label, ns, sw, sh):
@@ -420,6 +574,91 @@ def main():
             len(bn_after_tap) >= 2,
             f"Expected >=2 next-word Bengali chips after tapping 'আমি' chip, got {chips_after_ami_tap}",
         )
+
+        # 11. Tap next-word Bengali chip -> verify trailing space (proves real afterCursor=gg works).
+        nw_entry = next(((txt, n) for txt, n in extract_strip_chip_nodes(ns_ami_tapped, top_key_y, sh, sw) if BENGALI_RE.search(txt)), None)
+        _check("avro_next_word_node", nw_entry is not None, f"No tappable next-word Bengali chip in {chips_after_ami_tap}")
+        nw_text, nw_node = nw_entry
+        common.tap(nw_node["cx"], nw_node["cy"], wait=0.7)
+        ns_nw = _snap_ns("12_avro_after_tap_next_word")
+        txt_nw = common.read_first_edit_text(ns_nw, field_res, PKG)
+        RESULTS["text_after_tap_next_word"] = txt_nw
+        _check(
+            "avro_next_word_commits_with_space",
+            txt_nw.endswith(f"{nw_text} "),
+            f"Expected EditText to end with '{nw_text} ' after next-word tap, got {txt_nw!r}",
+        )
+
+        # 12. Tap '.' right after next-word chip -> trims auto-space before '।' AND adds auto-space after '।'.
+        avro_dot = find_period_or_dari_key(ns_nw, sw, sh, prefer_dari=False) or _fail(1, "Period key not found on Avro")
+        common.tap(avro_dot["cx"], avro_dot["cy"], wait=0.7)
+        ns_nw_dot = _snap_ns("13_avro_after_chip_period")
+        txt_nw_dot = common.read_first_edit_text(ns_nw_dot, field_res, PKG)
+        RESULTS["text_after_chip_period"] = txt_nw_dot
+        _check(
+            "avro_chip_period_trims_and_autospaces",
+            txt_nw_dot.endswith(f"{nw_text}\u0964 "),
+            f"Expected EditText to end with '{nw_text}। ' after '.' on chip tap, got {txt_nw_dot!r}",
+        )
+
+        # 13. Single Space right after '। ' is absorbed (no double space).
+        common.tap(space["cx"], space["cy"], wait=0.6)
+        ns_nw_sp = _snap_ns("14_avro_after_period_space")
+        txt_nw_sp = common.read_first_edit_text(ns_nw_sp, field_res, PKG)
+        RESULTS["text_after_period_space"] = txt_nw_sp
+        _check(
+            "avro_period_single_space_absorbed",
+            txt_nw_sp.endswith(f"{nw_text}\u0964 ") and not txt_nw_sp.endswith("\u0964  "),
+            f"Expected single Space after '। ' to be absorbed, got {txt_nw_sp!r}",
+        )
+
+        # 14. Type 'ami' + '.' -> 'আমি। ', then tap '.' again -> double-tap escape collapses to 'আমি.'.
+        tap_word(ns_nw_sp, "ami", wait=0.35)
+        time.sleep(0.5)
+        common.tap(avro_dot["cx"], avro_dot["cy"], wait=0.7)
+        ns_ami_dot = _snap_ns("15_avro_ami_period")
+        txt_ami_dot = common.read_first_edit_text(ns_ami_dot, field_res, PKG)
+        RESULTS["text_after_ami_period"] = txt_ami_dot
+        _check(
+            "avro_ami_period_autospaces",
+            txt_ami_dot.endswith("আমি\u0964 "),
+            f"Expected EditText to end with 'আমি। ', got {txt_ami_dot!r}",
+        )
+        common.tap(avro_dot["cx"], avro_dot["cy"], wait=0.7)
+        ns_ami_dd = _snap_ns("16_avro_ami_double_period_escape")
+        txt_ami_dd = common.read_first_edit_text(ns_ami_dd, field_res, PKG)
+        RESULTS["text_after_ami_double_period"] = txt_ami_dd
+        _check(
+            "avro_double_period_escape",
+            txt_ami_dd.endswith("আমি."),
+            f"Expected double-tap '.' to replace '। ' with '.', got {txt_ami_dd!r}",
+        )
+
+    # 15. Switch to abc → বাংলা (bn-XU) and verify Dari '।' auto-spaces + absorbs single Space.
+    ns_xu = switch_to_layout(is_bn_xu_active, r"abc\s*→\s*বাংলা|abc\s*->\s*বাংলা", "bn-xu")
+    _check("switched_to_bn_xu", is_bn_xu_active(ns_xu, sw, sh), "Could not switch to abc → বাংলা (bn-XU)")
+    xu_space = find_space_node(ns_xu, sw, sh) or _fail(1, "Spacebar not found on bn-XU")
+    xu_dari = find_period_or_dari_key(ns_xu, sw, sh, prefer_dari=True) or _fail(1, "Dari key not found on bn-XU")
+    tap_word(ns_xu, "ami", wait=0.35)
+    time.sleep(0.5)
+    common.tap(xu_dari["cx"], xu_dari["cy"], wait=0.8)
+    ns_xu_dari = _snap_ns("17_bn_xu_after_dari")
+    txt_xu_dari = common.read_first_edit_text(ns_xu_dari, field_res, PKG)
+    RESULTS["text_bn_xu_after_dari"] = txt_xu_dari
+    _check(
+        "bn_xu_dari_autospaces",
+        txt_xu_dari.endswith("\u0964 "),
+        f"Expected bn-XU EditText to end with '। ' after Dari key, got {txt_xu_dari!r}",
+    )
+    common.tap(xu_space["cx"], xu_space["cy"], wait=0.6)
+    ns_xu_sp = _snap_ns("18_bn_xu_after_dari_space")
+    txt_xu_sp = common.read_first_edit_text(ns_xu_sp, field_res, PKG)
+    RESULTS["text_bn_xu_after_dari_space"] = txt_xu_sp
+    _check(
+        "bn_xu_dari_single_space_absorbed",
+        txt_xu_sp.endswith("\u0964 ") and not txt_xu_sp.endswith("\u0964  "),
+        f"Expected single Space after bn-XU '। ' to be absorbed, got {txt_xu_sp!r}",
+    )
 
     _log("RESULT PASS")
     _finish(0)
