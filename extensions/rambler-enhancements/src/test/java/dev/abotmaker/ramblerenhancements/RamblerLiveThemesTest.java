@@ -235,11 +235,15 @@ public final class RamblerLiveThemesTest {
         key.setBackground(origKeyBg);
         body.addView(key);
 
+        FrameLayout actionKeytop = new FrameLayout(app);
+        actionKeytop.setTag(".keytop.for-action-key");
         ImageView action = new ImageView(app);
         action.setTag(".background-icon.for-action-key");
         ColorDrawable origActionBg = new ColorDrawable(Color.BLUE);
         action.setBackground(origActionBg);
-        body.addView(action);
+        action.setImageAlpha(255);
+        actionKeytop.addView(action);
+        body.addView(actionKeytop);
 
         FrameLayout delContainer = new FrameLayout(app);
         delContainer.setContentDescription("Delete");
@@ -265,7 +269,9 @@ public final class RamblerLiveThemesTest {
         assertEquals(1080, fgBounds.width());
         assertEquals(640, fgBounds.height());
         assertTrue(key.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
-        assertTrue(action.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
+        assertTrue(actionKeytop.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
+        assertEquals(0, action.getImageAlpha());
+        assertEquals(0, action.getBackground().getAlpha());
         assertTrue(delKeytop.getBackground() instanceof RamblerLiveThemesRuntime.Matte3DKeyDrawable);
 
         // Touch & sound hook fire cleanly without throwing
@@ -285,7 +291,10 @@ public final class RamblerLiveThemesTest {
         assertFalse(RamblerLiveThemesRuntime.isAttachedForTesting());
         assertSame(origRootBg, root.getBackground());
         assertSame(origKeyBg, key.getBackground());
+        assertNull(actionKeytop.getBackground());
         assertSame(origActionBg, action.getBackground());
+        assertEquals(255, action.getImageAlpha());
+        assertEquals(255, action.getBackground().getAlpha());
         assertSame(origDelBg, delKeytop.getBackground());
 
         // Glass theme replaces keytop with GlassKeyDrawable, recolors label & icon to white, and restores on disable
@@ -304,7 +313,9 @@ public final class RamblerLiveThemesTest {
         assertEquals(50, koi.keyOpacity);
         assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, koi));
         assertTrue(key.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
-        assertTrue(action.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
+        assertTrue(actionKeytop.getBackground() instanceof RamblerLiveThemesRuntime.GlassKeyDrawable);
+        assertEquals(0, action.getImageAlpha());
+        assertEquals(0, action.getBackground().getAlpha());
         assertEquals(Color.rgb(0xF4, 0xF7, 0xFA), keyLabel.getCurrentTextColor());
         assertNotNull(toolbarIcon.getImageTintList());
         assertEquals(Color.rgb(0xF4, 0xF7, 0xFA), toolbarIcon.getImageTintList().getDefaultColor());
