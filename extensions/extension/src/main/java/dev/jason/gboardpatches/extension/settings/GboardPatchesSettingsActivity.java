@@ -161,7 +161,13 @@ public final class GboardPatchesSettingsActivity extends Activity implements Gbo
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent); setRestartButtonPending(false);
-        savedNavigationPath = null; savedExitOnEmptyBackStack = false; initialFeatureFromIntentHandled = false; scheduleDeferredRender();
+        boolean exitOnBack = intent != null && intent.getBooleanExtra(EXTRA_EXIT_ON_BACK, false);
+        savedNavigationPath = null; savedExitOnEmptyBackStack = false; initialFeatureFromIntentHandled = false;
+        settingsOrchestrator.accept(GboardPatchesSettingsOrchestrator.Event.setExitOnEmptyBackStack(exitOnBack));
+        if (intent != null && (settingsOrchestrator.snapshot().getCurrent() != null || !intent.hasExtra(EXTRA_NAVIGATION_PATH))) {
+            intent.removeExtra(EXTRA_EXIT_ON_BACK);
+        }
+        scheduleDeferredRender();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {

@@ -129,6 +129,35 @@ import org.robolectric.util.ReflectionHelpers;
         }
     }
 
+    @Test public void unflaggedNewIntentClearsLiveExitOnEmptyBackStackPolicy() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        ActivityController<GboardPatchesSettingsActivity> controller =
+                Robolectric.buildActivity(GboardPatchesSettingsActivity.class, GboardHelpFeedbackRuntime.buildHelpFeedbackScreenIntent(app)).setup();
+        try {
+            GboardPatchesSettingsActivity activity = controller.get();
+            awaitCurrentFeature(activity, GboardHelpFeedbackSettingsFeature.class);
+            assertTrue(orchestratorState(activity).isExitOnEmptyBackStack());
+
+            Intent unflaggedIntent = new Intent(app, GboardPatchesSettingsActivity.class)
+                    .putStringArrayListExtra(GboardPatchesSettingsActivity.EXTRA_NAVIGATION_PATH,
+                            new ArrayList<>(List.of(GboardHelpFeedbackSettingsFeature.class.getName())));
+            controller.newIntent(unflaggedIntent);
+            ShadowLooper.idleMainLooper();
+
+            assertFalse("Unflagged newIntent must clear live exit-on-empty-back-stack policy",
+                    orchestratorState(activity).isExitOnEmptyBackStack());
+            Bundle savedState = new Bundle();
+            controller.saveInstanceState(savedState);
+            assertFalse("Saved state must reflect cleared exit-on-empty-back-stack policy",
+                    savedState.getBoolean(STATE_EXIT_ON_EMPTY_BACK_STACK, false));
+            activity.onBackPressed();
+            assertFalse("Back after unflagged newIntent must return to Patches root", activity.isFinishing());
+            assertNull(orchestratorState(activity).getCurrent());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static GboardPatchesSettingsOrchestrator.State<GboardPatchesSettingsContract.Feature> orchestratorState(
             GboardPatchesSettingsActivity activity) {

@@ -55,13 +55,26 @@ public final class GboardPatchesSettingsOrchestratorTest {
         Assert.assertFalse(fromRoot.getState().isExitOnEmptyBackStack());
         Assert.assertNull(orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.back()).getState().getCurrent());
     }
-    @Test public void openFromRootResetsExitOnEmptyBackStackFlag() {
+    @Test public void setExitOnEmptyBackStackUpdatesLivePolicyWithoutSideEffects() {
         GboardPatchesSettingsOrchestrator<String, Object> orchestrator = new GboardPatchesSettingsOrchestrator<String, Object>();
         orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.replacePath(Collections.singletonList("help"), true));
-        orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.replacePath(Collections.singletonList("help"), false));
-        orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.back());
-        Assert.assertNull(orchestrator.snapshot().getCurrent());
-        Assert.assertFalse(orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.open("help")).getState().isExitOnEmptyBackStack());
+        Assert.assertTrue(orchestrator.snapshot().isExitOnEmptyBackStack());
+        GboardPatchesSettingsOrchestrator.Transition<String, Object> cleared = orchestrator.accept(
+                GboardPatchesSettingsOrchestrator.Event.setExitOnEmptyBackStack(false));
+        Assert.assertFalse(cleared.getState().isExitOnEmptyBackStack());
+        Assert.assertEquals("help", cleared.getState().getCurrent());
+        assertEffects(cleared);
+        GboardPatchesSettingsOrchestrator.Transition<String, Object> toRoot = orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.back());
+        Assert.assertNull(toRoot.getState().getCurrent());
+        assertEffects(toRoot, "REFRESH_DEPENDENCIES", "SCROLL_TO_TOP", "REQUEST_RENDER");
+        orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.open("help"));
+        GboardPatchesSettingsOrchestrator.Transition<String, Object> enabled = orchestrator.accept(
+                GboardPatchesSettingsOrchestrator.Event.setExitOnEmptyBackStack(true));
+        Assert.assertTrue(enabled.getState().isExitOnEmptyBackStack());
+        assertEffects(enabled);
+        GboardPatchesSettingsOrchestrator.Transition<String, Object> exited = orchestrator.accept(GboardPatchesSettingsOrchestrator.Event.back());
+        Assert.assertEquals("help", exited.getState().getCurrent());
+        assertEffects(exited, "EXIT");
     }
     @Test public void onlyLatestRenderGenerationCanBeAppliedAndPauseInvalidatesPendingWork() {
         GboardPatchesSettingsOrchestrator<String, Object> orchestrator = new GboardPatchesSettingsOrchestrator<String, Object>();

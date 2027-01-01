@@ -10,7 +10,7 @@ public final class GboardPatchesSettingsOrchestrator<F, I> {
     }
 
     public static final class Event<F, I> {
-        private enum Kind { RESUME, PAUSE, REQUEST_RENDER, OPEN, REPLACE_PATH, BACK, RENDER_READY, RENDER_FAILED, RECOVERY_READY, RECOVERY_FAILED, FATAL, FEATURE_INTENT, MODAL_SHOWN, MODAL_DISMISSED }
+        private enum Kind { RESUME, PAUSE, REQUEST_RENDER, OPEN, REPLACE_PATH, SET_EXIT_ON_EMPTY_BACK_STACK, BACK, RENDER_READY, RENDER_FAILED, RECOVERY_READY, RECOVERY_FAILED, FATAL, FEATURE_INTENT, MODAL_SHOWN, MODAL_DISMISSED }
         private final Kind kind; private final F feature; private final List<F> path; private final int generation; private final long refreshIntervalMs; private final I payload; private final Boolean exitOnEmptyBackStack;
         private Event(Kind k, F f, List<F> p, int g, long r, I pay) { this(k, f, p, g, r, pay, null); }
         private Event(Kind k, F f, List<F> p, int g, long r, I pay, Boolean exitOnEmpty) { kind = k; feature = f; path = p; generation = g; refreshIntervalMs = r; payload = pay; exitOnEmptyBackStack = exitOnEmpty; }
@@ -20,6 +20,7 @@ public final class GboardPatchesSettingsOrchestrator<F, I> {
         public static <F, I> Event<F, I> open(F feature) { return new Event<>(Kind.OPEN, feature, Collections.emptyList(), 0, 0L, null); }
         public static <F, I> Event<F, I> replacePath(List<? extends F> p) { return new Event<>(Kind.REPLACE_PATH, null, p == null ? Collections.emptyList() : new ArrayList<>(p), 0, 0L, null); }
         public static <F, I> Event<F, I> replacePath(List<? extends F> p, boolean exitOnEmptyBackStack) { return new Event<>(Kind.REPLACE_PATH, null, p == null ? Collections.emptyList() : new ArrayList<>(p), 0, 0L, null, Boolean.valueOf(exitOnEmptyBackStack)); }
+        public static <F, I> Event<F, I> setExitOnEmptyBackStack(boolean exitOnEmptyBackStack) { return new Event<>(Kind.SET_EXIT_ON_EMPTY_BACK_STACK, null, Collections.emptyList(), 0, 0L, null, Boolean.valueOf(exitOnEmptyBackStack)); }
         public static <F, I> Event<F, I> back() { return simple(Kind.BACK); }
         public static <F, I> Event<F, I> renderReady(int g, long ms) { return new Event<>(Kind.RENDER_READY, null, Collections.emptyList(), g, ms, null); }
         public static <F, I> Event<F, I> renderFailed(int g) { return new Event<>(Kind.RENDER_FAILED, null, Collections.emptyList(), g, 0L, null); }
@@ -79,6 +80,9 @@ public final class GboardPatchesSettingsOrchestrator<F, I> {
                 if (event.feature != null) { if (current == null) { backStack.clear(); exitOnEmptyBackStack = false; } else backStack.add(current); current = event.feature; navigationEffects(effects); }
                 break;
             case REPLACE_PATH: replacePath(event.path, event.exitOnEmptyBackStack, effects); break;
+            case SET_EXIT_ON_EMPTY_BACK_STACK:
+                if (event.exitOnEmptyBackStack != null) exitOnEmptyBackStack = event.exitOnEmptyBackStack;
+                break;
             case BACK:
                 if (current == null || (backStack.isEmpty() && exitOnEmptyBackStack)) add(effects, EffectKind.EXIT);
                 else { current = backStack.isEmpty() ? null : backStack.remove(backStack.size() - 1); navigationEffects(effects); }
