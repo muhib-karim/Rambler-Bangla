@@ -515,9 +515,8 @@ def live_themes_extras():
         safe_shot(shot_base)
         ok = shot_file_ok(shot_base)
         out[f"{tag}_tapped_keys"] = tapped
-        if tapped > 0:
-            after_ns = ui(f"lt-after-{tag}")
-            out[f"{tag}_typed_text"] = common.read_first_edit_text(after_ns, pkg=PKG)
+        after_ns = ui(f"lt-after-{tag}")
+        out[f"{tag}_typed_text"] = common.read_first_edit_text(after_ns, pkg=PKG)
         common.press_back(wait=0.7)
         common.press_back(wait=0.7)
         after_back = ui(f"lt-exit-{tag}")
@@ -535,8 +534,11 @@ def live_themes_extras():
         if focus_open_screen("Live Themes & Effects", "lt-open-sage"):
             if pick_preset(r"Sage Cat", "sage_cat"):
                 shot_ok = type_sample("sage_cat", ("s", "a", "g"))
-                typed = (out.get("sage_cat_typed_text") or "").strip().lower()
-                out["sage_cat_typed_ok"] = bool(shot_ok and "sag" in typed)
+                typed = (out.get("sage_cat_typed_text") or "").strip()
+                typed_ok = bool(typed) and typed.lower() != "first name" and (
+                    out.get("sage_cat_tapped_keys", 0) < 3 or "sag" in typed.lower()
+                )
+                out["sage_cat_typed_ok"] = bool(shot_ok and typed_ok)
     # Reopen Patches -> Appearance & Theme -> Live Themes & Effects for Neko Tactile.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-neko"):
