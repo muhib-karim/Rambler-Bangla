@@ -126,6 +126,8 @@ public final class RamblerLiveThemeRenderer {
     private final RectF spacebarRect = new RectF();
     private boolean hasSpacebarRect;
     private float density = 2.75f;
+    private int dynamicThemeAccent = Color.rgb(0xE8, 0xED, 0xF2);
+    private boolean hasDynamicThemeAccent;
 
     public RamblerLiveThemeRenderer() {
         strokePaint.setStyle(Paint.Style.STROKE);
@@ -138,6 +140,21 @@ public final class RamblerLiveThemeRenderer {
 
     public void setDensity(float density) {
         this.density = Math.max(1.0f, Math.min(4.5f, density));
+    }
+
+    public void setDynamicThemeAccent(int argb) {
+        this.dynamicThemeAccent = 0xFF000000 | argb;
+        this.hasDynamicThemeAccent = true;
+    }
+
+    public void clearDynamicThemeAccent() {
+        this.hasDynamicThemeAccent = false;
+    }
+
+    int resolveEffectiveAccent(RamblerLiveThemesSettings.Config cfg) {
+        return (cfg != null && cfg.usesKeyboardThemeColor() && hasDynamicThemeAccent)
+                ? dynamicThemeAccent
+                : (cfg != null ? cfg.resolvedAccentArgb() : Color.rgb(0x28, 0xC4, 0xB8));
     }
 
     public void setSpacebarRect(RectF r) {
@@ -297,7 +314,7 @@ public final class RamblerLiveThemeRenderer {
         canvas.drawRect(0f, 0f, w, h, bgPaint);
 
         float t = (nowMs - startMs) * 0.001f;
-        int accent = cfg.resolvedAccentArgb();
+        int accent = resolveEffectiveAccent(cfg);
         switch (scene) {
             case "koi" -> drawKoiPond(canvas, w, h, t);
             case "sakura" -> drawSakuraScene(canvas, w, h, t);
@@ -338,10 +355,11 @@ public final class RamblerLiveThemeRenderer {
     public void drawForeground(Canvas canvas, int w, int h, long nowMs, RamblerLiveThemesSettings.Config cfg) {
         if (canvas == null || w <= 0 || h <= 0 || cfg == null || !cfg.enabled) return;
         ensureWorld(w, h, nowMs);
-        int accent = cfg.resolvedAccentArgb();
+        int accent = resolveEffectiveAccent(cfg);
+        boolean themeTinted = cfg.usesKeyboardThemeColor();
 
         if (cfg.swipeTrail) drawSwipeTrail(canvas, nowMs, accent);
-        if (!"none".equals(cfg.tapEffect)) drawTapEffects(canvas, nowMs, cfg.tapEffect, accent);
+        if (!"none".equals(cfg.tapEffect)) drawTapEffects(canvas, nowMs, cfg.tapEffect, accent, themeTinted);
         if (!"none".equals(cfg.buddy)) drawBuddy(canvas, w, h, nowMs, cfg.buddy, accent);
     }
 
@@ -1242,8 +1260,17 @@ public final class RamblerLiveThemeRenderer {
         }
     }
 
-    private void drawTapEffects(Canvas canvas, long nowMs, String tapEffect, int accent) {
+    private int shiftAccentShade(int baseColor, float satDelta, float valDelta) {
+        Color.colorToHSV(baseColor, hsvTmp);
+        hsvTmp[1] = Math.max(0f, Math.min(1f, hsvTmp[1] + satDelta));
+        hsvTmp[2] = Math.max(0f, Math.min(1f, hsvTmp[2] + valDelta));
+        return Color.HSVToColor(hsvTmp);
+    }
+
+    private void drawTapEffects(Canvas canvas, long nowMs, String tapEffect, int accent, boolean themeTinted) {
         long dur = tapDurationMs(tapEffect);
+        int altLight = themeTinted ? shiftAccentShade(accent, -0.15f, 0.15f) : 0;
+        int altDeep = themeTinted ? shiftAccentShade(accent, 0.08f, -0.16f) : 0;
         for (int i = 0; i < MAX_TAPS; i++) {
             if (!tapActive[i]) continue;
             long age = nowMs - tapTime[i];
@@ -1260,13 +1287,15 @@ public final class RamblerLiveThemeRenderer {
                         float rp = Math.max(0f, p - ring * 0.22f);
                         if (rp <= 0f) continue;
                         float rad = (8f + rp * 54f) * density;
-                        strokePaint.setColor(Color.argb(Math.round((1f - rp) * 190f), 0xB8, 0xF2, 0xEE));
+                        int rc = themeTinted ? (ring == 0 ? accent : altLight) : Color.rgb(0xB8, 0xF2, 0xEE);
+                        strokePaint.setColor(Color.argb(Math.round((1f - rp) * 190f),
+                                Color.red(rc), Color.green(rc), Color.blue(rc)));
                         strokePaint.setStrokeWidth((2.2f - rp * 1.3f) * density);
                         canvas.drawCircle(x, y, rad, strokePaint);
                     }
                 }
                 case "paw_print" -> drawPawPrint(canvas, x, y, tapRot[i], inv, 1.0f + (1f - inv) * 0.14f,
-                        Color.rgb(0xFF, 0xB8, 0xC6));
+                        themeTinted ? accent : Color.rgb(0xFF, 0xB8, 0xC6));
                 case "sakura_burst" -> {
                     for (int b = 0; b < 6; b++) {
                         double ang = Math.toRadians(b * 60 + tapRot[i]);
@@ -1274,7 +1303,9 @@ public final class RamblerLiveThemeRenderer {
                         canvas.save();
                         canvas.translate(x + (float) Math.cos(ang) * d, y + (float) Math.sin(ang) * d);
                         canvas.rotate(p * 140f + b * 40f);
-                        fillPaint.setColor(Color.argb(Math.round(inv * 230f), 0xFF, 0xB6, 0xCD));
+                        int pc = themeTinted ? ((b & 1) == 0 ? accent : altLight) : Color.rgb(0xFF, 0xB6, 0xCD);
+                        fillPaint.setColor(Color.argb(Math.round(inv * 230f),
+                                Color.red(pc), Color.green(pc), Color.blue(pc)));
                         canvas.drawOval(-4f * density, -2f * density, 4f * density, 2f * density, fillPaint);
                         canvas.restore();
                     }
@@ -1284,25 +1315,27 @@ public final class RamblerLiveThemeRenderer {
                     for (int b = 0; b < 8; b++) {
                         double ang = Math.toRadians(b * 45 + tapRot[i]);
                         float d = (5f + p * 36f) * density;
+                        int sc = themeTinted ? (b % 2 == 0 ? accent : altLight)
+                                : (b % 2 == 0 ? Color.rgb(0x38, 0xBD, 0xF8) : accent);
                         fillPaint.setColor(Color.argb(Math.round(inv * 240f),
-                                b % 2 == 0 ? 0x38 : Color.red(accent),
-                                b % 2 == 0 ? 0xBD : Color.green(accent),
-                                b % 2 == 0 ? 0xF8 : Color.blue(accent)));
+                                Color.red(sc), Color.green(sc), Color.blue(sc)));
                         canvas.drawRect(x + (float) Math.cos(ang) * d - sz, y + (float) Math.sin(ang) * d - sz,
                                 x + (float) Math.cos(ang) * d + sz, y + (float) Math.sin(ang) * d + sz, fillPaint);
                     }
                 }
                 case "neon_wave" -> {
                     float rad = (8f + p * 48f) * density;
-                    strokePaint.setColor(Color.argb(Math.round(inv * 210f), 0xF4, 0x72, 0xB6));
+                    int c1 = themeTinted ? accent : Color.rgb(0xF4, 0x72, 0xB6);
+                    int c2 = themeTinted ? altLight : Color.rgb(0x22, 0xD3, 0xEE);
+                    strokePaint.setColor(Color.argb(Math.round(inv * 210f), Color.red(c1), Color.green(c1), Color.blue(c1)));
                     strokePaint.setStrokeWidth(3.2f * density * inv);
                     canvas.drawCircle(x, y, rad, strokePaint);
-                    strokePaint.setColor(Color.argb(Math.round(inv * 220f), 0x22, 0xD3, 0xEE));
+                    strokePaint.setColor(Color.argb(Math.round(inv * 220f), Color.red(c2), Color.green(c2), Color.blue(c2)));
                     strokePaint.setStrokeWidth(1.6f * density * inv);
                     canvas.drawCircle(x, y, rad * 0.78f, strokePaint);
                 }
                 case "lumen_glow" -> {
-                    int c = tapColor[i];
+                    int c = themeTinted ? accent : tapColor[i];
                     fillPaint.setColor(Color.argb(Math.round(inv * 140f), Color.red(c), Color.green(c), Color.blue(c)));
                     canvas.drawCircle(x, y, (14f + p * 34f) * density, fillPaint);
                 }
@@ -1339,13 +1372,16 @@ public final class RamblerLiveThemeRenderer {
                         float d = (6f + p * 40f) * density;
                         float ey = y + (float) Math.sin(ang) * d - p * 12f * density;
                         float ex = x + (float) Math.cos(ang) * d;
-                        fillPaint.setColor(Color.argb(Math.round(inv * 235f), 0xFB, b % 2 == 0 ? 0x92 : 0xBF, 0x24));
+                        int ec = themeTinted ? (b % 2 == 0 ? accent : altLight)
+                                : Color.rgb(0xFB, b % 2 == 0 ? 0x92 : 0xBF, 0x24);
+                        fillPaint.setColor(Color.argb(Math.round(inv * 235f), Color.red(ec), Color.green(ec), Color.blue(ec)));
                         canvas.drawCircle(ex, ey, (2.6f * inv + 0.8f) * density, fillPaint);
                     }
                 }
                 case "frost_crystal" -> {
                     float arm = (8f + p * 32f) * density;
-                    strokePaint.setColor(Color.argb(Math.round(inv * 210f), 0xBA, 0xE6, 0xFD));
+                    int fc = themeTinted ? accent : Color.rgb(0xBA, 0xE6, 0xFD);
+                    strokePaint.setColor(Color.argb(Math.round(inv * 210f), Color.red(fc), Color.green(fc), Color.blue(fc)));
                     strokePaint.setStrokeWidth(1.6f * density);
                     for (int b = 0; b < 6; b++) {
                         double ang = Math.toRadians(b * 60 + p * 35f);
@@ -1356,21 +1392,25 @@ public final class RamblerLiveThemeRenderer {
                 }
                 case "matrix_glyph" -> {
                     textPaint.setTextSize(12f * density);
+                    int mc = themeTinted ? accent : Color.rgb(0x34, 0xD3, 0x99);
                     for (int b = 0; b < 4; b++) {
                         float gy = y - p * (14f + b * 12f) * density;
                         float gx = x + (b - 1.5f) * 9f * density;
-                        textPaint.setColor(Color.argb(Math.round(inv * 230f), 0x34, 0xD3, 0x99));
+                        textPaint.setColor(Color.argb(Math.round(inv * 230f), Color.red(mc), Color.green(mc), Color.blue(mc)));
                         canvas.drawText((b & 1) == 0 ? "1" : "0", gx, gy, textPaint);
                     }
                 }
                 case "prism_ring" -> {
                     float rad = (10f + p * 46f) * density;
+                    int p1 = themeTinted ? accent : Color.rgb(0x38, 0xBD, 0xF8);
+                    int p2 = themeTinted ? altLight : Color.rgb(0xF4, 0x72, 0xB6);
+                    int p3 = themeTinted ? altDeep : Color.rgb(0x34, 0xD3, 0x99);
                     strokePaint.setStrokeWidth(2.4f * density * inv);
-                    strokePaint.setColor(Color.argb(Math.round(inv * 200f), 0x38, 0xBD, 0xF8));
+                    strokePaint.setColor(Color.argb(Math.round(inv * 200f), Color.red(p1), Color.green(p1), Color.blue(p1)));
                     canvas.drawCircle(x, y, rad, strokePaint);
-                    strokePaint.setColor(Color.argb(Math.round(inv * 185f), 0xF4, 0x72, 0xB6));
+                    strokePaint.setColor(Color.argb(Math.round(inv * 185f), Color.red(p2), Color.green(p2), Color.blue(p2)));
                     canvas.drawCircle(x + 2f * density, y, rad * 0.88f, strokePaint);
-                    strokePaint.setColor(Color.argb(Math.round(inv * 175f), 0x34, 0xD3, 0x99));
+                    strokePaint.setColor(Color.argb(Math.round(inv * 175f), Color.red(p3), Color.green(p3), Color.blue(p3)));
                     canvas.drawCircle(x - 2f * density, y, rad * 0.76f, strokePaint);
                 }
                 default -> {}

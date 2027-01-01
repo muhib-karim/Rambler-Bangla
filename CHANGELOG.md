@@ -2,6 +2,22 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.2.0] - 2027-01-01
+
+### Fixed
+- **AI Writing Tools server backend (#329):** Replaces the retired `202504090000_writing_tools_config` pin with Google's accepted `202408051448_prod_sd_config` (`composer_stylization_base` for text stylization) and pins `writing_helper_server_target` / `gboard_imagen_api_host` to `gboardimagen-pa.googleapis.com` with a fail-closed preference guard (`GboardAiWritingToolsServerConfig`).
+- **Avro & Fixed-layout composing stability (#329):** Routes `SLIDE_UP`/`SLIDE_DOWN` composable chars (such as `English QWERTY Up-Flick Uppercase` letters) into Avro composing, clears composing cleanly on long-press and slide Backspace, and commits active words before non-Avro slide actions.
+- **Live Themes scene visibility with Follow Gboard & Rboard themes (#332):** Extends the pre-draw guard and fallback retries to run when a scene is active with `surface = stock`, re-wraps `root.getBackground()` when Gboard/Rboard swaps themes on the same view, clears `.keyboard-background` / `.expression-keyboard-background` / full-deck containers & background `ImageView`s, and enforces scene contrast on translucent stock controls.
+- **Bangla Voice ASR repairs (#333):** Repairs garbled mixed-script year tokens (`du0du7` → `২০২৭` / `2027`) prior to alphanumeric protection, adds spoken 4-digit Bengali year ITN (`দুই হাজার সাতাশ সালেও` → `২০২৭ সালেও`, `উনিশশো একাত্তর সালে` → `১৯৭১ সালে`), spells vowelless lowercase acronyms (`ddp` → `ডিডিপি`) in Pure Bangla mode, and adds targeted zero-false-positive repairs (`দ্দপ` → `ডিডিপি`, `ডিডিপি আড্ডা` → `ডিডিপি বাড্ডা`, `করতে চ্যান` → `করতে চান`, `আপ্তই` → `অ্যাপটি`, `আমার সর করা` → `আমার শেয়ার করা`, `কিবোর্ড পুষ্টি` → `কিবোর্ড পোস্টটি`, `জিবোর্ড এর` → `জিবোর্ডের`, `আসা করি` → `আশা করি`).
+
+### Added
+- **Borderless (No Keycaps) surface style (#331):** Adds a 9th keycap surface (`borderless`) that hides regular keycap boxes/borders while keeping a soft translucent spacebar pill and contrast-safe action/modifier accent pills.
+- **Match Keyboard Theme tap coloring (#330):** Adds `theme` (**Match Keyboard Theme**) accent mode and makes `auto` follow the active Gboard/Rboard Day & Night palette when no scene is selected, harmonizing all 14 tap effects and swipe trails dynamically while keeping preset iconic colors intact.
+
+### Testing
+- Added `GboardAiWritingToolsServerConfigTest`, updated `GboardAiWritingToolsRuntimeTest`, `GboardAiWritingToolsRuntimeLoggingTest`, and `GboardFlagGetterFastPathTest`.
+- Added Robolectric regression tests in `RamblerRidmikImeRuntimeTest` (up-flick uppercase, long-press/slide Backspace, non-composable slide commit), `RamblerLiveThemesTest` (`stock` + scene clearing & root re-wrap, `borderless` keycaps, dynamic Day pink / Night monochrome tap coloring), `GboardLiveThemesSettingsFeatureTest`, and `GboardRamblerBanglaNormalizerRepairTest` (full #333 utterance + negative guards + user-dict overrides).
+
 ## [47.1.0] - 2026-12-31
 
 ### Fixed
