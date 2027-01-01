@@ -28,7 +28,7 @@ final class RamblerLiveThemeSoundEngine {
     static final int SAMPLE_RATE_HZ = 22050;
     static final int VOICES_PER_PACK = 7; // 0..3 letters/chords, 4 space, 5 backspace, 6 enter
     static final String[] SYNTH_PACKS = {
-        "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop",
+        "pebble", "bubble_pop", "thock", "click", "lofi_chords", "kalimba", "bitpop",
         "raindrop", "woodblock", "porcelain", "typewriter", "marimba"
     };
     private static final double TWO_PI = 2.0 * Math.PI;
@@ -303,6 +303,7 @@ final class RamblerLiveThemeSoundEngine {
         int seed = p.hashCode() * 31 + v * 733;
         double[] samples = switch (p) {
             case "pebble" -> synthPebble(v, seed);
+            case "bubble_pop" -> synthBubblePop(v);
             case "thock" -> synthThock(v, seed);
             case "click" -> synthClick(v, seed);
             case "lofi_chords" -> synthLofi(v);
@@ -331,6 +332,30 @@ final class RamblerLiveThemeSoundEngine {
             if (v == 6 && t > 0.028) {
                 tone += 0.55 * Math.sin(TWO_PI * (f0 * 1.5) * (t - 0.028)) * Math.exp(-(t - 0.028) / 0.045);
             }
+            return tone * env;
+        });
+    }
+
+    private static double[] synthBubblePop(int v) {
+        if (v == 6) {
+            return render(0.115, 110, 0.72, t -> {
+                double p1 = Math.sin(TWO_PI * (780.0 + 130.0 * (1.0 - Math.exp(-t / 0.011))) * t)
+                        * raisedCos(t, 0.0018) * Math.exp(-t / 0.022);
+                double p2 = t > 0.026
+                        ? (Math.sin(TWO_PI * (1040.0 + 150.0 * (1.0 - Math.exp(-(t - 0.026) / 0.011))) * (t - 0.026))
+                        * raisedCos(t - 0.026, 0.0018) * Math.exp(-(t - 0.026) / 0.028))
+                        : 0.0;
+                return p1 * 0.75 + p2 * 0.85;
+            });
+        }
+        double f0 = v == 4 ? 540.0 : (v == 5 ? 960.0 : (v == 0 ? 760.0 : (v == 1 ? 815.0 : (v == 2 ? 870.0 : 930.0))));
+        double dur = v == 4 ? 0.068 : (v == 5 ? 0.036 : 0.052);
+        double decay = v == 5 ? 0.012 : (v == 4 ? 0.022 : 0.016);
+        return render(dur, 80, 0.74, t -> {
+            double sweep = f0 + 135.0 * (1.0 - Math.exp(-t / 0.011));
+            double env = raisedCos(t, 0.0018) * Math.exp(-t / decay);
+            double tone = Math.sin(TWO_PI * sweep * t)
+                    + 0.18 * Math.sin(TWO_PI * sweep * 2.0 * t) * Math.exp(-t / 0.007);
             return tone * env;
         });
     }

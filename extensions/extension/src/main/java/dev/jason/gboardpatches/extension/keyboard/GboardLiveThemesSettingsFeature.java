@@ -45,6 +45,7 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
         new PresetEntry("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
         new PresetEntry("liquid_glass", "Liquid Glass Lens", "Glass", "liquid_glass", "liquid_lens", 46, "prism_ring", true, "none", "cyan", "pebble", "plip"),
         new PresetEntry("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
+        new PresetEntry("stretch_cat", "Stretch Cat (Long-Arm Neko)", "Stretch Cat", "none", "matte_3d_light", 96, "paw_fall", false, "stretch_cat", "rose", "bubble_pop", "plip"),
         new PresetEntry("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
         new PresetEntry("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 48, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
         new PresetEntry("tok_night", "Tok Night (Starlight)", "Tok Night", "saturn", "glass_dark", 48, "neon_wave", true, "tok_spacebar", "violet", "lofi_chords", "bouncy"),
@@ -98,15 +99,15 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
     };
     private static final String[] SURFACE_VALUES = {"stock", "borderless", "glass_dark", "glass_light", "liquid_lens", "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"};
     private static final String[] SURFACE_LABELS = {"Follow Gboard", "Borderless (No Keycaps)", "Smoked Glass (Dark)", "Frosted Glass (Light)", "Liquid Glass Lens", "Matte 3D Mechanical (Dark)", "Matte 3D Mechanical (Light)", "Brushed Titanium Metal", "Retro 3D Bevel"};
-    private static final String[] TAP_VALUES = {"none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks", "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble", "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"};
-    private static final String[] TAP_LABELS = {"None", "Water Ripples", "Paw Prints", "Sakura Burst", "Pixel Sparks", "Neon Wave", "Lumen Rainbow Glow", "HUD Lock Reticle", "Sound Rings", "Jelly Wobble", "Ember Sparks", "Frost Crystal", "Matrix Glyph", "Prism Ring"};
-    private static final String[] BUDDY_VALUES = {"none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"};
-    private static final String[] BUDDY_LABELS = {"None", "Neko Cat (Top-Right)", "Bengal Tiger Cub (Top-Right)", "Tok Companion (Spacebar)", "Shiba Pup (Top-Right)", "Android Bot (Top-Right)"};
-    private static final String[] ACCENT_VALUES = {"auto", "theme", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
-    private static final String[] ACCENT_LABELS = {"Auto (Scene / Keyboard Theme)", "Match Keyboard Theme", "Vermilion Orange", "Pond Teal", "Sakura Pink", "Warm Amber", "Neon Cyan", "Cosmos Violet", "Firefly Emerald"};
-    private static final String[] FIXED_ACCENT_VALUES = {"vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
-    private static final String[] SOUND_VALUES = {"stock", "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"};
-    private static final String[] SOUND_LABELS = {"Follow Gboard", "Pebble (Water Drop)", "Mechanical Thock", "Crisp Click", "Lo-Fi Chords", "Kalimba", "Bitpop 8-Bit", "Raindrop", "Woodblock", "Porcelain Chime", "Vintage Typewriter", "Marimba Chords", "Silent"};
+    private static final String[] TAP_VALUES = {"none", "water_ripple", "paw_print", "paw_fall", "sakura_burst", "pixel_sparks", "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble", "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"};
+    private static final String[] TAP_LABELS = {"None", "Water Ripples", "Paw Prints", "Falling Cat Paws", "Sakura Burst", "Pixel Sparks", "Neon Wave", "Lumen Rainbow Glow", "HUD Lock Reticle", "Sound Rings", "Jelly Wobble", "Ember Sparks", "Frost Crystal", "Matrix Glyph", "Prism Ring"};
+    private static final String[] BUDDY_VALUES = {"none", "neko_cat", "stretch_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"};
+    private static final String[] BUDDY_LABELS = {"None", "Neko Cat (Top-Right)", "Stretch Cat (Long-Arm Neko)", "Bengal Tiger Cub (Top-Right)", "Tok Companion (Spacebar)", "Shiba Pup (Top-Right)", "Android Bot (Top-Right)"};
+    private static final String[] ACCENT_VALUES = {"auto", "theme", "vermilion", "rose", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
+    private static final String[] ACCENT_LABELS = {"Auto (Scene / Keyboard Theme)", "Match Keyboard Theme", "Vermilion Orange", "Berry Rose", "Pond Teal", "Sakura Pink", "Warm Amber", "Neon Cyan", "Cosmos Violet", "Firefly Emerald"};
+    private static final String[] FIXED_ACCENT_VALUES = {"vermilion", "rose", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
+    private static final String[] SOUND_VALUES = {"stock", "pebble", "bubble_pop", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"};
+    private static final String[] SOUND_LABELS = {"Follow Gboard", "Pebble (Water Drop)", "Bubble Pop (Cat Tap)", "Mechanical Thock", "Crisp Click", "Lo-Fi Chords", "Kalimba", "Bitpop 8-Bit", "Raindrop", "Woodblock", "Porcelain Chime", "Vintage Typewriter", "Marimba Chords", "Silent"};
     private static final String[] HAPTIC_VALUES = {"stock", "plip", "thock", "crisp", "bouncy", "soft", "off"};
     private static final String[] HAPTIC_LABELS = {"Follow Gboard", "Plip (Water)", "Deep Thock", "Crisp Mechanical", "Bouncy", "Soft Whisper", "Off"};
     private static final String[] PERF_VALUES = {"auto_60", "battery_30", "reduced_static"};
@@ -331,15 +332,15 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
             surface = "retro_bevel"; opacity = 96; accent = "cyan"; sound = "click";
         } else if (isLightScene(scene)) {
             String[] lightSurfaces = {"glass_light", "matte_3d_light", "retro_bevel"};
-            String[] lightAccents = {"sakura", "teal", "emerald", "amber"};
-            String[] lightSounds = {"porcelain", "kalimba", "marimba", "woodblock", "pebble", "click"};
+            String[] lightAccents = {"sakura", "rose", "teal", "emerald", "amber"};
+            String[] lightSounds = {"porcelain", "bubble_pop", "kalimba", "marimba", "woodblock", "pebble", "click"};
             surface = lightSurfaces[rng.nextInt(lightSurfaces.length)];
             opacity = "glass_light".equals(surface) ? (66 + rng.nextInt(11)) : (92 + rng.nextInt(5));
             accent = lightAccents[rng.nextInt(lightAccents.length)];
             sound = lightSounds[rng.nextInt(lightSounds.length)];
         } else {
             String[] darkSurfaces = {"glass_dark", "liquid_lens", "matte_3d_dark", "brushed_metal"};
-            String[] darkSounds = {"pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
+            String[] darkSounds = {"pebble", "bubble_pop", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
             surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
             opacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
                     ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));

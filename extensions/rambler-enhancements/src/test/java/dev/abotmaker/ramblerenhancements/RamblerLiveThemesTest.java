@@ -46,14 +46,14 @@ public final class RamblerLiveThemesTest {
     }
 
     @Test public void all40PresetsApplyNormalizePersistAndSupportSurpriseAndReset() {
-        assertEquals(40, RamblerLiveThemesSettings.PRESETS.size());
+        assertEquals(41, RamblerLiveThemesSettings.PRESETS.size());
         assertEquals(33, RamblerLiveThemesSettings.SCENES.length);
         assertEquals(9, RamblerLiveThemesSettings.SURFACES.length);
-        assertEquals(9, RamblerLiveThemesSettings.ACCENTS.length);
-        assertEquals(14, RamblerLiveThemesSettings.TAP_EFFECTS.length);
-        assertEquals(6, RamblerLiveThemesSettings.BUDDIES.length);
-        assertEquals(13, RamblerLiveThemesSettings.SOUND_PACKS.length);
-        assertEquals(11, RamblerLiveThemeSoundEngine.SYNTH_PACKS.length);
+        assertEquals(10, RamblerLiveThemesSettings.ACCENTS.length);
+        assertEquals(15, RamblerLiveThemesSettings.TAP_EFFECTS.length);
+        assertEquals(7, RamblerLiveThemesSettings.BUDDIES.length);
+        assertEquals(14, RamblerLiveThemesSettings.SOUND_PACKS.length);
+        assertEquals(12, RamblerLiveThemeSoundEngine.SYNTH_PACKS.length);
         assertEquals(7, RamblerLiveThemesSettings.HAPTIC_PROFILES.length);
         assertFalse(RamblerLiveThemesSettings.readConfig(app).enabled);
         assertNull(RamblerLiveThemesSettings.badgeLabel(app));
@@ -127,7 +127,7 @@ public final class RamblerLiveThemesTest {
         }
 
         // All corner & spacebar buddies (awake + sleeping)
-        for (String buddy : new String[]{"tok_spacebar", "shiba_pup", "android_bot", "neko_cat", "bengal_cub"}) {
+        for (String buddy : new String[]{"tok_spacebar", "shiba_pup", "android_bot", "neko_cat", "stretch_cat", "bengal_cub"}) {
             RamblerLiveThemesSettings.Config buddyCfg = new RamblerLiveThemesSettings.Config(
                     true, "custom", "lofi", "glass_dark", 46, "sound_rings", true, buddy,
                     "cyan", "kalimba", 65, "bouncy", 70, "auto_60");
@@ -782,6 +782,103 @@ public final class RamblerLiveThemesTest {
                         "water_ripple", true, "none", "teal", "pebble", 65, "plip", 70, "auto_60");
         assertFalse(koi.usesKeyboardThemeColor());
         assertEquals(RamblerLiveThemesSettings.resolveAccentArgb("teal", "koi"), renderer.resolveEffectiveAccent(koi));
+        bmp.recycle();
+    }
+
+    @Test public void stretchCatDualArmsDeleteFrenzyComboSweatFallingPawsAndHoldRepeat() {
+        assertTrue(RamblerLiveThemesSettings.applyPreset(app, "stretch_cat", true));
+        RamblerLiveThemesSettings.Config cfg = RamblerLiveThemesSettings.readConfig(app);
+        assertEquals("stretch_cat", cfg.presetId);
+        assertEquals("none", cfg.scene);
+        assertEquals("matte_3d_light", cfg.surface);
+        assertEquals(96, cfg.keyOpacity);
+        assertEquals("paw_fall", cfg.tapEffect);
+        assertFalse(cfg.swipeTrail);
+        assertEquals("stretch_cat", cfg.buddy);
+        assertEquals("rose", cfg.accent);
+        assertEquals("bubble_pop", cfg.soundPack);
+        assertEquals("plip", cfg.hapticProfile);
+        assertEquals("Stretch Cat", RamblerLiveThemesSettings.badgeLabel(app));
+
+        int rose = RamblerLiveThemesSettings.resolveAccentArgb("rose", "none");
+        assertTrue("Berry Rose accent needs >= 3.5 contrast with white",
+                RamblerKeyboardThemeSampler.contrastRatio(Color.WHITE, rose) >= 3.5);
+
+        for (int v = 0; v < RamblerLiveThemeSoundEngine.VOICES_PER_PACK; v++) {
+            byte[] wav = RamblerLiveThemeSoundEngine.synthesizeWavBytes("bubble_pop", v);
+            assertTrue("bubble_pop v" + v + " too short", wav != null && wav.length > 200);
+            assertEquals("RIFF", new String(wav, 0, 4, StandardCharsets.US_ASCII));
+            assertEquals("WAVE", new String(wav, 8, 4, StandardCharsets.US_ASCII));
+        }
+
+        Bitmap bmp = Bitmap.createBitmap(1080, 640, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        RamblerLiveThemeRenderer renderer = new RamblerLiveThemeRenderer();
+        renderer.setDensity(2.75f);
+        renderer.drawBackground(canvas, 1080, 640, 10_000L, cfg);
+
+        // Two rapid taps on opposite sides activate BOTH arms simultaneously
+        long t = 10_000L;
+        renderer.onTap(120f, 360f, 29, t);
+        renderer.onTap(920f, 380f, 44, t + 40L);
+        assertEquals(2, renderer.getActiveStretchArmCountForTesting(t + 60L));
+
+        // 5 rapid taps trigger blue sweat drops; 10 rapid taps trigger combo badge 10
+        for (int i = 0; i < 8; i++) {
+            renderer.onTap(200f + i * 60f, 350f, 29 + i, t + 80L + i * 40L);
+        }
+        long afterTen = t + 80L + 7 * 40L;
+        assertTrue(renderer.isSweatActiveForTesting(afterTen + 50L));
+        assertEquals(10, renderer.getComboBadgeValueForTesting());
+        renderer.drawForeground(canvas, 1080, 640, afterTen + 60L, cfg);
+
+        // Delete frenzy -> angry squint + combo badge 5 on 5th consecutive delete
+        long dt = afterTen + 100L;
+        for (int i = 0; i < 5; i++) {
+            renderer.onTap(980f, 430f, 67, dt + i * 90L);
+        }
+        long afterDel = dt + 4 * 90L;
+        assertTrue(renderer.isStretchCatAngryForTesting(afterDel + 100L));
+        assertEquals(5, renderer.getComboBadgeValueForTesting());
+        assertTrue(renderer.hasActiveTransientAnimations(afterDel + 100L, cfg));
+        renderer.drawForeground(canvas, 1080, 640, afterDel + 100L, cfg);
+
+        // Also renders cleanly on dark deck (koi + stretch_cat)
+        RamblerLiveThemesSettings.Config darkCat = new RamblerLiveThemesSettings.Config(
+                true, "custom", "koi", "glass_dark", 50, "paw_fall", false, "stretch_cat",
+                "rose", "bubble_pop", 65, "plip", 70, "auto_60");
+        renderer.drawBackground(canvas, 1080, 640, afterDel + 120L, darkCat);
+        renderer.drawForeground(canvas, 1080, 640, afterDel + 120L, darkCat);
+
+        // Runtime keeps Backspace touch coordinates while fingerDown is true and normalizes -10005 / Delete view
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        FrameLayout delContainer = new FrameLayout(app);
+        delContainer.setContentDescription("Delete");
+        View delKey = new View(app);
+        delKey.setTag(".keytop");
+        delContainer.addView(delKey);
+        root.addView(delContainer);
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, cfg));
+
+        List<String> played = new ArrayList<>();
+        RamblerLiveThemeSoundEngine.setPlaybackListenerForTesting((pack, voice, gain) -> played.add(pack + ":" + voice));
+        RamblerLiveThemeSoundEngine.setRingerModeOverrideForTesting(AudioManager.RINGER_MODE_NORMAL);
+
+        long downAt = android.os.SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, 975f, 420f, 0);
+        RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, down);
+        down.recycle();
+        assertTrue(RamblerLiveThemesRuntime.onPressEffectSound(null, delKey, -10005));
+        assertTrue(played.contains("bubble_pop:5"));
+        assertTrue(RamblerLiveThemesRuntime.getRendererForTesting().isStretchCatAngryForTesting(android.os.SystemClock.uptimeMillis() + 10L));
+
+        MotionEvent up = MotionEvent.obtain(downAt, downAt + 300L, MotionEvent.ACTION_UP, 975f, 420f, 0);
+        RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, up);
+        up.recycle();
         bmp.recycle();
     }
 }

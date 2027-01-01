@@ -61,21 +61,21 @@ public final class RamblerLiveThemesSettings {
         "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"
     };
     public static final String[] TAP_EFFECTS = {
-        "none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks",
+        "none", "water_ripple", "paw_print", "paw_fall", "sakura_burst", "pixel_sparks",
         "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble",
         "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"
     };
     public static final String[] BUDDIES = {
-        "none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"
+        "none", "neko_cat", "stretch_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"
     };
     public static final String[] ACCENTS = {
-        "auto", "theme", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
+        "auto", "theme", "vermilion", "rose", "teal", "sakura", "amber", "cyan", "violet", "emerald"
     };
     private static final String[] FIXED_ACCENTS = {
-        "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
+        "vermilion", "rose", "teal", "sakura", "amber", "cyan", "violet", "emerald"
     };
     public static final String[] SOUND_PACKS = {
-        "stock", "pebble", "thock", "click", "lofi_chords", "kalimba",
+        "stock", "pebble", "bubble_pop", "thock", "click", "lofi_chords", "kalimba",
         "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"
     };
     public static final String[] HAPTIC_PROFILES = {
@@ -121,6 +121,7 @@ public final class RamblerLiveThemesSettings {
         new Preset("koi_glass", "Koi Under Glass", "Koi", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip"),
         new Preset("liquid_glass", "Liquid Glass Lens", "Glass", "liquid_glass", "liquid_lens", 46, "prism_ring", true, "none", "cyan", "pebble", "plip"),
         new Preset("neko_tactile", "Neko Tactile (Cat Buddy)", "Neko", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp"),
+        new Preset("stretch_cat", "Stretch Cat (Long-Arm Neko)", "Stretch Cat", "none", "matte_3d_light", 96, "paw_fall", false, "stretch_cat", "rose", "bubble_pop", "plip"),
         new Preset("bengal_cub", "Bengal Cub (Tiger Buddy)", "Bengal", "fireflies", "glass_dark", 48, "paw_print", true, "bengal_cub", "amber", "kalimba", "plip"),
         new Preset("tok_spacebar", "Tok Companion (Spacebar)", "Tok", "lofi", "glass_dark", 48, "sound_rings", true, "tok_spacebar", "cyan", "kalimba", "bouncy"),
         new Preset("tok_night", "Tok Night (Starlight)", "Tok Night", "saturn", "glass_dark", 48, "neon_wave", true, "tok_spacebar", "violet", "lofi_chords", "bouncy"),
@@ -338,6 +339,7 @@ public final class RamblerLiveThemesSettings {
         return switch (key) {
             case "theme" -> Color.rgb(0x38, 0xBD, 0xF8);
             case "vermilion" -> Color.rgb(0xE2, 0x4A, 0x2B);
+            case "rose" -> Color.rgb(0xDF, 0x4D, 0x74);
             case "teal" -> Color.rgb(0x28, 0xC4, 0xB8);
             case "sakura" -> Color.rgb(0xF2, 0x8B, 0xAE);
             case "amber" -> Color.rgb(0xF2, 0xA9, 0x3B);
@@ -420,15 +422,15 @@ public final class RamblerLiveThemesSettings {
             soundPack = "click";
         } else if (isLightScene(scene)) {
             String[] lightSurfaces = {"glass_light", "matte_3d_light", "retro_bevel"};
-            String[] lightAccents = {"sakura", "teal", "emerald", "amber"};
-            String[] lightSounds = {"porcelain", "kalimba", "marimba", "woodblock", "pebble", "click"};
+            String[] lightAccents = {"sakura", "rose", "teal", "emerald", "amber"};
+            String[] lightSounds = {"porcelain", "bubble_pop", "kalimba", "marimba", "woodblock", "pebble", "click"};
             surface = lightSurfaces[rng.nextInt(lightSurfaces.length)];
             keyOpacity = "glass_light".equals(surface) ? (66 + rng.nextInt(11)) : (92 + rng.nextInt(5));
             accent = lightAccents[rng.nextInt(lightAccents.length)];
             soundPack = lightSounds[rng.nextInt(lightSounds.length)];
         } else {
             String[] darkSurfaces = {"glass_dark", "liquid_lens", "matte_3d_dark", "brushed_metal"};
-            String[] darkSounds = {"pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
+            String[] darkSounds = {"pebble", "bubble_pop", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "typewriter", "marimba"};
             surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
             keyOpacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
                     ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));
