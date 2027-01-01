@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T17:59:29",
-  "description": "Rambler Bangla v47.3.1 \u2014 Fixes Back navigation from directly launched Help & feedback screens (Gboard Settings & Rambler Hub) so Back returns to the previous screen instead of Patches Settings, while keeping Back returning to Patches Settings when opened from Patches.",
-  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v47.3.1/patches-47.3.1.mpp",
+  "created_at": "2027-01-01T19:30:00",
+  "description": "Rambler Bangla v47.4.0 \u2014 Adds video-accurate Sage Cat & Blush Cat Live Themes, curved rubber-hose arms extending on every single tap across all 10 buddies (even muted/stock sound), expands Live Themes to 60 presets / 45 scenes / 11 surfaces / 20 tap effects / 10 buddies / 18 sound packs (incl. Calico Cat, Bongo Cat, Mochi Bunny, Capybara, Catppuccin, Tokyo Night, Dracula, Nord, Gruvbox, Ros\u00e9 Pine, AMOLED Edge RGB, Quantum Void, Soft White Pill, AMOLED Neon Rim & 4 ASMR synth packs), and removes the detailed traction dashboard card from README and GitHub Pages.",
+  "download_url": "https://github.com/muhib-karim/Rambler-Bangla/releases/download/v47.4.0/patches-47.4.0.mpp",
   "signature_download_url": "",
-  "version": "47.3.1"
+  "version": "47.4.0"
 }

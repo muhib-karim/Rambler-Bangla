@@ -2,6 +2,20 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.4.0] - 2027-01-01
+
+### Added
+- **Video-accurate Sage Cat & Blush Cat Live Themes + 60-preset community expansion:** Matches the viral pastel neko typing animation with **Sage Pastel** / **Blush Milk** decks, **Soft White Pill (`pastel_pill`)** rounded keys with subtle drop shadow, **Ink Paw Stamps (`paw_stamp`)**, centered Spacebar paw emblem, and half-lidded deadpan cat eyes with curved rubber-hose Bezier arms. Expands Live Themes & Effects to **60 curated presets**, **45 animated scenes** (adding *Catppuccin Mocha & Latte*, *Tokyo Night*, *Dracula Velvet*, *Nordic Frost*, *Gruvbox Retro*, *Rosé Pine*, *AMOLED Edge RGB*, *Quantum Black Hole*, *Cozy Cat Café*, *Sage Pastel*, *Blush Milk*), **11 keycap surfaces** (adding *Soft White Pill* & *AMOLED Neon Rim*), **20 tap effects** (adding *Ink Paw Stamps*, *Cyber Lightning*, *Cosmic Supernova*, *Heart Pop*, *Bubble Wrap Pop*), **10 interactive buddies** (adding *Calico Stretch Cat*, *Bongo Cat*, *Mochi Bunny*, *Capybara Chill*), **14 accents** (adding *Sage*, *Mauve*, *Crimson*, *Gold*), and **18 procedural sound packs** (adding *Creamy Linear (ASMR)*, *Bubble Wrap Pop*, *Ice Glass Clink*, *Soft Cat Purr / Meow*).
+
+### Fixed
+- **Every single tap extends curved reaching arms across all 10 buddies (even muted/stock sound):** Removes the `tapCounter % 3 == 0` and cooldown gate in `RamblerLiveThemeRenderer`, triggers immediate touch-down arm extension from `RamblerLiveThemesRuntime.onKeyboardTouchEvent` with deduplicated `upgradeRecentTapKeyCode` upgrades from `onPressEffectSound` (no double counting or duplicate effects), adds multi-touch `ACTION_POINTER_DOWN` support to `RamblerLiveThemePreviewView`, and upgrades all existing buddies (*Neko Cat*, *Bengal Cub*, *Shiba Pup*, *Android Bot*, *Tok Spacebar*) to the zero-allocation curved Bezier reach-arm helper.
+
+### Changed
+- **Cleaner GitHub & Pages homepage:** Removed the detailed `docs/stats-card.svg` traction dashboard embed from `README.md` and `docs/index.html` while keeping the compact top live download badge intact.
+
+### Testing
+- Expanded `RamblerLiveThemesTest` (`60` presets, `45` scenes, `11` surfaces, `14` accents, `20` tap effects, `11` buddies, `18` sounds / `16` WAV synth packs, 60-seed Surprise Me harmony, `everyTapExtendsCurvedArmsVideoPresetSurfacesAndTouchDedup`), updated `GboardLiveThemesSettingsFeatureTest`, added negative `stats-card.svg` assertions to `tests/python/test_docs_homepage.py`, updated version assertions in `GboardPatchesMenuModeTest`, `RamblerBanglaRuntimeTest`, and `RamblerEnhancementsTest`, and added `sage_cat_typed_ok` smoke coverage to `scripts/patches_audit_e2e.py`.
+
 ## [47.3.1] - 2027-01-01
 
 ### Fixed

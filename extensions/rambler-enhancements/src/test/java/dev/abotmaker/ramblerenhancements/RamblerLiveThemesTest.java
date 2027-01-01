@@ -46,14 +46,14 @@ public final class RamblerLiveThemesTest {
     }
 
     @Test public void all40PresetsApplyNormalizePersistAndSupportSurpriseAndReset() {
-        assertEquals(41, RamblerLiveThemesSettings.PRESETS.size());
-        assertEquals(33, RamblerLiveThemesSettings.SCENES.length);
-        assertEquals(9, RamblerLiveThemesSettings.SURFACES.length);
-        assertEquals(10, RamblerLiveThemesSettings.ACCENTS.length);
-        assertEquals(15, RamblerLiveThemesSettings.TAP_EFFECTS.length);
-        assertEquals(7, RamblerLiveThemesSettings.BUDDIES.length);
-        assertEquals(14, RamblerLiveThemesSettings.SOUND_PACKS.length);
-        assertEquals(12, RamblerLiveThemeSoundEngine.SYNTH_PACKS.length);
+        assertEquals(60, RamblerLiveThemesSettings.PRESETS.size());
+        assertEquals(45, RamblerLiveThemesSettings.SCENES.length);
+        assertEquals(11, RamblerLiveThemesSettings.SURFACES.length);
+        assertEquals(14, RamblerLiveThemesSettings.ACCENTS.length);
+        assertEquals(20, RamblerLiveThemesSettings.TAP_EFFECTS.length);
+        assertEquals(11, RamblerLiveThemesSettings.BUDDIES.length);
+        assertEquals(18, RamblerLiveThemesSettings.SOUND_PACKS.length);
+        assertEquals(16, RamblerLiveThemeSoundEngine.SYNTH_PACKS.length);
         assertEquals(7, RamblerLiveThemesSettings.HAPTIC_PROFILES.length);
         assertFalse(RamblerLiveThemesSettings.readConfig(app).enabled);
         assertNull(RamblerLiveThemesSettings.badgeLabel(app));
@@ -75,7 +75,7 @@ public final class RamblerLiveThemesTest {
             assertEquals(p.badge, RamblerLiveThemesSettings.badgeLabel(app));
         }
 
-        for (long seed = 1L; seed <= 40L; seed++) {
+        for (long seed = 1L; seed <= 60L; seed++) {
             RamblerLiveThemesSettings.Config surprise = RamblerLiveThemesSettings.applySurpriseMe(app, seed);
             assertTrue(surprise.enabled);
             assertEquals("custom", surprise.presetId);
@@ -127,7 +127,7 @@ public final class RamblerLiveThemesTest {
         }
 
         // All corner & spacebar buddies (awake + sleeping)
-        for (String buddy : new String[]{"tok_spacebar", "shiba_pup", "android_bot", "neko_cat", "stretch_cat", "bengal_cub"}) {
+        for (String buddy : new String[]{"tok_spacebar", "shiba_pup", "android_bot", "neko_cat", "stretch_cat", "bengal_cub", "calico_cat", "bongo_cat", "mochi_bunny", "capybara"}) {
             RamblerLiveThemesSettings.Config buddyCfg = new RamblerLiveThemesSettings.Config(
                     true, "custom", "lofi", "glass_dark", 46, "sound_rings", true, buddy,
                     "cyan", "kalimba", 65, "bouncy", 70, "auto_60");
@@ -879,6 +879,100 @@ public final class RamblerLiveThemesTest {
         MotionEvent up = MotionEvent.obtain(downAt, downAt + 300L, MotionEvent.ACTION_UP, 975f, 420f, 0);
         RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, up);
         up.recycle();
+        bmp.recycle();
+    }
+
+    @Test public void everyTapExtendsCurvedArmsVideoPresetSurfacesAndTouchDedup() {
+        for (String id : new String[]{"sage_cat", "blush_cat", "calico_cafe", "bongo_cat_desk", "amoled_chroma", "catppuccin_mocha", "quantum_void"}) {
+            assertTrue("Failed preset: " + id, RamblerLiveThemesSettings.applyPreset(app, id, true));
+            RamblerLiveThemesSettings.Config c = RamblerLiveThemesSettings.readConfig(app);
+            assertTrue(c.drawsCustomDeck());
+        }
+
+        for (String acc : new String[]{"sage", "mauve", "crimson", "gold"}) {
+            assertTrue("Contrast check failed for " + acc,
+                    RamblerKeyboardThemeSampler.contrastRatio(Color.WHITE, RamblerLiveThemesSettings.resolveAccentArgb(acc, "none")) >= 2.5);
+        }
+
+        for (String pack : new String[]{"creamy_linear", "bubble_wrap", "ice_clink", "cat_meow"}) {
+            for (int v = 0; v < RamblerLiveThemeSoundEngine.VOICES_PER_PACK; v++) {
+                byte[] wav = RamblerLiveThemeSoundEngine.synthesizeWavBytes(pack, v);
+                assertTrue(pack + " v" + v + " invalid", wav != null && wav.length > 200);
+                assertEquals("RIFF", new String(wav, 0, 4, StandardCharsets.US_ASCII));
+                assertEquals("WAVE", new String(wav, 8, 4, StandardCharsets.US_ASCII));
+            }
+        }
+
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        root.addView(body);
+        View regKey = new View(app);
+        regKey.setTag(".keytop");
+        ColorDrawable origRegBg = new ColorDrawable(Color.LTGRAY);
+        regKey.setBackground(origRegBg);
+        body.addView(regKey);
+        FrameLayout delContainer = new FrameLayout(app);
+        delContainer.setContentDescription("Delete");
+        View delKey = new View(app);
+        delKey.setTag(".keytop");
+        delContainer.addView(delKey);
+        body.addView(delContainer);
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        // Soft White Pill surface on Sage Cat attaches, draws, and restores
+        assertTrue(RamblerLiveThemesSettings.applyPreset(app, "sage_cat", true));
+        RamblerLiveThemesSettings.Config sage = RamblerLiveThemesSettings.readConfig(app);
+        assertTrue(sage.isPastelPillSurface());
+        assertTrue(sage.isLightSceneOrDeck());
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, sage));
+        assertTrue(regKey.getBackground() instanceof RamblerLiveThemesRuntime.PastelPillKeyDrawable);
+        Bitmap bmp = Bitmap.createBitmap(1080, 640, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        regKey.getBackground().setBounds(0, 0, 90, 60);
+        regKey.getBackground().draw(canvas);
+        RamblerLiveThemesRuntime.getRendererForTesting().setSpacebarRect(new RectF(260f, 520f, 820f, 610f));
+        RamblerLiveThemesRuntime.getRendererForTesting().drawBackground(canvas, 1080, 640, 20_000L, sage);
+        RamblerLiveThemesRuntime.getRendererForTesting().drawForeground(canvas, 1080, 640, 20_000L, sage);
+
+        // Touch-down WITHOUT calling onPressEffectSound immediately extends an arm and increments tap counter by 1
+        RamblerLiveThemesRuntime.getRendererForTesting().clearTransientEffects();
+        int beforeTaps = RamblerLiveThemesRuntime.getRendererForTesting().getTapCounterForTesting();
+        long now = android.os.SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 960f, 430f, 0);
+        RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, down);
+        down.recycle();
+        assertEquals(beforeTaps + 1, RamblerLiveThemesRuntime.getRendererForTesting().getTapCounterForTesting());
+        assertTrue(RamblerLiveThemesRuntime.getRendererForTesting().getActiveStretchArmCountForTesting(now + 10L) >= 1);
+
+        // Subsequent onPressEffectSound upgrades the same tap to Delete without double-counting
+        List<String> played = new ArrayList<>();
+        RamblerLiveThemeSoundEngine.setPlaybackListenerForTesting((pack, voice, gain) -> played.add(pack + ":" + voice));
+        RamblerLiveThemeSoundEngine.setRingerModeOverrideForTesting(AudioManager.RINGER_MODE_NORMAL);
+        assertTrue(RamblerLiveThemesRuntime.onPressEffectSound(null, delKey, -10005));
+        assertEquals(beforeTaps + 1, RamblerLiveThemesRuntime.getRendererForTesting().getTapCounterForTesting());
+        assertTrue(played.contains("bubble_pop:5"));
+        assertTrue(RamblerLiveThemesRuntime.getRendererForTesting().isStretchCatAngryForTesting(now + 20L));
+        MotionEvent up = MotionEvent.obtain(now, now + 120L, MotionEvent.ACTION_UP, 960f, 430f, 0);
+        RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, up);
+        up.recycle();
+
+        // AMOLED Neon Rim surface on amoled_chroma attaches, draws, and restores
+        assertTrue(RamblerLiveThemesSettings.applyPreset(app, "amoled_chroma", true));
+        RamblerLiveThemesSettings.Config chroma = RamblerLiveThemesSettings.readConfig(app);
+        assertTrue(chroma.isAmoledRimSurface());
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, chroma));
+        assertTrue(regKey.getBackground() instanceof RamblerLiveThemesRuntime.AmoledRimKeyDrawable);
+        regKey.getBackground().setBounds(0, 0, 90, 60);
+        regKey.getBackground().draw(canvas);
+        RamblerLiveThemesRuntime.getRendererForTesting().drawBackground(canvas, 1080, 640, 20_500L, chroma);
+
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(origRegBg, regKey.getBackground());
         bmp.recycle();
     }
 }

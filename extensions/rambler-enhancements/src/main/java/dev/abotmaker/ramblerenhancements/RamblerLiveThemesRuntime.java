@@ -85,6 +85,8 @@ public final class RamblerLiveThemesRuntime {
     private static boolean fingerDown;
     private static float lastTouchRootX, lastTouchRootY;
     private static long lastTouchMs;
+    private static long lastTouchVisualTapMs = -10_000L;
+    private static boolean lastTouchUpgradedByKeyCode;
     private static int sampledThemeAccent = Color.rgb(0xE8, 0xED, 0xF2);
     private static boolean sampledThemeDark = true;
     private static boolean hasSampledTheme;
@@ -260,6 +262,11 @@ public final class RamblerLiveThemesRuntime {
                 lastTouchMs = now;
                 hasLastTouch = true;
                 fingerDown = true;
+                lastTouchVisualTapMs = now;
+                lastTouchUpgradedByKeyCode = false;
+                RENDERER.setDensity(keyboardView.getResources().getDisplayMetrics().density);
+                RENDERER.onTap(lastTouchRootX, lastTouchRootY, 0, now);
+                kickFrameLoop(root.getContext(), cfg);
             } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() >= 1) {
                 lastTouchRootX = event.getX(0) + dx;
                 lastTouchRootY = event.getY(0) + dy;
@@ -313,7 +320,12 @@ public final class RamblerLiveThemesRuntime {
                     ty = root.getHeight() * 0.5f;
                 }
                 RENDERER.setDensity(ctx.getResources().getDisplayMetrics().density);
-                RENDERER.onTap(tx, ty, effectiveKeyCode, now);
+                if (!lastTouchUpgradedByKeyCode && (now - lastTouchVisualTapMs) >= 0L && (now - lastTouchVisualTapMs) <= 120L) {
+                    lastTouchUpgradedByKeyCode = true;
+                    RENDERER.upgradeRecentTapKeyCode(effectiveKeyCode, now);
+                } else {
+                    RENDERER.onTap(tx, ty, effectiveKeyCode, now);
+                }
                 kickFrameLoop(ctx, cfg);
             }
             return RamblerLiveThemeSoundEngine.playKeySound(ctx, cfg, effectiveKeyCode);
@@ -712,7 +724,7 @@ public final class RamblerLiveThemesRuntime {
                 if (!"stock".equals(cfg.surface)) {
                     boolean ownKeycapTarget = !tagStr.isEmpty() && (tagStr.startsWith(".keytop") || isDeleteKey(v));
                     if (!inKeycap && ownKeycapTarget && (tagStr.startsWith(".keytop") || v.getBackground() != null)) {
-                        changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, true, false, keyAlpha, lightKeycaps, density, cfgHash);
+                        changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, accent, true, false, keyAlpha, lightKeycaps, density, cfgHash);
                         nextInKeycap = true;
                     } else if (inKeycap) {
                         changed |= zeroInnerBackgroundIfNeeded(v);
@@ -726,7 +738,7 @@ public final class RamblerLiveThemesRuntime {
                 if (!"stock".equals(cfg.surface)) {
                     if (!inKeycap) {
                         int face = regularFaceColor(cfg, lightKeycaps);
-                        changed |= applySurfaceDrawableIfNeeded(v, cfg, borderless ? accent : face, false, isSpacebar, keyAlpha, lightKeycaps, density, cfgHash);
+                        changed |= applySurfaceDrawableIfNeeded(v, cfg, borderless ? accent : face, accent, false, isSpacebar, keyAlpha, lightKeycaps, density, cfgHash);
                         nextInKeycap = true;
                     } else {
                         changed |= zeroInnerBackgroundIfNeeded(v);
@@ -744,7 +756,7 @@ public final class RamblerLiveThemesRuntime {
             if (isDel && !"stock".equals(cfg.surface)) {
                 nextInAccent = true;
                 if (!inKeycap && v.getBackground() != null) {
-                    changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, true, false, keyAlpha, lightKeycaps, density, cfgHash);
+                    changed |= applySurfaceDrawableIfNeeded(v, cfg, accent, accent, true, false, keyAlpha, lightKeycaps, density, cfgHash);
                     nextInKeycap = true;
                 }
             }
@@ -831,7 +843,7 @@ public final class RamblerLiveThemesRuntime {
     }
 
     private static boolean applySurfaceDrawableIfNeeded(View v, RamblerLiveThemesSettings.Config cfg,
-            int faceColor, boolean accentKey, boolean isSpacebar, int keyAlpha, boolean lightKeycaps, float density, int cfgHash) {
+            int faceColor, int accentColor, boolean accentKey, boolean isSpacebar, int keyAlpha, boolean lightKeycaps, float density, int cfgHash) {
         Drawable existing = v.getBackground();
         if (existing instanceof LiveKeyDrawable lkd
                 && lkd.configHash() == cfgHash
@@ -842,15 +854,21 @@ public final class RamblerLiveThemesRuntime {
         if (!ORIGINAL_KEY_BGS.containsKey(v)) {
             ORIGINAL_KEY_BGS.put(v, existing);
         }
-        v.setBackground(createSurfaceDrawable(cfg, faceColor, accentKey, isSpacebar, keyAlpha, lightKeycaps, density, cfgHash));
+        v.setBackground(createSurfaceDrawable(cfg, faceColor, accentColor, accentKey, isSpacebar, keyAlpha, lightKeycaps, density, cfgHash));
         v.invalidate();
         return true;
     }
 
     private static Drawable createSurfaceDrawable(RamblerLiveThemesSettings.Config cfg, int faceColor,
-            boolean accentKey, boolean isSpacebar, int keyAlpha, boolean lightKeycaps, float density, int cfgHash) {
+            int accentColor, boolean accentKey, boolean isSpacebar, int keyAlpha, boolean lightKeycaps, float density, int cfgHash) {
         if (cfg.isBorderlessSurface()) {
             return new BorderlessKeyDrawable(faceColor, accentKey, isSpacebar, lightKeycaps, density, cfgHash);
+        }
+        if (cfg.isPastelPillSurface()) {
+            return new PastelPillKeyDrawable(faceColor, accentKey, isSpacebar, Math.max(225, keyAlpha), density, cfgHash);
+        }
+        if (cfg.isAmoledRimSurface()) {
+            return new AmoledRimKeyDrawable(faceColor, accentColor, accentKey, isSpacebar, Math.max(220, keyAlpha), density, cfgHash);
         }
         int drawAlpha = accentKey ? Math.min(242, Math.max(198, keyAlpha + 75)) : keyAlpha;
         if (cfg.isMatte3dSurface()) {
@@ -869,6 +887,8 @@ public final class RamblerLiveThemesRuntime {
     }
 
     private static int regularFaceColor(RamblerLiveThemesSettings.Config cfg, boolean lightKeycaps) {
+        if (cfg.isPastelPillSurface()) return Color.rgb(0xFF, 0xFF, 0xFF);
+        if (cfg.isAmoledRimSurface()) return Color.rgb(0x00, 0x00, 0x00);
         if (cfg.isMatte3dSurface()) return lightKeycaps ? Color.rgb(0xF6, 0xF5, 0xF2) : Color.rgb(0x28, 0x29, 0x2E);
         if (cfg.isBrushedMetalSurface()) return Color.rgb(0x36, 0x3B, 0x44);
         if (cfg.isRetroBevelSurface()) return Color.rgb(0xD8, 0xD5, 0xCE);
@@ -1101,6 +1121,8 @@ public final class RamblerLiveThemesRuntime {
         lastRootH = 0;
         hasLastTouch = false;
         fingerDown = false;
+        lastTouchVisualTapMs = -10_000L;
+        lastTouchUpgradedByKeyCode = false;
         hasSampledTheme = false;
         RENDERER.clearDynamicThemeAccent();
     }
@@ -1680,6 +1702,139 @@ public final class RamblerLiveThemesRuntime {
             paint.setColor(pressed ? hi : lo);
             canvas.drawLine(l + 1f, bt - strokePx * 0.5f, r - 1f, bt - strokePx * 0.5f, paint);
             canvas.drawLine(r - strokePx * 0.5f, t + 1f, r - strokePx * 0.5f, bt - 1f, paint);
+        }
+    }
+
+    /** Soft rounded white pill keycap matching @just_unique0 pastel neko look with subtle shadow. */
+    static final class PastelPillKeyDrawable extends GradientDrawable implements LiveKeyDrawable {
+        private final int faceColor;
+        private final boolean accentKey;
+        private final boolean spacebarKey;
+        private final int cfgHash;
+        private final int alpha;
+        private final float radiusPx;
+        private final float shadowDy;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean pressed;
+
+        PastelPillKeyDrawable(int faceColor, boolean accentKey, boolean spacebarKey, int alpha, float density, int cfgHash) {
+            this.faceColor = faceColor;
+            this.accentKey = accentKey;
+            this.spacebarKey = spacebarKey;
+            this.cfgHash = cfgHash;
+            this.alpha = Math.max(0, Math.min(255, alpha));
+            this.radiusPx = 9.5f * density;
+            this.shadowDy = 1.6f * density;
+            setCornerRadius(radiusPx);
+        }
+
+        @Override public int configHash() { return cfgHash; }
+        @Override public boolean isAccentKey() { return accentKey; }
+        @Override public boolean isSpacebarKey() { return spacebarKey; }
+        @Override public boolean isStateful() { return true; }
+
+        @Override protected boolean onStateChange(int[] stateSet) {
+            boolean nowPressed = false;
+            if (stateSet != null) {
+                for (int s : stateSet) if (s == android.R.attr.state_pressed) { nowPressed = true; break; }
+            }
+            if (nowPressed != pressed) { pressed = nowPressed; invalidateSelf(); return true; }
+            return super.onStateChange(stateSet);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float insetX = 1.6f;
+            float top = b.top + 1.2f + (pressed ? shadowDy * 0.55f : 0f);
+            float bottom = b.bottom - shadowDy;
+            paint.setStyle(Paint.Style.FILL);
+            if (!pressed) {
+                paint.setColor(Color.argb(24, 0, 0, 0));
+                canvas.drawRoundRect(b.left + insetX, top + shadowDy, b.right - insetX, b.bottom, radiusPx, radiusPx, paint);
+            }
+            int fill;
+            if (pressed && !accentKey) {
+                fill = Color.argb(alpha, 0xEE, 0xF2, 0xEE);
+            } else if (pressed) {
+                fill = Color.argb(Math.min(255, alpha + 18),
+                        Math.max(0, Color.red(faceColor) - 18),
+                        Math.max(0, Color.green(faceColor) - 18),
+                        Math.max(0, Color.blue(faceColor) - 18));
+            } else {
+                fill = Color.argb(alpha, Color.red(faceColor), Color.green(faceColor), Color.blue(faceColor));
+            }
+            paint.setColor(fill);
+            canvas.drawRoundRect(b.left + insetX, top, b.right - insetX, bottom, radiusPx, radiusPx, paint);
+        }
+    }
+
+    /** Pitch-black AMOLED keycap with crisp neon accent rim border. */
+    static final class AmoledRimKeyDrawable extends GradientDrawable implements LiveKeyDrawable {
+        private final int faceColor;
+        private final int accentColor;
+        private final boolean accentKey;
+        private final boolean spacebarKey;
+        private final int cfgHash;
+        private final int alpha;
+        private final float radiusPx;
+        private final float strokePx;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean pressed;
+
+        AmoledRimKeyDrawable(int faceColor, int accentColor, boolean accentKey, boolean spacebarKey,
+                int alpha, float density, int cfgHash) {
+            this.faceColor = faceColor;
+            this.accentColor = accentColor;
+            this.accentKey = accentKey;
+            this.spacebarKey = spacebarKey;
+            this.cfgHash = cfgHash;
+            this.alpha = Math.max(0, Math.min(255, alpha));
+            this.radiusPx = 8.5f * density;
+            this.strokePx = Math.max(1.2f, 1.25f * density);
+            setCornerRadius(radiusPx);
+        }
+
+        @Override public int configHash() { return cfgHash; }
+        @Override public boolean isAccentKey() { return accentKey; }
+        @Override public boolean isSpacebarKey() { return spacebarKey; }
+        @Override public boolean isStateful() { return true; }
+
+        @Override protected boolean onStateChange(int[] stateSet) {
+            boolean nowPressed = false;
+            if (stateSet != null) {
+                for (int s : stateSet) if (s == android.R.attr.state_pressed) { nowPressed = true; break; }
+            }
+            if (nowPressed != pressed) { pressed = nowPressed; invalidateSelf(); return true; }
+            return super.onStateChange(stateSet);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float inset = 1.6f;
+            float half = strokePx * 0.5f;
+            paint.setStyle(Paint.Style.FILL);
+            if (accentKey) {
+                paint.setColor(Color.argb(pressed ? 255 : Math.max(220, alpha),
+                        Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            } else if (pressed) {
+                paint.setColor(Color.argb(255, 0x0E, 0x11, 0x18));
+            } else {
+                paint.setColor(Color.argb(alpha, Color.red(faceColor), Color.green(faceColor), Color.blue(faceColor)));
+            }
+            canvas.drawRoundRect(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset, radiusPx, radiusPx, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(strokePx);
+            if (accentKey) {
+                paint.setColor(Color.argb(pressed ? 220 : 140, 255, 255, 255));
+            } else {
+                paint.setColor(Color.argb(pressed ? 240 : 135,
+                        Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            }
+            canvas.drawRoundRect(b.left + inset + half, b.top + inset + half,
+                    b.right - inset - half, b.bottom - inset - half, radiusPx, radiusPx, paint);
         }
     }
 }
