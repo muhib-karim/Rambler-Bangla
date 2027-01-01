@@ -41,6 +41,7 @@ public final class RamblerLiveThemePreviewView extends View {
     private long lastTouchMs;
     private float deleteHoldX, deleteHoldY;
     private boolean deleteHoldActive;
+    private int deleteHoldPointerId = -1;
 
     private final Runnable deleteRepeatRunnable = new Runnable() {
         @Override public void run() {
@@ -104,6 +105,7 @@ public final class RamblerLiveThemePreviewView extends View {
     @Override protected void onDetachedFromWindow() {
         attached = false;
         deleteHoldActive = false;
+        deleteHoldPointerId = -1;
         removeCallbacks(deleteRepeatRunnable);
         removeCallbacks(frameRunnable);
         loopScheduled = false;
@@ -116,6 +118,7 @@ public final class RamblerLiveThemePreviewView extends View {
             reloadConfig();
         } else {
             deleteHoldActive = false;
+            deleteHoldPointerId = -1;
             removeCallbacks(deleteRepeatRunnable);
             removeCallbacks(frameRunnable);
             loopScheduled = false;
@@ -146,10 +149,12 @@ public final class RamblerLiveThemePreviewView extends View {
                 deleteHoldX = px;
                 deleteHoldY = py;
                 deleteHoldActive = true;
+                deleteHoldPointerId = event.getPointerId(pi);
                 removeCallbacks(deleteRepeatRunnable);
                 postDelayed(deleteRepeatRunnable, 280L);
             } else if (action == MotionEvent.ACTION_DOWN) {
                 deleteHoldActive = false;
+                deleteHoldPointerId = -1;
                 removeCallbacks(deleteRepeatRunnable);
             }
             invalidate();
@@ -161,8 +166,16 @@ public final class RamblerLiveThemePreviewView extends View {
             invalidate();
             scheduleNext();
             return true;
+        } else if (action == MotionEvent.ACTION_POINTER_UP) {
+            if (event.getPointerId(event.getActionIndex()) == deleteHoldPointerId) {
+                deleteHoldActive = false;
+                deleteHoldPointerId = -1;
+                removeCallbacks(deleteRepeatRunnable);
+            }
+            return true;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             deleteHoldActive = false;
+            deleteHoldPointerId = -1;
             removeCallbacks(deleteRepeatRunnable);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             return true;

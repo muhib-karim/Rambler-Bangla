@@ -534,7 +534,9 @@ def live_themes_extras():
     if focus_open_screen("Appearance & Theme", "lt-app-sage"):
         if focus_open_screen("Live Themes & Effects", "lt-open-sage"):
             if pick_preset(r"Sage Cat", "sage_cat"):
-                out["sage_cat_typed_ok"] = type_sample("sage_cat", ("s", "a", "g"))
+                shot_ok = type_sample("sage_cat", ("s", "a", "g"))
+                typed = (out.get("sage_cat_typed_text") or "").strip().lower()
+                out["sage_cat_typed_ok"] = bool(shot_ok and "sag" in typed)
     # Reopen Patches -> Appearance & Theme -> Live Themes & Effects for Neko Tactile.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-neko"):

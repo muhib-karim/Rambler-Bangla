@@ -970,6 +970,35 @@ public final class RamblerLiveThemesTest {
         regKey.getBackground().draw(canvas);
         RamblerLiveThemesRuntime.getRendererForTesting().drawBackground(canvas, 1080, 640, 20_500L, chroma);
 
+        // Regression: 5 neutral touch-down + Delete upgrade pairs preserve Delete streak and show x5 badge
+        RamblerLiveThemeRenderer r = RamblerLiveThemesRuntime.getRendererForTesting();
+        r.clearTransientEffects();
+        long st = 30_000L;
+        for (int i = 0; i < 5; i++) {
+            r.onTap(960f, 430f, 0, st + i * 100L);
+            r.upgradeRecentTapKeyCode(67, st + i * 100L + 15L);
+        }
+        assertTrue(r.isStretchCatAngryForTesting(st + 450L));
+        assertEquals(5, r.getComboBadgeValueForTesting());
+
+        // Regression: neutral tap + Enter upgrade matches direct Enter spectrum boost
+        RamblerLiveThemesSettings.Config specCfg = new RamblerLiveThemesSettings.Config(
+                true, "custom", "spectrum", "glass_dark", 50, "water_ripple", false, "none",
+                "cyan", "stock", 65, "stock", 70, "auto_60");
+        r.clearTransientEffects();
+        r.drawBackground(canvas, 1080, 640, st + 1000L, specCfg);
+        r.onTap(540f, 520f, 66, st + 1020L);
+        float directLevel = r.getMaxSpecLevelForTesting();
+        float directPeak = r.getMaxSpecPeakForTesting();
+
+        r.clearTransientEffects();
+        r.drawBackground(canvas, 1080, 640, st + 1100L, specCfg);
+        r.onTap(540f, 520f, 0, st + 1120L);
+        r.upgradeRecentTapKeyCode(66, st + 1135L);
+        assertEquals(directLevel, r.getMaxSpecLevelForTesting(), 0.001f);
+        assertEquals(directPeak, r.getMaxSpecPeakForTesting(), 0.001f);
+        assertEquals(1.0f, r.getMaxSpecLevelForTesting(), 0.001f);
+
         RamblerLiveThemesSettings.resetDefaults(app);
         RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
         assertSame(origRegBg, regKey.getBackground());

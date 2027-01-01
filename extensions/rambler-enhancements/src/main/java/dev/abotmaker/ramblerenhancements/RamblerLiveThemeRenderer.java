@@ -212,23 +212,12 @@ public final class RamblerLiveThemeRenderer {
         lumenColor = tapColor[idx];
         vuEnergy = Math.min(1.0f, vuEnergy + 0.42f);
 
-        // Boost spectrum equalizer bars near tap X
-        if (worldW > 0) {
-            float norm = Math.max(0f, Math.min(1f, x / worldW));
-            int center = Math.round(norm * (SPECTRUM_BARS - 1));
-            for (int i = 0; i < SPECTRUM_BARS; i++) {
-                int dist = Math.abs(i - center);
-                if (dist <= 3) {
-                    float boost = (1.0f - dist * 0.24f) * (keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION ? 1.0f : 0.78f);
-                    specLevels[i] = Math.min(1.0f, Math.max(specLevels[i], boost));
-                    if (specLevels[i] > specPeaks[i]) specPeaks[i] = specLevels[i];
-                }
-            }
-        }
-
         boolean isEnter = keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION;
         boolean isDel = keyCode == KEYCODE_DEL;
-        boolean isSpace = keyCode == KEYCODE_SPACE;
+
+        // Boost spectrum equalizer bars near tap X
+        applySpectrumBoost(x, isEnter ? 1.0f : 0.78f);
+
         if (isEnter || (tapCounter % 4 == 0)) {
             lightningAlpha = Math.max(lightningAlpha, isEnter ? 0.55f : 0.22f);
             shootingStarProg = 0f;
@@ -268,7 +257,8 @@ public final class RamblerLiveThemeRenderer {
                 comboBadgeStartMs = nowMs;
             }
         } else {
-            deleteStreakCount = 0;
+            // Defer deleteStreakCount reset for unresolved neutral touch-down taps (keyCode == 0).
+            if (keyCode != 0) deleteStreakCount = 0;
             if (isComboMilestone(comboCount, false)) {
                 comboBadgeValue = comboCount;
                 comboBadgeStartMs = nowMs;
@@ -328,6 +318,7 @@ public final class RamblerLiveThemeRenderer {
             armIsDelete[1] = true;
             lastArmIdx = 1;
         } else if (keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION) {
+            applySpectrumBoost(lastTapX, 1.0f);
             tokHopStartMs = nowMs;
             lightningAlpha = Math.max(lightningAlpha, 0.55f);
             shootingStarProg = 0f;
@@ -337,6 +328,32 @@ public final class RamblerLiveThemeRenderer {
         } else {
             deleteStreakCount = 0;
         }
+    }
+
+    private void applySpectrumBoost(float x, float strength) {
+        if (worldW <= 0) return;
+        float norm = Math.max(0f, Math.min(1f, x / worldW));
+        int center = Math.round(norm * (SPECTRUM_BARS - 1));
+        for (int i = 0; i < SPECTRUM_BARS; i++) {
+            int dist = Math.abs(i - center);
+            if (dist <= 3) {
+                float boost = (1.0f - dist * 0.24f) * strength;
+                specLevels[i] = Math.min(1.0f, Math.max(specLevels[i], boost));
+                if (specLevels[i] > specPeaks[i]) specPeaks[i] = specLevels[i];
+            }
+        }
+    }
+
+    float getMaxSpecLevelForTesting() {
+        float max = 0f;
+        for (float v : specLevels) if (v > max) max = v;
+        return max;
+    }
+
+    float getMaxSpecPeakForTesting() {
+        float max = 0f;
+        for (float v : specPeaks) if (v > max) max = v;
+        return max;
     }
 
     int getTapCounterForTesting() { return tapCounter; }
