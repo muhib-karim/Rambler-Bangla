@@ -5,12 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
 
+import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsActivity;
+import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 
 /** Opens the in-app Help &amp; feedback screen (or falls back to pre-filled GitHub Issues). */
 public final class GboardHelpFeedbackRuntime {
@@ -31,13 +36,40 @@ public final class GboardHelpFeedbackRuntime {
             }
         } catch (Throwable ignored) { }
 
-        GboardAnonymousDiagnosticsCollector.Report report = null;
         boolean includeLogs = GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(context);
+        if (!includeLogs) {
+            launchFallbackUrl(context, GboardIssueReportUrlBuilder.buildBugReportUrl(null, false));
+            return;
+        }
         try {
-            report = GboardAnonymousDiagnosticsCollector.collect(context);
+            GboardAnonymousDiagnosticsCollector.collectAsync(context, report -> {
+                boolean currentInclude = GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(context);
+                launchFallbackUrl(context, GboardIssueReportUrlBuilder.buildBugReportUrl(report, currentInclude));
+            });
+        } catch (Throwable ignored) {
+            launchFallbackUrl(context, GboardIssueReportUrlBuilder.buildBugReportUrl(null, false));
+        }
+    }
+
+    private static void launchFallbackUrl(Context context, String url) {
+        if (!openUrl(context, url)) {
+            showUnavailableToast(context);
+        }
+    }
+
+    private static void showUnavailableToast(Context context) {
+        try {
+            String msg = GboardSettingsText.get(context, R.string.gboard_patches_help_feedback_unavailable_toast);
+            Runnable show = () -> {
+                try { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
+            };
+            Looper main = Looper.getMainLooper();
+            if (main == null || Looper.myLooper() == main) {
+                show.run();
+            } else {
+                new Handler(main).post(show);
+            }
         } catch (Throwable ignored) { }
-        String url = GboardIssueReportUrlBuilder.buildBugReportUrl(report, includeLogs);
-        openUrl(context, url);
     }
 
     public static Intent buildHelpFeedbackScreenIntent(Context context) {

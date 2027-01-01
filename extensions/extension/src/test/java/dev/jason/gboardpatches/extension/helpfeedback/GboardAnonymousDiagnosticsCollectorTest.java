@@ -175,4 +175,20 @@ public final class GboardAnonymousDiagnosticsCollectorTest {
         assertEquals(GboardIssueReportUrlBuilder.TEMPLATE_FEATURE, featureUri.getQueryParameter("template"));
         assertNull(featureUri.getQueryParameter("logs"));
     }
+
+    @Test
+    public void reportsStandardVoiceModeForLegacyFallbackWithoutMutatingPreferences() {
+        SharedPreferences rp = GboardRamblerKeyboardPrefs.preferencesOrNull(app);
+        assertNotNull(rp);
+        rp.edit().remove("pref_rambler_voice_typing_mode").commit();
+        SharedPreferences gb = GboardPatchesSettings.preferencesOrNull(app);
+        assertNotNull(gb);
+        gb.edit().putBoolean("pref_advanced_voice_typing_enabled", false).commit();
+        GboardAnonymousDiagnosticsCollector.setTestOverridesForTesting(
+                cmd -> Collections.emptyList(), ctx -> Collections.emptyList(), Runnable::run);
+
+        String full = GboardAnonymousDiagnosticsCollector.collect(app).formatFullReport();
+        assertTrue(full.contains("voiceMode=standard"));
+        assertFalse(rp.contains("pref_rambler_voice_typing_mode"));
+    }
 }

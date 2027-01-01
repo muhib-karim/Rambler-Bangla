@@ -96,7 +96,7 @@ public final class GboardAnonymousLogSanitizer {
     private static final Pattern CONTENT_URI = Pattern.compile(
             "content://[^\\s:,;)\\]\"']+");
     private static final Pattern FS_PATH = Pattern.compile(
-            "/(?:storage|sdcard|mnt|data/user/\\d+|data/data|Users|home)/[^\\s:,;)\\]\"']+");
+            "/(?:storage|sdcard|mnt|data/user/\\d+|data/data|Users|home)/(?:[^=\\r\\n:,;)\\]\"']*?\\.[A-Za-z0-9]{1,8}(?=$|[\\s:,;)\\]\"'])|[^\\s:,;)\\]\"']+)");
     private static final Pattern MAC_ADDR = Pattern.compile(
             "\\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\\b");
     private static final Pattern IPV6_ADDR = Pattern.compile(
@@ -117,8 +117,9 @@ public final class GboardAnonymousLogSanitizer {
             "\"([^\"\\r\\n]{16,})\"");
     private static final Pattern LONG_QUOTED_SINGLE = Pattern.compile(
             "'([^'\\r\\n]{16,})'");
+    // logcat -v brief pads tags shorter than 8 columns before '(', e.g. "F/libc    (  123): ..."
     private static final Pattern LOGCAT_BRIEF_HEADER = Pattern.compile(
-            "^([VDIWEFA])/([^(:\\s]+)(?:\\(\\s*\\d+\\))?:\\s*(.*)$");
+            "^([VDIWEFA])/([^(:\\s]+)(?:\\s*\\(\\s*\\d+\\))?:\\s*(.*)$");
     private static final Pattern JAVA_DESCRIPTOR_LIKE = Pattern.compile(
             "^[\\[(]*L[A-Za-z0-9_/$]+;.*$");
     private static final Pattern SAFE_DEVICE_CHARS = Pattern.compile(

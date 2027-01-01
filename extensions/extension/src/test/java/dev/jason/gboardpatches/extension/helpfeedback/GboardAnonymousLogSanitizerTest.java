@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
 
@@ -57,11 +58,13 @@ public final class GboardAnonymousLogSanitizerTest {
         assertTrue(urls.contains("gboardimagen-pa.googleapis.com"));
 
         String paths = GboardAnonymousLogSanitizer.sanitizeLine(
-                "uri=content://com.example.provider/items/42 p1=/storage/emulated/0/Download/private.txt p2=/data/user/0/com.example.chat/files/db p3=/Users/alice/notes.txt");
+                "uri=content://com.example.provider/items/42 p1=/storage/emulated/0/Download/private.txt p2=/data/user/0/com.example.chat/files/db p3=/Users/alice/notes.txt p4=/storage/emulated/0/Download/My Tax Return.txt failed");
         assertTrue(paths.contains("<uri>"));
         assertFalse(paths.contains("private.txt"));
-        assertFalse(paths.contains("secret"));
         assertFalse(paths.contains("notes.txt"));
+        assertFalse(paths.contains("My Tax Return"));
+        assertFalse(paths.contains("Tax Return.txt"));
+        assertTrue(paths.contains("p4=<path> failed"));
         assertTrue(paths.contains("<path>"));
 
         String net = GboardAnonymousLogSanitizer.sanitizeLine(
@@ -106,9 +109,9 @@ public final class GboardAnonymousLogSanitizerTest {
                 "W/RamblerScriptFix( 5678): normalizer timeout",
                 "W/RamblerScriptFix( 9012): normalizer timeout",
                 "E/AndroidRuntime( 1234): java.lang.IllegalStateException: boom",
-                "E/art(  42): Verification failed",
-                "F/DEBUG(  99): Build fingerprint skipped",
-                "F/libc( 100): Fatal signal 11"
+                "E/art     (  42): Verification failed",
+                "F/DEBUG   (  99): Build fingerprint skipped",
+                "F/libc    ( 100): Fatal signal 11"
         ));
         List<String> out = GboardAnonymousLogSanitizer.sanitizeAndDeduplicateLogLines(raw, 10);
         assertEquals(5, out.size());
@@ -119,7 +122,7 @@ public final class GboardAnonymousLogSanitizerTest {
         assertEquals("F/libc: Fatal signal 11", out.get(4));
 
         StringBuilder huge = new StringBuilder("W/GboardPatches(1): ");
-        for (int i = 0; i < 400; i++) huge.append('a');
+        for (int i = 0; i < 400; i++) huge.append('z');
         List<String> capped = GboardAnonymousLogSanitizer.sanitizeAndDeduplicateLogLines(
                 Arrays.asList(huge.toString(), "W/GboardPatches(1): newest"), 1);
         assertEquals(1, capped.size());
@@ -130,6 +133,12 @@ public final class GboardAnonymousLogSanitizerTest {
         assertEquals(1, longOnly.size());
         assertTrue(longOnly.get(0).length() <= GboardAnonymousLogSanitizer.MAX_LINE_LENGTH);
         assertTrue(longOnly.get(0).endsWith("..."));
+
+        StringBuilder hexBlob = new StringBuilder("W/GboardPatches(1): ");
+        for (int i = 0; i < 64; i++) hexBlob.append('a');
+        List<String> redactedHex = GboardAnonymousLogSanitizer.sanitizeAndDeduplicateLogLines(
+                Arrays.asList(hexBlob.toString()), 5);
+        assertEquals(Collections.singletonList("W/GboardPatches: <redacted>"), redactedHex);
     }
 
     @Test

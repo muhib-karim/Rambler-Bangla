@@ -20,6 +20,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -31,6 +32,8 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -116,6 +119,11 @@ public final class GboardAnonymousDiagnosticsCollector {
 
     private static final ExecutorService DEFAULT_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "GboardAnonDiag");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final ScheduledExecutorService TIMEOUT_EXECUTOR = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "GboardAnonDiagWatchdog");
         t.setDaemon(true);
         return t;
     });
@@ -366,31 +374,40 @@ public final class GboardAnonymousDiagnosticsCollector {
             }
         }
         Process process = null;
+        ScheduledFuture<?> watchdog = null;
         try {
             process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            List<String> lines = new ArrayList<>();
+            final Process started = process;
+            watchdog = TIMEOUT_EXECUTOR.schedule(() -> {
+                try { started.destroyForcibly(); } catch (Throwable ignored) { }
+            }, LOGCAT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            ArrayDeque<String> lines = new ArrayDeque<>();
             int totalBytes = 0;
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    totalBytes += line.length() + 1;
-                    if (totalBytes > MAX_RAW_LOGCAT_BYTES) break;
-                    lines.add(line);
-                    if (lines.size() > MAX_RAW_LOGCAT_LINES) {
-                        lines.remove(0);
+                    int lineBytes = line.length() + 1;
+                    lines.addLast(line);
+                    totalBytes += lineBytes;
+                    while ((totalBytes > MAX_RAW_LOGCAT_BYTES || lines.size() > MAX_RAW_LOGCAT_LINES)
+                            && lines.size() > 1) {
+                        String dropped = lines.removeFirst();
+                        totalBytes -= dropped.length() + 1;
                     }
                 }
             }
             if (!process.waitFor(LOGCAT_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
             }
-            return lines;
+            return new ArrayList<>(lines);
         } catch (Throwable ignored) {
             if (process != null) {
                 try { process.destroyForcibly(); } catch (Throwable ignored2) { }
             }
             return Collections.emptyList();
+        } finally {
+            if (watchdog != null) watchdog.cancel(false);
         }
     }
 
@@ -518,13 +535,14 @@ public final class GboardAnonymousDiagnosticsCollector {
 
         try {
             SharedPreferences rp = GboardRamblerKeyboardPrefs.preferencesOrNull(ctx);
+            SharedPreferences patchesPrefs = GboardPatchesSettings.preferencesOrNull(ctx);
             boolean scriptFix = rp == null || readBoolSafe(rp, "pref_rambler_script_fix_enabled", true);
             boolean pureOnMixed = rp != null && readBoolSafe(rp, "pref_rambler_pure_bangla_on_mixed", false);
             boolean bnDigits = rp == null || readBoolSafe(rp, "pref_rambler_bangla_digits_enabled", true);
             boolean itn = rp == null || readBoolSafe(rp, "pref_rambler_bangla_itn_enabled", true);
             boolean autoPunct = rp == null || readBoolSafe(rp, "pref_rambler_auto_punctuation_enabled", true);
             String autoPunctMode = rp == null ? "smart" : safeEnum(readStringSafe(rp, "pref_rambler_auto_punctuation_mode", "smart"), "smart");
-            String voiceMode = rp == null ? "rambler_plus" : safeEnum(readStringSafe(rp, "pref_rambler_voice_typing_mode", "rambler_plus"), "rambler_plus");
+            String voiceMode = resolveVoiceModeDiagnostic(rp, patchesPrefs);
             String btMode = safeEnum(GboardRamblerKeyboardPrefs.readBluetoothAudioMode(ctx), "phone_mic");
             boolean orbOn = GboardRamblerKeyboardPrefs.readFloatingVoiceToolbarEnabled(ctx);
             boolean orbShrunk = GboardRamblerKeyboardPrefs.readFloatingToolbarShrunk(ctx);
@@ -547,7 +565,8 @@ public final class GboardAnonymousDiagnosticsCollector {
             boolean perAppOn = GboardRamblerKeyboardPrefs.readPerAppAutocorrectEnabled(ctx);
             String perAppMode = safeEnum(GboardRamblerKeyboardPrefs.readPerAppAutocorrectMode(ctx), "disable_selected");
             int perAppPkgCount = GboardRamblerKeyboardPrefs.readPerAppAutocorrectPackages(ctx).size();
-            SharedPreferences clipLimitPrefs = safeSharedPrefs(ctx, GboardClipboardContentLimitSettings.PREF_FILE);
+            SharedPreferences clipLimitPrefs = GboardPatchesSettings.isUserUnlocked(ctx)
+                    ? GboardClipboardContentLimitSettings.preferences(ctx) : null;
             boolean clipUnlimited = clipLimitPrefs != null && GboardClipboardContentLimitSettings.readUnlimited(clipLimitPrefs);
             int clipMax = clipLimitPrefs != null
                     ? GboardClipboardContentLimitSettings.readMaxCharacters(clipLimitPrefs)
@@ -777,10 +796,19 @@ public final class GboardAnonymousDiagnosticsCollector {
         }
     }
 
-    private static SharedPreferences safeSharedPrefs(Context ctx, String name) {
-        if (ctx == null || name == null || name.isEmpty()) return null;
-        try { return ctx.getSharedPreferences(name, Context.MODE_PRIVATE); }
-        catch (Throwable ignored) { return null; }
+    private static String resolveVoiceModeDiagnostic(SharedPreferences ramblerPrefs, SharedPreferences patchesPrefs) {
+        if (ramblerPrefs != null && ramblerPrefs.contains("pref_rambler_voice_typing_mode")) {
+            return safeEnum(readStringSafe(ramblerPrefs, "pref_rambler_voice_typing_mode", "rambler_plus"), "rambler_plus");
+        }
+        if (patchesPrefs != null) {
+            if (patchesPrefs.contains("pref_advanced_voice_typing_enabled")) {
+                if (!readBoolSafe(patchesPrefs, "pref_advanced_voice_typing_enabled", true)) return "standard";
+            } else if (patchesPrefs.contains("gbpatches_advanced_voice_enabled")
+                    && !readBoolSafe(patchesPrefs, "gbpatches_advanced_voice_enabled", true)) {
+                return "standard";
+            }
+        }
+        return "rambler_plus";
     }
 
     private static boolean readBoolSafe(SharedPreferences p, String key, boolean def) {

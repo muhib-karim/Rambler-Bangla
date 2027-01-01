@@ -13,6 +13,7 @@ import android.widget.ScrollView;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import dev.jason.gboardpatches.extension.R;
@@ -28,6 +29,8 @@ public final class GboardHelpFeedbackSettingsFeature implements GboardPatchesSet
     public static final String GITHUB_ISSUES_URL = GboardIssueReportUrlBuilder.GITHUB_ISSUES_URL;
     private static final String EXPORT_FILE_NAME = "rambler-bangla-anonymous-logs.txt";
     private final Context textContext;
+    private final AtomicInteger includeLogsSeq = new AtomicInteger(0);
+    private volatile Boolean pendingIncludeLogsOverride;
 
     public GboardHelpFeedbackSettingsFeature(Context context) { this.textContext = context; }
 
@@ -52,7 +55,7 @@ public final class GboardHelpFeedbackSettingsFeature implements GboardPatchesSet
     @Override
     public GboardPatchesSettingsContract.Screen buildScreen(GboardPatchesSettingsContract.FeatureHost host) {
         Context ctx = GboardKeyboardFeatureSupport.ctx(host, textContext);
-        boolean includeLogs = GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(ctx);
+        boolean includeLogs = effectiveIncludeLogs(ctx);
         AtomicBoolean busy = new AtomicBoolean(false);
 
         GboardPatchesSettingsContract.Section reportSection = new GboardPatchesSettingsContract.Section(
@@ -92,7 +95,12 @@ public final class GboardHelpFeedbackSettingsFeature implements GboardPatchesSet
                                 true,
                                 includeLogs,
                                 enabled -> {
-                                    GboardPatchesSettings.writeHelpFeedbackIncludeAnonymousLogs(ctx, enabled);
+                                    int seq = includeLogsSeq.incrementAndGet();
+                                    pendingIncludeLogsOverride = enabled;
+                                    boolean saved = GboardPatchesSettings.writeHelpFeedbackIncludeAnonymousLogs(ctx, enabled);
+                                    if (saved && includeLogsSeq.get() == seq) {
+                                        pendingIncludeLogsOverride = null;
+                                    }
                                     GboardPatchesSettingsContract.refresh(host);
                                 }),
                         new GboardPatchesSettingsContract.ActionRow(
@@ -153,11 +161,16 @@ public final class GboardHelpFeedbackSettingsFeature implements GboardPatchesSet
         }
     }
 
+    private boolean effectiveIncludeLogs(Context ctx) {
+        Boolean override = pendingIncludeLogsOverride;
+        return override != null ? override : GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(ctx);
+    }
+
     private void launchBugReport(
             GboardPatchesSettingsContract.FeatureHost host,
             Context ctx,
             GboardAnonymousDiagnosticsCollector.Report report) {
-        boolean includeLogs = GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(ctx);
+        boolean includeLogs = effectiveIncludeLogs(ctx);
         startUrl(host, ctx, GboardIssueReportUrlBuilder.buildBugReportUrl(report, includeLogs));
     }
 
@@ -165,7 +178,7 @@ public final class GboardHelpFeedbackSettingsFeature implements GboardPatchesSet
             GboardPatchesSettingsContract.FeatureHost host,
             Context ctx,
             GboardAnonymousDiagnosticsCollector.Report report) {
-        boolean includeLogs = GboardPatchesSettings.readHelpFeedbackIncludeAnonymousLogs(ctx);
+        boolean includeLogs = effectiveIncludeLogs(ctx);
         startUrl(host, ctx, GboardIssueReportUrlBuilder.buildBanglaVoiceReportUrl(report, includeLogs));
     }
 
