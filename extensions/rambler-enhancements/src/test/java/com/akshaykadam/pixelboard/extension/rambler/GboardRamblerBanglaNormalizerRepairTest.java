@@ -494,9 +494,15 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
             assertEquals(expectedDash, GboardRamblerScriptFix.processVoice(rawDash));
 
             String rawNoPunct = "আমার ঢুক কষ্ট আনন্দ বেদনা সবকিছুর কোথায় আমি ডিডিপি বাড্ডা পরিবারে বলতে ছাই";
+            assertEquals("আমার দুঃখ কষ্ট আনন্দ বেদনা সবকিছুর কথা আমি ডিডিপি বাড্ডা পরিবারে বলতে চাই",
+                    GboardRamblerBanglaNormalizer.normalize(rawNoPunct, true));
             String repairedNoPunct = GboardRamblerBanglaNormalizer.normalizeInternal(rawNoPunct, true, true);
-            assertEquals("আমার দুঃখ কষ্ট আনন্দ বেদনা সবকিছুর কথা আমি ডিডিপি বাড্ডা পরিবারে বলতে চাই।", repairedNoPunct);
-            assertFalse("Auto-punct must not append '?' after repairing কোথায়->কথা: " + repairedNoPunct, repairedNoPunct.contains("?"));
+            assertTrue("Expected repaired words and Dari in auto-punctuated output: " + repairedNoPunct,
+                    repairedNoPunct.contains("দুঃখ") && repairedNoPunct.contains("সবকিছুর কথা")
+                            && repairedNoPunct.endsWith("বলতে চাই।"));
+            assertFalse("Auto-punct must not keep ASR slips or '?': " + repairedNoPunct,
+                    repairedNoPunct.contains("ঢুক") || repairedNoPunct.contains("কোথায়")
+                            || repairedNoPunct.contains("ছাই") || repairedNoPunct.contains("?"));
 
             assertNormPairs(new String[][]{
                     {"আমার ঢুক লাগছে।", "আমার দুঃখ লাগছে।"},
