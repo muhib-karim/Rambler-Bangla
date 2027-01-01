@@ -568,12 +568,29 @@ def run_focus(focus):
                     continue
                 tap_node(node, wait=1.5)
                 ns = ui(f"focus-{item}-screen", shot=True)
-                external = any(n["pkg"] != PKG for n in ns)
-                rec["opened"] = external or any(n["pkg"] == PKG for n in ns)
-                rec["external_link"] = external
-                rec["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:10]
+                in_app = any(n["pkg"] == PKG for n in ns)
+                has_report = common.find_node(ns, r"Report a bug", ("text",)) is not None
+                has_toggle = common.find_node(ns, r"Include anonymous logs", ("text",)) is not None
+                rec["opened"] = in_app and has_report and has_toggle
+                rec["in_app_screen"] = in_app
+                rec["has_report_bug"] = has_report
+                rec["has_include_logs_toggle"] = has_toggle
+                rec["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:12]
                 if not rec["opened"]:
-                    RESULTS["failures"].append("Help & feedback did not open GitHub Issues")
+                    RESULTS["failures"].append("Help & feedback did not open in-app screen with Report a bug and Include anonymous logs")
+                else:
+                    preview_node = common.find_node(ns, r"Preview anonymous logs", ("text",))
+                    if preview_node is not None:
+                        tap_node(preview_node, wait=2.0)
+                        pns = ui(f"focus-{item}-preview", shot=True)
+                        preview_ok = any("Rambler Bangla:" in (n["text"] or "") or "Android:" in (n["text"] or "") for n in pns)
+                        rec["preview_opened"] = preview_ok
+                        if not preview_ok:
+                            RESULTS["failures"].append("Help & feedback preview dialog did not show anonymous report")
+                        common.press_back(wait=1.0)
+                    else:
+                        rec["preview_opened"] = False
+                        RESULTS["failures"].append("Help & feedback missing Preview anonymous logs row")
                 leave_to_home(f"focus-{item}")
                 continue
             parent = "Clipboard" if item == "Web Clipboard" else FOCUS_PARENTS.get(item)
@@ -707,14 +724,31 @@ def main():
             continue
         tap_node(node, wait=1.2)
         if title == "Help & feedback":
-            # The Help & feedback card intentionally opens GitHub Issues in the browser.
+            # Help & feedback now opens an in-app screen with 1-tap GitHub reporting & anonymous logs.
             ns = ui(f"screen-{title}", shot=True)
-            external = any(n["pkg"] != PKG for n in ns)
-            record["opened"] = external or any(n["pkg"] == PKG for n in ns)
-            record["external_link"] = external
-            record["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:10]
+            in_app = any(n["pkg"] == PKG for n in ns)
+            has_report = common.find_node(ns, r"Report a bug", ("text",)) is not None
+            has_toggle = common.find_node(ns, r"Include anonymous logs", ("text",)) is not None
+            record["opened"] = in_app and has_report and has_toggle
+            record["in_app_screen"] = in_app
+            record["has_report_bug"] = has_report
+            record["has_include_logs_toggle"] = has_toggle
+            record["texts"] = [(n["pkg"].split(".")[-1] + ":" + n["text"]) for n in ns if n["text"]][:12]
             if not record["opened"]:
-                RESULTS["failures"].append("Help & feedback did not open GitHub Issues")
+                RESULTS["failures"].append("Help & feedback did not open in-app screen with Report a bug and Include anonymous logs")
+            else:
+                preview_node = common.find_node(ns, r"Preview anonymous logs", ("text",))
+                if preview_node is not None:
+                    tap_node(preview_node, wait=2.0)
+                    pns = ui(f"screen-{title}-preview", shot=True)
+                    preview_ok = any("Rambler Bangla:" in (n["text"] or "") or "Android:" in (n["text"] or "") for n in pns)
+                    record["preview_opened"] = preview_ok
+                    if not preview_ok:
+                        RESULTS["failures"].append("Help & feedback preview dialog did not show anonymous report")
+                    common.press_back(wait=1.0)
+                else:
+                    record["preview_opened"] = False
+                    RESULTS["failures"].append("Help & feedback missing Preview anonymous logs row")
             common.press_back(wait=1.5)
             continue
         if title == "Floating Voice Toolbar & Orb":
