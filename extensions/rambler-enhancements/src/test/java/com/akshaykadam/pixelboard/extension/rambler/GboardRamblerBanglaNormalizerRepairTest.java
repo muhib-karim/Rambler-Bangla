@@ -521,6 +521,7 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
                     "তাড়াতাড়ি রুমে ঢুক।",
                     "আমার ঘরে ঢুক।",
                     "তাড়াতাড়ি ঢুক, হবে না দেরি।",
+                    "এবার ঢুক, কষ্ট হবে না।",
                     "ঘরে আলো বাতাস ঢুকছে।",
                     "আমার কলম কোথায়?",
                     "দরজার চাবি কোথায় রেখেছ?",
@@ -539,7 +540,12 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
                     "চুলাতে ছাই জমেছে।",
                     "আমি ছাই রঙ পছন্দ করি।",
                     "আমি ছাই দিয়ে বাসন মাজি।",
+                    "সার তৈরি করতে ছাই ব্যবহার করি।",
                     "কী ছাই লিখছ?");
+            // Verify fixContextualKothayToKotha preserves locative obligation questions directly
+            // (independent of the pre-existing RBLM v5 confusable edge when assets are loaded).
+            assertEquals("আমার কোথায় বলতে হবে?",
+                    GboardRamblerBanglaNormalizer.fixContextualKothayToKotha("আমার কোথায় বলতে হবে?"));
 
             // User dictionary overrides keep literal words intact
             GboardRamblerBanglaNormalizer.setUserDictionaryWords(Arrays.asList("ঢুক", "কোথায়", "ছাই"));
