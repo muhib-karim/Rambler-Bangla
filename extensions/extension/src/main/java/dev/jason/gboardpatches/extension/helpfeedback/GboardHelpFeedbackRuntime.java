@@ -76,6 +76,7 @@ public final class GboardHelpFeedbackRuntime {
         Intent intent = new Intent(context, GboardPatchesSettingsActivity.class);
         ArrayList<String> navPath = new ArrayList<>(Collections.singletonList(HELP_FEEDBACK_FEATURE_CLASS));
         intent.putStringArrayListExtra(GboardPatchesSettingsActivity.EXTRA_NAVIGATION_PATH, navPath);
+        intent.putExtra(GboardPatchesSettingsActivity.EXTRA_EXIT_ON_BACK, true);
         if (context != null && !(context instanceof Activity)) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }

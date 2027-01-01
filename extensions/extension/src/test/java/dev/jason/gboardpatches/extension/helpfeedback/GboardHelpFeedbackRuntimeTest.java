@@ -61,6 +61,8 @@ public final class GboardHelpFeedbackRuntimeTest {
         assertEquals(component, started.getComponent());
         List<String> navPath = started.getStringArrayListExtra(GboardPatchesSettingsActivity.EXTRA_NAVIGATION_PATH);
         assertEquals(Collections.singletonList(GboardHelpFeedbackRuntime.HELP_FEEDBACK_FEATURE_CLASS), navPath);
+        assertTrue("Expected EXTRA_EXIT_ON_BACK on direct Help & feedback launch",
+                started.getBooleanExtra(GboardPatchesSettingsActivity.EXTRA_EXIT_ON_BACK, false));
         assertTrue("Expected FLAG_ACTIVITY_NEW_TASK on non-Activity context",
                 (started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
     }
