@@ -41,6 +41,7 @@ public final class RamblerLiveThemePreviewView extends View {
     private long lastTouchMs;
     private float deleteHoldX, deleteHoldY;
     private boolean deleteHoldActive;
+    private int deleteHoldPointerId = -1;
 
     private final Runnable deleteRepeatRunnable = new Runnable() {
         @Override public void run() {
@@ -104,6 +105,7 @@ public final class RamblerLiveThemePreviewView extends View {
     @Override protected void onDetachedFromWindow() {
         attached = false;
         deleteHoldActive = false;
+        deleteHoldPointerId = -1;
         removeCallbacks(deleteRepeatRunnable);
         removeCallbacks(frameRunnable);
         loopScheduled = false;
@@ -116,6 +118,7 @@ public final class RamblerLiveThemePreviewView extends View {
             reloadConfig();
         } else {
             deleteHoldActive = false;
+            deleteHoldPointerId = -1;
             removeCallbacks(deleteRepeatRunnable);
             removeCallbacks(frameRunnable);
             loopScheduled = false;
@@ -129,24 +132,29 @@ public final class RamblerLiveThemePreviewView extends View {
         float y = event.getY();
         long now = SystemClock.uptimeMillis();
         RamblerLiveThemesSettings.Config cfg = effectivePreviewConfig();
-        if (action == MotionEvent.ACTION_DOWN) {
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int pi = event.getActionIndex();
+            float px = event.getX(pi);
+            float py = event.getY(pi);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-            int keyCode = guessKeyCode(x, y);
-            lastPressedX = x;
-            lastPressedY = y;
+            int keyCode = guessKeyCode(px, py);
+            lastPressedX = px;
+            lastPressedY = py;
             lastPressedMs = now;
             lastTouchMs = now;
-            renderer.onTap(x, y, keyCode, now);
+            renderer.onTap(px, py, keyCode, now);
             RamblerLiveThemeSoundEngine.previewSound(getContext(), cfg.soundPack, cfg.soundVolume, keyCode);
             RamblerLiveThemeHapticsEngine.playPreviewHaptic(getContext(), cfg.hapticProfile, cfg.hapticStrength, keyCode);
             if (keyCode == 67) {
-                deleteHoldX = x;
-                deleteHoldY = y;
+                deleteHoldX = px;
+                deleteHoldY = py;
                 deleteHoldActive = true;
+                deleteHoldPointerId = event.getPointerId(pi);
                 removeCallbacks(deleteRepeatRunnable);
                 postDelayed(deleteRepeatRunnable, 280L);
-            } else {
+            } else if (action == MotionEvent.ACTION_DOWN) {
                 deleteHoldActive = false;
+                deleteHoldPointerId = -1;
                 removeCallbacks(deleteRepeatRunnable);
             }
             invalidate();
@@ -158,8 +166,16 @@ public final class RamblerLiveThemePreviewView extends View {
             invalidate();
             scheduleNext();
             return true;
+        } else if (action == MotionEvent.ACTION_POINTER_UP) {
+            if (event.getPointerId(event.getActionIndex()) == deleteHoldPointerId) {
+                deleteHoldActive = false;
+                deleteHoldPointerId = -1;
+                removeCallbacks(deleteRepeatRunnable);
+            }
+            return true;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             deleteHoldActive = false;
+            deleteHoldPointerId = -1;
             removeCallbacks(deleteRepeatRunnable);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             return true;
@@ -226,6 +242,8 @@ public final class RamblerLiveThemePreviewView extends View {
         boolean lens = cfg.isLiquidLensSurface();
         boolean metal = cfg.isBrushedMetalSurface();
         boolean retro = cfg.isRetroBevelSurface();
+        boolean pill = cfg.isPastelPillSurface();
+        boolean amoledRim = cfg.isAmoledRimSurface();
         int accent = renderer.resolveEffectiveAccent(cfg);
         int keyAlpha = Math.max(48, Math.min(255, Math.round(cfg.keyOpacity * 2.55f)));
 
@@ -234,12 +252,12 @@ public final class RamblerLiveThemePreviewView extends View {
         labelPaint.setColor(lightDeck ? Color.argb(205, 0x1B, 0x1E, 0x24) : Color.argb(220, 0xF0, 0xF5, 0xFA));
         canvas.drawText("Tap keys to preview live", w * 0.42f, 21f * density, labelPaint);
 
-        drawRow(canvas, ROW1, padX, topY, w - padX * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, keyAlpha, accent, false, now);
+        drawRow(canvas, ROW1, padX, topY, w - padX * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, false, now);
         float y2 = topY + rowH + rowGap;
         float r2Inset = (w - padX * 2f) * 0.05f;
-        drawRow(canvas, ROW2, padX + r2Inset, y2, w - (padX + r2Inset) * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, keyAlpha, accent, false, now);
+        drawRow(canvas, ROW2, padX + r2Inset, y2, w - (padX + r2Inset) * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, false, now);
         float y3 = y2 + rowH + rowGap;
-        drawRow(canvas, ROW3, padX, y3, w - padX * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, keyAlpha, accent, true, now);
+        drawRow(canvas, ROW3, padX, y3, w - padX * 2f, rowH, keyGap, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, true, now);
 
         // Bottom row: ?১২৩, spacebar, Enter
         float y4 = y3 + rowH + rowGap;
@@ -247,11 +265,11 @@ public final class RamblerLiveThemePreviewView extends View {
         float symW = usableW * 0.18f;
         float enterW = usableW * 0.18f;
         float spaceW = usableW - symW - enterW - keyGap * 2f;
-        drawKey(canvas, padX, y4, symW, rowH, "?১২৩", false, false, light, borderless, matte, lens, metal, retro, keyAlpha, accent, now);
+        drawKey(canvas, padX, y4, symW, rowH, "?১২৩", false, false, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, now);
         spaceRect.set(padX + symW + keyGap, y4, padX + symW + keyGap + spaceW, y4 + rowH);
         renderer.setSpacebarRect(spaceRect);
-        drawKey(canvas, spaceRect.left, spaceRect.top, spaceRect.width(), spaceRect.height(), "বাংলা • EN", false, true, light, borderless, matte, lens, metal, retro, keyAlpha, accent, now);
-        drawKey(canvas, spaceRect.right + keyGap, y4, enterW, rowH, "↵", true, false, light, borderless, matte, lens, metal, retro, keyAlpha, accent, now);
+        drawKey(canvas, spaceRect.left, spaceRect.top, spaceRect.width(), spaceRect.height(), "বাংলা • EN", false, true, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, now);
+        drawKey(canvas, spaceRect.right + keyGap, y4, enterW, rowH, "↵", true, false, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, now);
     }
 
     private int resolvePreviewThemeAccent(Context ctx) {
@@ -264,21 +282,21 @@ public final class RamblerLiveThemePreviewView extends View {
 
     private void drawRow(Canvas canvas, String[] labels, float x0, float y0, float totalW, float h, float gap,
             boolean light, boolean borderless, boolean matte, boolean lens, boolean metal, boolean retro,
-            int keyAlpha, int accent, boolean highlightLast, long now) {
+            boolean pill, boolean amoledRim, int keyAlpha, int accent, boolean highlightLast, long now) {
         float kw = (totalW - gap * (labels.length - 1)) / labels.length;
         for (int i = 0; i < labels.length; i++) {
             boolean isAccent = highlightLast && i == labels.length - 1;
-            drawKey(canvas, x0 + i * (kw + gap), y0, kw, h, labels[i], isAccent, false, light, borderless, matte, lens, metal, retro, keyAlpha, accent, now);
+            drawKey(canvas, x0 + i * (kw + gap), y0, kw, h, labels[i], isAccent, false, light, borderless, matte, lens, metal, retro, pill, amoledRim, keyAlpha, accent, now);
         }
     }
 
     private void drawKey(Canvas canvas, float x, float y, float kw, float kh, String label, boolean accentKey,
             boolean isSpacebar, boolean light, boolean borderless, boolean matte, boolean lens, boolean metal, boolean retro,
-            int keyAlpha, int accent, long now) {
-        float r = (retro ? 4f : (lens ? 9f : 7f)) * density;
+            boolean pill, boolean amoledRim, int keyAlpha, int accent, long now) {
+        float r = (retro ? 4f : (pill ? 9.5f : (lens ? 9f : (amoledRim ? 8.5f : 7f)))) * density;
         boolean glow = (now - lastPressedMs) < 160L && lastPressedX >= x && lastPressedX <= x + kw && lastPressedY >= y && lastPressedY <= y + kh;
         float dy = (glow && !borderless) ? 1.5f * density : 0f;
-        keyRect.set(x, y + dy, x + kw, y + kh - ((matte || metal) ? 2f * density : 0f));
+        keyRect.set(x, y + dy, x + kw, y + kh - ((matte || metal || pill) ? 1.8f * density : 0f));
 
         if (borderless && !accentKey) {
             if (isSpacebar) {
@@ -292,6 +310,26 @@ public final class RamblerLiveThemePreviewView extends View {
                         : Color.argb(46, 0xFF, 0xFF, 0xFF));
                 canvas.drawRoundRect(keyRect, r, r, keyPaint);
             }
+        } else if (pill) {
+            if (!glow) {
+                lipPaint.setColor(Color.argb(24, 0, 0, 0));
+                float prevTop = keyRect.top, prevBottom = keyRect.bottom;
+                keyRect.set(x, y + 1.6f * density, x + kw, y + kh);
+                canvas.drawRoundRect(keyRect, r, r, lipPaint);
+                keyRect.set(x, prevTop, x + kw, prevBottom);
+            }
+            int baseColor = accentKey ? accent : (glow ? Color.rgb(0xEE, 0xF2, 0xEE) : Color.rgb(0xFF, 0xFF, 0xFF));
+            keyPaint.setColor(Color.argb(Math.max(225, keyAlpha), Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)));
+            canvas.drawRoundRect(keyRect, r, r, keyPaint);
+        } else if (amoledRim) {
+            int baseColor = accentKey ? accent : (glow ? Color.rgb(0x0E, 0x11, 0x18) : Color.rgb(0x00, 0x00, 0x00));
+            keyPaint.setColor(Color.argb(accentKey ? Math.max(220, keyAlpha) : 255,
+                    Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)));
+            canvas.drawRoundRect(keyRect, r, r, keyPaint);
+            strokePaint.setColor(accentKey
+                    ? Color.argb(glow ? 220 : 140, 255, 255, 255)
+                    : Color.argb(glow ? 240 : 135, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            canvas.drawRoundRect(keyRect, r, r, strokePaint);
         } else {
             if (matte || metal) {
                 int lip = accentKey

@@ -1687,7 +1687,7 @@
 
     <!-- v47.0: Rambler Live Themes & Effects -->
     <string name="gboard_patches_live_themes_title">Live Themes &amp; Effects</string>
-    <string name="gboard_patches_live_themes_summary">41 presets, 33 animated scenes, 9 keycap surfaces, 6 buddies, 14 sounds &amp; tactile haptics.</string>
+    <string name="gboard_patches_live_themes_summary">60 presets, 45 animated scenes, 11 keycap surfaces, 10 buddies, 18 sounds &amp; tactile haptics.</string>
     <string name="gboard_patches_live_themes_section_preview">Live Preview</string>
     <string name="gboard_patches_live_themes_section_presets">Theme Presets</string>
     <string name="gboard_patches_live_themes_section_customize">Build Your Own</string>

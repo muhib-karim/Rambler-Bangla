@@ -466,8 +466,8 @@ def leave_to_home(label):
 
 
 def live_themes_extras():
-    """Smoke-test Live Themes presets (Koi Under Glass, Neko Tactile, Stretch Cat, Porcelain Ceramic) on a live EditText."""
-    out = {"koi_typed_ok": False, "neko_typed_ok": False, "stretch_cat_typed_ok": False, "porcelain_typed_ok": False, "reset_ok": False}
+    """Smoke-test Live Themes presets (Koi Under Glass, Sage Cat, Neko Tactile, Stretch Cat, Porcelain Ceramic) on a live EditText."""
+    out = {"koi_typed_ok": False, "sage_cat_typed_ok": False, "neko_typed_ok": False, "stretch_cat_typed_ok": False, "porcelain_typed_ok": False, "reset_ok": False}
 
     def pick_preset(label_re, tag):
         row, _ = locate_title("Theme preset", f"lt-preset-{tag}")
@@ -477,7 +477,7 @@ def live_themes_extras():
         dlg = ui(f"lt-dialog-{tag}", shot=True)
         choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
         if choice is None:
-            for s in range(8):
+            for s in range(14):
                 swipe_up(0.55)
                 dlg = ui(f"lt-dialog-{tag}-s{s}")
                 choice = common.find_node(dlg, label_re, ("text", "desc"), PKG)
@@ -529,6 +529,14 @@ def live_themes_extras():
     # Ensure master toggle is enabled first by picking Koi Under Glass preset (auto-enables).
     if pick_preset(r"Koi Under Glass", "koi"):
         out["koi_typed_ok"] = type_sample("koi", ("k", "o", "i"))
+    # Reopen for Sage Cat (Video Neko) preset (soft white pill keys + curved arms + ink paw stamps).
+    open_patches_home()
+    if focus_open_screen("Appearance & Theme", "lt-app-sage"):
+        if focus_open_screen("Live Themes & Effects", "lt-open-sage"):
+            if pick_preset(r"Sage Cat", "sage_cat"):
+                shot_ok = type_sample("sage_cat", ("s", "a", "g"))
+                typed = (out.get("sage_cat_typed_text") or "").strip().lower()
+                out["sage_cat_typed_ok"] = bool(shot_ok and "sag" in typed)
     # Reopen Patches -> Appearance & Theme -> Live Themes & Effects for Neko Tactile.
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-neko"):
@@ -652,6 +660,8 @@ def run_focus(focus):
                     rec["live_themes_smoke"] = live_themes_extras()
                     if not rec["live_themes_smoke"].get("koi_typed_ok"):
                         RESULTS["failures"].append("Live Themes -> Koi Under Glass live typing smoke failed")
+                    if not rec["live_themes_smoke"].get("sage_cat_typed_ok"):
+                        RESULTS["failures"].append("Live Themes -> Sage Cat live typing smoke failed")
                     if not rec["live_themes_smoke"].get("neko_typed_ok"):
                         RESULTS["failures"].append("Live Themes -> Neko Tactile live typing smoke failed")
                     if not rec["live_themes_smoke"].get("stretch_cat_typed_ok"):

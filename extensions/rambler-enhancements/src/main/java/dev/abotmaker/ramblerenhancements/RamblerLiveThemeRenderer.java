@@ -34,7 +34,7 @@ public final class RamblerLiveThemeRenderer {
     private static final int SPECTRUM_BARS = 20;
     private static final long SLEEP_IDLE_MS = 3500L;
     private static final long PAW_REACH_DURATION_MS = 340L;
-    private static final long STRETCH_ARM_MS = 290L;
+    private static final long STRETCH_ARM_MS = 310L;
     private static final long STRETCH_DELETE_PUMP_MS = 200L;
     private static final long ANGRY_HOLD_MS = 750L;
     private static final long SWEAT_BURST_MS = 620L;
@@ -105,6 +105,8 @@ public final class RamblerLiveThemeRenderer {
     private final float[] tapRot = new float[MAX_TAPS];
     private final int[] tapColor = new int[MAX_TAPS];
     private int tapWriteIdx;
+    private int lastTapRingIdx = -1;
+    private int lastArmIdx = -1;
 
     // Swipe trail ring buffer
     private final float[] trX = new float[MAX_TRAIL];
@@ -198,6 +200,7 @@ public final class RamblerLiveThemeRenderer {
 
         int idx = tapWriteIdx;
         tapWriteIdx = (tapWriteIdx + 1) % MAX_TAPS;
+        lastTapRingIdx = idx;
         tapActive[idx] = true;
         tapX[idx] = x;
         tapY[idx] = y;
@@ -209,23 +212,12 @@ public final class RamblerLiveThemeRenderer {
         lumenColor = tapColor[idx];
         vuEnergy = Math.min(1.0f, vuEnergy + 0.42f);
 
-        // Boost spectrum equalizer bars near tap X
-        if (worldW > 0) {
-            float norm = Math.max(0f, Math.min(1f, x / worldW));
-            int center = Math.round(norm * (SPECTRUM_BARS - 1));
-            for (int i = 0; i < SPECTRUM_BARS; i++) {
-                int dist = Math.abs(i - center);
-                if (dist <= 3) {
-                    float boost = (1.0f - dist * 0.24f) * (keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION ? 1.0f : 0.78f);
-                    specLevels[i] = Math.min(1.0f, Math.max(specLevels[i], boost));
-                    if (specLevels[i] > specPeaks[i]) specPeaks[i] = specLevels[i];
-                }
-            }
-        }
-
         boolean isEnter = keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION;
         boolean isDel = keyCode == KEYCODE_DEL;
-        boolean isSpace = keyCode == KEYCODE_SPACE;
+
+        // Boost spectrum equalizer bars near tap X
+        applySpectrumBoost(x, isEnter ? 1.0f : 0.78f);
+
         if (isEnter || (tapCounter % 4 == 0)) {
             lightningAlpha = Math.max(lightningAlpha, isEnter ? 0.55f : 0.22f);
             shootingStarProg = 0f;
@@ -237,11 +229,10 @@ public final class RamblerLiveThemeRenderer {
         if (isEnter) tokHopStartMs = nowMs;
         else if (isDel) tokWinceStartMs = nowMs;
 
-        if ((isEnter || isSpace || tapCounter % 3 == 0) && (nowMs - pawReachStartMs) > PAW_REACH_DURATION_MS + 140L) {
-            pawReachStartMs = nowMs;
-            pawTargetX = x;
-            pawTargetY = y;
-        }
+        // Every single tap extends a reaching hand across all buddies
+        pawReachStartMs = nowMs;
+        pawTargetX = x;
+        pawTargetY = y;
 
         // Rapid-typing cadence ring -> blue sweat drops on Stretch Cat
         recentTapTimes[recentTapWriteIdx] = nowMs;
@@ -266,7 +257,8 @@ public final class RamblerLiveThemeRenderer {
                 comboBadgeStartMs = nowMs;
             }
         } else {
-            deleteStreakCount = 0;
+            // Defer deleteStreakCount reset for unresolved neutral touch-down taps (keyCode == 0).
+            if (keyCode != 0) deleteStreakCount = 0;
             if (isComboMilestone(comboCount, false)) {
                 comboBadgeValue = comboCount;
                 comboBadgeStartMs = nowMs;
@@ -293,7 +285,78 @@ public final class RamblerLiveThemeRenderer {
         armStartMs[armIdx] = nowMs;
         armTargetX[armIdx] = x;
         armTargetY[armIdx] = y;
+        lastArmIdx = armIdx;
     }
+
+    /**
+     * Upgrades the most recent touch-down tap with its real keyCode (Delete / Enter / Space)
+     * without double-incrementing tapCounter, comboCount, or spawning a duplicate effect.
+     */
+    public void upgradeRecentTapKeyCode(int keyCode, long nowMs) {
+        if (lastTapRingIdx >= 0 && lastTapRingIdx < MAX_TAPS && tapActive[lastTapRingIdx]) {
+            tapKeyCode[lastTapRingIdx] = keyCode;
+            tapColor[lastTapRingIdx] = hueForKey(keyCode, tapX[lastTapRingIdx]);
+            lumenColor = tapColor[lastTapRingIdx];
+        }
+        if (keyCode == KEYCODE_DEL) {
+            tokWinceStartMs = nowMs;
+            angryUntilMs = nowMs + ANGRY_HOLD_MS;
+            deleteStreakCount = (nowMs - lastDeleteTapMs) <= COMBO_WINDOW_MS ? (deleteStreakCount + 1) : 1;
+            lastDeleteTapMs = nowMs;
+            if (isComboMilestone(deleteStreakCount, true)) {
+                comboBadgeValue = deleteStreakCount;
+                comboBadgeStartMs = nowMs;
+            }
+            if (lastArmIdx == 0) {
+                armTargetX[1] = armTargetX[0];
+                armTargetY[1] = armTargetY[0];
+                armStartMs[1] = armStartMs[0];
+                armStartMs[0] = -10_000L;
+                armIsDelete[0] = false;
+            }
+            armDurationMs[1] = STRETCH_DELETE_PUMP_MS;
+            armIsDelete[1] = true;
+            lastArmIdx = 1;
+        } else if (keyCode == KEYCODE_ENTER || keyCode == KEYCODE_ACTION) {
+            applySpectrumBoost(lastTapX, 1.0f);
+            tokHopStartMs = nowMs;
+            lightningAlpha = Math.max(lightningAlpha, 0.55f);
+            shootingStarProg = 0f;
+            shootingStarX = lastTapX;
+            shootingStarY = Math.max(12f * density, lastTapY * 0.3f);
+            deleteStreakCount = 0;
+        } else {
+            deleteStreakCount = 0;
+        }
+    }
+
+    private void applySpectrumBoost(float x, float strength) {
+        if (worldW <= 0) return;
+        float norm = Math.max(0f, Math.min(1f, x / worldW));
+        int center = Math.round(norm * (SPECTRUM_BARS - 1));
+        for (int i = 0; i < SPECTRUM_BARS; i++) {
+            int dist = Math.abs(i - center);
+            if (dist <= 3) {
+                float boost = (1.0f - dist * 0.24f) * strength;
+                specLevels[i] = Math.min(1.0f, Math.max(specLevels[i], boost));
+                if (specLevels[i] > specPeaks[i]) specPeaks[i] = specLevels[i];
+            }
+        }
+    }
+
+    float getMaxSpecLevelForTesting() {
+        float max = 0f;
+        for (float v : specLevels) if (v > max) max = v;
+        return max;
+    }
+
+    float getMaxSpecPeakForTesting() {
+        float max = 0f;
+        for (float v : specPeaks) if (v > max) max = v;
+        return max;
+    }
+
+    int getTapCounterForTesting() { return tapCounter; }
 
     public void onSwipeMove(float x, float y, long nowMs) {
         if (startMs == 0L) startMs = nowMs;
@@ -318,6 +381,8 @@ public final class RamblerLiveThemeRenderer {
         for (int i = 0; i < SPECTRUM_BARS; i++) specLevels[i] = specPeaks[i] = 0f;
         armStartMs[0] = armStartMs[1] = -10_000L;
         armIsDelete[0] = armIsDelete[1] = false;
+        lastTapRingIdx = -1;
+        lastArmIdx = -1;
         for (int i = 0; i < recentTapTimes.length; i++) recentTapTimes[i] = -10_000L;
         recentTapWriteIdx = 0;
         sweatBurstStartMs = -10_000L;
@@ -390,6 +455,8 @@ public final class RamblerLiveThemeRenderer {
             else if ("matte_3d_light".equals(cfg.surface)) deckColor = Color.rgb(0xE9, 0xE7, 0xE3);
             else if ("brushed_metal".equals(cfg.surface)) deckColor = Color.rgb(0x17, 0x1A, 0x1F);
             else if ("retro_bevel".equals(cfg.surface)) deckColor = Color.rgb(0xD8, 0xD5, 0xCE);
+            else if ("pastel_pill".equals(cfg.surface)) deckColor = Color.rgb(0xE4, 0xEA, 0xE3);
+            else if ("amoled_rim".equals(cfg.surface)) deckColor = Color.rgb(0x00, 0x00, 0x00);
             if (deckColor != 0) {
                 bgPaint.setShader(null);
                 bgPaint.setStyle(Paint.Style.FILL);
@@ -438,6 +505,18 @@ public final class RamblerLiveThemeRenderer {
             case "sakura_day" -> drawSakuraDayScene(canvas, w, h, t);
             case "matcha_paper" -> drawMatchaPaperScene(canvas, w, h, t);
             case "win98" -> drawWin98Scene(canvas, w, h, t);
+            case "sage_pastel" -> drawSagePastelScene(canvas, w, h, t);
+            case "blush_pastel" -> drawBlushPastelScene(canvas, w, h, t);
+            case "catppuccin_mocha" -> drawCatppuccinMochaScene(canvas, w, h, t);
+            case "catppuccin_latte" -> drawCatppuccinLatteScene(canvas, w, h, t);
+            case "tokyo_night" -> drawTokyoNightScene(canvas, w, h, t);
+            case "dracula_glow" -> drawDraculaGlowScene(canvas, w, h, t);
+            case "nord_frost" -> drawNordFrostScene(canvas, w, h, t);
+            case "gruvbox_warm" -> drawGruvboxWarmScene(canvas, w, h, t);
+            case "rose_pine" -> drawRosePineScene(canvas, w, h, t);
+            case "amoled_chroma" -> drawAmoledChromaScene(canvas, w, h, t);
+            case "quantum_void" -> drawQuantumVoidScene(canvas, w, h, t);
+            case "cozy_cafe" -> drawCozyCafeScene(canvas, w, h, t);
             default -> {}
         }
     }
@@ -688,6 +767,18 @@ public final class RamblerLiveThemeRenderer {
             case "sakura_day" -> { cTop = Color.rgb(0xFD, 0xEE, 0xF3); cBot = Color.rgb(0xF7, 0xDC, 0xE6); }
             case "matcha_paper" -> { cTop = Color.rgb(0xEC, 0xF2, 0xE6); cBot = Color.rgb(0xD8, 0xE3, 0xCE); }
             case "win98" -> { cTop = Color.rgb(0x00, 0x7A, 0x7A); cBot = Color.rgb(0x00, 0x62, 0x66); }
+            case "sage_pastel" -> { cTop = Color.rgb(0xE0, 0xEA, 0xDD); cBot = Color.rgb(0xCB, 0xDC, 0xC8); }
+            case "blush_pastel" -> { cTop = Color.rgb(0xF9, 0xE6, 0xEC); cBot = Color.rgb(0xF1, 0xD2, 0xDC); }
+            case "catppuccin_mocha" -> { cTop = Color.rgb(0x1E, 0x1E, 0x2E); cBot = Color.rgb(0x18, 0x18, 0x25); }
+            case "catppuccin_latte" -> { cTop = Color.rgb(0xEF, 0xF1, 0xF5); cBot = Color.rgb(0xE2, 0xE6, 0xEE); }
+            case "tokyo_night" -> { cTop = Color.rgb(0x1A, 0x1B, 0x26); cBot = Color.rgb(0x11, 0x14, 0x22); }
+            case "dracula_glow" -> { cTop = Color.rgb(0x28, 0x2A, 0x36); cBot = Color.rgb(0x1C, 0x1D, 0x29); }
+            case "nord_frost" -> { cTop = Color.rgb(0x2E, 0x34, 0x40); cBot = Color.rgb(0x24, 0x29, 0x33); }
+            case "gruvbox_warm" -> { cTop = Color.rgb(0x28, 0x28, 0x28); cBot = Color.rgb(0x1D, 0x20, 0x21); }
+            case "rose_pine" -> { cTop = Color.rgb(0x19, 0x17, 0x24); cBot = Color.rgb(0x23, 0x21, 0x36); }
+            case "amoled_chroma" -> { cTop = Color.rgb(0x00, 0x00, 0x00); cBot = Color.rgb(0x00, 0x00, 0x00); }
+            case "quantum_void" -> { cTop = Color.rgb(0x05, 0x04, 0x0E); cBot = Color.rgb(0x0F, 0x08, 0x22); }
+            case "cozy_cafe" -> { cTop = Color.rgb(0xF6, 0xEC, 0xDD); cBot = Color.rgb(0xE9, 0xD8, 0xC3); }
             default -> { cTop = Color.rgb(0x12, 0x12, 0x15); cBot = Color.rgb(0x1A, 0x1A, 0x1F); }
         }
         cachedBgShader = new LinearGradient(0f, 0f, 0f, h, cTop, cBot, Shader.TileMode.CLAMP);
@@ -1336,6 +1427,186 @@ public final class RamblerLiveThemeRenderer {
         for (float y = 0; y < h; y += step) canvas.drawLine(0f, y, w, y, strokePaint);
     }
 
+    private void drawSagePastelScene(Canvas canvas, int w, int h, float t) {
+        // Soft celadon ambient vignette matching @just_unique0 pastel neko deck
+        fillPaint.setColor(Color.argb(38, 0xFF, 0xFF, 0xFF));
+        canvas.drawCircle(w * 0.18f + (float) Math.sin(t * 0.4f) * 14f * density, h * 0.24f, Math.min(w, h) * 0.42f, fillPaint);
+        fillPaint.setColor(Color.argb(26, 0x6B, 0x99, 0x76));
+        canvas.drawCircle(w * 0.86f, h * 0.80f + (float) Math.cos(t * 0.35f) * 10f * density, Math.min(w, h) * 0.38f, fillPaint);
+    }
+
+    private void drawBlushPastelScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(46, 0xFF, 0xFF, 0xFF));
+        canvas.drawCircle(w * 0.24f + (float) Math.cos(t * 0.45f) * 12f * density, h * 0.22f, Math.min(w, h) * 0.36f, fillPaint);
+        fillPaint.setColor(Color.argb(28, 0xE8, 0x8A, 0xAC));
+        canvas.drawCircle(w * 0.80f, h * 0.78f + (float) Math.sin(t * 0.4f) * 9f * density, Math.min(w, h) * 0.36f, fillPaint);
+    }
+
+    private void drawCatppuccinMochaScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(30, 0xCB, 0xA6, 0xF7));
+        canvas.drawCircle(w * (0.22f + 0.04f * (float) Math.sin(t * 0.5f)), h * 0.28f, Math.min(w, h) * 0.42f, fillPaint);
+        fillPaint.setColor(Color.argb(26, 0x89, 0xB4, 0xFA));
+        canvas.drawCircle(w * 0.82f, h * (0.76f + 0.04f * (float) Math.cos(t * 0.45f)), Math.min(w, h) * 0.40f, fillPaint);
+        fillPaint.setColor(Color.argb(22, 0xF5, 0xC2, 0xE7));
+        canvas.drawCircle(w * 0.52f, h * 0.55f, Math.min(w, h) * 0.26f, fillPaint);
+    }
+
+    private void drawCatppuccinLatteScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(36, 0x88, 0x39, 0xEF));
+        canvas.drawCircle(w * 0.20f, h * 0.26f + (float) Math.sin(t * 0.45f) * 8f * density, Math.min(w, h) * 0.34f, fillPaint);
+        fillPaint.setColor(Color.argb(26, 0x04, 0xA5, 0xE5));
+        canvas.drawCircle(w * 0.84f, h * 0.72f, Math.min(w, h) * 0.36f, fillPaint);
+    }
+
+    private void drawTokyoNightScene(Canvas canvas, int w, int h, float t) {
+        strokePaint.setColor(Color.argb(30, 0x7A, 0xA2, 0xF7));
+        strokePaint.setStrokeWidth(1.0f * density);
+        float step = 32f * density;
+        for (float x = 0f; x < w; x += step) canvas.drawLine(x, 0f, x, h, strokePaint);
+        fillPaint.setColor(Color.argb(32, 0xBB, 0x9A, 0xF7));
+        canvas.drawCircle(w * 0.20f, h * 0.18f, Math.min(w, h) * 0.32f, fillPaint);
+        fillPaint.setColor(Color.argb(28, 0x7D, 0xCF, 0xFF));
+        canvas.drawCircle(w * 0.86f, h * (0.76f + 0.04f * (float) Math.sin(t * 0.6f)), Math.min(w, h) * 0.30f, fillPaint);
+    }
+
+    private void drawDraculaGlowScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(30, 0xBD, 0x93, 0xF9));
+        canvas.drawCircle(w * 0.18f, h * 0.24f, Math.min(w, h) * 0.38f, fillPaint);
+        fillPaint.setColor(Color.argb(24, 0xFF, 0x79, 0xC6));
+        canvas.drawCircle(w * 0.82f, h * 0.76f, Math.min(w, h) * 0.36f, fillPaint);
+        float pulse = 0.5f + 0.5f * (float) Math.sin(t * 0.9f);
+        fillPaint.setColor(Color.argb(Math.round(14f + pulse * 14f), 0x50, 0xFA, 0x7B));
+        canvas.drawCircle(w * 0.52f, h * 0.86f, Math.min(w, h) * 0.28f, fillPaint);
+    }
+
+    private void drawNordFrostScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(24, 0x88, 0xC0, 0xD0));
+        canvas.drawCircle(w * 0.26f, h * 0.22f, Math.min(w, h) * 0.42f, fillPaint);
+        fillPaint.setColor(Color.argb(18, 0x81, 0xA1, 0xC1));
+        canvas.drawCircle(w * 0.78f, h * 0.78f, Math.min(w, h) * 0.38f, fillPaint);
+        fillPaint.setColor(Color.argb(120, 0xEC, 0xEF, 0xF4));
+        for (int i = 0; i < 14; i++) {
+            float sx = (hash01(i * 19 + 5) * w + t * 5f) % Math.max(1, w);
+            float sy = (hash01(i * 37 + 9) * h + t * (10f + (i % 3) * 4f)) % Math.max(1, h);
+            canvas.drawCircle(sx, sy, (1.1f + (i % 2) * 0.6f) * density, fillPaint);
+        }
+    }
+
+    private void drawGruvboxWarmScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(24, 0xFA, 0xBD, 0x2F));
+        canvas.drawCircle(w * 0.84f, h * 0.22f, Math.min(w, h) * 0.36f, fillPaint);
+        fillPaint.setColor(Color.argb(22, 0xFE, 0x80, 0x19));
+        canvas.drawCircle(w * 0.14f, h * 0.82f, Math.min(w, h) * 0.36f, fillPaint);
+        strokePaint.setColor(Color.argb(18, 0xEB, 0xDB, 0xB2));
+        strokePaint.setStrokeWidth(0.9f * density);
+        float gap = 22f * density;
+        for (float y = gap * 0.5f; y < h; y += gap) canvas.drawLine(0f, y, w, y, strokePaint);
+    }
+
+    private void drawRosePineScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(28, 0xEB, 0xBC, 0xBA));
+        canvas.drawCircle(w * 0.78f, h * 0.20f, Math.min(w, h) * 0.34f, fillPaint);
+        fillPaint.setColor(Color.argb(26, 0xC4, 0xA7, 0xE7));
+        canvas.drawCircle(w * 0.20f, h * 0.76f, Math.min(w, h) * 0.38f, fillPaint);
+        fillPaint.setColor(Color.argb(135, 0xF6, 0xC1, 0x77));
+        for (int i = 0; i < 10; i++) {
+            float sx = hash01(i * 43 + 3) * w;
+            float sy = hash01(i * 29 + 11) * h;
+            float tw = 0.5f + 0.5f * (float) Math.sin(t * 1.5f + i * 1.3f);
+            canvas.drawCircle(sx, sy, (0.9f + tw * 0.9f) * density, fillPaint);
+        }
+    }
+
+    private void drawAmoledChromaScene(Canvas canvas, int w, int h, float t) {
+        // Pure #000000 interior with rotating rainbow RGB studio rim
+        float pad = 1.6f * density;
+        float r = 14f * density;
+        float seg = 10f * density;
+        int segs = 28;
+        strokePaint.setStrokeWidth(2.6f * density);
+        float baseHue = (t * 48f) % 360f;
+        for (int i = 0; i < segs; i++) {
+            hsvTmp[0] = (baseHue + i * (360f / segs)) % 360f;
+            hsvTmp[1] = 0.95f;
+            hsvTmp[2] = 1.0f;
+            strokePaint.setColor(Color.HSVToColor(215, hsvTmp));
+            float x0 = pad + (w - pad * 2f) * (i / (float) segs);
+            float x1 = pad + (w - pad * 2f) * ((i + 1) / (float) segs);
+            canvas.drawLine(x0, pad, x1, pad, strokePaint);
+            hsvTmp[0] = (baseHue + 180f + i * (360f / segs)) % 360f;
+            strokePaint.setColor(Color.HSVToColor(185, hsvTmp));
+            canvas.drawLine(x0, h - pad, x1, h - pad, strokePaint);
+        }
+        strokePaint.setStrokeWidth(2.0f * density);
+        hsvTmp[0] = baseHue;
+        hsvTmp[1] = 0.92f;
+        hsvTmp[2] = 1.0f;
+        strokePaint.setColor(Color.HSVToColor(165, hsvTmp));
+        canvas.drawLine(pad, r * 0.5f, pad, h - r * 0.5f, strokePaint);
+        hsvTmp[0] = (baseHue + 180f) % 360f;
+        strokePaint.setColor(Color.HSVToColor(165, hsvTmp));
+        canvas.drawLine(w - pad, r * 0.5f, w - pad, h - r * 0.5f, strokePaint);
+        if (seg > 0f && vuEnergy > 0.05f) {
+            strokePaint.setColor(Color.argb(Math.round(vuEnergy * 80f), 0x38, 0xBD, 0xF8));
+            strokePaint.setStrokeWidth(1.5f * density);
+            canvas.drawLine(0f, h - 4f * density, w, h - 4f * density, strokePaint);
+        }
+    }
+
+    private void drawQuantumVoidScene(Canvas canvas, int w, int h, float t) {
+        float cx = w * 0.5f;
+        float cy = h * 0.54f;
+        float coreR = Math.min(w, h) * 0.16f;
+        // Swirl accretion rings
+        strokePaint.setStrokeWidth(2.2f * density);
+        for (int i = 0; i < 3; i++) {
+            float rx = coreR * (1.7f + i * 0.72f);
+            float ry = rx * 0.38f;
+            float deg = (t * (18f + i * 10f) + i * 120f) % 360f;
+            strokePaint.setColor(i == 0 ? Color.argb(170, 0xC0, 0x84, 0xFC)
+                    : (i == 1 ? Color.argb(120, 0x38, 0xBD, 0xF8) : Color.argb(95, 0xF4, 0x72, 0xB6)));
+            canvas.save();
+            canvas.translate(cx, cy);
+            canvas.rotate(-14f);
+            rect.set(-rx, -ry, rx, ry);
+            canvas.drawArc(rect, deg, 165f, false, strokePaint);
+            canvas.drawArc(rect, deg + 185f, 120f, false, strokePaint);
+            canvas.restore();
+        }
+        // Deep void horizon
+        fillPaint.setColor(Color.rgb(0x02, 0x01, 0x06));
+        canvas.drawCircle(cx, cy, coreR, fillPaint);
+        strokePaint.setColor(Color.argb(190, 0xE9, 0xD5, 0xFF));
+        strokePaint.setStrokeWidth(1.4f * density);
+        canvas.drawCircle(cx, cy, coreR + 1.2f * density, strokePaint);
+        // Distant stars
+        fillPaint.setColor(Color.argb(150, 0xE2, 0xE8, 0xF0));
+        for (int i = 0; i < 16; i++) {
+            float sx = hash01(i * 17 + 7) * w;
+            float sy = hash01(i * 31 + 13) * h;
+            canvas.drawCircle(sx, sy, (0.8f + (i % 3) * 0.45f) * density, fillPaint);
+        }
+    }
+
+    private void drawCozyCafeScene(Canvas canvas, int w, int h, float t) {
+        fillPaint.setColor(Color.argb(38, 0xFF, 0xFB, 0xF2));
+        canvas.drawCircle(w * 0.16f, h * 0.24f, Math.min(w, h) * 0.40f, fillPaint);
+        fillPaint.setColor(Color.argb(24, 0xB4, 0x8A, 0x5C));
+        canvas.drawCircle(w * 0.85f, h * 0.82f, Math.min(w, h) * 0.36f, fillPaint);
+        // Gentle rising steam wisps
+        strokePaint.setColor(Color.argb(46, 0xFF, 0xFF, 0xFF));
+        strokePaint.setStrokeWidth(2.4f * density);
+        for (int i = 0; i < 3; i++) {
+            float sx = w * (0.20f + i * 0.28f);
+            float baseY = h * 0.88f;
+            float sway = (float) Math.sin(t * 1.1f + i * 2.1f) * 8f * density;
+            path.reset();
+            path.moveTo(sx, baseY);
+            path.quadTo(sx + sway, baseY - 26f * density, sx - sway * 0.5f, baseY - 54f * density);
+            canvas.drawPath(path, strokePaint);
+        }
+    }
+
     private void drawSwipeTrail(Canvas canvas, long nowMs, int accent) {
         if (trCount < 2) return;
         int start = (trWriteIdx - trCount + MAX_TRAIL) % MAX_TRAIL;
@@ -1513,6 +1784,94 @@ public final class RamblerLiveThemeRenderer {
                     strokePaint.setColor(Color.argb(Math.round(inv * 175f), Color.red(p3), Color.green(p3), Color.blue(p3)));
                     canvas.drawCircle(x - 2f * density, y, rad * 0.76f, strokePaint);
                 }
+                case "paw_stamp" -> {
+                    float scale = p < 0.12f ? (0.85f + (p / 0.12f) * 0.19f) : (p < 0.24f ? (1.04f - ((p - 0.12f) / 0.12f) * 0.04f) : 1.0f);
+                    float alpha = p < 0.35f ? 1.0f : (1f - (p - 0.35f) / 0.65f);
+                    int pawColor = themeTinted ? accent : (lightDeck ? Color.rgb(0x18, 0x1A, 0x20) : Color.rgb(0xF4, 0xF7, 0xFA));
+                    drawPawPrint(canvas, x, y, tapRot[i] * 0.4f, alpha, scale * 1.05f, pawColor);
+                }
+                case "neon_lightning" -> {
+                    int lc = themeTinted ? accent : Color.rgb(0x38, 0xBD, 0xF8);
+                    fillPaint.setColor(Color.argb(Math.round(inv * 180f), 0xFF, 0xFF, 0xFF));
+                    canvas.drawCircle(x, y, (8f * inv + 2f) * density, fillPaint);
+                    strokePaint.setStrokeWidth((2.4f * inv + 0.6f) * density);
+                    strokePaint.setColor(Color.argb(Math.round(inv * 240f), Color.red(lc), Color.green(lc), Color.blue(lc)));
+                    for (int b = 0; b < 3; b++) {
+                        double ang = Math.toRadians(b * 120 + tapRot[i] * 2f);
+                        float len = (14f + p * 34f) * density;
+                        float mx = x + (float) Math.cos(ang + 0.18) * (len * 0.5f);
+                        float my = y + (float) Math.sin(ang + 0.18) * (len * 0.5f);
+                        float ex = x + (float) Math.cos(ang) * len;
+                        float ey = y + (float) Math.sin(ang) * len;
+                        path.reset();
+                        path.moveTo(x, y);
+                        path.lineTo(mx, my);
+                        path.lineTo(ex, ey);
+                        canvas.drawPath(path, strokePaint);
+                    }
+                }
+                case "supernova" -> {
+                    int c1 = themeTinted ? accent : Color.rgb(0xC0, 0x84, 0xFC);
+                    int c2 = themeTinted ? altLight : Color.rgb(0x38, 0xBD, 0xF8);
+                    strokePaint.setStrokeWidth(2.6f * density * inv);
+                    strokePaint.setColor(Color.argb(Math.round(inv * 210f), Color.red(c1), Color.green(c1), Color.blue(c1)));
+                    canvas.drawCircle(x, y, (10f + p * 44f) * density, strokePaint);
+                    float arm = (10f + p * 26f) * density;
+                    fillPaint.setColor(Color.argb(Math.round(inv * 235f), 0xFF, 0xFF, 0xFF));
+                    path.reset();
+                    path.moveTo(x, y - arm);
+                    path.lineTo(x + 3.2f * density, y - 3.2f * density);
+                    path.lineTo(x + arm, y);
+                    path.lineTo(x + 3.2f * density, y + 3.2f * density);
+                    path.lineTo(x, y + arm);
+                    path.lineTo(x - 3.2f * density, y + 3.2f * density);
+                    path.lineTo(x - arm, y);
+                    path.lineTo(x - 3.2f * density, y - 3.2f * density);
+                    path.close();
+                    canvas.drawPath(path, fillPaint);
+                    fillPaint.setColor(Color.argb(Math.round(inv * 225f), Color.red(c2), Color.green(c2), Color.blue(c2)));
+                    for (int b = 0; b < 6; b++) {
+                        double ang = Math.toRadians(b * 60 + tapRot[i]);
+                        float d = (8f + p * 36f) * density;
+                        canvas.drawCircle(x + (float) Math.cos(ang) * d, y + (float) Math.sin(ang) * d, 2.5f * inv * density, fillPaint);
+                    }
+                }
+                case "heart_pop" -> {
+                    int hc = themeTinted ? accent : Color.rgb(0xF4, 0x72, 0xB6);
+                    fillPaint.setColor(Color.argb(Math.round(inv * 235f), Color.red(hc), Color.green(hc), Color.blue(hc)));
+                    for (int b = 0; b < 3; b++) {
+                        float hx = x + (b - 1) * (12f + p * 12f) * density;
+                        float hy = y - p * (18f + b * 8f) * density;
+                        float hs = (4.2f + (b == 1 ? 1.5f : 0f)) * density * (0.75f + 0.35f * inv);
+                        path.reset();
+                        path.moveTo(hx, hy + hs * 0.85f);
+                        path.cubicTo(hx - hs * 1.4f, hy - hs * 0.1f, hx - hs * 0.8f, hy - hs * 1.2f, hx, hy - hs * 0.35f);
+                        path.cubicTo(hx + hs * 0.8f, hy - hs * 1.2f, hx + hs * 1.4f, hy - hs * 0.1f, hx, hy + hs * 0.85f);
+                        path.close();
+                        canvas.drawPath(path, fillPaint);
+                    }
+                }
+                case "bubble_wrap" -> {
+                    int bc = themeTinted ? accent : Color.rgb(0x7D, 0xD3, 0xFC);
+                    if (p < 0.38f) {
+                        float bp = p / 0.38f;
+                        float rad = (7f + bp * 15f) * density;
+                        strokePaint.setStrokeWidth(2.2f * density);
+                        strokePaint.setColor(Color.argb(Math.round((1f - bp * 0.25f) * 215f), Color.red(bc), Color.green(bc), Color.blue(bc)));
+                        canvas.drawCircle(x, y, rad, strokePaint);
+                        fillPaint.setColor(Color.argb(145, 0xFF, 0xFF, 0xFF));
+                        canvas.drawCircle(x - rad * 0.35f, y - rad * 0.35f, rad * 0.22f, fillPaint);
+                    } else {
+                        float bp = (p - 0.38f) / 0.62f;
+                        float bInv = 1f - bp;
+                        fillPaint.setColor(Color.argb(Math.round(bInv * 230f), Color.red(bc), Color.green(bc), Color.blue(bc)));
+                        for (int b = 0; b < 6; b++) {
+                            double ang = Math.toRadians(b * 60 + tapRot[i]);
+                            float d = (14f + bp * 24f) * density;
+                            canvas.drawCircle(x + (float) Math.cos(ang) * d, y + (float) Math.sin(ang) * d, (2.6f * bInv + 0.6f) * density, fillPaint);
+                        }
+                    }
+                }
                 default -> {}
             }
         }
@@ -1540,9 +1899,149 @@ public final class RamblerLiveThemeRenderer {
         switch (buddy) {
             case "tok_spacebar" -> drawTokSpacebarBuddy(canvas, w, h, nowMs, sleeping, accent);
             case "stretch_cat" -> drawStretchCatBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
-            case "shiba_pup" -> drawShibaBuddy(canvas, w, h, nowMs, sleeping);
-            case "android_bot" -> drawAndroidBotBuddy(canvas, w, h, nowMs, sleeping, accent);
-            default -> drawCornerCatOrTiger(canvas, w, h, nowMs, sleeping, "bengal_cub".equals(buddy));
+            case "calico_cat" -> drawCalicoCatBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
+            case "bongo_cat" -> drawBongoCatBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
+            case "mochi_bunny" -> drawMochiBunnyBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
+            case "capybara" -> drawCapybaraBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
+            case "shiba_pup" -> drawShibaBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
+            case "android_bot" -> drawAndroidBotBuddy(canvas, w, h, nowMs, sleeping, accent, lightDeck);
+            default -> drawCornerCatOrTiger(canvas, w, h, nowMs, sleeping, "bengal_cub".equals(buddy), lightDeck);
+        }
+    }
+
+    /** Zero-allocation curved rubber-hose Bezier arm helper shared by all 10 buddies. */
+    private float drawCurvedReachArms(Canvas canvas, float bx, float sy, float armSpacing, float restLen,
+            float baseStrokeW, float baseTipR, int furColor, int outlineColor, boolean drawOutline,
+            int padColor, boolean drawPad, long nowMs) {
+        long idleMs = nowMs - lastTapMs;
+        float sway = (float) Math.sin(nowMs * 0.0042f) * 1.1f * density;
+        float activeBlend = idleMs <= 1200L ? 1f : Math.max(0f, 1f - (idleMs - 1200L) / 900f);
+        float headBounce = 0f;
+        float effRestLen = restLen >= 0f ? (restLen + 4.5f * activeBlend * density) : restLen;
+
+        for (int a = 0; a < 2; a++) {
+            float sx = bx + (a == 0 ? -armSpacing : armSpacing);
+            float restY = sy + effRestLen + (a == 0 ? sway : -sway) * 0.55f;
+            float px = sx;
+            float py = restY;
+            float strokeW = baseStrokeW;
+            float tipR = baseTipR;
+            boolean reaching = false;
+            float reach = 0f;
+            long age = nowMs - armStartMs[a];
+            long dur = armDurationMs[a];
+            if (age >= 0L && age < dur) {
+                float raw = age / (float) dur;
+                if (armIsDelete[a]) {
+                    if (raw < 0.24f) reach = easeOutCubic(raw / 0.24f);
+                    else if (raw < 0.52f) reach = 1f;
+                    else reach = 1f - ease.getInterpolation((raw - 0.52f) / 0.48f);
+                    headBounce = Math.max(headBounce, reach * 1.2f * density);
+                } else {
+                    if (raw < 0.16f) reach = easeOutCubic(raw / 0.16f);
+                    else if (raw < 0.42f) reach = 1f;
+                    else reach = 1f - ease.getInterpolation((raw - 0.42f) / 0.58f);
+                }
+                px = sx + (armTargetX[a] - sx) * reach;
+                py = restY + (armTargetY[a] - restY) * reach;
+                strokeW = baseStrokeW + 0.5f * density;
+                tipR = baseTipR + 0.4f * density;
+                reaching = reach > 0.02f;
+            }
+
+            if (reaching) {
+                float dx = px - sx;
+                float dy = py - sy;
+                float dist = (float) Math.hypot(dx, dy);
+                float lift = Math.min(34f * density, dist * 0.22f) * Math.min(1f, reach * 1.15f);
+                float sideBow = (a == 0 ? -1f : 1f) * Math.min(14f * density, dist * 0.08f) * reach;
+                float ctrlX = (sx + px) * 0.5f + sideBow;
+                float ctrlY = (sy + py) * 0.5f - lift;
+                path.reset();
+                path.moveTo(sx, sy);
+                path.quadTo(ctrlX, ctrlY, px, py);
+                if (drawOutline) {
+                    strokePaint.setColor(outlineColor);
+                    strokePaint.setStrokeWidth(strokeW + 2.2f * density);
+                    canvas.drawPath(path, strokePaint);
+                    fillPaint.setColor(outlineColor);
+                    canvas.drawCircle(px, py, tipR + 1.1f * density, fillPaint);
+                }
+                strokePaint.setColor(furColor);
+                strokePaint.setStrokeWidth(strokeW);
+                canvas.drawPath(path, strokePaint);
+                fillPaint.setColor(furColor);
+                canvas.drawCircle(px, py, tipR, fillPaint);
+            } else {
+                if (drawOutline) {
+                    strokePaint.setColor(outlineColor);
+                    strokePaint.setStrokeWidth(strokeW + 2.2f * density);
+                    canvas.drawLine(sx, sy, px, py, strokePaint);
+                    fillPaint.setColor(outlineColor);
+                    canvas.drawCircle(px, py, tipR + 1.1f * density, fillPaint);
+                }
+                strokePaint.setColor(furColor);
+                strokePaint.setStrokeWidth(strokeW);
+                canvas.drawLine(sx, sy, px, py, strokePaint);
+                fillPaint.setColor(furColor);
+                canvas.drawCircle(px, py, tipR, fillPaint);
+            }
+
+            if (drawPad && reaching) {
+                drawPawPrint(canvas, px, py, 0f, 0.90f, 0.34f, padColor);
+            }
+        }
+        return headBounce;
+    }
+
+    private void drawSpacebarPawEmblem(Canvas canvas, boolean lightDeck) {
+        if (!hasSpacebarRect || spacebarRect.width() < 40f * density || spacebarRect.height() < 16f * density) return;
+        int color = lightDeck ? Color.rgb(0x1A, 0x1D, 0x22) : Color.rgb(0xF4, 0xF7, 0xFA);
+        float alpha = lightDeck ? 0.52f : 0.45f;
+        drawPawPrint(canvas, spacebarRect.centerX(), spacebarRect.centerY() + 0.5f * density, 0f, alpha, 0.62f, color);
+    }
+
+    private void drawSweatAndComboBadge(Canvas canvas, float bx, float by, float r, long nowMs, boolean lightDeck) {
+        long sweatAge = nowMs - sweatBurstStartMs;
+        if (sweatAge >= 0L && sweatAge < SWEAT_BURST_MS) {
+            float p = sweatAge / (float) SWEAT_BURST_MS;
+            int sa = Math.max(0, Math.min(255, Math.round((1f - p) * 235f)));
+            fillPaint.setColor(Color.argb(sa, 0x7C, 0xC8, 0xFF));
+            for (int side = -1; side <= 1; side += 2) {
+                float dx = bx + side * (r * 1.18f + p * 8f * density);
+                float dy = by - r * 0.55f + (p * p * 10f - p * 4f) * density;
+                path.reset();
+                path.moveTo(dx, dy - 3.6f * density);
+                path.quadTo(dx + side * 3.0f * density, dy + 1.2f * density, dx, dy + 3.2f * density);
+                path.quadTo(dx - side * 3.0f * density, dy + 1.2f * density, dx, dy - 3.6f * density);
+                path.close();
+                canvas.drawPath(path, fillPaint);
+            }
+        }
+
+        long badgeAge = nowMs - comboBadgeStartMs;
+        if (comboBadgeValue > 0 && badgeAge >= 0L && badgeAge < COMBO_BADGE_MS) {
+            float p = badgeAge / (float) COMBO_BADGE_MS;
+            float scale = p < 0.18f ? (0.75f + (p / 0.18f) * 0.37f) : (p < 0.34f ? (1.12f - ((p - 0.18f) / 0.16f) * 0.12f) : 1.0f);
+            float alpha = p < 0.65f ? 1f : (1f - (p - 0.65f) / 0.35f);
+            int ba = Math.max(0, Math.min(255, Math.round(alpha * 255f)));
+            String badge = "\u00D7" + comboBadgeValue;
+            float tx = bx - r * 2.0f;
+            float ty = by - r * 0.65f - p * 14f * density;
+            canvas.save();
+            canvas.translate(tx, ty);
+            canvas.scale(scale, scale);
+            textPaint.setTextSize(12.5f * density);
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setStyle(Paint.Style.STROKE);
+            textPaint.setStrokeWidth(2.6f * density);
+            textPaint.setColor(Color.argb(Math.round(ba * 0.85f), lightDeck ? 0xFF : 0x10, lightDeck ? 0xFF : 0x12, lightDeck ? 0xFF : 0x18));
+            canvas.drawText(badge, 0f, 0f, textPaint);
+            textPaint.setStyle(Paint.Style.FILL);
+            textPaint.setColor(Color.argb(ba, 0xFF, 0x94, 0x2E));
+            canvas.drawText(badge, 0f, 0f, textPaint);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.restore();
         }
     }
 
@@ -1571,56 +2070,16 @@ public final class RamblerLiveThemeRenderer {
         int halo = Color.argb(185, 0xEA, 0xEE, 0xF4);
         boolean angry = nowMs < angryUntilMs;
         boolean blink = !sleeping && !angry && (nowMs % 3900L) < 110L;
-        long idleMs = nowMs - lastTapMs;
-        float activeBlend = idleMs <= 1200L ? 1f : Math.max(0f, 1f - (idleMs - 1200L) / 900f);
-        float sway = (float) Math.sin(nowMs * 0.0042f) * 1.1f * density;
-        float sy = by + r * 0.45f;
-        float restLen = (8.5f + 6.0f * activeBlend) * density;
-        float headBounce = 0f;
 
-        // Step A: draw BOTH arms independently behind the head
-        for (int a = 0; a < 2; a++) {
-            float sx = bx + (a == 0 ? -r * 0.50f : r * 0.50f);
-            float restY = sy + restLen + (a == 0 ? sway : -sway) * 0.6f;
-            float px = sx;
-            float py = restY;
-            float strokeW = 5.8f * density;
-            float tipR = 3.5f * density;
-            long age = nowMs - armStartMs[a];
-            long dur = armDurationMs[a];
-            if (age >= 0L && age < dur) {
-                float raw = age / (float) dur;
-                float reach;
-                if (armIsDelete[a]) {
-                    if (raw < 0.24f) reach = easeOutCubic(raw / 0.24f);
-                    else if (raw < 0.52f) reach = 1f;
-                    else reach = 1f - ease.getInterpolation((raw - 0.52f) / 0.48f);
-                    headBounce = Math.max(headBounce, reach * 1.2f * density);
-                } else {
-                    if (raw < 0.16f) reach = easeOutCubic(raw / 0.16f);
-                    else if (raw < 0.42f) reach = 1f;
-                    else reach = 1f - ease.getInterpolation((raw - 0.42f) / 0.58f);
-                }
-                px = sx + (armTargetX[a] - sx) * reach;
-                py = restY + (armTargetY[a] - restY) * reach;
-                strokeW = 6.2f * density;
-                tipR = 3.8f * density;
-            }
-            if (!lightDeck) {
-                strokePaint.setColor(halo);
-                strokePaint.setStrokeWidth(strokeW + 2.2f * density);
-                canvas.drawLine(sx, sy, px, py, strokePaint);
-                fillPaint.setColor(halo);
-                canvas.drawCircle(px, py, tipR + 1.1f * density, fillPaint);
-            }
-            strokePaint.setColor(fur);
-            strokePaint.setStrokeWidth(strokeW);
-            canvas.drawLine(sx, sy, px, py, strokePaint);
-            fillPaint.setColor(fur);
-            canvas.drawCircle(px, py, tipR, fillPaint);
-        }
+        // Subtle Spacebar paw emblem matching @just_unique0 video
+        drawSpacebarPawEmblem(canvas, lightDeck);
 
-        // Step B: plump black head + tall pointed triangular ears + subtle whiskers
+        // Curved rubber-hose Bezier arms behind head on EVERY tap
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.45f, r * 0.50f,
+                8.5f * density, 5.8f * density, 3.6f * density,
+                fur, halo, !lightDeck, Color.rgb(0xFF, 0xB8, 0xC6), false, nowMs);
+
+        // Plump black head + tall pointed triangular ears + subtle whiskers
         canvas.save();
         canvas.translate(bx, by + headBounce);
         path.reset();
@@ -1656,7 +2115,7 @@ public final class RamblerLiveThemeRenderer {
             canvas.drawLine(r * 0.64f, wy, r * 1.18f, wy + slant, strokePaint);
         }
 
-        // Step C: expressive eyes
+        // Expressive eyes — half-lidded deadpan large white ovals matching @just_unique0 video
         if (sleeping) {
             strokePaint.setColor(Color.WHITE);
             strokePaint.setStrokeWidth(1.6f * density);
@@ -1679,13 +2138,13 @@ public final class RamblerLiveThemeRenderer {
             float lookX = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapX - bx) / Math.max(1f, worldW * 0.6f))) : 0f;
             float lookY = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapY - by) / Math.max(1f, worldH * 0.6f))) : 0f;
             fillPaint.setColor(Color.WHITE);
-            rect.set(-r * 0.65f, -r * 0.35f, -r * 0.11f, r * 0.25f);
+            rect.set(-r * 0.67f, -r * 0.36f, -r * 0.09f, r * 0.27f);
             canvas.drawOval(rect, fillPaint);
-            rect.set(r * 0.11f, -r * 0.35f, r * 0.65f, r * 0.25f);
+            rect.set(r * 0.09f, -r * 0.36f, r * 0.67f, r * 0.27f);
             canvas.drawOval(rect, fillPaint);
             fillPaint.setColor(fur);
-            canvas.drawCircle(-r * 0.38f + lookX * r * 0.10f, -r * 0.05f + lookY * r * 0.10f, r * 0.145f, fillPaint);
-            canvas.drawCircle(r * 0.38f + lookX * r * 0.10f, -r * 0.05f + lookY * r * 0.10f, r * 0.145f, fillPaint);
+            canvas.drawCircle(-r * 0.38f + lookX * r * 0.10f, -r * 0.02f + lookY * r * 0.09f, r * 0.145f, fillPaint);
+            canvas.drawCircle(r * 0.38f + lookX * r * 0.10f, -r * 0.02f + lookY * r * 0.09f, r * 0.145f, fillPaint);
             if (angry) {
                 path.reset();
                 path.moveTo(-r * 0.72f, -r * 0.36f);
@@ -1695,53 +2154,215 @@ public final class RamblerLiveThemeRenderer {
                 path.lineTo(-r * 0.72f, -r * 0.52f);
                 path.close();
                 canvas.drawPath(path, fillPaint);
+            } else {
+                // Crisp flat upper eyelid slicing top ~30% for iconic deadpan look
+                rect.set(-r * 0.72f, -r * 0.44f, r * 0.72f, -r * 0.14f);
+                canvas.drawRect(rect, fillPaint);
             }
         }
         canvas.restore();
 
-        // Step D: rapid-typing blue sweat drops
-        long sweatAge = nowMs - sweatBurstStartMs;
-        if (sweatAge >= 0L && sweatAge < SWEAT_BURST_MS) {
-            float p = sweatAge / (float) SWEAT_BURST_MS;
-            int sa = Math.max(0, Math.min(255, Math.round((1f - p) * 235f)));
-            fillPaint.setColor(Color.argb(sa, 0x7C, 0xC8, 0xFF));
-            for (int side = -1; side <= 1; side += 2) {
-                float dx = bx + side * (r * 1.18f + p * 8f * density);
-                float dy = by - r * 0.55f + (p * p * 10f - p * 4f) * density;
-                path.reset();
-                path.moveTo(dx, dy - 3.6f * density);
-                path.quadTo(dx + side * 3.0f * density, dy + 1.2f * density, dx, dy + 3.2f * density);
-                path.quadTo(dx - side * 3.0f * density, dy + 1.2f * density, dx, dy - 3.6f * density);
-                path.close();
-                canvas.drawPath(path, fillPaint);
+        drawSweatAndComboBadge(canvas, bx, by, r, nowMs, lightDeck);
+    }
+
+    private void drawCalicoCatBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
+        float bx = stretchCatX(w);
+        float by = 19f * density;
+        float r = 12.2f * density;
+        int cream = Color.rgb(0xFA, 0xF6, 0xEE);
+        int ginger = Color.rgb(0xE8, 0x8A, 0x38);
+        int charcoal = Color.rgb(0x24, 0x25, 0x2A);
+        boolean angry = nowMs < angryUntilMs;
+        boolean blink = !sleeping && !angry && (nowMs % 3900L) < 110L;
+
+        drawSpacebarPawEmblem(canvas, lightDeck);
+
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.45f, r * 0.50f,
+                8.5f * density, 5.8f * density, 3.6f * density,
+                cream, charcoal, true, Color.rgb(0xFF, 0xB8, 0xC6), true, nowMs);
+
+        canvas.save();
+        canvas.translate(bx, by + headBounce);
+        // Ears (left ginger, right charcoal)
+        path.reset();
+        path.moveTo(-r * 0.86f, -r * 0.18f); path.lineTo(-r * 0.64f, -r * 1.30f); path.lineTo(-r * 0.16f, -r * 0.72f); path.close();
+        fillPaint.setColor(ginger); canvas.drawPath(path, fillPaint);
+        strokePaint.setColor(charcoal); strokePaint.setStrokeWidth(1.3f * density); canvas.drawPath(path, strokePaint);
+        path.reset();
+        path.moveTo(r * 0.86f, -r * 0.18f); path.lineTo(r * 0.64f, -r * 1.30f); path.lineTo(r * 0.16f, -r * 0.72f); path.close();
+        fillPaint.setColor(charcoal); canvas.drawPath(path, fillPaint); canvas.drawPath(path, strokePaint);
+
+        rect.set(-r * 1.04f, -r * 0.86f, r * 1.04f, r * 0.78f);
+        fillPaint.setColor(cream); canvas.drawRoundRect(rect, r * 0.80f, r * 0.74f, fillPaint);
+        // Calico patches
+        fillPaint.setColor(ginger); canvas.drawOval(-r * 0.90f, -r * 0.76f, -r * 0.18f, -r * 0.14f, fillPaint);
+        fillPaint.setColor(charcoal); canvas.drawOval(r * 0.20f, -r * 0.74f, r * 0.90f, -r * 0.16f, fillPaint);
+        strokePaint.setColor(charcoal); strokePaint.setStrokeWidth(1.3f * density);
+        canvas.drawRoundRect(rect, r * 0.80f, r * 0.74f, strokePaint);
+
+        if (sleeping) {
+            strokePaint.setColor(charcoal); strokePaint.setStrokeWidth(1.5f * density);
+            canvas.drawArc(-r * 0.60f, -r * 0.14f, -r * 0.14f, r * 0.16f, 15f, 150f, false, strokePaint);
+            canvas.drawArc(r * 0.14f, -r * 0.14f, r * 0.60f, r * 0.16f, 15f, 150f, false, strokePaint);
+        } else if (blink) {
+            strokePaint.setColor(charcoal); strokePaint.setStrokeWidth(1.6f * density);
+            canvas.drawLine(-r * 0.56f, -r * 0.04f, -r * 0.18f, -r * 0.04f, strokePaint);
+            canvas.drawLine(r * 0.18f, -r * 0.04f, r * 0.56f, -r * 0.04f, strokePaint);
+        } else {
+            float lookX = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapX - bx) / Math.max(1f, worldW * 0.6f))) : 0f;
+            float lookY = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapY - by) / Math.max(1f, worldH * 0.6f))) : 0f;
+            fillPaint.setColor(charcoal);
+            canvas.drawCircle(-r * 0.36f + lookX * r * 0.09f, -r * 0.01f + lookY * r * 0.08f, r * 0.14f, fillPaint);
+            canvas.drawCircle(r * 0.36f + lookX * r * 0.09f, -r * 0.01f + lookY * r * 0.08f, r * 0.14f, fillPaint);
+            if (angry) {
+                strokePaint.setColor(charcoal); strokePaint.setStrokeWidth(1.6f * density);
+                canvas.drawLine(-r * 0.60f, -r * 0.24f, -r * 0.14f, -r * 0.06f, strokePaint);
+                canvas.drawLine(r * 0.60f, -r * 0.24f, r * 0.14f, -r * 0.06f, strokePaint);
+            } else {
+                fillPaint.setColor(cream);
+                rect.set(-r * 0.62f, -r * 0.26f, r * 0.62f, -r * 0.08f);
+                canvas.drawRect(rect, fillPaint);
             }
         }
+        fillPaint.setColor(Color.rgb(0xFF, 0x99, 0xAE));
+        canvas.drawCircle(0f, r * 0.24f, r * 0.10f, fillPaint);
+        canvas.restore();
 
-        // Step E: floating warm-orange combo badge
-        long badgeAge = nowMs - comboBadgeStartMs;
-        if (comboBadgeValue > 0 && badgeAge >= 0L && badgeAge < COMBO_BADGE_MS) {
-            float p = badgeAge / (float) COMBO_BADGE_MS;
-            float scale = p < 0.18f ? (0.75f + (p / 0.18f) * 0.37f) : (p < 0.34f ? (1.12f - ((p - 0.18f) / 0.16f) * 0.12f) : 1.0f);
-            float alpha = p < 0.65f ? 1f : (1f - (p - 0.65f) / 0.35f);
-            int ba = Math.max(0, Math.min(255, Math.round(alpha * 255f)));
-            String badge = "\u00D7" + comboBadgeValue;
-            float tx = bx - r * 2.0f;
-            float ty = by - r * 0.65f - p * 14f * density;
+        drawSweatAndComboBadge(canvas, bx, by, r, nowMs, lightDeck);
+    }
+
+    private void drawBongoCatBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
+        float bx = stretchCatX(w);
+        float by = 19f * density;
+        float r = 12.2f * density;
+        int outline = Color.rgb(0x1C, 0x1E, 0x24);
+        long tapAge = nowMs - lastTapMs;
+        float bounce = (tapAge >= 0L && tapAge < 160L) ? -(float) Math.sin((tapAge / 160f) * Math.PI) * 2.2f * density : 0f;
+
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.45f, r * 0.56f,
+                7.5f * density, 6.2f * density, 3.8f * density,
+                Color.WHITE, outline, true, Color.rgb(0xFF, 0xA8, 0xB8), true, nowMs);
+
+        canvas.save();
+        canvas.translate(bx, by + headBounce + bounce);
+        path.reset();
+        path.moveTo(-r * 0.86f, -r * 0.18f); path.lineTo(-r * 0.62f, -r * 1.24f); path.lineTo(-r * 0.16f, -r * 0.72f); path.close();
+        path.moveTo(r * 0.86f, -r * 0.18f); path.lineTo(r * 0.62f, -r * 1.24f); path.lineTo(r * 0.16f, -r * 0.72f); path.close();
+        fillPaint.setColor(Color.WHITE); canvas.drawPath(path, fillPaint);
+        strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.6f * density); canvas.drawPath(path, strokePaint);
+        fillPaint.setColor(Color.rgb(0xFF, 0xB6, 0xC6));
+        canvas.drawCircle(-r * 0.52f, -r * 0.76f, r * 0.17f, fillPaint);
+        canvas.drawCircle(r * 0.52f, -r * 0.76f, r * 0.17f, fillPaint);
+
+        rect.set(-r * 1.04f, -r * 0.82f, r * 1.04f, r * 0.76f);
+        fillPaint.setColor(Color.WHITE); canvas.drawRoundRect(rect, r * 0.84f, r * 0.76f, fillPaint);
+        canvas.drawRoundRect(rect, r * 0.84f, r * 0.76f, strokePaint);
+
+        if (sleeping) {
+            strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.5f * density);
+            canvas.drawArc(-r * 0.58f, -r * 0.16f, -r * 0.16f, r * 0.12f, 15f, 150f, false, strokePaint);
+            canvas.drawArc(r * 0.16f, -r * 0.16f, r * 0.58f, r * 0.12f, 15f, 150f, false, strokePaint);
+        } else {
+            fillPaint.setColor(outline);
+            canvas.drawCircle(-r * 0.38f, -r * 0.08f, r * 0.125f, fillPaint);
+            canvas.drawCircle(r * 0.38f, -r * 0.08f, r * 0.125f, fillPaint);
+        }
+        // Classic Bongo :3 mouth
+        strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.3f * density);
+        canvas.drawArc(-r * 0.24f, r * 0.08f, 0f, r * 0.34f, 0f, 180f, false, strokePaint);
+        canvas.drawArc(0f, r * 0.08f, r * 0.24f, r * 0.34f, 0f, 180f, false, strokePaint);
+        canvas.restore();
+
+        drawSweatAndComboBadge(canvas, bx, by, r, nowMs, lightDeck);
+    }
+
+    private void drawMochiBunnyBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
+        float bx = stretchCatX(w);
+        float by = 21f * density;
+        float r = 11.4f * density;
+        int fur = Color.rgb(0xFF, 0xF9, 0xF5);
+        int outline = Color.rgb(0x70, 0x58, 0x5E);
+        long tapAge = nowMs - lastTapMs;
+        float earWiggle = (tapAge >= 0L && tapAge < 220L) ? (float) Math.sin((tapAge / 220f) * Math.PI * 2f) * 9f : 0f;
+
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.42f, r * 0.48f,
+                7.5f * density, 5.8f * density, 3.5f * density,
+                fur, outline, true, Color.rgb(0xFF, 0xB8, 0xC6), true, nowMs);
+
+        canvas.save();
+        canvas.translate(bx, by + headBounce);
+        // Tall rounded rabbit ears
+        for (int side = -1; side <= 1; side += 2) {
             canvas.save();
-            canvas.translate(tx, ty);
-            canvas.scale(scale, scale);
-            textPaint.setTextSize(12.5f * density);
-            textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setStyle(Paint.Style.STROKE);
-            textPaint.setStrokeWidth(2.6f * density);
-            textPaint.setColor(Color.argb(Math.round(ba * 0.85f), lightDeck ? 0xFF : 0x10, lightDeck ? 0xFF : 0x12, lightDeck ? 0xFF : 0x18));
-            canvas.drawText(badge, 0f, 0f, textPaint);
-            textPaint.setStyle(Paint.Style.FILL);
-            textPaint.setColor(Color.argb(ba, 0xFF, 0x94, 0x2E));
-            canvas.drawText(badge, 0f, 0f, textPaint);
-            textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.translate(side * r * 0.42f, -r * 0.65f);
+            canvas.rotate(side * (10f + earWiggle));
+            rect.set(-r * 0.24f, -r * 1.15f, r * 0.24f, r * 0.15f);
+            fillPaint.setColor(fur); canvas.drawRoundRect(rect, r * 0.24f, r * 0.24f, fillPaint);
+            strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.2f * density); canvas.drawRoundRect(rect, r * 0.24f, r * 0.24f, strokePaint);
+            rect.set(-r * 0.12f, -r * 0.92f, r * 0.12f, -r * 0.08f);
+            fillPaint.setColor(Color.rgb(0xFF, 0xC0, 0xCE)); canvas.drawRoundRect(rect, r * 0.12f, r * 0.12f, fillPaint);
             canvas.restore();
         }
+        rect.set(-r * 1.04f, -r * 0.78f, r * 1.04f, r * 0.74f);
+        fillPaint.setColor(fur); canvas.drawRoundRect(rect, r * 0.85f, r * 0.75f, fillPaint);
+        strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.3f * density); canvas.drawRoundRect(rect, r * 0.85f, r * 0.75f, strokePaint);
+        // Rosy cheeks
+        fillPaint.setColor(Color.argb(150, 0xFF, 0xA6, 0xBC));
+        canvas.drawCircle(-r * 0.56f, r * 0.18f, r * 0.18f, fillPaint);
+        canvas.drawCircle(r * 0.56f, r * 0.18f, r * 0.18f, fillPaint);
+        if (sleeping) {
+            strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.4f * density);
+            canvas.drawArc(-r * 0.50f, -r * 0.14f, -r * 0.16f, r * 0.12f, 15f, 150f, false, strokePaint);
+            canvas.drawArc(r * 0.16f, -r * 0.14f, r * 0.50f, r * 0.12f, 15f, 150f, false, strokePaint);
+        } else {
+            fillPaint.setColor(Color.rgb(0x33, 0x26, 0x2A));
+            canvas.drawCircle(-r * 0.34f, -r * 0.08f, r * 0.12f, fillPaint);
+            canvas.drawCircle(r * 0.34f, -r * 0.08f, r * 0.12f, fillPaint);
+        }
+        fillPaint.setColor(Color.rgb(0xFF, 0x8F, 0xAC));
+        canvas.drawCircle(0f, r * 0.14f, r * 0.09f, fillPaint);
+        canvas.restore();
+
+        drawSweatAndComboBadge(canvas, bx, by, r, nowMs, lightDeck);
+    }
+
+    private void drawCapybaraBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
+        float bx = stretchCatX(w);
+        float by = 20f * density;
+        float r = 11.8f * density;
+        int coat = Color.rgb(0x9A, 0x6B, 0x46);
+        int snout = Color.rgb(0x6E, 0x47, 0x2B);
+        int outline = Color.rgb(0x46, 0x2C, 0x1A);
+
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.44f, r * 0.50f,
+                7.8f * density, 6.2f * density, 3.6f * density,
+                coat, outline, !lightDeck, snout, false, nowMs);
+
+        canvas.save();
+        canvas.translate(bx, by + headBounce);
+        // Tiny rounded ears
+        fillPaint.setColor(snout);
+        canvas.drawCircle(-r * 0.72f, -r * 0.56f, r * 0.24f, fillPaint);
+        canvas.drawCircle(r * 0.72f, -r * 0.56f, r * 0.24f, fillPaint);
+        // Rounded chill head
+        rect.set(-r * 1.06f, -r * 0.74f, r * 1.06f, r * 0.78f);
+        fillPaint.setColor(coat); canvas.drawRoundRect(rect, r * 0.78f, r * 0.70f, fillPaint);
+        strokePaint.setColor(outline); strokePaint.setStrokeWidth(1.2f * density); canvas.drawRoundRect(rect, r * 0.78f, r * 0.70f, strokePaint);
+        // Broad snout
+        rect.set(-r * 0.56f, r * 0.04f, r * 0.56f, r * 0.72f);
+        fillPaint.setColor(snout); canvas.drawRoundRect(rect, r * 0.36f, r * 0.32f, fillPaint);
+        // Serene half-closed eyes
+        strokePaint.setColor(Color.rgb(0x2B, 0x1A, 0x10)); strokePaint.setStrokeWidth(1.5f * density);
+        canvas.drawLine(-r * 0.62f, -r * 0.14f, -r * 0.26f, -r * 0.14f, strokePaint);
+        canvas.drawLine(r * 0.26f, -r * 0.14f, r * 0.62f, -r * 0.14f, strokePaint);
+        // Iconic yuzu tangerine + leaf perched on top
+        fillPaint.setColor(Color.rgb(0xF5, 0x9E, 0x0B));
+        canvas.drawCircle(0f, -r * 0.90f, r * 0.34f, fillPaint);
+        fillPaint.setColor(Color.rgb(0x22, 0xC5, 0x5E));
+        canvas.drawOval(r * 0.02f, -r * 1.38f, r * 0.42f, -r * 1.12f, fillPaint);
+        canvas.restore();
+
+        drawSweatAndComboBadge(canvas, bx, by, r, nowMs, lightDeck);
     }
 
     boolean isStretchCatAngryForTesting(long nowMs) { return nowMs < angryUntilMs; }
@@ -1756,32 +2377,20 @@ public final class RamblerLiveThemeRenderer {
         return age >= 0L && age < SWEAT_BURST_MS;
     }
 
-    private void drawCornerCatOrTiger(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean tiger) {
+    private void drawCornerCatOrTiger(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean tiger, boolean lightDeck) {
         float bx = Math.max(24f * density, w - 66f * density);
         float by = 17f * density;
         float r = 10.5f * density;
 
-        // Draw reaching paw FIRST (under head) if active
-        long reachAge = nowMs - pawReachStartMs;
-        if (reachAge >= 0L && reachAge < PAW_REACH_DURATION_MS) {
-            float raw = reachAge / (float) PAW_REACH_DURATION_MS;
-            float reach = raw < 0.42f ? ease.getInterpolation(raw / 0.42f) : (1f - ease.getInterpolation((raw - 0.42f) / 0.58f));
-            float px = bx + (pawTargetX - bx) * reach;
-            float py = by + (pawTargetY - by) * reach;
-            strokePaint.setColor(tiger ? Color.rgb(0xE8, 0x8A, 0x2E) : Color.rgb(0xF4, 0xF1, 0xEA));
-            strokePaint.setStrokeWidth(7.5f * density);
-            canvas.drawLine(bx - 4f * density, by + 6f * density, px, py, strokePaint);
-            strokePaint.setColor(tiger ? Color.rgb(0x23, 0x18, 0x12) : Color.rgb(0x23, 0x23, 0x28));
-            strokePaint.setStrokeWidth(2.0f * density);
-            canvas.drawLine(bx - 4f * density, by + 6f * density, px, py, strokePaint);
-            // Cute reaching paw tip with pink pad
-            fillPaint.setColor(tiger ? Color.rgb(0xE8, 0x8A, 0x2E) : Color.rgb(0xF4, 0xF1, 0xEA));
-            canvas.drawCircle(px, py, 6.5f * density, fillPaint);
-            drawPawPrint(canvas, px, py, 0f, 0.92f, 0.45f, Color.rgb(0xFF, 0xA8, 0xB8));
-        }
+        // Curved reaching arms FIRST (under head) on EVERY tap
+        int armColor = tiger ? Color.rgb(0xE8, 0x8A, 0x2E) : Color.rgb(0xF4, 0xF1, 0xEA);
+        int armOutline = tiger ? Color.rgb(0x23, 0x18, 0x12) : Color.rgb(0x23, 0x23, 0x28);
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.42f, r * 0.48f,
+                5.5f * density, 6.2f * density, 4.0f * density,
+                armColor, armOutline, true, Color.rgb(0xFF, 0xA8, 0xB8), true, nowMs);
 
         canvas.save();
-        canvas.translate(bx, by);
+        canvas.translate(bx, by + headBounce);
         // Ears
         path.reset();
         path.moveTo(-r * 0.78f, -r * 0.35f);
@@ -1885,6 +2494,11 @@ public final class RamblerLiveThemeRenderer {
             wincing = true;
         }
 
+        // Curved cream arms reach upward from Tok to every tapped key
+        drawCurvedReachArms(canvas, cx, cy - sz * 0.15f, sz * 0.85f,
+                -2.0f * density, 5.2f * density, 3.2f * density,
+                Color.rgb(0xFC, 0xF7, 0xF0), accent, true, Color.rgb(0xFF, 0x99, 0xAE), false, nowMs);
+
         canvas.save();
         canvas.translate(cx + shakeX, cy + hopY);
         canvas.scale(scaleX, scaleY);
@@ -1928,24 +2542,16 @@ public final class RamblerLiveThemeRenderer {
         canvas.restore();
     }
 
-    private void drawShibaBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping) {
+    private void drawShibaBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
         float bx = Math.max(24f * density, w - 66f * density);
         float by = 17f * density;
         float r = 10.5f * density;
-        long reachAge = nowMs - pawReachStartMs;
-        if (reachAge >= 0L && reachAge < PAW_REACH_DURATION_MS) {
-            float raw = reachAge / (float) PAW_REACH_DURATION_MS;
-            float reach = raw < 0.42f ? ease.getInterpolation(raw / 0.42f) : (1f - ease.getInterpolation((raw - 0.42f) / 0.58f));
-            float px = bx + (pawTargetX - bx) * reach, py = by + (pawTargetY - by) * reach;
-            strokePaint.setColor(Color.rgb(0xE0, 0x9F, 0x45));
-            strokePaint.setStrokeWidth(7f * density);
-            canvas.drawLine(bx - 3f * density, by + 5f * density, px, py, strokePaint);
-            fillPaint.setColor(Color.rgb(0xFC, 0xF3, 0xDF));
-            canvas.drawCircle(px, py, 5.8f * density, fillPaint);
-            drawPawPrint(canvas, px, py, 0f, 0.9f, 0.40f, Color.rgb(0xFF, 0xA8, 0xB8));
-        }
+        float headBounce = drawCurvedReachArms(canvas, bx, by + r * 0.42f, r * 0.48f,
+                5.5f * density, 6.0f * density, 3.8f * density,
+                Color.rgb(0xE0, 0x9F, 0x45), Color.rgb(0x3B, 0x24, 0x10), !lightDeck,
+                Color.rgb(0xFF, 0xA8, 0xB8), true, nowMs);
         canvas.save();
-        canvas.translate(bx, by);
+        canvas.translate(bx, by + headBounce);
         path.reset();
         path.moveTo(-r * 0.85f, -r * 0.22f); path.lineTo(-r * 0.65f, -r * 1.15f); path.lineTo(-r * 0.16f, -r * 0.72f); path.close();
         path.moveTo(r * 0.85f, -r * 0.22f); path.lineTo(r * 0.65f, -r * 1.15f); path.lineTo(r * 0.16f, -r * 0.72f); path.close();
@@ -1972,11 +2578,15 @@ public final class RamblerLiveThemeRenderer {
         canvas.restore();
     }
 
-    private void drawAndroidBotBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, int accent) {
+    private void drawAndroidBotBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, int accent, boolean lightDeck) {
         float bx = Math.max(24f * density, w - 66f * density);
         float by = 18f * density;
         float r = 10.5f * density;
         float bob = sleeping ? 0f : (float) Math.sin(nowMs * 0.004f) * 1.6f * density;
+        drawCurvedReachArms(canvas, bx, by + bob + r * 0.25f, r * 0.92f,
+                5.5f * density, 5.2f * density, 3.0f * density,
+                Color.rgb(0x3D, 0xDC, 0x84), Color.rgb(0x0B, 0x26, 0x19), !lightDeck,
+                Color.WHITE, false, nowMs);
         canvas.save();
         canvas.translate(bx, by + bob);
         strokePaint.setColor(Color.rgb(0x3D, 0xDC, 0x84));
@@ -2004,9 +2614,14 @@ public final class RamblerLiveThemeRenderer {
         return switch (effect) {
             case "water_ripple", "sound_rings", "prism_ring" -> 860L;
             case "paw_fall" -> 1050L;
+            case "paw_stamp" -> 920L;
+            case "heart_pop" -> 840L;
+            case "supernova" -> 700L;
             case "paw_print" -> 680L;
+            case "bubble_wrap" -> 640L;
             case "sakura_burst", "frost_crystal" -> 760L;
             case "neon_wave", "jelly_wobble", "ember_sparks" -> 620L;
+            case "neon_lightning" -> 480L;
             default -> 540L;
         };
     }
