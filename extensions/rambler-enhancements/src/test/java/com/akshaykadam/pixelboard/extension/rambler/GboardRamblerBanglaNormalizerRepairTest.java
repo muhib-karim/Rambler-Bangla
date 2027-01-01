@@ -481,6 +481,72 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         }
     }
 
+    @Test public void issue337VoiceRepairsAndZeroFalsePositives() {
+        loadAllAssets(1, 1);
+        try {
+            setMode("bn-BD", "ime_bengali_bangladesh", 1);
+            String rawComma = "আমার ঢুক, কষ্ট, আনন্দ, বেদনা সবকিছুর কোথায় আমি ডিডিপি বাড্ডা পরিবারে বলতে ছাই।";
+            String expectedComma = "আমার দুঃখ, কষ্ট, আনন্দ, বেদনা সবকিছুর কথা আমি ডিডিপি বাড্ডা পরিবারে বলতে চাই।";
+            assertEquals(expectedComma, GboardRamblerScriptFix.processVoice(rawComma));
+
+            String rawDash = "আমার ঢুক, কষ্ট, আনন্দ, বেদনা - সবকিছুর কোথায় আমি ডিডিপি বাড্ডা পরিবারে বলতে ছাই।";
+            String expectedDash = "আমার দুঃখ, কষ্ট, আনন্দ, বেদনা - সবকিছুর কথা আমি ডিডিপি বাড্ডা পরিবারে বলতে চাই।";
+            assertEquals(expectedDash, GboardRamblerScriptFix.processVoice(rawDash));
+
+            String rawNoPunct = "আমার ঢুক কষ্ট আনন্দ বেদনা সবকিছুর কোথায় আমি ডিডিপি বাড্ডা পরিবারে বলতে ছাই";
+            String repairedNoPunct = GboardRamblerBanglaNormalizer.normalizeInternal(rawNoPunct, true, true);
+            assertEquals("আমার দুঃখ কষ্ট আনন্দ বেদনা সবকিছুর কথা আমি ডিডিপি বাড্ডা পরিবারে বলতে চাই।", repairedNoPunct);
+            assertFalse("Auto-punct must not append '?' after repairing কোথায়->কথা: " + repairedNoPunct, repairedNoPunct.contains("?"));
+
+            assertNormPairs(new String[][]{
+                    {"আমার ঢুক লাগছে।", "আমার দুঃখ লাগছে।"},
+                    {"খুব ঢুক পেলাম।", "খুব দুঃখ পেলাম।"},
+                    {"ঢুক, কষ্ট", "দুঃখ, কষ্ট"},
+                    {"একটা কোথায় বলতে চাই।", "একটা কথা বলতে চাই।"},
+                    {"মনের কোথায় বলব।", "মনের কথা বলব।"},
+                    {"তোমার সাথে দেখা করতে ছাই।", "তোমার সাথে দেখা করতে চাই।"},
+                    {"আমি বিচার ছাই।", "আমি বিচার চাই।"}
+            });
+
+            // Zero false-positive guards
+            assertNormGuards("Issue #337 guard altered: ",
+                    "ভেতরে ঢুক।",
+                    "তুই ঘরে ঢুক।",
+                    "তাড়াতাড়ি রুমে ঢুক।",
+                    "আমার ঘরে ঢুক।",
+                    "তাড়াতাড়ি ঢুক, হবে না দেরি।",
+                    "ঘরে আলো বাতাস ঢুকছে।",
+                    "আমার কলম কোথায়?",
+                    "দরজার চাবি কোথায় রেখেছ?",
+                    "ভাই বাসা কোথায় আমি জানিনা",
+                    "তুমি এখন কোথায় আছো?",
+                    "ভালো কোথায় পাওয়া যায়?",
+                    "সত্যি কোথায় গেছো?",
+                    "মনের কোথায় লুকিয়ে আছো?",
+                    "আমার কোথায় ব্যথা করছে?",
+                    "তুমি কোথায় বলো?",
+                    "আগুনের ছাই উড়ছে।",
+                    "পুড়ে ছাই হয়ে গেল।",
+                    "সিগারেটের ছাই ফেলো।",
+                    "ছাই রঙের শার্টটা ভালো।",
+                    "হাতে ছাই লেগেছে।",
+                    "চুলাতে ছাই জমেছে।",
+                    "আমি ছাই রঙ পছন্দ করি।",
+                    "আমি ছাই দিয়ে বাসন মাজি।",
+                    "কী ছাই লিখছ?");
+
+            // User dictionary overrides keep literal words intact
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(Arrays.asList("ঢুক", "কোথায়", "ছাই"));
+            assertNormGuards("Issue #337 user dict override altered: ",
+                    "আমার ঢুক লাগছে।",
+                    "সবকিছুর কোথায় বলতে চাই।",
+                    "বলতে ছাই।");
+        } finally {
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(null);
+            setMode(null, null, 0);
+        }
+    }
+
     private static File findEvalJsonl() {
         for (File d = new File(".").getAbsoluteFile(), c; d != null; d = d.getParentFile()) { c = new File(d, "tests/dictation/bangla_eval.jsonl"); if (c.isFile()) return c; }
         return null;

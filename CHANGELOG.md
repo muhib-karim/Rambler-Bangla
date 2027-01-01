@@ -2,6 +2,18 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.3.0] - 2027-01-01
+
+### Added
+- **Interactive Stretch Cat (Long-Arm Neko) Live Theme (#336):** Expands Live Themes & Effects to **41 curated presets**, **15 tap effects**, **6 interactive buddies**, **10 accents**, and **14 procedural sound packs**. Adds the **Stretch Cat** preset (`matte_3d_light` deck with Berry Rose `#DF4D74` accent, crisp halo outline on dark/AMOLED decks, dual independent stretching arms that fire on every tap, rapid-typing sky-blue sweat drops, angry Delete brow glare with long-press auto-repeat lock, and warm-orange combo streak badges), **Falling Cat Paws (`paw_fall`)** tap effect, and the zero-asset 22.05 kHz **`bubble_pop`** wooden-bubble sound pack.
+- **1-tap anonymous diagnostic logs in Help & feedback (#335):** Turns **Help & feedback** (from Gboard Settings, Patches, and the Rambler Hub) into an in-app reporting screen with pre-filled GitHub Issue Forms (`bug_report.yml`, `bangla_voice_report.yml`, `feature_request.yml`), **Include anonymous logs** opt-out toggle (with synchronous opt-out), scrollable monospace **Preview anonymous logs** dialog, Copy, and Export (`.txt`). Collects strictly allowlisted versions, feature toggles, API 30+ `ApplicationExitInfo` summaries, and own-UID allowlisted warning tags, scrubbed on-device (non-ASCII/Bengali text, emails, URLs, paths, IPs, phones, tokens, hex/base64 blobs, and quoted strings) and URL-budgeted to `<= 3800` chars.
+
+### Fixed
+- **Bangla Voice ASR contextual repairs (#337):** Adds zero-false-positive context-gated repairs in `GboardRamblerBanglaNormalizer` for Pure Bangla dictation slips `ঢুক` → `দুঃখ` (emotional/possessive contexts, blocking physical-entry verbs), `কোথায়` → `কথা` (preventing false `?` auto-punctuation while keeping interrogative locations untouched), and `ছাই` → `চাই` (infinitive/request contexts, blocking ash/color phrases), with full user-dictionary override support.
+
+### Testing
+- Added `issue337VoiceRepairsAndZeroFalsePositives` in `GboardRamblerBanglaNormalizerRepairTest`, plus `GboardAnonymousLogSanitizerTest`, `GboardAnonymousDiagnosticsCollectorTest`, updated `GboardHelpFeedbackRuntimeTest`, `GboardRamblerSettingsOrganizationTest`, `RamblerLiveThemesTest`, `GboardLiveThemesSettingsFeatureTest`, and hardened `scripts/patches_audit_e2e.py` to scroll for **Include anonymous logs** and **Preview anonymous logs** and smoke-test **Stretch Cat**.
+
 ## [47.2.0] - 2027-01-01
 
 ### Fixed

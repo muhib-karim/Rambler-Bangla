@@ -576,7 +576,12 @@ def run_focus(focus):
                 ns = ui(f"focus-{item}-screen", shot=True)
                 in_app = any(n["pkg"] == PKG for n in ns)
                 has_report = common.find_node(ns, r"Report a bug", ("text",)) is not None
-                has_toggle = common.find_node(ns, r"Include anonymous logs", ("text",)) is not None
+                toggle_node = common.find_node(ns, r"Include anonymous logs", ("text",))
+                if toggle_node is None:
+                    toggle_node, ns_after = locate_title("Include anonymous logs", f"focus-{item}-toggle")
+                    if ns_after:
+                        ns = ns_after
+                has_toggle = toggle_node is not None
                 rec["opened"] = in_app and has_report and has_toggle
                 rec["in_app_screen"] = in_app
                 rec["has_report_bug"] = has_report
@@ -586,6 +591,8 @@ def run_focus(focus):
                     RESULTS["failures"].append("Help & feedback did not open in-app screen with Report a bug and Include anonymous logs")
                 else:
                     preview_node = common.find_node(ns, r"Preview anonymous logs", ("text",))
+                    if preview_node is None:
+                        preview_node, _ = locate_title("Preview anonymous logs", f"focus-{item}-preview-row")
                     if preview_node is not None:
                         tap_node(preview_node, wait=2.0)
                         pns = ui(f"focus-{item}-preview", shot=True)
@@ -736,7 +743,12 @@ def main():
             ns = ui(f"screen-{title}", shot=True)
             in_app = any(n["pkg"] == PKG for n in ns)
             has_report = common.find_node(ns, r"Report a bug", ("text",)) is not None
-            has_toggle = common.find_node(ns, r"Include anonymous logs", ("text",)) is not None
+            toggle_node = common.find_node(ns, r"Include anonymous logs", ("text",))
+            if toggle_node is None:
+                toggle_node, ns_after = locate_title("Include anonymous logs", f"screen-{title}-toggle")
+                if ns_after:
+                    ns = ns_after
+            has_toggle = toggle_node is not None
             record["opened"] = in_app and has_report and has_toggle
             record["in_app_screen"] = in_app
             record["has_report_bug"] = has_report
@@ -746,6 +758,8 @@ def main():
                 RESULTS["failures"].append("Help & feedback did not open in-app screen with Report a bug and Include anonymous logs")
             else:
                 preview_node = common.find_node(ns, r"Preview anonymous logs", ("text",))
+                if preview_node is None:
+                    preview_node, _ = locate_title("Preview anonymous logs", f"screen-{title}-preview-row")
                 if preview_node is not None:
                     tap_node(preview_node, wait=2.0)
                     pns = ui(f"screen-{title}-preview", shot=True)
