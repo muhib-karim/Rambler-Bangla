@@ -2,6 +2,14 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.3.1] - 2027-01-01
+
+### Fixed
+- **Help & feedback Back navigation (#339):** Tracks `exitOnEmptyBackStack` in `GboardPatchesSettingsOrchestrator` and passes `EXTRA_EXIT_ON_BACK` from `GboardHelpFeedbackRuntime.buildHelpFeedbackScreenIntent()` so tapping Back (toolbar arrow, system Back, or back gesture) from a **Help & feedback** screen launched via Gboard Settings or the Rambler Hub finishes cleanly back to the previous screen instead of dropping into the Patches root screen. Preserves Back-to-Patches when opened from inside Patches, persists across recreation, and clears the live exit policy on unflagged `onNewIntent` reuse.
+
+### Testing
+- Added `replacePathWithExitOnEmptyBackStackExitsInsteadOfShowingRoot`, `exitOnEmptyBackStackAppliesOnlyAfterNestedBackStackDrains`, `replacePathOverloadsAndRootOpenManageExitOnEmptyBackStackFlag`, and `setExitOnEmptyBackStackUpdatesLivePolicyWithoutSideEffects` in `GboardPatchesSettingsOrchestratorTest`, updated `GboardHelpFeedbackRuntimeTest`, and added Robolectric end-to-end tests in `GboardSettingsNavigationIntentTest` (system Back, toolbar Up arrow, recreation persistence, unflagged `onNewIntent`, in-Patches root navigation, and unflagged navigation path).
+
 ## [47.3.0] - 2027-01-01
 
 ### Added
