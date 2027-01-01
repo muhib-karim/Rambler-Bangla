@@ -48,7 +48,8 @@ public final class RamblerLiveThemesTest {
     @Test public void all40PresetsApplyNormalizePersistAndSupportSurpriseAndReset() {
         assertEquals(40, RamblerLiveThemesSettings.PRESETS.size());
         assertEquals(33, RamblerLiveThemesSettings.SCENES.length);
-        assertEquals(8, RamblerLiveThemesSettings.SURFACES.length);
+        assertEquals(9, RamblerLiveThemesSettings.SURFACES.length);
+        assertEquals(9, RamblerLiveThemesSettings.ACCENTS.length);
         assertEquals(14, RamblerLiveThemesSettings.TAP_EFFECTS.length);
         assertEquals(6, RamblerLiveThemesSettings.BUDDIES.length);
         assertEquals(13, RamblerLiveThemesSettings.SOUND_PACKS.length);
@@ -583,5 +584,204 @@ public final class RamblerLiveThemesTest {
         assertEquals(255, actionPill.getImageAlpha());
         assertNull(actionIcon.getImageTintList());
         assertNull(shiftIcon.getImageTintList());
+    }
+
+    @Test public void stockSurfaceWithSceneClearsKeyboardBackgroundAndRewrapsRootReplacement() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        ColorDrawable origRootBg = new ColorDrawable(0xFF1C1D20);
+        root.setBackground(origRootBg);
+
+        FrameLayout kbdBg = new FrameLayout(app);
+        kbdBg.setTag(".keyboard-background");
+        ColorDrawable origKbdBg = new ColorDrawable(0xFF222326);
+        kbdBg.setBackground(origKbdBg);
+        root.addView(kbdBg);
+
+        ImageView bgImg = new ImageView(app);
+        bgImg.setTag(".keyboard-background");
+        bgImg.setImageDrawable(new ColorDrawable(0xFF25262A));
+        bgImg.setImageAlpha(255);
+        kbdBg.addView(bgImg);
+
+        FrameLayout header = new FrameLayout(app);
+        header.setTag(".keyboard-header-area");
+        ColorDrawable origHeaderBg = new ColorDrawable(0xFF1F2024);
+        header.setBackground(origHeaderBg);
+        kbdBg.addView(header);
+
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        ColorDrawable origBodyBg = new ColorDrawable(0xFF1F2024);
+        body.setBackground(origBodyBg);
+        kbdBg.addView(body);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        RamblerLiveThemesSettings.Config stockWithKoi = new RamblerLiveThemesSettings.Config(
+                true, "custom", "koi", "stock", 50, "hud_lock", true, "none",
+                "teal", "pebble", 65, "plip", 70, "auto_60");
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, stockWithKoi));
+        assertNotSame(origRootBg, root.getBackground());
+        assertTrue(kbdBg.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+        assertTrue(header.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+        assertTrue(body.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+        assertEquals(0, bgImg.getImageAlpha());
+
+        // Simulate Rboard/Gboard overwriting root background and restoring opaque deck surfaces
+        ColorDrawable replacedRootBg = new ColorDrawable(0xFF202124);
+        root.setBackground(replacedRootBg);
+        kbdBg.setBackground(new ColorDrawable(0xFF202124));
+        bgImg.setImageAlpha(255);
+        RamblerLiveThemesRuntime.refreshStylesForTesting();
+        assertNotSame(replacedRootBg, root.getBackground());
+        assertTrue(kbdBg.getBackground() instanceof RamblerLiveThemesRuntime.TransparentSurfaceDrawable);
+        assertEquals(0, bgImg.getImageAlpha());
+
+        // Disabling restores all original backgrounds and alpha
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(replacedRootBg, root.getBackground());
+        assertSame(origKbdBg, kbdBg.getBackground());
+        assertSame(origHeaderBg, header.getBackground());
+        assertSame(origBodyBg, body.getBackground());
+        assertEquals(255, bgImg.getImageAlpha());
+    }
+
+    @Test public void borderlessSurfaceRemovesKeycapBordersKeepsActionAccentAndRestoresCleanly() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        root.setBackground(new ColorDrawable(0xFF1A1B1E));
+
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        root.addView(body);
+
+        View regKey = new View(app);
+        regKey.setTag(".keytop");
+        ColorDrawable origRegBg = new ColorDrawable(Color.DKGRAY);
+        regKey.setBackground(origRegBg);
+        body.addView(regKey);
+
+        View spaceKey = new View(app);
+        spaceKey.setTag(".keytop.space_bar");
+        ColorDrawable origSpaceBg = new ColorDrawable(Color.GRAY);
+        spaceKey.setBackground(origSpaceBg);
+        body.addView(spaceKey);
+
+        FrameLayout actionKey = new FrameLayout(app);
+        actionKey.setTag(".keytop.for-action-key");
+        body.addView(actionKey);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        RamblerLiveThemesSettings.Config cfg = new RamblerLiveThemesSettings.Config(
+                true, "custom", "koi", "borderless", 50, "water_ripple", true, "none",
+                "teal", "pebble", 65, "plip", 70, "auto_60");
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, cfg));
+        assertTrue(regKey.getBackground() instanceof RamblerLiveThemesRuntime.BorderlessKeyDrawable);
+        assertTrue(spaceKey.getBackground() instanceof RamblerLiveThemesRuntime.BorderlessKeyDrawable);
+        assertTrue(actionKey.getBackground() instanceof RamblerLiveThemesRuntime.BorderlessKeyDrawable);
+        assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) actionKey.getBackground()).isAccentKey());
+        assertTrue(((RamblerLiveThemesRuntime.LiveKeyDrawable) spaceKey.getBackground()).isSpacebarKey());
+
+        // Verify regular borderless key draws 0 round-rects at rest; spacebar & action draw 1
+        Bitmap bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888);
+        int[] drawn = {0};
+        Canvas spy = new Canvas(bmp) {
+            @Override public void drawRoundRect(float l, float t, float r, float b, float rx, float ry, android.graphics.Paint p) {
+                drawn[0]++;
+            }
+        };
+        regKey.getBackground().setBounds(0, 0, 80, 60);
+        regKey.getBackground().draw(spy);
+        assertEquals(0, drawn[0]);
+
+        spaceKey.getBackground().setBounds(0, 0, 180, 60);
+        spaceKey.getBackground().draw(spy);
+        assertEquals(1, drawn[0]);
+
+        actionKey.getBackground().setBounds(0, 0, 90, 60);
+        actionKey.getBackground().draw(spy);
+        assertEquals(2, drawn[0]);
+        bmp.recycle();
+
+        RamblerLiveThemesSettings.resetDefaults(app);
+        RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app));
+        assertSame(origRegBg, regKey.getBackground());
+        assertSame(origSpaceBg, spaceKey.getBackground());
+        assertNull(actionKey.getBackground());
+    }
+
+    @Test public void themeAccentMatchesDayPinkAndNightDarkKeyboardThemesDynamically() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        root.setBackground(new ColorDrawable(0xFFF7D2DC));
+
+        FrameLayout actionHolder = new FrameLayout(app);
+        actionHolder.setTag(".keytop.for-action-key");
+        actionHolder.setBackground(new ColorDrawable(0xFFE46B92));
+        root.addView(actionHolder);
+
+        TextView label = new TextView(app);
+        label.setTextColor(0xFF2B1B20);
+        root.addView(label);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        RamblerLiveThemesSettings.Config themeCfg = new RamblerLiveThemesSettings.Config(
+                true, "custom", "none", "stock", 50, "hud_lock", false, "none",
+                "theme", "stock", 65, "stock", 70, "auto_60");
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, themeCfg));
+        int dayAccent = RamblerLiveThemesRuntime.getSampledThemeAccentForTesting();
+        assertFalse(RamblerLiveThemesRuntime.isSampledThemeDarkForTesting());
+        assertTrue("Expected pink day accent, got #" + Integer.toHexString(dayAccent),
+                Color.red(dayAccent) > Color.green(dayAccent) && Color.red(dayAccent) > Color.blue(dayAccent));
+
+        RamblerLiveThemeRenderer renderer = RamblerLiveThemesRuntime.getRendererForTesting();
+        long t0 = 50_000L;
+        renderer.onTap(200f, 150f, 44, t0);
+        Bitmap bmp = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888);
+        List<Integer> arcColors = new ArrayList<>();
+        Canvas spy = new Canvas(bmp) {
+            @Override public void drawArc(RectF oval, float startAngle, float sweepAngle, boolean useCenter, android.graphics.Paint p) {
+                arcColors.add(p.getColor() & 0x00FFFFFF);
+            }
+        };
+        renderer.drawForeground(spy, 400, 300, t0 + 80L, themeCfg);
+        assertFalse(arcColors.isEmpty());
+        assertEquals(dayAccent & 0x00FFFFFF, arcColors.get(0).intValue());
+
+        // Switch to Night monochrome dark theme and verify dynamic re-sampling
+        root.setBackground(new ColorDrawable(0xFF1C1D20));
+        actionHolder.setBackground(new ColorDrawable(0xFF2D2E33));
+        label.setTextColor(0xFFEDEDED);
+        RamblerLiveThemesRuntime.refreshStylesForTesting();
+        int nightAccent = RamblerLiveThemesRuntime.getSampledThemeAccentForTesting();
+        assertTrue(RamblerLiveThemesRuntime.isSampledThemeDarkForTesting());
+        assertTrue("Expected neutral night accent, got #" + Integer.toHexString(nightAccent),
+                Math.abs(Color.red(nightAccent) - Color.green(nightAccent)) < 20
+                        && RamblerKeyboardThemeSampler.relativeLuminance(nightAccent) > 0.7);
+
+        // Verify auto accent with scene=none also follows keyboard theme
+        RamblerLiveThemesSettings.Config autoNoScene = new RamblerLiveThemesSettings.Config(
+                true, "custom", "none", "stock", 50, "hud_lock", false, "none",
+                "auto", "stock", 65, "stock", 70, "auto_60");
+        assertTrue(autoNoScene.usesKeyboardThemeColor());
+        assertEquals(nightAccent, renderer.resolveEffectiveAccent(autoNoScene));
+
+        // Verify fixed preset keeps its iconic ripple color instead of keyboard theme
+        RamblerLiveThemesSettings.Config koi = RamblerLiveThemesSettings.PRESETS.get(0) == null ? null
+                : new RamblerLiveThemesSettings.Config(true, "koi_glass", "koi", "glass_dark", 50,
+                        "water_ripple", true, "none", "teal", "pebble", 65, "plip", 70, "auto_60");
+        assertFalse(koi.usesKeyboardThemeColor());
+        assertEquals(RamblerLiveThemesSettings.resolveAccentArgb("teal", "koi"), renderer.resolveEffectiveAccent(koi));
+        bmp.recycle();
     }
 }

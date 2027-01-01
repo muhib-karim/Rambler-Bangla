@@ -57,7 +57,7 @@ public final class RamblerLiveThemesSettings {
         "porcelain", "sakura_day", "matcha_paper", "win98"
     };
     public static final String[] SURFACES = {
-        "stock", "glass_dark", "glass_light", "liquid_lens",
+        "stock", "borderless", "glass_dark", "glass_light", "liquid_lens",
         "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"
     };
     public static final String[] TAP_EFFECTS = {
@@ -69,7 +69,10 @@ public final class RamblerLiveThemesSettings {
         "none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"
     };
     public static final String[] ACCENTS = {
-        "auto", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
+        "auto", "theme", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
+    };
+    private static final String[] FIXED_ACCENTS = {
+        "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"
     };
     public static final String[] SOUND_PACKS = {
         "stock", "pebble", "thock", "click", "lofi_chords", "kalimba",
@@ -212,6 +215,10 @@ public final class RamblerLiveThemesSettings {
             return isLightScene(scene) || ("none".equals(scene) && isLightSurface());
         }
 
+        public boolean isBorderlessSurface() {
+            return "borderless".equals(surface);
+        }
+
         public boolean isMatte3dSurface() {
             return "matte_3d_dark".equals(surface) || "matte_3d_light".equals(surface);
         }
@@ -238,6 +245,10 @@ public final class RamblerLiveThemesSettings {
 
         public boolean hasAnimatedScene() {
             return !"none".equals(scene);
+        }
+
+        public boolean usesKeyboardThemeColor() {
+            return "theme".equals(accent) || ("auto".equals(accent) && "none".equals(scene));
         }
 
         public int resolvedAccentArgb() {
@@ -325,6 +336,7 @@ public final class RamblerLiveThemesSettings {
             };
         }
         return switch (key) {
+            case "theme" -> Color.rgb(0x38, 0xBD, 0xF8);
             case "vermilion" -> Color.rgb(0xE2, 0x4A, 0x2B);
             case "teal" -> Color.rgb(0x28, 0xC4, 0xB8);
             case "sakura" -> Color.rgb(0xF2, 0x8B, 0xAE);
@@ -420,7 +432,7 @@ public final class RamblerLiveThemesSettings {
             surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
             keyOpacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
                     ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));
-            accent = rng.nextInt(2) == 0 ? "auto" : ACCENTS[1 + rng.nextInt(ACCENTS.length - 1)];
+            accent = rng.nextInt(2) == 0 ? "auto" : FIXED_ACCENTS[rng.nextInt(FIXED_ACCENTS.length)];
             soundPack = darkSounds[rng.nextInt(darkSounds.length)];
         }
         String tapEffect = TAP_EFFECTS[1 + rng.nextInt(TAP_EFFECTS.length - 1)];

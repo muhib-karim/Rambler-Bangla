@@ -439,6 +439,48 @@ public final class GboardRamblerBanglaNormalizerRepairTest {
         assertEquals("picnic খাও, enjoy করো।", fun);
     }
 
+    @Test public void issue333VoiceRepairsAndZeroFalsePositives() {
+        loadAllAssets(1, 1);
+        try {
+            setMode("bn-BD", "ime_bengali_bangladesh", 1);
+            String raw = "দ্দপ আড্ডা করতে চ্যান, উপরের আপ্তই ব্যবহার করে দেখতে পারেন। du0du7 সালেও আমার সর করা উপরের কিবোর্ড পুষ্টি এখনো সবার জন্য অনেক কাজে আসবে। জিবোর্ড এর চেয়েও অনেক ভালো টাইপিং এক্সপেরিয়েন্স পাওয়া যায়, আসা করি।";
+            String expected = "ডিডিপি বাড্ডা করতে চান, উপরের অ্যাপটি ব্যবহার করে দেখতে পারেন। ২০২৭ সালেও আমার শেয়ার করা উপরের কিবোর্ড পোস্টটি এখনো সবার জন্য অনেক কাজে আসবে। জিবোর্ডের চেয়েও অনেক ভালো টাইপিং এক্সপেরিয়েন্স পাওয়া যায়, আশা করি।";
+            assertEquals(expected, GboardRamblerScriptFix.processVoice(raw));
+
+            // Vowelless acronym & garbled/spoken years
+            assertEquals("ডিডিপি", GboardRamblerScriptFix.processVoice("ddp"));
+            assertEquals("২০২৬", GboardRamblerScriptFix.processVoice("du0du6"));
+            assertEquals("২০২৭ সালেও", GboardRamblerScriptFix.processVoice("দুই হাজার সাতাশ সালেও"));
+            assertEquals("১৯৭১ সালে", GboardRamblerScriptFix.processVoice("উনিশশো একাত্তর সালে"));
+
+            // Mixed mode preserves ASCII digits for repaired year token
+            setMode("bn-XU", "ime_bengali_india_transliteration", 2);
+            assertEquals("2026 সালেও", GboardRamblerScriptFix.processVoice("du0du6 সালেও"));
+
+            // Zero false-positive guards
+            setMode("bn-BD", "ime_bengali_bangladesh", 1);
+            assertNormGuards("Issue #333 guard altered: ",
+                    "বন্ধুদের সাথে আড্ডা দিচ্ছি।",
+                    "জ্যাকি চ্যান ভালো অভিনেতা।",
+                    "চ্যানেল সাবস্ক্রাইব করো।",
+                    "দুধের সর খেতে ভালো।",
+                    "পুষ্টি সমৃদ্ধ খাবার খাও।",
+                    "বাড়ি আসা যাওয়া করি।",
+                    "আমার আসার কথা ছিল।",
+                    "বৃষ্টি আসা দরকার।");
+            for (String code : new String[]{"v2.1.0", "mp4", "h264"}) {
+                assertEquals(code, GboardRamblerScriptFix.processVoice(code));
+            }
+
+            // User dictionary overrides keep literal input intact
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(Arrays.asList("দ্দপ", "আপ্তই", "চ্যান"));
+            assertNormGuards("User dict override altered: ", "দ্দপ", "আপ্তই", "করতে চ্যান");
+        } finally {
+            GboardRamblerBanglaNormalizer.setUserDictionaryWords(null);
+            setMode(null, null, 0);
+        }
+    }
+
     private static File findEvalJsonl() {
         for (File d = new File(".").getAbsoluteFile(), c; d != null; d = d.getParentFile()) { c = new File(d, "tests/dictation/bangla_eval.jsonl"); if (c.isFile()) return c; }
         return null;

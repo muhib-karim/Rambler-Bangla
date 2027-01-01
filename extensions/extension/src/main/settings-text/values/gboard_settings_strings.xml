@@ -1660,7 +1660,7 @@
 
     <!-- v47.0: Rambler Live Themes & Effects -->
     <string name="gboard_patches_live_themes_title">Live Themes &amp; Effects</string>
-    <string name="gboard_patches_live_themes_summary">40 presets, 33 animated scenes, 8 keycap surfaces, 5 buddies, 13 sounds &amp; tactile haptics.</string>
+    <string name="gboard_patches_live_themes_summary">40 presets, 33 animated scenes, 9 keycap surfaces, 5 buddies, 13 sounds &amp; tactile haptics.</string>
     <string name="gboard_patches_live_themes_section_preview">Live Preview</string>
     <string name="gboard_patches_live_themes_section_presets">Theme Presets</string>
     <string name="gboard_patches_live_themes_section_customize">Build Your Own</string>
@@ -1675,7 +1675,7 @@
     <string name="gboard_patches_live_themes_scene_title">Background scene</string>
     <string name="gboard_patches_live_themes_scene_summary">Animated backdrop drawn under keys (pauses automatically when keyboard hides).</string>
     <string name="gboard_patches_live_themes_surface_title">Keycap surface style</string>
-    <string name="gboard_patches_live_themes_surface_summary">Choose smoked/frosted glass, Liquid Glass lens, Matte 3D mechanical, brushed metal, retro bevel, or stock keys.</string>
+    <string name="gboard_patches_live_themes_surface_summary">Choose borderless (no keycaps), smoked/frosted glass, Liquid Glass lens, Matte 3D mechanical, brushed metal, retro bevel, or stock keys.</string>
     <string name="gboard_patches_live_themes_opacity_title">Key glass opacity</string>
     <string name="gboard_patches_live_themes_opacity_summary">Adjust keycap translucency so animated scenes stay crisp and legible.</string>
     <string name="gboard_patches_live_themes_tap_effect_title">Tap effect</string>
@@ -1685,7 +1685,7 @@
     <string name="gboard_patches_live_themes_buddy_title">Keyboard buddy</string>
     <string name="gboard_patches_live_themes_buddy_summary">Interactive companion that sleeps when idle, tracks your taps, and reaches for keys.</string>
     <string name="gboard_patches_live_themes_accent_title">Accent color</string>
-    <string name="gboard_patches_live_themes_accent_summary">Highlights action keys, swipe trails, buddies, and harmonic tap rings.</string>
+    <string name="gboard_patches_live_themes_accent_summary">Match your active Gboard/Rboard Day &amp; Night theme, match the scene, or pick a fixed highlight color.</string>
     <string name="gboard_patches_live_themes_sound_pack_title">Keypress sound pack</string>
     <string name="gboard_patches_live_themes_sound_pack_summary">Zero-asset synthesized polyphonic SoundPool packs (Pebble, Thock, Porcelain, Typewriter, Marimba, Lo-Fi).</string>
     <string name="gboard_patches_live_themes_sound_volume_title">Sound volume</string>

@@ -96,14 +96,15 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
         "Aurora Borealis", "Matrix Rain", "Tokyo Cyber Rain", "Bioluminescent Jellyfish", "Nothing Dot Matrix", "Obsidian Magma", "Winter Snowfall", "Solar Dune", "Walnut Wood",
         "Titanium Machined", "Circuit Board", "Porcelain Ceramic", "Sakura Daylight", "Matcha Paper", "Retro Desktop 98"
     };
-    private static final String[] SURFACE_VALUES = {"stock", "glass_dark", "glass_light", "liquid_lens", "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"};
-    private static final String[] SURFACE_LABELS = {"Follow Gboard", "Smoked Glass (Dark)", "Frosted Glass (Light)", "Liquid Glass Lens", "Matte 3D Mechanical (Dark)", "Matte 3D Mechanical (Light)", "Brushed Titanium Metal", "Retro 3D Bevel"};
+    private static final String[] SURFACE_VALUES = {"stock", "borderless", "glass_dark", "glass_light", "liquid_lens", "matte_3d_dark", "matte_3d_light", "brushed_metal", "retro_bevel"};
+    private static final String[] SURFACE_LABELS = {"Follow Gboard", "Borderless (No Keycaps)", "Smoked Glass (Dark)", "Frosted Glass (Light)", "Liquid Glass Lens", "Matte 3D Mechanical (Dark)", "Matte 3D Mechanical (Light)", "Brushed Titanium Metal", "Retro 3D Bevel"};
     private static final String[] TAP_VALUES = {"none", "water_ripple", "paw_print", "sakura_burst", "pixel_sparks", "neon_wave", "lumen_glow", "hud_lock", "sound_rings", "jelly_wobble", "ember_sparks", "frost_crystal", "matrix_glyph", "prism_ring"};
     private static final String[] TAP_LABELS = {"None", "Water Ripples", "Paw Prints", "Sakura Burst", "Pixel Sparks", "Neon Wave", "Lumen Rainbow Glow", "HUD Lock Reticle", "Sound Rings", "Jelly Wobble", "Ember Sparks", "Frost Crystal", "Matrix Glyph", "Prism Ring"};
     private static final String[] BUDDY_VALUES = {"none", "neko_cat", "bengal_cub", "tok_spacebar", "shiba_pup", "android_bot"};
     private static final String[] BUDDY_LABELS = {"None", "Neko Cat (Top-Right)", "Bengal Tiger Cub (Top-Right)", "Tok Companion (Spacebar)", "Shiba Pup (Top-Right)", "Android Bot (Top-Right)"};
-    private static final String[] ACCENT_VALUES = {"auto", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
-    private static final String[] ACCENT_LABELS = {"Auto (Match Scene)", "Vermilion Orange", "Pond Teal", "Sakura Pink", "Warm Amber", "Neon Cyan", "Cosmos Violet", "Firefly Emerald"};
+    private static final String[] ACCENT_VALUES = {"auto", "theme", "vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
+    private static final String[] ACCENT_LABELS = {"Auto (Scene / Keyboard Theme)", "Match Keyboard Theme", "Vermilion Orange", "Pond Teal", "Sakura Pink", "Warm Amber", "Neon Cyan", "Cosmos Violet", "Firefly Emerald"};
+    private static final String[] FIXED_ACCENT_VALUES = {"vermilion", "teal", "sakura", "amber", "cyan", "violet", "emerald"};
     private static final String[] SOUND_VALUES = {"stock", "pebble", "thock", "click", "lofi_chords", "kalimba", "bitpop", "raindrop", "woodblock", "porcelain", "typewriter", "marimba", "silent"};
     private static final String[] SOUND_LABELS = {"Follow Gboard", "Pebble (Water Drop)", "Mechanical Thock", "Crisp Click", "Lo-Fi Chords", "Kalimba", "Bitpop 8-Bit", "Raindrop", "Woodblock", "Porcelain Chime", "Vintage Typewriter", "Marimba Chords", "Silent"};
     private static final String[] HAPTIC_VALUES = {"stock", "plip", "thock", "crisp", "bouncy", "soft", "off"};
@@ -342,7 +343,7 @@ public final class GboardLiveThemesSettingsFeature implements GboardPatchesSetti
             surface = darkSurfaces[rng.nextInt(darkSurfaces.length)];
             opacity = ("glass_dark".equals(surface) || "liquid_lens".equals(surface))
                     ? (46 + rng.nextInt(11)) : (88 + rng.nextInt(8));
-            accent = rng.nextInt(2) == 0 ? "auto" : ACCENT_VALUES[1 + rng.nextInt(ACCENT_VALUES.length - 1)];
+            accent = rng.nextInt(2) == 0 ? "auto" : FIXED_ACCENT_VALUES[rng.nextInt(FIXED_ACCENT_VALUES.length)];
             sound = darkSounds[rng.nextInt(darkSounds.length)];
         }
         String tap = TAP_VALUES[1 + rng.nextInt(TAP_VALUES.length - 1)];

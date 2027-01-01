@@ -77,6 +77,12 @@ public final class GboardLiveThemesSettingsFeatureTest {
                     GboardLiveThemesSettingsFeature.isLightScene(sScene), lightSurf);
         }
 
+        // Borderless surface and Match Keyboard Theme accent persist cleanly
+        GboardRamblerKeyboardPrefs.writeLiveThemeSurface(app, "borderless");
+        assertEquals("borderless", GboardRamblerKeyboardPrefs.readLiveThemeSurface(app));
+        GboardRamblerKeyboardPrefs.writeLiveThemeAccent(app, "theme");
+        assertEquals("theme", GboardRamblerKeyboardPrefs.readLiveThemeAccent(app));
+
         // Reset action restores default OFF state
         ((GboardPatchesSettingsContract.ActionRow) enabledScreen.getSections().get(3).getItems().get(5)).getAction().run();
         assertFalse(GboardRamblerKeyboardPrefs.readLiveThemesEnabled(app));

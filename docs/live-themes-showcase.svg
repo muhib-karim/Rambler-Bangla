@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title desc">
-  <title id="title">Rambler Bangla v47.1.0 — Live Themes &amp; Effects Gallery</title>
-  <desc id="desc">Four-panel preview of Rambler Bangla v47.1.0 Live Themes &amp; Effects: Koi Under Glass, Neko Tactile, Aurora Liquid Lens, and Porcelain Ceramic, with 40 curated presets, 33 animated scenes, 8 keycap surfaces, 14 tap effects, 5 interactive buddies, 13 procedural sound packs, and 7 haptic profiles.</desc>
+  <title id="title">Rambler Bangla v47.2.0 — Live Themes &amp; Effects Gallery</title>
+  <desc id="desc">Four-panel preview of Rambler Bangla v47.2.0 Live Themes &amp; Effects: Koi Under Glass, Neko Tactile, Aurora Liquid Lens, and Porcelain Ceramic, with 40 curated presets, 33 animated scenes, 9 keycap surfaces, 14 tap effects, 5 interactive buddies, 13 procedural sound packs, and 7 haptic profiles.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#050A14"/>
@@ -42,7 +42,7 @@
   <rect x="0.75" y="0.75" width="1278.5" height="558.5" rx="21.25" fill="none" stroke="#1E3A5F" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="40" y="38" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#FBBF24" letter-spacing="1.4">LIVE THEMES &amp; EFFECTS  ·  v47.1.0</text>
+  <text x="40" y="38" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#FBBF24" letter-spacing="1.4">LIVE THEMES &amp; EFFECTS  ·  v47.2.0</text>
   <text x="40" y="72" font-family="'Google Sans Text', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="800" fill="#F8FAFC" letter-spacing="-0.6">40 Curated Live Keyboard Themes</text>
   <rect x="852" y="42" width="388" height="32" rx="16" fill="#0D203C" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1.2"/>
   <circle cx="870" cy="58" r="4" fill="#34D399"/>
