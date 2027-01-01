@@ -114,7 +114,18 @@ public final class GboardRamblerBanglaNormalizer {
             STUDY_PORTE_PREV = uSet("বই|বইটা|বইগুলো|কোরআন|কুরআন|নামাজ|নামায|দোয়া|হাদিস|সূরা|সুরা|পড়া|গল্প|কবিতা|খবর|পত্রিকা|সংবাদপত্র|উপন্যাস|ক্লাস|ক্লাসে|স্কুলে|কলেজে|মাদ্রাসায়|মাদরাসায়|বিশ্ববিদ্যালয়ে|ইউনিভার্সিটিতে|কোচিংয়ে|টিউশনিতে|প্রাইভেট|প্রাইভেটে|লাইব্রেরিতে|টেবিলে"),
             STUDY_PORTE_NEXT = uSet("যায়|যাই|যাব|যাবো|যাচ্ছে|যাচ্ছি|গেছে|গেছি|গিয়েছে|বসে|বসব|বসবো|বসবে|বসেছে|বসেছি|শিখছে|শিখেছে|ভালোবাসে|ভালোবাসি"),
             CHAN_PRONOUN_PRECEDERS = uSet("আপনি|আপনারা|যারা|কেউ"),
-            CHAN_NAME_FOLLOWERS = uSet("সিনেমা|মুভি|অভিনেতা|সাহেব");
+            CHAN_NAME_FOLLOWERS = uSet("সিনেমা|মুভি|অভিনেতা|সাহেব"),
+            DHUK_ENTER_PRECEDERS = uSet("ভেতরে|ভিতরে|ঘরে|রুমে|বাসায়|বাড়ি|বাড়িতে|বাইরে|এখানে|ওখানে|সেখানে|লাইনে|দোকানে|অফিসে|ক্লাসে|তুই|তোরা|এবার|এখন|তাহলে|চল|চলো|তাড়াতাড়ি|আগে|পরে|আস্তে|চুপচাপ|দ্রুত|আবার|নিচে|উপরে|পানিতে|গাড়িতে|বাসে|ট্রেনে|বিছানায়|কম্বলের|দরজা|জানালা|দিয়ে"),
+            DUKKHO_PREV = uSet("আমার|তোমার|তোর|আপনার|আমাদের|তোমাদের|আপনাদের|তার|তাঁর|ওর|তাদের|ওদের|নিজের|মনের|বুকের|হৃদয়ের|জীবনের|খুব|অনেক|বড়|ভীষণ|প্রচণ্ড|চরম|অসীম|গভীর|সুখ|কষ্ট|বেদনা|আনন্দ|শোক|ব্যথা"),
+            DUKKHO_COMMA_OK_EMOTIONS = uSet("কষ্ট|কষ্টের|কষ্টে|বেদনা|যন্ত্রণা|হতাশা|শোক|সুখ|আনন্দ|কান্না|অভিমান|আক্ষেপ|ব্যথা"),
+            DUKKHO_DIRECT_NEXT = uSet("লাগে|লাগছে|লাগলো|লাগল|লাগবে|লাগত|পাই|পায়|পাচ্ছি|পাচ্ছে|পেলাম|পেয়েছি|পেয়েছে|পাব|পাবো|পাবে|হয়|হচ্ছে|হলো|হল|হবে|হয়েছে|আছে|নেই|নাই|ছিল|করে|করি|করো|করতে|করছি|করেছি|করব|করবো|দিয়েছে|দিয়েছি|দিল|দিলো|দেয়|ভুলে|ভুলতে|নিয়ে|ভরা|জমে|জমেছে|বোঝে|বুঝবে|প্রকাশ"),
+            KOTHA_UNAMBIGUOUS_PREV = uSet("সবকিছুর|কিছুর|এসবের|ওসবের|দুঃখের|কষ্টের|আনন্দের|বেদনার|সুখের|ভালোবাসার|অভিমানের|অভিজ্ঞতার|ব্যথার|গোপন|বাজে|মিথ্যা|মিথ্যে|দরকারি|জরুরি|গুরুত্বপূর্ণ"),
+            KOTHA_SOFT_PREV = uSet("একটা|একটি|কিছু|অনেক|মনের|অন্তরের|হৃদয়ের|আমার|তোমার|তার|তাঁর|আমাদের|আপনার|আপনাদের|তোমাদের|তাদের|নিজের|সব|এসব|ওসব|এইসব|সত্যি|আসল|শেষ|দুটো|দুইটা|ভালো|খারাপ|কাজের"),
+            KOTHA_SPEECH_NEXT = uSet("বলতে|বলার|বলা|বলি|বলছি|বলছে|বলব|বলবো|বলবে|বলবেন|বলছিলাম|বললাম|বলেছি|বলেছে|শোনো|শুনুন|শোন|শুনতে|শোনার|শুনছি|শুনব|শুনবো|জানাতে"),
+            KOTHAY_LOCATIVE_NEXT = uSet("আছো|আছে|আছেন|যাব|যাবো|যাবে|যাচ্ছ|যাচ্ছে|যাই|গিয়েছ|গিয়েছিলে|গেলে|গেছে|গেল|থাকো|থাকে|থাকেন|রাখলে|রেখেছ|কিনেছ|পেলে|পড়ে|অবস্থিত|অনুষ্ঠিত|পাওয়া|লুকিয়ে|ব্যথা"),
+            CHHAI_ASH_NEXT = uSet("রঙ|রঙের|রঙা|কালার|কালারের|পোড়া|মাখা|মাখানো|হয়ে|হয়েছে|হয়েছিল|হলো|হল|হবে|দিয়ে|ফেলে|ফেলতে|ফেলা|ফেলো|ফেলছি|ফেলব|ফেলবো|ফেললাম|জমে|জমেছে|লেগে|লেগেছে|মিশিয়ে|মেশাও|মিশ্রিত|উড়ছে|উড়ে|পড়ছে|পড়ে|ভর্তি|ভরা|রাখো|রাখা|রাখছি|রাখব|রাখবো|মাখব|মাখবো|মাখি|মাখছি|ব্যবহার|ব্যবহৃত|লাগে|লাগবে|লাগছে|ছড়িয়ে|ছড়াও|ছিটিয়ে|ঢেলে|মিশে|যোগ|গাদা|স্তূপ|কণা|ধুলো|ধূলা|ভস্ম|পাশ|পরিষ্কার|ঝাড়ছি|ঝাড়ব"),
+            CHAI_INFINITIVE_PREV = uSet("বলতে|করতে|যেতে|যাইতে|আসতে|খেতে|খাইতে|দেখতে|শুনতে|জানতে|শিখতে|পড়তে|লিখতে|থাকতে|নিতে|দিতে|পেতে|হতে|হইতে|বাঁচতে|চলতে|ঘুরতে|কিনতে|খুলতে|বসতে|রাখতে|বুঝতে|জানাতে|দেখাতে|পাঠাতে|বানাতে|সাজাতে|গড়তে|মিশতে|উঠতে|নামতে|ধরতে|ছাড়তে|খেলতে|গাইতে|হাঁটতে|ঘুমাতে|ভালোবাসতে|ফিরতে|চিনতে|মানতে|হাসতে|কাঁদতে|ভাবতে|খুঁজতে|বাড়াতে|কমাতে|বদলাতে|পাল্টাতে|শেখাতে|বোঝাতে|জড়াতে|থামতে|এগোতে|পৌঁছাতে|পৌঁছতে|টানতে|কাটতে|ভাঙতে|জিততে|লড়তে|উড়তে|ডাকতে|তুলতে|নামাতে"),
+            CHAI_REQUEST_NOUN_PREV = uSet("দোয়া|ক্ষমা|সাহায্য|বিচার|শান্তি|সমাধান|সমর্থন|ভালোবাসা|আশীর্বাদ|মুক্তি|অধিকার|নিরাপত্তা|উত্তর|সুযোগ|সুবিচার|সততা|উন্নতি|কল্যাণ|মঙ্গল");
     static final Set<String> JOINABLE_CASE_SUFFIXES = uSet("কে|টা|টি|তে|এর|রা|গুলো|গুলা|ই|ও");
 
     private GboardRamblerBanglaNormalizer() {}
@@ -198,6 +209,9 @@ public final class GboardRamblerBanglaNormalizer {
         if (out.contains("আ ")) out = fixStandaloneAaDemonstrative(out);
         if (out.contains("অ্যাজ")) out = fixContextualAsToAj(out);
         if (out.contains("চ্যান") && !userDictWords.contains("চ্যান")) out = fixContextualChanToChaan(out);
+        if (out.contains("ঢুক") && !userDictWords.contains("ঢুক")) out = fixContextualDhukToDukkho(out);
+        if (out.contains("কোথায়") && !userDictWords.contains("কোথায়")) out = fixContextualKothayToKotha(out);
+        if (out.contains("ছাই") && !userDictWords.contains("ছাই")) out = fixContextualChhaiToChai(out);
         if (runAutoPunct) out = applyAutoPunctuation(out);
         return out.indexOf('.') >= 0 ? normalizeSentencePeriodsToDari(out) : out;
     }
@@ -390,6 +404,42 @@ public final class GboardRamblerBanglaNormalizer {
             if (CHAN_NAME_FOLLOWERS.contains(next)) return false;
             return (prev.length() >= 3 && prev.endsWith("তে") && !"হতে".equals(prev))
                     || CHAN_PRONOUN_PRECEDERS.contains(prev);
+        });
+    }
+
+    private static String fixContextualDhukToDukkho(String text) {
+        return replaceBoundedIf(text, "ঢুক", "দুঃখ", BOUNDARY_ANY, (s, idx, end) -> {
+            String prev = extractWord(s, idx, -1, false), prevC = extractWord(s, idx, -1, true);
+            String next = extractWord(s, end, 1, false), nextC = extractWord(s, end, 1, true);
+            if (DHUK_ENTER_PRECEDERS.contains(prev)) return false;
+            return DUKKHO_PREV.contains(prev) || DUKKHO_COMMA_OK_EMOTIONS.contains(prevC)
+                    || DUKKHO_COMMA_OK_EMOTIONS.contains(nextC) || DUKKHO_DIRECT_NEXT.contains(next);
+        });
+    }
+
+    static String fixContextualKothayToKotha(String text) {
+        return replaceBoundedIf(text, "কোথায়", "কথা", BOUNDARY_ANY, (s, idx, end) -> {
+            String prev = extractWord(s, idx, -1, false), next = extractWord(s, end, 1, false);
+            if (KOTHAY_LOCATIVE_NEXT.contains(next)) return false;
+            if (KOTHA_UNAMBIGUOUS_PREV.contains(prev)) return true;
+            return KOTHA_SOFT_PREV.contains(prev) && KOTHA_SPEECH_NEXT.contains(next) && !isClauseQuestion(s, end);
+        });
+    }
+
+    private static boolean isClauseQuestion(String s, int from) {
+        for (int i = from, n = s.length(); i < n; i++) {
+            char c = s.charAt(i);
+            if (c == '?') return true;
+            if (c == '\u0964' || c == '.' || c == '!' || c == '\n' || c == '\r') return false;
+        }
+        return false;
+    }
+
+    private static String fixContextualChhaiToChai(String text) {
+        return replaceBoundedIf(text, "ছাই", "চাই", BOUNDARY_ANY, (s, idx, end) -> {
+            String prev = extractWord(s, idx, -1, false), next = extractWord(s, end, 1, false);
+            if (CHHAI_ASH_NEXT.contains(next)) return false;
+            return CHAI_INFINITIVE_PREV.contains(prev) || CHAI_REQUEST_NOUN_PREV.contains(prev);
         });
     }
 
