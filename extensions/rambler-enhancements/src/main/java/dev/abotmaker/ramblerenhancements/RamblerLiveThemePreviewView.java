@@ -39,6 +39,26 @@ public final class RamblerLiveThemePreviewView extends View {
     private float lastPressedX = -1f, lastPressedY = -1f;
     private long lastPressedMs;
     private long lastTouchMs;
+    private float deleteHoldX, deleteHoldY;
+    private boolean deleteHoldActive;
+
+    private final Runnable deleteRepeatRunnable = new Runnable() {
+        @Override public void run() {
+            if (!attached || !deleteHoldActive || getVisibility() != VISIBLE) return;
+            long now = SystemClock.uptimeMillis();
+            RamblerLiveThemesSettings.Config cfg = effectivePreviewConfig();
+            lastPressedX = deleteHoldX;
+            lastPressedY = deleteHoldY;
+            lastPressedMs = now;
+            lastTouchMs = now;
+            renderer.onTap(deleteHoldX, deleteHoldY, 67, now);
+            RamblerLiveThemeSoundEngine.previewSound(getContext(), cfg.soundPack, cfg.soundVolume, 67);
+            RamblerLiveThemeHapticsEngine.playPreviewHaptic(getContext(), cfg.hapticProfile, cfg.hapticStrength, 67);
+            invalidate();
+            scheduleNext();
+            postDelayed(this, 115L);
+        }
+    };
 
     private final Runnable frameRunnable = new Runnable() {
         @Override public void run() {
@@ -83,6 +103,8 @@ public final class RamblerLiveThemePreviewView extends View {
 
     @Override protected void onDetachedFromWindow() {
         attached = false;
+        deleteHoldActive = false;
+        removeCallbacks(deleteRepeatRunnable);
         removeCallbacks(frameRunnable);
         loopScheduled = false;
         super.onDetachedFromWindow();
@@ -93,6 +115,8 @@ public final class RamblerLiveThemePreviewView extends View {
         if (visibility == VISIBLE && attached) {
             reloadConfig();
         } else {
+            deleteHoldActive = false;
+            removeCallbacks(deleteRepeatRunnable);
             removeCallbacks(frameRunnable);
             loopScheduled = false;
         }
@@ -115,6 +139,16 @@ public final class RamblerLiveThemePreviewView extends View {
             renderer.onTap(x, y, keyCode, now);
             RamblerLiveThemeSoundEngine.previewSound(getContext(), cfg.soundPack, cfg.soundVolume, keyCode);
             RamblerLiveThemeHapticsEngine.playPreviewHaptic(getContext(), cfg.hapticProfile, cfg.hapticStrength, keyCode);
+            if (keyCode == 67) {
+                deleteHoldX = x;
+                deleteHoldY = y;
+                deleteHoldActive = true;
+                removeCallbacks(deleteRepeatRunnable);
+                postDelayed(deleteRepeatRunnable, 280L);
+            } else {
+                deleteHoldActive = false;
+                removeCallbacks(deleteRepeatRunnable);
+            }
             invalidate();
             scheduleNext();
             return true;
@@ -125,6 +159,8 @@ public final class RamblerLiveThemePreviewView extends View {
             scheduleNext();
             return true;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            deleteHoldActive = false;
+            removeCallbacks(deleteRepeatRunnable);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             return true;
         }

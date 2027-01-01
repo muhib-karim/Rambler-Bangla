@@ -82,6 +82,7 @@ public final class RamblerLiveThemesRuntime {
     private static boolean restyleRefreshPosted;
     private static int lastRootW, lastRootH;
     private static boolean hasLastTouch;
+    private static boolean fingerDown;
     private static float lastTouchRootX, lastTouchRootY;
     private static long lastTouchMs;
     private static int sampledThemeAccent = Color.rgb(0xE8, 0xED, 0xF2);
@@ -218,6 +219,7 @@ public final class RamblerLiveThemesRuntime {
 
     public static void onInputWindowHidden() {
         inputVisible = false;
+        fingerDown = false;
         cancelFrameLoop();
         cancelFallbackRetries();
         try {
@@ -257,9 +259,18 @@ public final class RamblerLiveThemesRuntime {
                 lastTouchRootY = event.getY(pi) + dy;
                 lastTouchMs = now;
                 hasLastTouch = true;
-            } else if (action == MotionEvent.ACTION_MOVE && cfg.swipeTrail && event.getPointerCount() >= 1) {
-                RENDERER.onSwipeMove(event.getX(0) + dx, event.getY(0) + dy, now);
-                kickFrameLoop(root.getContext(), cfg);
+                fingerDown = true;
+            } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() >= 1) {
+                lastTouchRootX = event.getX(0) + dx;
+                lastTouchRootY = event.getY(0) + dy;
+                lastTouchMs = now;
+                hasLastTouch = true;
+                if (cfg.swipeTrail) {
+                    RENDERER.onSwipeMove(lastTouchRootX, lastTouchRootY, now);
+                    kickFrameLoop(root.getContext(), cfg);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                fingerDown = false;
             }
         } catch (Throwable ignored) {}
     }
@@ -286,9 +297,10 @@ public final class RamblerLiveThemesRuntime {
                     root = attachedRoot.get();
                 }
             }
+            int effectiveKeyCode = (keyCode == 67 || keyCode == -10005 || isDeleteViewOrParent(view)) ? 67 : keyCode;
             if (root != null && cfg.hasVisualLayer()) {
                 float tx, ty;
-                if (hasLastTouch && (now - lastTouchMs) < 180L) {
+                if (hasLastTouch && (fingerDown || (now - lastTouchMs) < 180L)) {
                     tx = lastTouchRootX;
                     ty = lastTouchRootY;
                 } else if (view != null) {
@@ -301,10 +313,10 @@ public final class RamblerLiveThemesRuntime {
                     ty = root.getHeight() * 0.5f;
                 }
                 RENDERER.setDensity(ctx.getResources().getDisplayMetrics().density);
-                RENDERER.onTap(tx, ty, keyCode, now);
+                RENDERER.onTap(tx, ty, effectiveKeyCode, now);
                 kickFrameLoop(ctx, cfg);
             }
-            return RamblerLiveThemeSoundEngine.playKeySound(ctx, cfg, keyCode);
+            return RamblerLiveThemeSoundEngine.playKeySound(ctx, cfg, effectiveKeyCode);
         } catch (Throwable ignored) {
             return false;
         }
@@ -984,6 +996,12 @@ public final class RamblerLiveThemesRuntime {
                 && rw > 0 && rh > 0 && img.getWidth() >= rw * 0.85f && img.getHeight() >= rh * 0.45f;
     }
 
+    private static boolean isDeleteViewOrParent(View v) {
+        if (v == null) return false;
+        if (isDeleteKey(v)) return true;
+        return v.getParent() instanceof View parent && isDeleteKey(parent);
+    }
+
     private static boolean isDeleteKey(View v) {
         CharSequence cd = v.getContentDescription();
         if (cd == null) return false;
@@ -1082,6 +1100,7 @@ public final class RamblerLiveThemesRuntime {
         lastRootW = 0;
         lastRootH = 0;
         hasLastTouch = false;
+        fingerDown = false;
         hasSampledTheme = false;
         RENDERER.clearDynamicThemeAccent();
     }

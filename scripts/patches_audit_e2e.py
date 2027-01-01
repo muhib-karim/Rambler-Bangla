@@ -466,8 +466,8 @@ def leave_to_home(label):
 
 
 def live_themes_extras():
-    """Smoke-test Live Themes presets (Koi Under Glass, Neko Tactile, Porcelain Ceramic) on a live EditText."""
-    out = {"koi_typed_ok": False, "neko_typed_ok": False, "porcelain_typed_ok": False, "reset_ok": False}
+    """Smoke-test Live Themes presets (Koi Under Glass, Neko Tactile, Stretch Cat, Porcelain Ceramic) on a live EditText."""
+    out = {"koi_typed_ok": False, "neko_typed_ok": False, "stretch_cat_typed_ok": False, "porcelain_typed_ok": False, "reset_ok": False}
 
     def pick_preset(label_re, tag):
         row, _ = locate_title("Theme preset", f"lt-preset-{tag}")
@@ -535,6 +535,12 @@ def live_themes_extras():
         if focus_open_screen("Live Themes & Effects", "lt-open-neko"):
             if pick_preset(r"Neko Tactile", "neko"):
                 out["neko_typed_ok"] = type_sample("neko", ("a", "s", "d"))
+    # Reopen for Stretch Cat (Long-Arm Neko) preset.
+    open_patches_home()
+    if focus_open_screen("Appearance & Theme", "lt-app-stretch"):
+        if focus_open_screen("Live Themes & Effects", "lt-open-stretch"):
+            if pick_preset(r"Stretch Cat", "stretch_cat"):
+                out["stretch_cat_typed_ok"] = type_sample("stretch_cat", ("a", "s", "d"))
     # Reopen for Porcelain Ceramic (light scene + retro_bevel + charcoal header icons).
     open_patches_home()
     if focus_open_screen("Appearance & Theme", "lt-app-porcelain"):
@@ -641,6 +647,8 @@ def run_focus(focus):
                         RESULTS["failures"].append("Live Themes -> Koi Under Glass live typing smoke failed")
                     if not rec["live_themes_smoke"].get("neko_typed_ok"):
                         RESULTS["failures"].append("Live Themes -> Neko Tactile live typing smoke failed")
+                    if not rec["live_themes_smoke"].get("stretch_cat_typed_ok"):
+                        RESULTS["failures"].append("Live Themes -> Stretch Cat live typing smoke failed")
                     if not rec["live_themes_smoke"].get("porcelain_typed_ok"):
                         RESULTS["failures"].append("Live Themes -> Porcelain Ceramic live typing smoke failed")
                     if not rec["live_themes_smoke"].get("reset_ok"):

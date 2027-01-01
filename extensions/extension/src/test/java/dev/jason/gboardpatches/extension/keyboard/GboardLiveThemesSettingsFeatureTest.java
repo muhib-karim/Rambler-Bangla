@@ -33,7 +33,7 @@ public final class GboardLiveThemesSettingsFeatureTest {
         assertTrue(feature.showRootEntryToggle());
         assertEquals(Boolean.FALSE, feature.isEntryActive(app));
         assertNull(feature.getEntryBadge(app));
-        assertEquals(40, GboardLiveThemesSettingsFeature.PRESETS.length);
+        assertEquals(41, GboardLiveThemesSettingsFeature.PRESETS.length);
 
         GboardPatchesSettingsTestHost host = new GboardPatchesSettingsTestHost(app);
         GboardPatchesSettingsContract.Screen initial = feature.buildScreen(host);
@@ -56,6 +56,15 @@ public final class GboardLiveThemesSettingsFeatureTest {
                 "neko_tactile", "none", "matte_3d_dark", 94, "paw_print", false, "neko_cat", "vermilion", "thock", "crisp", true);
         assertEquals("Neko", feature.getEntryBadge(app));
         assertEquals("neko_cat", GboardRamblerKeyboardPrefs.readLiveThemeBuddy(app));
+
+        // Apply Stretch Cat preset
+        GboardRamblerKeyboardPrefs.applyLiveThemePresetValues(app,
+                "stretch_cat", "none", "matte_3d_light", 96, "paw_fall", false, "stretch_cat", "rose", "bubble_pop", "plip", true);
+        assertEquals("Stretch Cat", feature.getEntryBadge(app));
+        assertEquals("stretch_cat", GboardRamblerKeyboardPrefs.readLiveThemeBuddy(app));
+        assertEquals("paw_fall", GboardRamblerKeyboardPrefs.readLiveThemeTapEffect(app));
+        assertEquals("rose", GboardRamblerKeyboardPrefs.readLiveThemeAccent(app));
+        assertEquals("bubble_pop", GboardRamblerKeyboardPrefs.readLiveThemeSoundPack(app));
 
         // Individual edit transitions preset to custom
         GboardRamblerKeyboardPrefs.writeLiveThemeScene(app, "monsoon");

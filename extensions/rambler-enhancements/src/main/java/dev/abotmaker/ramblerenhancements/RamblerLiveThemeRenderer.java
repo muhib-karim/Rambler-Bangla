@@ -34,6 +34,13 @@ public final class RamblerLiveThemeRenderer {
     private static final int SPECTRUM_BARS = 20;
     private static final long SLEEP_IDLE_MS = 3500L;
     private static final long PAW_REACH_DURATION_MS = 340L;
+    private static final long STRETCH_ARM_MS = 290L;
+    private static final long STRETCH_DELETE_PUMP_MS = 200L;
+    private static final long ANGRY_HOLD_MS = 750L;
+    private static final long SWEAT_BURST_MS = 620L;
+    private static final long COMBO_BADGE_MS = 880L;
+    private static final long COMBO_WINDOW_MS = 900L;
+    private static final long RAPID_TAP_WINDOW_MS = 1300L;
     private static final long TOK_HOP_MS = 280L;
     private static final long TOK_WINCE_MS = 240L;
     private static final long TRAIL_LIFE_MS = 360L;
@@ -121,6 +128,21 @@ public final class RamblerLiveThemeRenderer {
     private int tapCounter;
     private long pawReachStartMs = -10_000L;
     private float pawTargetX, pawTargetY;
+    private final long[] armStartMs = {-10_000L, -10_000L};
+    private final long[] armDurationMs = {STRETCH_ARM_MS, STRETCH_ARM_MS};
+    private final float[] armTargetX = new float[2];
+    private final float[] armTargetY = new float[2];
+    private final boolean[] armIsDelete = new boolean[2];
+    private final long[] recentTapTimes = {-10_000L, -10_000L, -10_000L, -10_000L, -10_000L, -10_000L};
+    private int recentTapWriteIdx;
+    private long sweatBurstStartMs = -10_000L;
+    private long angryUntilMs = -10_000L;
+    private long lastDeleteTapMs = -10_000L;
+    private int comboCount;
+    private int deleteStreakCount;
+    private long lastComboTapMs = -10_000L;
+    private int comboBadgeValue;
+    private long comboBadgeStartMs = -10_000L;
     private long tokHopStartMs = -10_000L;
     private long tokWinceStartMs = -10_000L;
     private final RectF spacebarRect = new RectF();
@@ -220,6 +242,57 @@ public final class RamblerLiveThemeRenderer {
             pawTargetX = x;
             pawTargetY = y;
         }
+
+        // Rapid-typing cadence ring -> blue sweat drops on Stretch Cat
+        recentTapTimes[recentTapWriteIdx] = nowMs;
+        recentTapWriteIdx = (recentTapWriteIdx + 1) % recentTapTimes.length;
+        int recentCount = 0;
+        for (long ts : recentTapTimes) {
+            if (ts >= 0L && (nowMs - ts) <= RAPID_TAP_WINDOW_MS) recentCount++;
+        }
+        if (recentCount >= 4) {
+            sweatBurstStartMs = nowMs;
+        }
+
+        // Combo streak & angry Delete state
+        comboCount = (nowMs - lastComboTapMs) <= COMBO_WINDOW_MS ? (comboCount + 1) : 1;
+        lastComboTapMs = nowMs;
+        if (isDel) {
+            deleteStreakCount = (nowMs - lastDeleteTapMs) <= COMBO_WINDOW_MS ? (deleteStreakCount + 1) : 1;
+            lastDeleteTapMs = nowMs;
+            angryUntilMs = nowMs + ANGRY_HOLD_MS;
+            if (isComboMilestone(deleteStreakCount, true)) {
+                comboBadgeValue = deleteStreakCount;
+                comboBadgeStartMs = nowMs;
+            }
+        } else {
+            deleteStreakCount = 0;
+            if (isComboMilestone(comboCount, false)) {
+                comboBadgeValue = comboCount;
+                comboBadgeStartMs = nowMs;
+            }
+        }
+
+        // Dual independent Stretch Cat arms fire on every single tap
+        float anchorX = stretchCatX(worldW > 0 ? worldW : Math.round(Math.max(1f, x) * 1.25f));
+        int armIdx;
+        if (isDel) {
+            armIdx = 1;
+            armDurationMs[1] = STRETCH_DELETE_PUMP_MS;
+            armIsDelete[1] = true;
+        } else {
+            boolean leftBusy = (nowMs - armStartMs[0]) >= 0L && (nowMs - armStartMs[0]) < armDurationMs[0];
+            boolean rightBusy = (nowMs - armStartMs[1]) >= 0L && (nowMs - armStartMs[1]) < armDurationMs[1];
+            if (!leftBusy && !rightBusy) armIdx = x < anchorX ? 0 : 1;
+            else if (!leftBusy) armIdx = 0;
+            else if (!rightBusy) armIdx = 1;
+            else armIdx = armStartMs[0] <= armStartMs[1] ? 0 : 1;
+            armDurationMs[armIdx] = STRETCH_ARM_MS;
+            armIsDelete[armIdx] = false;
+        }
+        armStartMs[armIdx] = nowMs;
+        armTargetX[armIdx] = x;
+        armTargetY[armIdx] = y;
     }
 
     public void onSwipeMove(float x, float y, long nowMs) {
@@ -243,11 +316,28 @@ public final class RamblerLiveThemeRenderer {
         lightningAlpha = 0f;
         shootingStarProg = -1f;
         for (int i = 0; i < SPECTRUM_BARS; i++) specLevels[i] = specPeaks[i] = 0f;
+        armStartMs[0] = armStartMs[1] = -10_000L;
+        armIsDelete[0] = armIsDelete[1] = false;
+        for (int i = 0; i < recentTapTimes.length; i++) recentTapTimes[i] = -10_000L;
+        recentTapWriteIdx = 0;
+        sweatBurstStartMs = -10_000L;
+        angryUntilMs = -10_000L;
+        lastDeleteTapMs = -10_000L;
+        comboCount = 0;
+        deleteStreakCount = 0;
+        lastComboTapMs = -10_000L;
+        comboBadgeValue = 0;
+        comboBadgeStartMs = -10_000L;
     }
 
     public boolean hasActiveTransientAnimations(long nowMs, RamblerLiveThemesSettings.Config cfg) {
         if (cfg == null) return false;
         if ((nowMs - pawReachStartMs) < PAW_REACH_DURATION_MS) return true;
+        if ((nowMs - armStartMs[0]) >= 0L && (nowMs - armStartMs[0]) < armDurationMs[0]) return true;
+        if ((nowMs - armStartMs[1]) >= 0L && (nowMs - armStartMs[1]) < armDurationMs[1]) return true;
+        if ((nowMs - sweatBurstStartMs) >= 0L && (nowMs - sweatBurstStartMs) < SWEAT_BURST_MS) return true;
+        if (nowMs < angryUntilMs) return true;
+        if (comboBadgeValue > 0 && (nowMs - comboBadgeStartMs) >= 0L && (nowMs - comboBadgeStartMs) < COMBO_BADGE_MS) return true;
         if ((nowMs - tokHopStartMs) < TOK_HOP_MS) return true;
         if ((nowMs - tokWinceStartMs) < TOK_WINCE_MS) return true;
         if (lightningAlpha > 0.02f || shootingStarProg >= 0f || vuEnergy > 0.03f) return true;
@@ -357,10 +447,11 @@ public final class RamblerLiveThemeRenderer {
         ensureWorld(w, h, nowMs);
         int accent = resolveEffectiveAccent(cfg);
         boolean themeTinted = cfg.usesKeyboardThemeColor();
+        boolean lightDeck = cfg.isLightSceneOrDeck();
 
         if (cfg.swipeTrail) drawSwipeTrail(canvas, nowMs, accent);
-        if (!"none".equals(cfg.tapEffect)) drawTapEffects(canvas, nowMs, cfg.tapEffect, accent, themeTinted);
-        if (!"none".equals(cfg.buddy)) drawBuddy(canvas, w, h, nowMs, cfg.buddy, accent);
+        if (!"none".equals(cfg.tapEffect)) drawTapEffects(canvas, nowMs, cfg.tapEffect, accent, themeTinted, lightDeck);
+        if (!"none".equals(cfg.buddy)) drawBuddy(canvas, w, h, nowMs, cfg.buddy, accent, lightDeck);
     }
 
     private void ensureWorld(int w, int h, long nowMs) {
@@ -1267,7 +1358,7 @@ public final class RamblerLiveThemeRenderer {
         return Color.HSVToColor(hsvTmp);
     }
 
-    private void drawTapEffects(Canvas canvas, long nowMs, String tapEffect, int accent, boolean themeTinted) {
+    private void drawTapEffects(Canvas canvas, long nowMs, String tapEffect, int accent, boolean themeTinted, boolean lightDeck) {
         long dur = tapDurationMs(tapEffect);
         int altLight = themeTinted ? shiftAccentShade(accent, -0.15f, 0.15f) : 0;
         int altDeep = themeTinted ? shiftAccentShade(accent, 0.08f, -0.16f) : 0;
@@ -1296,6 +1387,15 @@ public final class RamblerLiveThemeRenderer {
                 }
                 case "paw_print" -> drawPawPrint(canvas, x, y, tapRot[i], inv, 1.0f + (1f - inv) * 0.14f,
                         themeTinted ? accent : Color.rgb(0xFF, 0xB8, 0xC6));
+                case "paw_fall" -> {
+                    if (tapKeyCode[i] == KEYCODE_DEL) break;
+                    float scale = p < 0.09f ? (0.72f + (p / 0.09f) * 0.30f) : (1.02f - (p - 0.09f) * 0.18f);
+                    float py = y + (p * p * 38f + p * 14f) * density;
+                    float px = x + (float) Math.sin(p * 4.5f + tapRot[i] * 0.1f) * 3.5f * density;
+                    float alpha = (float) Math.pow(inv, 1.25);
+                    int pawColor = themeTinted ? accent : (lightDeck ? Color.rgb(0x18, 0x1A, 0x20) : Color.rgb(0xF2, 0xF5, 0xFA));
+                    drawPawPrint(canvas, px, py, tapRot[i] * 0.6f, alpha, scale, pawColor);
+                }
                 case "sakura_burst" -> {
                     for (int b = 0; b < 6; b++) {
                         double ang = Math.toRadians(b * 60 + tapRot[i]);
@@ -1435,14 +1535,225 @@ public final class RamblerLiveThemeRenderer {
         canvas.restore();
     }
 
-    private void drawBuddy(Canvas canvas, int w, int h, long nowMs, String buddy, int accent) {
+    private void drawBuddy(Canvas canvas, int w, int h, long nowMs, String buddy, int accent, boolean lightDeck) {
         boolean sleeping = (nowMs - lastTapMs) > SLEEP_IDLE_MS;
         switch (buddy) {
             case "tok_spacebar" -> drawTokSpacebarBuddy(canvas, w, h, nowMs, sleeping, accent);
+            case "stretch_cat" -> drawStretchCatBuddy(canvas, w, h, nowMs, sleeping, lightDeck);
             case "shiba_pup" -> drawShibaBuddy(canvas, w, h, nowMs, sleeping);
             case "android_bot" -> drawAndroidBotBuddy(canvas, w, h, nowMs, sleeping, accent);
             default -> drawCornerCatOrTiger(canvas, w, h, nowMs, sleeping, "bengal_cub".equals(buddy));
         }
+    }
+
+    private float stretchCatX(int w) {
+        float minX = Math.min(w * 0.5f, 40f * density);
+        float maxX = Math.max(minX, w - 42f * density);
+        return Math.max(minX, Math.min(maxX, Math.max(w - 92f * density, w * 0.80f)));
+    }
+
+    private static float easeOutCubic(float t) {
+        float inv = 1f - Math.max(0f, Math.min(1f, t));
+        return 1f - inv * inv * inv;
+    }
+
+    private static boolean isComboMilestone(int count, boolean isDelete) {
+        if (isDelete && count == 5) return true;
+        return count == 10 || count == 20 || count == 30 || count == 50 || count == 75 || count == 100
+                || (count > 100 && count % 25 == 0);
+    }
+
+    private void drawStretchCatBuddy(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean lightDeck) {
+        float bx = stretchCatX(w);
+        float by = 19f * density;
+        float r = 12.2f * density;
+        int fur = Color.rgb(0x14, 0x15, 0x19);
+        int halo = Color.argb(185, 0xEA, 0xEE, 0xF4);
+        boolean angry = nowMs < angryUntilMs;
+        boolean blink = !sleeping && !angry && (nowMs % 3900L) < 110L;
+        long idleMs = nowMs - lastTapMs;
+        float activeBlend = idleMs <= 1200L ? 1f : Math.max(0f, 1f - (idleMs - 1200L) / 900f);
+        float sway = (float) Math.sin(nowMs * 0.0042f) * 1.1f * density;
+        float sy = by + r * 0.45f;
+        float restLen = (8.5f + 6.0f * activeBlend) * density;
+        float headBounce = 0f;
+
+        // Step A: draw BOTH arms independently behind the head
+        for (int a = 0; a < 2; a++) {
+            float sx = bx + (a == 0 ? -r * 0.50f : r * 0.50f);
+            float restY = sy + restLen + (a == 0 ? sway : -sway) * 0.6f;
+            float px = sx;
+            float py = restY;
+            float strokeW = 5.8f * density;
+            float tipR = 3.5f * density;
+            long age = nowMs - armStartMs[a];
+            long dur = armDurationMs[a];
+            if (age >= 0L && age < dur) {
+                float raw = age / (float) dur;
+                float reach;
+                if (armIsDelete[a]) {
+                    if (raw < 0.24f) reach = easeOutCubic(raw / 0.24f);
+                    else if (raw < 0.52f) reach = 1f;
+                    else reach = 1f - ease.getInterpolation((raw - 0.52f) / 0.48f);
+                    headBounce = Math.max(headBounce, reach * 1.2f * density);
+                } else {
+                    if (raw < 0.16f) reach = easeOutCubic(raw / 0.16f);
+                    else if (raw < 0.42f) reach = 1f;
+                    else reach = 1f - ease.getInterpolation((raw - 0.42f) / 0.58f);
+                }
+                px = sx + (armTargetX[a] - sx) * reach;
+                py = restY + (armTargetY[a] - restY) * reach;
+                strokeW = 6.2f * density;
+                tipR = 3.8f * density;
+            }
+            if (!lightDeck) {
+                strokePaint.setColor(halo);
+                strokePaint.setStrokeWidth(strokeW + 2.2f * density);
+                canvas.drawLine(sx, sy, px, py, strokePaint);
+                fillPaint.setColor(halo);
+                canvas.drawCircle(px, py, tipR + 1.1f * density, fillPaint);
+            }
+            strokePaint.setColor(fur);
+            strokePaint.setStrokeWidth(strokeW);
+            canvas.drawLine(sx, sy, px, py, strokePaint);
+            fillPaint.setColor(fur);
+            canvas.drawCircle(px, py, tipR, fillPaint);
+        }
+
+        // Step B: plump black head + tall pointed triangular ears + subtle whiskers
+        canvas.save();
+        canvas.translate(bx, by + headBounce);
+        path.reset();
+        path.moveTo(-r * 0.86f, -r * 0.18f);
+        path.lineTo(-r * 0.64f, -r * 1.32f);
+        path.lineTo(-r * 0.16f, -r * 0.72f);
+        path.close();
+        path.moveTo(r * 0.86f, -r * 0.18f);
+        path.lineTo(r * 0.64f, -r * 1.32f);
+        path.lineTo(r * 0.16f, -r * 0.72f);
+        path.close();
+        rect.set(-r * 1.06f, -r * 0.88f, r * 1.06f, r * 0.78f);
+        if (!lightDeck) {
+            strokePaint.setColor(halo);
+            strokePaint.setStrokeWidth(1.5f * density);
+            canvas.drawPath(path, strokePaint);
+            canvas.drawRoundRect(rect, r * 0.82f, r * 0.76f, strokePaint);
+        }
+        fillPaint.setColor(fur);
+        canvas.drawPath(path, fillPaint);
+        canvas.drawRoundRect(rect, r * 0.82f, r * 0.76f, fillPaint);
+
+        // Flat bottom cheek trim matching the video's silhouette
+        rect.set(-r * 0.94f, r * 0.24f, r * 0.94f, r * 0.78f);
+        canvas.drawRoundRect(rect, r * 0.30f, r * 0.30f, fillPaint);
+
+        strokePaint.setColor(Color.argb(145, 0xD8, 0xDC, 0xE2));
+        strokePaint.setStrokeWidth(0.85f * density);
+        for (int wi = -1; wi <= 1; wi++) {
+            float wy = r * (0.20f + wi * 0.11f);
+            float slant = wi * 0.06f * r;
+            canvas.drawLine(-r * 0.64f, wy, -r * 1.18f, wy + slant, strokePaint);
+            canvas.drawLine(r * 0.64f, wy, r * 1.18f, wy + slant, strokePaint);
+        }
+
+        // Step C: expressive eyes
+        if (sleeping) {
+            strokePaint.setColor(Color.WHITE);
+            strokePaint.setStrokeWidth(1.6f * density);
+            canvas.drawArc(-r * 0.62f, -r * 0.18f, -r * 0.14f, r * 0.16f, 15f, 150f, false, strokePaint);
+            canvas.drawArc(r * 0.14f, -r * 0.18f, r * 0.62f, r * 0.16f, 15f, 150f, false, strokePaint);
+            float drift = (nowMs % 2400L) / 2400f;
+            textPaint.setStyle(Paint.Style.FILL);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setTextSize(8.2f * density);
+            textPaint.setColor(Color.argb(Math.round((1f - drift) * 215f), lightDeck ? 0x33 : 0xE8, lightDeck ? 0x41 : 0xEC, lightDeck ? 0x55 : 0xFF));
+            canvas.drawText("z", -r * 1.45f - drift * 4f * density, -r * 0.65f - drift * 10f * density, textPaint);
+            textPaint.setTextSize(6.2f * density);
+            canvas.drawText("z", -r * 1.05f - drift * 2f * density, -r * 1.02f - drift * 6f * density, textPaint);
+        } else if (blink) {
+            strokePaint.setColor(Color.WHITE);
+            strokePaint.setStrokeWidth(1.7f * density);
+            canvas.drawLine(-r * 0.60f, -r * 0.05f, -r * 0.16f, -r * 0.05f, strokePaint);
+            canvas.drawLine(r * 0.16f, -r * 0.05f, r * 0.60f, -r * 0.05f, strokePaint);
+        } else {
+            float lookX = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapX - bx) / Math.max(1f, worldW * 0.6f))) : 0f;
+            float lookY = hasTapTarget ? Math.max(-1f, Math.min(1f, (lastTapY - by) / Math.max(1f, worldH * 0.6f))) : 0f;
+            fillPaint.setColor(Color.WHITE);
+            rect.set(-r * 0.65f, -r * 0.35f, -r * 0.11f, r * 0.25f);
+            canvas.drawOval(rect, fillPaint);
+            rect.set(r * 0.11f, -r * 0.35f, r * 0.65f, r * 0.25f);
+            canvas.drawOval(rect, fillPaint);
+            fillPaint.setColor(fur);
+            canvas.drawCircle(-r * 0.38f + lookX * r * 0.10f, -r * 0.05f + lookY * r * 0.10f, r * 0.145f, fillPaint);
+            canvas.drawCircle(r * 0.38f + lookX * r * 0.10f, -r * 0.05f + lookY * r * 0.10f, r * 0.145f, fillPaint);
+            if (angry) {
+                path.reset();
+                path.moveTo(-r * 0.72f, -r * 0.36f);
+                path.lineTo(0f, -r * 0.02f);
+                path.lineTo(r * 0.72f, -r * 0.36f);
+                path.lineTo(r * 0.72f, -r * 0.52f);
+                path.lineTo(-r * 0.72f, -r * 0.52f);
+                path.close();
+                canvas.drawPath(path, fillPaint);
+            }
+        }
+        canvas.restore();
+
+        // Step D: rapid-typing blue sweat drops
+        long sweatAge = nowMs - sweatBurstStartMs;
+        if (sweatAge >= 0L && sweatAge < SWEAT_BURST_MS) {
+            float p = sweatAge / (float) SWEAT_BURST_MS;
+            int sa = Math.max(0, Math.min(255, Math.round((1f - p) * 235f)));
+            fillPaint.setColor(Color.argb(sa, 0x7C, 0xC8, 0xFF));
+            for (int side = -1; side <= 1; side += 2) {
+                float dx = bx + side * (r * 1.18f + p * 8f * density);
+                float dy = by - r * 0.55f + (p * p * 10f - p * 4f) * density;
+                path.reset();
+                path.moveTo(dx, dy - 3.6f * density);
+                path.quadTo(dx + side * 3.0f * density, dy + 1.2f * density, dx, dy + 3.2f * density);
+                path.quadTo(dx - side * 3.0f * density, dy + 1.2f * density, dx, dy - 3.6f * density);
+                path.close();
+                canvas.drawPath(path, fillPaint);
+            }
+        }
+
+        // Step E: floating warm-orange combo badge
+        long badgeAge = nowMs - comboBadgeStartMs;
+        if (comboBadgeValue > 0 && badgeAge >= 0L && badgeAge < COMBO_BADGE_MS) {
+            float p = badgeAge / (float) COMBO_BADGE_MS;
+            float scale = p < 0.18f ? (0.75f + (p / 0.18f) * 0.37f) : (p < 0.34f ? (1.12f - ((p - 0.18f) / 0.16f) * 0.12f) : 1.0f);
+            float alpha = p < 0.65f ? 1f : (1f - (p - 0.65f) / 0.35f);
+            int ba = Math.max(0, Math.min(255, Math.round(alpha * 255f)));
+            String badge = "\u00D7" + comboBadgeValue;
+            float tx = bx - r * 2.0f;
+            float ty = by - r * 0.65f - p * 14f * density;
+            canvas.save();
+            canvas.translate(tx, ty);
+            canvas.scale(scale, scale);
+            textPaint.setTextSize(12.5f * density);
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setStyle(Paint.Style.STROKE);
+            textPaint.setStrokeWidth(2.6f * density);
+            textPaint.setColor(Color.argb(Math.round(ba * 0.85f), lightDeck ? 0xFF : 0x10, lightDeck ? 0xFF : 0x12, lightDeck ? 0xFF : 0x18));
+            canvas.drawText(badge, 0f, 0f, textPaint);
+            textPaint.setStyle(Paint.Style.FILL);
+            textPaint.setColor(Color.argb(ba, 0xFF, 0x94, 0x2E));
+            canvas.drawText(badge, 0f, 0f, textPaint);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.restore();
+        }
+    }
+
+    boolean isStretchCatAngryForTesting(long nowMs) { return nowMs < angryUntilMs; }
+    int getActiveStretchArmCountForTesting(long nowMs) {
+        int c = 0;
+        for (int a = 0; a < 2; a++) if ((nowMs - armStartMs[a]) >= 0L && (nowMs - armStartMs[a]) < armDurationMs[a]) c++;
+        return c;
+    }
+    int getComboBadgeValueForTesting() { return comboBadgeValue; }
+    boolean isSweatActiveForTesting(long nowMs) {
+        long age = nowMs - sweatBurstStartMs;
+        return age >= 0L && age < SWEAT_BURST_MS;
     }
 
     private void drawCornerCatOrTiger(Canvas canvas, int w, int h, long nowMs, boolean sleeping, boolean tiger) {
@@ -1692,6 +2003,7 @@ public final class RamblerLiveThemeRenderer {
     private static long tapDurationMs(String effect) {
         return switch (effect) {
             case "water_ripple", "sound_rings", "prism_ring" -> 860L;
+            case "paw_fall" -> 1050L;
             case "paw_print" -> 680L;
             case "sakura_burst", "frost_crystal" -> 760L;
             case "neon_wave", "jelly_wobble", "ember_sparks" -> 620L;
