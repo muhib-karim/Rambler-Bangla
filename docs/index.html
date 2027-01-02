@@ -601,7 +601,7 @@ footer p{margin:0 0 10px;max-width:78ch}
 <h2 id="how-h">Under the hood</h2>
 <p class="sub">Open source, auditable, and tested. Details for builders and curious users.</p>
 <div class="faq-list">
-<details id="ci"><summary>Quality and verification</summary><p><b>Static suite, 22 checks</b> and 267 Python unit tests cover patch safety, signing, release contracts, store sync, and homepage checks. Android extension tests, Android Lint, and Android 15 emulator flows verify the live experience.</p></details>
+<details id="ci"><summary>Quality and verification</summary><p><b>Static suite, 22 checks</b> and 268 Python unit tests cover patch safety, signing, release contracts, store sync, and homepage checks. Android extension tests, Android Lint, and Android 15 emulator flows verify the live experience.</p></details>
 <details id="build"><summary>Build from source</summary><p>Requires JDK 21, Android SDK 35/36, Python 3.11+, and GitHub Packages credentials for Morphe Patcher 2.6.</p><pre><code>python3 -W default -m unittest discover -s tests/python -v
 ./gradlew --no-daemon :patches:test :patches:buildAndroid generatePatchesList</code></pre></details>
 <details id="releases"><summary>Official releases and source-only repository</summary><p>This source-only repository contains zero APKs, model weights, or signing keys. Signed APKs, <code>.mpp</code> bundles, and <code>SHA256SUMS.txt</code> are published on GitHub Releases. Rambler Bangla is licensed GPL-3.0.</p></details>

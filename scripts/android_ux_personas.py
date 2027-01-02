@@ -309,6 +309,13 @@ class PersonaDriver:
         if not self.expect_offline_unlocked and not has_cs: return self._bug("offline_coming_soon_missing", "voice-typing", "Offline option missing expected 'Coming soon' summary")
         self.tap(self.find_node(vt_nodes, r"^Offline(?:\s*\(Beta\))?$"), "tap-offline", wait=1.0)
         _, after_off = self.snap("rafael-voice-offline-" + ("selected" if self.expect_offline_unlocked else "coming-soon"), run_ad_audit=False)
+        if self.expect_offline_unlocked and self.find_node(after_off, r"Download TinyASR Bangla\?|Download \(34\.2 MB\)"):
+            self.telemetry["offline_first_time_download_prompt_seen"] = True
+            if (later_btn := self.find_node(after_off, r"^Later$")):
+                self.tap(later_btn, "dismiss-offline-download-prompt", wait=0.8)
+            else:
+                self.press_back()
+            _, after_off = self.snap("rafael-voice-offline-after-dismiss", run_ad_audit=False)
         off_r = next((n for n in after_off if n["cls"].endswith("RadioButton") and re.search(r"^Offline(?:\s*\(Beta\))?$", n["text"] or "", re.I)), None)
         checked = bool(off_r and off_r.get("checked")); self.telemetry["offline_radio_checked_after_tap"] = checked
         if off_r is None: self._bug("offline_selector_state_unobservable", "voice-typing", "Offline RadioButton missing after tap")
