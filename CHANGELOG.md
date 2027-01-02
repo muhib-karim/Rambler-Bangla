@@ -2,6 +2,17 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.4.2] - 2027-01-03
+
+### Fixed
+- **Help & feedback clipboard diagnostic log coverage (#344):** Allowlists `GboardClipboardSearch` runtime warning tags in `GboardAnonymousLogSanitizer` so optional anonymous diagnostic reports include in-keyboard clipboard search warnings while preserving deterministic privacy redaction.
+- **Android 15 onboarding UX verification (#344):** Updates `scripts/android_ux_personas.py` (`rafael-onboarding-light`) to dismiss the first-time TinyASR download prompt cleanly after selecting **Offline (Beta)** and verifies the underlying radio state.
+
+### Testing
+- Added `GboardClipboardSearch` allowlist assertions in `GboardAnonymousLogSanitizerTest`.
+- Added `test_onboarding_voice_selector_dismisses_tinyasr_download_prompt` in `tests/python/test_offline_voice_ai_e2e.py`.
+- Synced version assertions to `47.4.2` across `RamblerBanglaRuntimeTest`, `RamblerEnhancementsTest`, `GboardPatchesMenuModeTest`, and `tests/python/test_offline_voice_ai_e2e.py`.
+
 ## [47.4.1] - 2027-01-02
 
 ### Fixed

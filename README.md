@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v47.4.1 — Voice-first Bangla typing for Gboard" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="Rambler Bangla v47.4.2 — Voice-first Bangla typing for Gboard" width="100%"></p>
 
 <h1 align="center">Bangla typing that feels natural.</h1>
 
@@ -23,7 +23,7 @@
   <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-coffee.svg" alt="Buy Me a Coffee"></a>
 </p>
 
-> **v47.4.1** · Gboard 18.5.4 · arm64-v8a · verified on Android 15 · GPL-3.0
+> **v47.4.2** · Gboard 18.5.4 · arm64-v8a · verified on Android 15 · GPL-3.0
 > Core Bangla typing runs on your phone with no account, no API key, no telemetry, and no required model downloads.
 
 Rambler Bangla installs alongside stock Gboard as its own app. It turns natural Bangla speech into clean, punctuated text, keeps English words and brands where they belong, and adds **60 animated Live Themes**, a floating Voice Orb, and practical keyboard tools that stay out of your way.
@@ -36,8 +36,8 @@ Installs side by side with stock Gboard as **Rambler Bangla** using its own <spa
 
 | Method | Best for | How to install |
 | --- | --- | --- |
-| **Signed APK** | One-tap setup | Download `RamblerBangla-v47.4.1-gboard-18.5.4-arm64-v8a.apk` from **[GitHub Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in **Settings → About → App updates**. |
-| **Morphe Manager** | Patching your own Gboard | **[Add this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)**, choose Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**. Prebuilt bundle: `patches-47.4.1.mpp` on Releases. |
+| **Signed APK** | One-tap setup | Download `RamblerBangla-v47.4.2-gboard-18.5.4-arm64-v8a.apk` from **[GitHub Releases](https://github.com/muhib-karim/Rambler-Bangla/releases/latest)**. Future updates verify `SHA256SUMS.txt` in **Settings → About → App updates**. |
+| **Morphe Manager** | Patching your own Gboard | **[Add this patch source](https://morphe.software/add-source?github=muhib-karim/Rambler-Bangla&name=Rambler%20Bangla&app=com.google.android.inputmethod.latin&appName=Gboard)**, choose Gboard `18.5.4.993608717-release-arm64-v8a`, and tap **Patch**. Prebuilt bundle: `patches-47.4.2.mpp` on Releases. |
 | **Obtainium** | Automatic updates | **[One-tap add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aidev2024.ramblerbangla%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmuhib-karim%2FRambler-Bangla%22%2C%22author%22%3A%22muhib-karim%22%2C%22name%22%3A%22Rambler%20Bangla%22%7D)**, or add the repository URL in Obtainium. |
 
 **Compatibility:** Gboard 18.5.4 on `arm64-v8a`, verified on Android 15. After installing, enable Rambler Bangla in Android's keyboard settings and choose **Rambler+** under **Settings → Voice typing**.
@@ -56,7 +56,7 @@ Keep just three keyboards under Gboard **Languages**. Core dictation runs on-dev
 
 ## Live Themes & Effects
 
-<p align="center"><img src="docs/live-themes-showcase.svg" alt="Rambler Bangla v47.4.1 Live Themes &amp; Effects gallery: Koi Under Glass, Neko Tactile, Aurora Liquid Lens, and Porcelain Ceramic" width="100%"></p>
+<p align="center"><img src="docs/live-themes-showcase.svg" alt="Rambler Bangla v47.4.2 Live Themes &amp; Effects gallery: Koi Under Glass, Neko Tactile, Aurora Liquid Lens, and Porcelain Ceramic" width="100%"></p>
 
 Turn Gboard into a tactile, animated canvas without extra apps or asset packs — **off by default**, with **0% idle drain** when hidden and a live interactive preview right inside **Patches → Appearance & Theme → Live Themes & Effects**.
 
@@ -113,8 +113,9 @@ Open **Patches → Layout & Toolbar → Keyboard Layouts → Bangla ZWNJ/ZWJ Key
 
 ## Roadmap
 
-**Current release: [v47.4.1](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v47.4.1)** — the latest production release for Gboard 18.5.4.
+**Current release: [v47.4.2](https://github.com/muhib-karim/Rambler-Bangla/releases/tag/v47.4.2)** — the latest production release for Gboard 18.5.4.
 
+- **v47.4.2 — Help & feedback clipboard log capture & UX verification hardening (#344):** Allowlists `GboardClipboardSearch` warnings in optional anonymous Help & feedback logs and updates Android 15 onboarding verification to handle the first-time TinyASR download prompt.
 - **v47.4.1 — Live Themes surface flicker & stale scene fix (#342):** Eliminates keyboard blinking on every keystroke and stops previously selected scenes (like Koi Pond) from poking through when **Background scene** is set to **None** alongside **Frosted Glass**.
 - **v47.4.0 — Video-accurate Sage Cat Live Themes, every-tap curved arms & 60 presets:** Matches the viral pastel neko typing animation (**Sage Cat** & **Blush Pink Cat**, **Soft White Pill** keys, **Ink Paw Stamps**, Spacebar paw emblem, half-lidded deadpan cat eyes), makes **every single tap extend curved rubber-hose arms** across all **10 interactive buddies** (even muted/stock sound), expands Live Themes to **60 presets**, **45 scenes**, **11 surfaces**, **20 tap effects**, **14 accents**, and **18 procedural sound packs** (*Calico Cat*, *Bongo Cat*, *Mochi Bunny*, *Capybara*, *Catppuccin*, *Tokyo Night*, *Dracula*, *Nord*, *Gruvbox*, *Rosé Pine*, *AMOLED Edge RGB*, *Quantum Void*, *Creamy Linear*, *Bubble Wrap*, *Ice Glass Clink*, *Soft Cat Purr / Meow*), and removes the detailed traction dashboard card from README and GitHub Pages.
 - **v47.3.1 — Help & feedback Back navigation fix:** Tapping Back (toolbar arrow, system Back, or back gesture) on **Help & feedback** opened from Gboard Settings or the Rambler Hub now returns directly to the previous screen instead of Patches Settings, while keeping in-Patches navigation returning to Patches Settings (persists across recreation and resets on unflagged `onNewIntent` reuse).
