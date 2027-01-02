@@ -556,8 +556,8 @@ public final class RamblerLiveThemesRuntime {
         if (old != null) old.detach();
         if (root != null) {
             Drawable cur = root.getBackground();
-            if (cur == old || containsLiveBackground(cur)) {
-                Drawable restored = unwrapLiveBackground(cur == old ? orig : cur);
+            if ((old != null && cur == old) || containsLiveBackground(cur)) {
+                Drawable restored = unwrapLiveBackground((old != null && cur == old) ? orig : cur);
                 try { root.setBackground(restored); } catch (Throwable ignored) {}
                 root.invalidate();
                 return true;

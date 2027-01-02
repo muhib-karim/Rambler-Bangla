@@ -1070,15 +1070,27 @@ public final class RamblerLiveThemesTest {
         assertEquals(beforeBase + 1, baseDraws[0]);
 
         // 3. Switch to exact #342 config: scene=none, surface=stock, opacity=100, tapEffect=prism_ring, trail=false, buddy=none, accent=theme
-        RamblerLiveThemesSettings.Config issue342Cfg = new RamblerLiveThemesSettings.Config(
-                true, "custom", "none", "stock", 100, "prism_ring", false, "none",
-                "theme", "stock", 65, "stock", 70, "auto_60");
+        assertTrue(RamblerLiveThemesSettings.openPrefs(app).edit()
+                .putBoolean(RamblerLiveThemesSettings.PREF_KEY_ENABLED, true)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_PRESET, RamblerLiveThemesSettings.PRESET_CUSTOM)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SCENE, "none")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SURFACE, "stock")
+                .putInt(RamblerLiveThemesSettings.PREF_KEY_KEY_OPACITY, 100)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_TAP_EFFECT, "prism_ring")
+                .putBoolean(RamblerLiveThemesSettings.PREF_KEY_SWIPE_TRAIL, false)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_BUDDY, "none")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_ACCENT, "theme")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SOUND_PACK, "stock")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_HAPTIC_PROFILE, "stock")
+                .commit());
+        RamblerLiveThemesSettings.invalidateCache();
+        RamblerLiveThemesSettings.Config issue342Cfg = RamblerLiveThemesSettings.readConfig(app);
         assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, issue342Cfg));
         assertSame(origRootBg, root.getBackground());
         assertSame(origHeaderBg, header.getBackground());
         assertSame(origBodyBg, body.getBackground());
 
-        // Set a Frosted Glass-like composite and fire multiple taps & refreshes: root background must never be replaced
+        // Set a Frosted Glass-like composite and fire multiple taps, refreshes & a scheduled FRAME_TICK: root background must never be replaced
         android.graphics.drawable.LayerDrawable composite =
                 new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
                         origRootBg, new ColorDrawable(0x40000000)
@@ -1098,6 +1110,37 @@ public final class RamblerLiveThemesTest {
             assertSame("root background must not ping-pong on tap " + i, composite, root.getBackground());
         }
 
+        // Also advance a scheduled FRAME_TICK on a window-attached root to exercise the real keystroke loop
+        org.robolectric.android.controller.ActivityController<android.app.Activity> host =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        android.app.Dialog dialog = new android.app.Dialog(host.get());
+        try {
+            FrameLayout winRoot = new FrameLayout(host.get());
+            winRoot.setTag(".keyboard-base-area.keyboard-outline");
+            winRoot.setBackground(composite);
+            dialog.setContentView(winRoot);
+            dialog.show();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            winRoot.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+            winRoot.layout(0, 0, 1080, 640);
+            assertTrue(winRoot.isAttachedToWindow());
+            assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(winRoot, issue342Cfg));
+            assertSame(composite, winRoot.getBackground());
+            long wt = android.os.SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(wt, wt, MotionEvent.ACTION_DOWN, 300f, 200f, 0);
+            RamblerLiveThemesRuntime.onKeyboardTouchEvent(winRoot, down);
+            down.recycle();
+            assertTrue(RamblerLiveThemesRuntime.isFrameLoopScheduledForTesting());
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40));
+            assertSame("FRAME_TICK must not replace root background for scene=none", composite, winRoot.getBackground());
+            RamblerLiveThemesRuntime.attachToRootForTesting(root, issue342Cfg);
+            root.setBackground(composite);
+        } finally {
+            dialog.dismiss();
+            host.close();
+        }
+
         // Transient animation check: active during prism_ring, cleanly stops after duration (no undecayed scene/buddy meters)
         RamblerLiveThemeRenderer r = RamblerLiveThemesRuntime.getRendererForTesting();
         r.clearTransientEffects();
@@ -1111,8 +1154,8 @@ public final class RamblerLiveThemesTest {
         for (String surface : new String[]{"borderless", "glass_dark"}) {
             header.setBackground(origHeaderBg);
             body.setBackground(origBodyBg);
-            origHeaderBg.setAlpha(77);
-            origBodyBg.setAlpha(77);
+            origHeaderBg.setColor(Color.argb(77, 0x20, 0x21, 0x24));
+            origBodyBg.setColor(Color.argb(77, 0x20, 0x21, 0x24));
             root.setBackground(composite);
             RamblerLiveThemesSettings.Config cfg = new RamblerLiveThemesSettings.Config(
                     true, "custom", "none", surface, 50, "prism_ring", false, "none",
