@@ -23,6 +23,7 @@ public final class GboardAnonymousLogSanitizer {
     static final Set<String> ALLOWLISTED_LOGCAT_TAGS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "GboardAddSymbols",
             "GboardClipboard",
+            "GboardClipboardSearch",
             "GboardClipboardSelectAll",
             "GboardLanFtp",
             "GboardPatches",

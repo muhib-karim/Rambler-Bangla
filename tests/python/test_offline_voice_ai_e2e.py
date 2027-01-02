@@ -363,6 +363,62 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
         self.assertLess(ry, 1575)
         self.assertLess(oy, 1575)
 
+    def test_onboarding_voice_selector_dismisses_tinyasr_download_prompt(self):
+        def node(text, cls="android.widget.TextView", checked=False, enabled=True):
+            return {"text": text, "desc": "", "cls": cls, "checked": checked, "enabled": enabled, "pkg": "com.aidev2024.ramblerbangla", "b": (0, 0, 100, 50), "cx": 50, "cy": 25}
+
+        driver = self.ux.PersonaDriver.__new__(self.ux.PersonaDriver)
+        driver.pkg = "com.aidev2024.ramblerbangla"
+        driver.expect_offline_unlocked = True
+        driver.blocking_bugs = []
+        driver.telemetry = {}
+        driver.actions = []
+        driver.adb = Mock(return_value="")
+        driver.enable_and_select_ime = Mock()
+        driver.launch_gboard_home = Mock()
+        driver.press_back = Mock()
+        driver.verify_ime_inflates = Mock(return_value=True)
+        driver.tap = Mock(side_effect=lambda target, label, wait=1.0: driver.actions.append(label))
+        scroll_map = {
+            r"^Voice typing$": (node("Voice typing"), []),
+            r"^Patches$": (node("Patches"), []),
+            r"^About$": (node("About"), []),
+        }
+        driver.scroll_find = Mock(side_effect=lambda pat, *_a, **_kw: scroll_map[pat])
+        screens = {
+            "rafael-first-run-wizard": [node("Step 1: ENABLE IN SETTINGS")],
+            "rafael-voice-typing": [
+                node("Use voice typing"),
+                node("Rambler", "android.widget.RadioButton", checked=True),
+                node("Standard", "android.widget.RadioButton", checked=False),
+                node("Offline (Beta)", "android.widget.RadioButton", checked=False),
+            ],
+            "rafael-voice-offline-selected": [
+                node("Download TinyASR Bangla?"),
+                node("Download (34.2 MB)", "android.widget.Button"),
+                node("Later", "android.widget.Button"),
+                node("Open Studio", "android.widget.Button"),
+            ],
+            "rafael-voice-offline-after-dismiss": [
+                node("Use voice typing"),
+                node("Rambler", "android.widget.RadioButton", checked=False),
+                node("Standard", "android.widget.RadioButton", checked=False),
+                node("Offline (Beta)", "android.widget.RadioButton", checked=True),
+            ],
+            "rafael-voice-after-back": [node("Gboard settings"), node("Languages")],
+            "rafael-patches": [node("Patches")],
+            "rafael-about": [node("Patch Version"), node("47.4.1")],
+        }
+        driver.snap = Mock(side_effect=lambda name, **_kw: (None, screens[name]))
+        with patch.object(self.ux.time, "sleep"):
+            ok = driver.journey_onboarding_and_voice_selector()
+        self.assertTrue(ok)
+        self.assertEqual(driver.blocking_bugs, [])
+        self.assertTrue(driver.telemetry.get("offline_first_time_download_prompt_seen"))
+        self.assertTrue(driver.telemetry.get("offline_radio_checked_after_tap"))
+        self.assertIn("dismiss-offline-download-prompt", driver.actions)
+        self.assertIn("ensure-rambler-plus", driver.actions)
+
     def test_offline_voice_ai_workflow_contract(self):
         wf = ts.read_text(".github/workflows/offline-voice-ai-e2e.yml")
         self.assertRegex(wf, r"(?m)^permissions:\s*\n\s+contents:\s+write")

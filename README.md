@@ -173,7 +173,7 @@ Rambler Bangla is built on Morphe 2.6 with 73 focused patches plus extension run
 
 | Suite | Coverage |
 | --- | --- |
-| **267 Python unit tests** (`tests/python/`) | Patch helpers, AXML safety, ML table sync, scoring, stats, docs and release contracts, store sync, and homepage checks |
+| **268 Python unit tests** (`tests/python/`) | Patch helpers, AXML safety, ML table sync, scoring, stats, docs and release contracts, store sync, and homepage checks |
 | **Static suite, 22 checks** (`tests/run_tests.sh`) | Policy assertions, synthetic fixture APK, fail-closed negative tests, signing checks, and `verify_apk.sh` |
 | **Morphe & Android extensions** | Capability wiring, unit tests, Robolectric suites, Android Lint, and `.mpp` packaging |
 | **Android 15 release gates** | Automated emulator checks for install, typing, Voice Orb, Akkhor, and dictation flows |

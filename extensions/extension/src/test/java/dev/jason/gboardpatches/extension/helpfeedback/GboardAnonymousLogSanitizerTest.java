@@ -111,15 +111,17 @@ public final class GboardAnonymousLogSanitizerTest {
                 "E/AndroidRuntime( 1234): java.lang.IllegalStateException: boom",
                 "E/art     (  42): Verification failed",
                 "F/DEBUG   (  99): Build fingerprint skipped",
-                "F/libc    ( 100): Fatal signal 11"
+                "F/libc    ( 100): Fatal signal 11",
+                "W/GboardClipboardSearch( 101): direct paste failed"
         ));
         List<String> out = GboardAnonymousLogSanitizer.sanitizeAndDeduplicateLogLines(raw, 10);
-        assertEquals(5, out.size());
+        assertEquals(6, out.size());
         assertEquals("W/RamblerScriptFix: normalizer timeout (x3)", out.get(0));
         assertEquals("E/AndroidRuntime: java.lang.IllegalStateException: boom", out.get(1));
         assertEquals("E/art: Verification failed", out.get(2));
         assertEquals("F/DEBUG: Build fingerprint skipped", out.get(3));
         assertEquals("F/libc: Fatal signal 11", out.get(4));
+        assertEquals("W/GboardClipboardSearch: direct paste failed", out.get(5));
 
         StringBuilder huge = new StringBuilder("W/GboardPatches(1): ");
         for (int i = 0; i < 400; i++) huge.append('z');
