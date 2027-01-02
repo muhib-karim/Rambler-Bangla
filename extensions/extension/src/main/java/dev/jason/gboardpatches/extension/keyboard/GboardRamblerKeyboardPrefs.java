@@ -149,6 +149,17 @@ public final class GboardRamblerKeyboardPrefs {
     public static boolean readAmoledDarkKeyboardEnabled(Context c) { return readBoolean(c, PREF_KEY_AMOLED_DARK_KEYBOARD, DEFAULT_AMOLED_DARK_KEYBOARD); }
     public static boolean writeAmoledDarkKeyboardEnabled(Context c, boolean e) { return writeBoolean(c, PREF_KEY_AMOLED_DARK_KEYBOARD, e); }
     public static boolean readLiveThemesEnabled(Context c) { return readBoolean(c, PREF_KEY_LIVE_THEMES_ENABLED, false); }
+    public static boolean isLiveThemeCustomDeckActive(Context c) {
+        if (c == null || !isLiveThemesFeatureAvailable() || !readLiveThemesEnabled(c)) return false;
+        String scene = readLiveThemeScene(c);
+        if (scene != null && !"none".equalsIgnoreCase(scene.trim())) return true;
+        String surface = readLiveThemeSurface(c);
+        if (surface == null) return false;
+        String s = surface.trim().toLowerCase(Locale.ROOT);
+        return "matte_3d_dark".equals(s) || "matte_3d_light".equals(s)
+                || "brushed_metal".equals(s) || "retro_bevel".equals(s)
+                || "pastel_pill".equals(s) || "amoled_rim".equals(s);
+    }
     public static boolean writeLiveThemesEnabled(Context c, boolean v) { return writeAndInvalidate(c, PREF_KEY_LIVE_THEMES_ENABLED, v, LIVE_THEMES_RUNTIME_CLASS, "invalidateSettingsCache"); }
     public static String readLiveThemePreset(Context c) { return readString(c, PREF_KEY_LIVE_THEME_PRESET, "koi_glass"); }
     public static String readLiveThemeScene(Context c) { return readString(c, PREF_KEY_LIVE_THEME_SCENE, "koi"); }

@@ -397,24 +397,31 @@ public final class RamblerLiveThemeRenderer {
 
     public boolean hasActiveTransientAnimations(long nowMs, RamblerLiveThemesSettings.Config cfg) {
         if (cfg == null) return false;
-        if ((nowMs - pawReachStartMs) < PAW_REACH_DURATION_MS) return true;
-        if ((nowMs - armStartMs[0]) >= 0L && (nowMs - armStartMs[0]) < armDurationMs[0]) return true;
-        if ((nowMs - armStartMs[1]) >= 0L && (nowMs - armStartMs[1]) < armDurationMs[1]) return true;
-        if ((nowMs - sweatBurstStartMs) >= 0L && (nowMs - sweatBurstStartMs) < SWEAT_BURST_MS) return true;
-        if (nowMs < angryUntilMs) return true;
-        if (comboBadgeValue > 0 && (nowMs - comboBadgeStartMs) >= 0L && (nowMs - comboBadgeStartMs) < COMBO_BADGE_MS) return true;
-        if ((nowMs - tokHopStartMs) < TOK_HOP_MS) return true;
-        if ((nowMs - tokWinceStartMs) < TOK_WINCE_MS) return true;
-        if (lightningAlpha > 0.02f || shootingStarProg >= 0f || vuEnergy > 0.03f) return true;
-        for (int i = 0; i < MAX_TAPS; i++) {
-            if (tapActive[i] && (nowMs - tapTime[i]) < tapDurationMs(cfg.tapEffect)) return true;
+        if (!"none".equals(cfg.buddy)) {
+            if ((nowMs - pawReachStartMs) < PAW_REACH_DURATION_MS) return true;
+            if ((nowMs - armStartMs[0]) >= 0L && (nowMs - armStartMs[0]) < armDurationMs[0]) return true;
+            if ((nowMs - armStartMs[1]) >= 0L && (nowMs - armStartMs[1]) < armDurationMs[1]) return true;
+            if ((nowMs - sweatBurstStartMs) >= 0L && (nowMs - sweatBurstStartMs) < SWEAT_BURST_MS) return true;
+            if (nowMs < angryUntilMs) return true;
+            if (comboBadgeValue > 0 && (nowMs - comboBadgeStartMs) >= 0L && (nowMs - comboBadgeStartMs) < COMBO_BADGE_MS) return true;
+            if ((nowMs - tokHopStartMs) < TOK_HOP_MS) return true;
+            if ((nowMs - tokWinceStartMs) < TOK_WINCE_MS) return true;
+        }
+        if (cfg.hasAnimatedScene() && (lightningAlpha > 0.02f || shootingStarProg >= 0f || vuEnergy > 0.03f)) return true;
+        if (!"none".equals(cfg.tapEffect)) {
+            long dur = tapDurationMs(cfg.tapEffect);
+            for (int i = 0; i < MAX_TAPS; i++) {
+                if (tapActive[i] && (nowMs - tapTime[i]) < dur) return true;
+            }
         }
         if (cfg.swipeTrail && trCount > 0) {
             int latest = (trWriteIdx - 1 + MAX_TRAIL) % MAX_TRAIL;
             if ((nowMs - trTime[latest]) < TRAIL_LIFE_MS) return true;
         }
-        for (int i = 0; i < SPECTRUM_BARS; i++) {
-            if (specLevels[i] > 0.02f || specPeaks[i] > 0.02f) return true;
+        if (cfg.hasAnimatedScene()) {
+            for (int i = 0; i < SPECTRUM_BARS; i++) {
+                if (specLevels[i] > 0.02f || specPeaks[i] > 0.02f) return true;
+            }
         }
         return false;
     }

@@ -195,6 +195,46 @@ import org.robolectric.annotation.*;
             assertTrue(f.root.invalidates > invalidatesBeforeHide);
         }
     }
+    @Test public void frostedGlassYieldsToLiveThemeCustomDeckAndCoexistsWithSceneNoneTapEffects() throws Exception {
+        android.content.Context app = RuntimeEnvironment.getApplication();
+        try (Fixture f = new Fixture()) {
+            // Custom deck scene ("koi") -> Frosted Glass must yield completely
+            dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs.applyLiveThemePresetValues(
+                    app, "koi_glass", "koi", "glass_dark", 50, "water_ripple", true, "none", "teal", "pebble", "plip", true);
+            GboardFrostedGlassLifecycleRuntime.onInputViewStarted(f.ime);
+            f.draw();
+            assertSame(f.theme, f.root.getBackground());
+            assertEquals(255, f.theme.getAlpha());
+
+            // scene="none", surface="stock", tapEffect="prism_ring" -> Frosted Glass applies and stays stable
+            dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs.applyLiveThemePresetValues(
+                    app, "custom", "none", "stock", 100, "prism_ring", false, "none", "theme", "stock", "stock", true);
+            GboardFrostedGlassLifecycleRuntime.onInputViewStarted(f.ime);
+            f.draw();
+            assertTrue(f.root.getBackground() instanceof LayerDrawable);
+            assertEquals(77, f.theme.getAlpha());
+
+            Object composite = f.root.getBackground();
+            int reads = GboardFrostedGlassLifecycleDirectBootTest.CountingSettings.reads;
+            int writes = f.theme.writes;
+            for (int i = 0; i < 20; i++) f.draw();
+            assertSame(composite, f.root.getBackground());
+            assertEquals(reads, GboardFrostedGlassLifecycleDirectBootTest.CountingSettings.reads);
+            assertEquals(writes, f.theme.writes);
+
+            // Dynamic mid-session handoff to custom deck and back to scene="none"
+            GboardFrostedGlassLifecycleRuntime.onLiveThemeCustomDeckChanged(f.ime, true);
+            assertSame(f.theme, f.root.getBackground());
+            assertEquals(255, f.theme.getAlpha());
+
+            GboardFrostedGlassLifecycleRuntime.onLiveThemeCustomDeckChanged(f.ime, false);
+            f.draw();
+            assertTrue(f.root.getBackground() instanceof LayerDrawable);
+            assertEquals(77, f.theme.getAlpha());
+        } finally {
+            dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs.resetLiveThemes(app);
+        }
+    }
     private static final class Fixture implements AutoCloseable {
         final ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup().visible();
         final Dialog dialog = new Dialog(host.get());
