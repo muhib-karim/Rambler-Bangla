@@ -407,7 +407,7 @@ class OfflineVoiceAiE2eTests(unittest.TestCase):
             ],
             "rafael-voice-after-back": [node("Gboard settings"), node("Languages")],
             "rafael-patches": [node("Patches")],
-            "rafael-about": [node("Patch Version"), node("47.4.1")],
+            "rafael-about": [node("Patch Version"), node("47.4.2")],
         }
         driver.snap = Mock(side_effect=lambda name, **_kw: (None, screens[name]))
         with patch.object(self.ux.time, "sleep"):
