@@ -20,6 +20,7 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import dev.jason.gboardpatches.extension.core.GboardReflect;
 import dev.jason.gboardpatches.extension.customtheme.GboardCustomThemeDayNightRuntime;
 import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
+import dev.jason.gboardpatches.extension.keyboard.GboardRamblerKeyboardPrefs;
 
 @RequiresApi(Build.VERSION_CODES.S)
 public final class GboardFrostedGlassRuntime {
@@ -65,7 +66,7 @@ public final class GboardFrostedGlassRuntime {
             if (window == null || !isUserUnlocked(context)) return;
             if (storeExclusion) synchronized (STATES) { CONFIGURED_EXCLUSIONS.put(window, excludedArg); }
             boolean excluded = storeExclusion ? excludedArg : isSurfaceExcluded(window, context);
-            if (!GboardFrostedGlassSettingsRuntime.isEnabled() || excluded || context == null) { disable(window); return; }
+            if (!GboardFrostedGlassSettingsRuntime.isEnabled() || excluded || context == null || isLiveThemeCustomDeckActive(context)) { disable(window); return; }
             if (HIDDEN_API_READY.compareAndSet(false, true)) {
                 try { HiddenApiBypass.addHiddenApiExemptions("L"); Log.i(TAG, "hidden API access enabled"); }
                 catch (Throwable f) { HIDDEN_API_READY.set(false); Log.w(TAG, "hidden API access unavailable: " + f.getClass().getSimpleName()); }
@@ -84,6 +85,32 @@ public final class GboardFrostedGlassRuntime {
     public static void onWindowHidden(Object receiver) {
         try { if (receiver instanceof InputMethodService s && isUserUnlocked(s)) { Window w = windowOf(s); if (w != null) hideAfterAnimation(w); } }
         catch (Throwable ignored) {} finally { activeService = new WeakReference<>(null); }
+    }
+
+    public static void onLiveThemeCustomDeckChanged(Object receiver, boolean customDeckActive) {
+        try {
+            if (!(receiver instanceof InputMethodService s) || !isUserUnlocked(s)) return;
+            Window w = windowOf(s);
+            if (customDeckActive) {
+                if (w != null) disable(w);
+            } else {
+                onWindowShown(s);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean isLiveThemeCustomDeckActive(Context context) {
+        try { return context != null && GboardRamblerKeyboardPrefs.isLiveThemeCustomDeckActive(context); }
+        catch (Throwable ignored) { return false; }
+    }
+
+    private static boolean isLiveBackgroundDrawable(Drawable d) {
+        for (int i = 0; i < 8 && d != null; i++) {
+            if (d.getClass().getName().endsWith("RamblerLiveThemesRuntime$LiveBackgroundDrawable")) return true;
+            if (d instanceof DrawableWrapper w) d = w.getDrawable();
+            else break;
+        }
+        return false;
     }
 
     private static void hideAfterAnimation(Window window) {
@@ -238,7 +265,7 @@ public final class GboardFrostedGlassRuntime {
             boolean isDark = state.settingsLoaded ? GboardCustomThemeDayNightRuntime.isEffectiveDarkModeForDraw(context) : GboardCustomThemeDayNightRuntime.isEffectiveDarkMode(context);
             boolean darkChanged = state.lastDarkMode != null && state.lastDarkMode != isDark;
             if (!state.settingsLoaded || darkChanged) {
-                if (!GboardFrostedGlassSettingsRuntime.isEnabled()) { disable(window); return; }
+                if (!GboardFrostedGlassSettingsRuntime.isEnabled() || isLiveThemeCustomDeckActive(context)) { disable(window); return; }
                 if (darkChanged && state.settingsLoaded) isDark = GboardCustomThemeDayNightRuntime.isEffectiveDarkMode(context);
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent(isDark);
@@ -249,6 +276,7 @@ public final class GboardFrostedGlassRuntime {
             }
             state.ready = false; ++state.pass; View decor = window.getDecorView(), root = resolveKeyboardRoot(decor, state);
             if (root == null || !root.isAttachedToWindow()) return;
+            if (isLiveBackgroundDrawable(root.getBackground())) { disable(window); return; }
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape s = GboardFrostedGlassShape.resolve(root, root.getBackground());
                 if (canUseBackgroundBlur(context) && isBoundedSurface(window) && canUseWindowShape(window, root, s, state.location)) {
@@ -394,6 +422,7 @@ public final class GboardFrostedGlassRuntime {
     private static boolean applyKeyboardLocalBlur(Window window, View decor, View root, int radiusPx, int customOpacity, State state) {
         try {
             if (root == null) return false;
+            if (isLiveBackgroundDrawable(root.getBackground())) return false;
             ensureTargets(decor, root, state);
             if (state.localBlurDrawable != null && (state.localBlurView != root
                     || root.getBackground() != state.localCombinedBackground || movedToAnotherWindow(root, state.localBlurWindowToken))) restoreLocalBackground(state);

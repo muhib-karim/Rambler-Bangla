@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
@@ -60,6 +61,7 @@ public final class RamblerLiveThemesRuntime {
 
     private static WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static WeakReference<View> attachedRoot = new WeakReference<>(null);
+    private static WeakReference<Drawable> lastObservedRootBg = new WeakReference<>(null);
     private static Drawable originalRootBg;
     private static LiveBackgroundDrawable liveBgDrawable;
     private static LiveForegroundDrawable liveFgDrawable;
@@ -119,17 +121,44 @@ public final class RamblerLiveThemesRuntime {
         View root = attachedRoot.get();
         RamblerLiveThemesSettings.Config cfg = appliedConfig;
         if (root != null && cfg != null && cfg.enabled) {
-            if (ensureLiveBackgroundWrapped(root, cfg)) {
-                restyleRoot(root, cfg);
-            } else if (cfg.drawsCustomDeck() || !"stock".equals(cfg.surface)) {
-                refreshStyleWalk(root, cfg);
-            }
+            refreshAttachedRootIfNeeded(root, cfg);
         }
         return true;
     }
 
+    private static void refreshAttachedRootIfNeeded(View root, RamblerLiveThemesSettings.Config cfg) {
+        if (root == null || cfg == null || !cfg.enabled) return;
+        if (cfg.drawsCustomDeck()) {
+            if (ensureLiveBackgroundWrapped(root, cfg)) {
+                restyleRoot(root, cfg);
+            } else {
+                refreshStyleWalk(root, cfg);
+            }
+            return;
+        }
+        boolean unwrapped = detachLiveBackgroundDrawable(root);
+        if (unwrapped) {
+            notifyFrostedGlassLiveThemeCustomDeck(false);
+        }
+        Drawable curBg = root.getBackground();
+        if (unwrapped || curBg != lastObservedRootBg.get()) {
+            lastObservedRootBg = new WeakReference<>(curBg);
+            boolean prevDark = sampledThemeDark;
+            int prevAccent = sampledThemeAccent;
+            sampleUnderlyingTheme(root);
+            if (!"stock".equals(cfg.surface)
+                    && (unwrapped || prevDark != sampledThemeDark || prevAccent != sampledThemeAccent)) {
+                restyleRoot(root, cfg);
+                return;
+            }
+        }
+        if (!"stock".equals(cfg.surface)) {
+            refreshStyleWalk(root, cfg);
+        }
+    }
+
     private static void refreshStyleWalk(View root, RamblerLiveThemesSettings.Config cfg) {
-        if (ensureLiveBackgroundWrapped(root, cfg)) {
+        if (cfg.drawsCustomDeck() && ensureLiveBackgroundWrapped(root, cfg)) {
             restyleRoot(root, cfg);
             return;
         }
@@ -177,12 +206,25 @@ public final class RamblerLiveThemesRuntime {
             return;
         }
         syncDrawableBounds(root);
-        if (!cfg.equals(appliedConfig) || ensureLiveBackgroundWrapped(root, cfg)) {
+        if (!cfg.equals(appliedConfig)) {
             restyleRoot(root, cfg);
+        } else if (cfg.drawsCustomDeck()) {
+            if (ensureLiveBackgroundWrapped(root, cfg)) {
+                restyleRoot(root, cfg);
+            }
+        } else if (detachLiveBackgroundDrawable(root)) {
+            notifyFrostedGlassLiveThemeCustomDeck(false);
         }
-        root.invalidate();
-        if (liveBgDrawable != null) liveBgDrawable.invalidateSelf();
-        if (liveFgDrawable != null) liveFgDrawable.invalidateSelf();
+        if (liveBgDrawable != null) {
+            root.invalidate();
+            liveBgDrawable.invalidateSelf();
+        }
+        if (liveFgDrawable != null) {
+            liveFgDrawable.invalidateSelf();
+            if (liveBgDrawable == null && liveFgDrawable.getCallback() == null) {
+                root.invalidate();
+            }
+        }
         scheduleNextFrame(ctx, cfg);
     };
 
@@ -380,11 +422,7 @@ public final class RamblerLiveThemesRuntime {
         View root = attachedRoot.get();
         RamblerLiveThemesSettings.Config cfg = appliedConfig;
         if (root != null && cfg != null && cfg.enabled) {
-            if (ensureLiveBackgroundWrapped(root, cfg)) {
-                restyleRoot(root, cfg);
-            } else if (cfg.drawsCustomDeck() || !"stock".equals(cfg.surface)) {
-                refreshStyleWalk(root, cfg);
-            }
+            refreshAttachedRootIfNeeded(root, cfg);
         }
     }
 
@@ -421,10 +459,7 @@ public final class RamblerLiveThemesRuntime {
     private static void attachToRoot(View root) {
         if (attachedRoot.get() != root) {
             detachInternal();
-            originalRootBg = root.getBackground();
-            liveBgDrawable = new LiveBackgroundDrawable(originalRootBg, root);
             liveFgDrawable = new LiveForegroundDrawable(root);
-            root.setBackground(liveBgDrawable);
             try { root.getOverlay().add(liveFgDrawable); } catch (Throwable ignored) {}
             root.addOnLayoutChangeListener(ROOT_LAYOUT_LISTENER);
             try {
@@ -457,18 +492,112 @@ public final class RamblerLiveThemesRuntime {
         }
     }
 
+    private static Drawable peekUnderlyingBackground(Drawable d) {
+        for (int i = 0; i < 8 && d instanceof LiveBackgroundDrawable lbd; i++) {
+            d = lbd.getBase();
+        }
+        return d;
+    }
+
+    private static boolean containsLiveBackground(Drawable d) {
+        return containsLiveBackground(d, 0);
+    }
+
+    private static boolean containsLiveBackground(Drawable d, int depth) {
+        if (d == null || depth > 8) return false;
+        if (d instanceof LiveBackgroundDrawable) return true;
+        if (d instanceof DrawableWrapper dw) return containsLiveBackground(dw.getDrawable(), depth + 1);
+        if (d instanceof LayerDrawable ld) {
+            for (int i = 0; i < ld.getNumberOfLayers(); i++) {
+                if (containsLiveBackground(ld.getDrawable(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isFrostedGlassComposite(Drawable d) {
+        return d instanceof LayerDrawable ld
+                && ld.getNumberOfLayers() >= 2
+                && d.getClass().getName().contains("FrostedGlass");
+    }
+
+    private static Drawable unwrapLiveBackground(Drawable d) {
+        for (int i = 0; i < 8 && d != null; i++) {
+            if (d instanceof LiveBackgroundDrawable lbd) {
+                lbd.detach();
+                d = lbd.getBase();
+            } else if (isFrostedGlassComposite(d)) {
+                d = ((LayerDrawable) d).getDrawable(0);
+            } else if (d instanceof DrawableWrapper dw && containsLiveBackground(dw.getDrawable())) {
+                d = dw.getDrawable();
+            } else if (d instanceof LayerDrawable ld && containsLiveBackground(d)) {
+                Drawable next = null;
+                for (int li = 0; li < ld.getNumberOfLayers(); li++) {
+                    Drawable layer = ld.getDrawable(li);
+                    if (containsLiveBackground(layer)) {
+                        next = layer;
+                        break;
+                    }
+                }
+                if (next == null) break;
+                d = next;
+            } else {
+                break;
+            }
+        }
+        return d;
+    }
+
+    private static boolean detachLiveBackgroundDrawable(View root) {
+        LiveBackgroundDrawable old = liveBgDrawable;
+        Drawable orig = originalRootBg;
+        liveBgDrawable = null;
+        originalRootBg = null;
+        if (old != null) old.detach();
+        if (root != null) {
+            Drawable cur = root.getBackground();
+            if ((old != null && cur == old) || containsLiveBackground(cur)) {
+                Drawable restored = unwrapLiveBackground((old != null && cur == old) ? orig : cur);
+                try { root.setBackground(restored); } catch (Throwable ignored) {}
+                root.invalidate();
+                return true;
+            }
+        }
+        return old != null;
+    }
+
+    private static void notifyFrostedGlassLiveThemeCustomDeck(boolean active) {
+        try {
+            InputMethodService ims = activeService.get();
+            if (ims == null) return;
+            Class<?> cls = Class.forName(
+                    "dev.jason.gboardpatches.extension.frostedglass.GboardFrostedGlassLifecycleRuntime");
+            cls.getMethod("onLiveThemeCustomDeckChanged", Object.class, boolean.class)
+                    .invoke(null, ims, active);
+        } catch (Throwable ignored) {}
+    }
+
     private static boolean ensureLiveBackgroundWrapped(View root, RamblerLiveThemesSettings.Config cfg) {
-        if (root == null) return false;
+        if (root == null || cfg == null) return false;
+        if (!cfg.drawsCustomDeck()) {
+            if (detachLiveBackgroundDrawable(root)) {
+                notifyFrostedGlassLiveThemeCustomDeck(false);
+            }
+            return false;
+        }
         Drawable cur = root.getBackground();
-        if (cur != liveBgDrawable) {
-            originalRootBg = cur;
+        if (cur != liveBgDrawable || liveBgDrawable == null) {
+            notifyFrostedGlassLiveThemeCustomDeck(true);
+            cur = root.getBackground();
+            if (liveBgDrawable != null) liveBgDrawable.detach();
+            originalRootBg = unwrapLiveBackground(cur);
             liveBgDrawable = new LiveBackgroundDrawable(originalRootBg, root);
             liveBgDrawable.setConfig(cfg);
             root.setBackground(liveBgDrawable);
             syncDrawableBounds(root);
             return true;
         }
-        if (liveBgDrawable != null) liveBgDrawable.setConfig(cfg);
+        liveBgDrawable.setConfig(cfg);
         return false;
     }
 
@@ -479,13 +608,17 @@ public final class RamblerLiveThemesRuntime {
     private static void sampleUnderlyingTheme(View root) {
         if (root == null) return;
         try {
-            Integer rootBgColor = extractColorIncludingBitmap(originalRootBg, 0);
+            Drawable rootBaseBg = peekUnderlyingBackground(root.getBackground());
+            if (rootBaseBg == null && liveBgDrawable != null) {
+                rootBaseBg = peekUnderlyingBackground(originalRootBg);
+            }
+            Integer rootBgColor = extractColorIncludingBitmap(rootBaseBg, 0);
             ThemeSample sample = new ThemeSample();
             sample.surfaceColor = rootBgColor;
             sample.surfaceDepth = rootBgColor != null ? 0 : -1;
             int rw = root.getWidth() > 0 ? root.getWidth() : root.getMeasuredWidth();
             int rh = root.getHeight() > 0 ? root.getHeight() : root.getMeasuredHeight();
-            collectThemeSample(root, root, rw, rh, 0, sample);
+            collectThemeSample(root, root, rootBaseBg, rw, rh, 0, sample);
             boolean dark = sample.surfaceColor != null
                     ? RamblerKeyboardThemeSampler.isDarkColor(sample.surfaceColor)
                     : RamblerWaveformPrimitives.isDarkMode(root.getContext());
@@ -526,11 +659,11 @@ public final class RamblerLiveThemesRuntime {
         int visited;
     }
 
-    private static void collectThemeSample(View v, View root, int rw, int rh, int depth, ThemeSample out) {
+    private static void collectThemeSample(View v, View root, Drawable rootBaseBg, int rw, int rh, int depth, ThemeSample out) {
         if (v == null || depth > 10 || out.visited >= 256 || v.getVisibility() != View.VISIBLE) return;
         out.visited++;
         String tag = v.getTag() instanceof String s ? s : "";
-        Drawable bg = v == root ? originalRootBg : v.getBackground();
+        Drawable bg = v == root ? rootBaseBg : v.getBackground();
         Integer bgCol = (bg instanceof LiveBackgroundDrawable || bg instanceof TransparentSurfaceDrawable
                 || bg instanceof LiveKeyDrawable) ? null : extractColorIncludingBitmap(bg, 0);
         boolean isDeck = v == root || isSurfaceAreaTag(tag)
@@ -580,7 +713,7 @@ public final class RamblerLiveThemesRuntime {
         }
         if (v instanceof ViewGroup g && depth < 10) {
             for (int i = 0; i < g.getChildCount() && out.visited < 256; i++) {
-                collectThemeSample(g.getChildAt(i), root, rw, rh, depth + 1, out);
+                collectThemeSample(g.getChildAt(i), root, rootBaseBg, rw, rh, depth + 1, out);
             }
         }
     }
@@ -649,7 +782,12 @@ public final class RamblerLiveThemesRuntime {
 
     private static void restyleRoot(View root, RamblerLiveThemesSettings.Config cfg) {
         restoreStylesOnly();
-        ensureLiveBackgroundWrapped(root, cfg);
+        if (cfg.drawsCustomDeck()) {
+            ensureLiveBackgroundWrapped(root, cfg);
+        } else if (detachLiveBackgroundDrawable(root)) {
+            notifyFrostedGlassLiveThemeCustomDeck(false);
+        }
+        lastObservedRootBg = new WeakReference<>(root.getBackground());
         sampleUnderlyingTheme(root);
         appliedConfig = cfg;
         if (liveBgDrawable != null) liveBgDrawable.setConfig(cfg);
@@ -704,8 +842,6 @@ public final class RamblerLiveThemesRuntime {
                 int targetAlpha = tagStr.startsWith(".access-point-menu-icon") && !"stock".equals(cfg.surface) ? 0 : surfaceAlpha;
                 if (targetAlpha == 0) {
                     changed |= clearSurfaceBackgroundIfNeeded(v);
-                } else {
-                    changed |= zeroOrSetBackgroundAlpha(v, v.getBackground(), targetAlpha);
                 }
             }
             if (isStockPillBackgroundTag(tagStr)) {
@@ -1097,6 +1233,7 @@ public final class RamblerLiveThemesRuntime {
         cancelFrameLoop();
         cancelFallbackRetries();
         restoreStylesOnly();
+        boolean hadCustomDeckBg = liveBgDrawable != null;
         View root = attachedRoot.get();
         if (root != null) {
             try { root.removeOnLayoutChangeListener(ROOT_LAYOUT_LISTENER); } catch (Throwable ignored) {}
@@ -1105,14 +1242,17 @@ public final class RamblerLiveThemesRuntime {
                 if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(PRE_DRAW_GUARD);
             } catch (Throwable ignored) {}
             if (liveFgDrawable != null) {
+                liveFgDrawable.detach();
                 try { root.getOverlay().remove(liveFgDrawable); } catch (Throwable ignored) {}
             }
-            if (liveBgDrawable != null && root.getBackground() == liveBgDrawable) {
-                try { root.setBackground(originalRootBg); } catch (Throwable ignored) {}
-            }
+            hadCustomDeckBg |= detachLiveBackgroundDrawable(root);
             root.invalidate();
+        } else {
+            detachLiveBackgroundDrawable(null);
+            if (liveFgDrawable != null) liveFgDrawable.detach();
         }
         attachedRoot = new WeakReference<>(null);
+        lastObservedRootBg = new WeakReference<>(null);
         originalRootBg = null;
         liveBgDrawable = null;
         liveFgDrawable = null;
@@ -1125,6 +1265,9 @@ public final class RamblerLiveThemesRuntime {
         lastTouchUpgradedByKeyCode = false;
         hasSampledTheme = false;
         RENDERER.clearDynamicThemeAccent();
+        if (hadCustomDeckBg && inputVisible) {
+            notifyFrostedGlassLiveThemeCustomDeck(false);
+        }
     }
 
     private static void runFallbackRetry() {
@@ -1135,11 +1278,7 @@ public final class RamblerLiveThemesRuntime {
         if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
             attachOrRefresh(ims);
         } else if (appliedConfig != null && appliedConfig.enabled) {
-            if (ensureLiveBackgroundWrapped(root, appliedConfig)) {
-                restyleRoot(root, appliedConfig);
-            } else if (appliedConfig.drawsCustomDeck() || !"stock".equals(appliedConfig.surface)) {
-                refreshStyleWalk(root, appliedConfig);
-            }
+            refreshAttachedRootIfNeeded(root, appliedConfig);
         }
     }
 
@@ -1219,24 +1358,65 @@ public final class RamblerLiveThemesRuntime {
         private final Drawable base;
         private final WeakReference<View> rootRef;
         private RamblerLiveThemesSettings.Config cfg;
+        private boolean detached;
 
         LiveBackgroundDrawable(Drawable base, View root) {
-            this.base = base;
+            this.base = unwrapLiveBackground(base);
             this.rootRef = new WeakReference<>(root);
         }
 
-        void setConfig(RamblerLiveThemesSettings.Config c) { this.cfg = c; }
+        void setConfig(RamblerLiveThemesSettings.Config c) {
+            if (!detached) this.cfg = c;
+        }
+
+        void detach() {
+            this.detached = true;
+            this.cfg = null;
+        }
+
+        Drawable getBase() { return base; }
+
+        @Override protected void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            if (base != null) base.setBounds(bounds);
+        }
+
+        @Override public boolean getPadding(Rect padding) {
+            return base != null && base.getPadding(padding);
+        }
+
+        @Override public void getOutline(Outline outline) {
+            if (base != null) {
+                try { base.getOutline(outline); return; } catch (Throwable ignored) {}
+            }
+            outline.setEmpty();
+        }
+
+        @Override public boolean isStateful() {
+            return base != null && base.isStateful();
+        }
+
+        @Override protected boolean onStateChange(int[] state) {
+            return base != null && base.setState(state);
+        }
+
+        @Override public void jumpToCurrentState() {
+            if (base != null) base.jumpToCurrentState();
+        }
 
         @Override public void draw(Canvas canvas) {
-            View root = rootRef.get();
             Rect b = getBounds();
+            if (detached || this != liveBgDrawable || cfg == null || !cfg.enabled || !cfg.drawsCustomDeck()) {
+                if (base != null) {
+                    base.setBounds(b);
+                    base.draw(canvas);
+                }
+                return;
+            }
+            View root = rootRef.get();
             int w = b.width() > 0 ? b.width() : (root != null ? root.getWidth() : 0);
             int h = b.height() > 0 ? b.height() : (root != null ? root.getHeight() : 0);
-            if (base != null && (cfg == null || !cfg.drawsCustomDeck())) {
-                base.setBounds(b);
-                base.draw(canvas);
-            }
-            if (cfg != null && w > 0 && h > 0) {
+            if (w > 0 && h > 0) {
                 RENDERER.drawBackground(canvas, w, h, SystemClock.uptimeMillis(), cfg);
             }
         }
@@ -1250,18 +1430,27 @@ public final class RamblerLiveThemesRuntime {
     private static final class LiveForegroundDrawable extends Drawable {
         private final WeakReference<View> rootRef;
         private RamblerLiveThemesSettings.Config cfg;
+        private boolean detached;
 
         LiveForegroundDrawable(View root) {
             this.rootRef = new WeakReference<>(root);
         }
 
-        void setConfig(RamblerLiveThemesSettings.Config c) { this.cfg = c; }
+        void setConfig(RamblerLiveThemesSettings.Config c) {
+            if (!detached) this.cfg = c;
+        }
+
+        void detach() {
+            this.detached = true;
+            this.cfg = null;
+        }
 
         @Override public void draw(Canvas canvas) {
+            if (detached || this != liveFgDrawable || cfg == null || !cfg.enabled) return;
             View root = rootRef.get();
             int w = root != null ? root.getWidth() : getBounds().width();
             int h = root != null ? root.getHeight() : getBounds().height();
-            if (cfg != null && w > 0 && h > 0) {
+            if (w > 0 && h > 0) {
                 RENDERER.drawForeground(canvas, w, h, SystemClock.uptimeMillis(), cfg);
             }
         }

@@ -9,6 +9,7 @@ public final class GboardFrostedGlassLifecycleRuntime {
     public static void afterConfigureWindow(Window w, boolean f, boolean c) { if (ok()) try { GboardFrostedGlassRuntime.afterConfigureWindow(w, f, c); } catch (Throwable ignored) {} }
     public static void onInputViewStarted(Object r) { if (ok()) try { GboardFrostedGlassRuntime.onWindowShown(r); } catch (Throwable ignored) {} }
     public static void onInputWindowHidden(Object r) { if (ok()) try { GboardFrostedGlassRuntime.onWindowHidden(r); } catch (Throwable ignored) {} }
+    public static void onLiveThemeCustomDeckChanged(Object r, boolean active) { if (ok()) try { GboardFrostedGlassRuntime.onLiveThemeCustomDeckChanged(r, active); } catch (Throwable ignored) {} }
     public static Object onApplyNavBarEntry(Window w, Object o, Object p) {
         if (!ok()) return p;
         try { return GboardSeamlessNavBarRuntime.onApplyNavBarEntry(w, o, p); } catch (Throwable ignored) { return p; }

@@ -2,6 +2,15 @@
 
 All notable changes to Rambler Bangla. Dates are AEST/AEDT.
 
+## [47.4.1] - 2027-01-02
+
+### Fixed
+- **Live Themes surface flicker & stale scene bleed with Frosted Glass (#342):** Stops `RamblerLiveThemesRuntime` from wrapping Gboard's keyboard root in `LiveBackgroundDrawable` when no custom deck is active (`scene = "none"` with `stock`, `borderless`, `glass_*`, or `liquid_lens`), safely unwraps and detaches stale `LiveBackgroundDrawable` layers trapped inside `FrostedGlass` / `LayerDrawable` composites (stopping Koi Pond or other previous scenes from poking through after switching **Background scene** to **None**), stops `applyStyleWalk` from overwriting translucent surface alphas back to `255`, gates undecayed scene/buddy transient timers inside `RamblerLiveThemeRenderer.hasActiveTransientAnimations`, and adds cooperative custom-deck yielding in `GboardFrostedGlassRuntime` (`isLiveThemeCustomDeckActive` / `onLiveThemeCustomDeckChanged`) so **Frosted Glass** and **Live Themes** tap effects coexist without blinking on every keystroke.
+
+### Testing
+- Added `issue342SceneNoneWithTapEffectDoesNotWrapRootOrLeakStaleScene` in `RamblerLiveThemesTest` (stale `LayerDrawable`-wrapped Koi detachment, exact `#342` `scene=none` + `stock` + `prism_ring` stability across taps/refreshes, transient sleep gating, and translucent `borderless`/`glass_dark` alpha preservation).
+- Added `frostedGlassYieldsToLiveThemeCustomDeckAndCoexistsWithSceneNoneTapEffects` in `GboardFrostedGlassFirstFrameTest` (custom-deck yield, `scene=none` + `prism_ring` coexistence, zero extra settings reads/alpha writes on steady-state redraws, and dynamic mid-session handoff).
+
 ## [47.4.0] - 2027-01-01
 
 ### Added

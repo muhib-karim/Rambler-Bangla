@@ -1004,4 +1004,170 @@ public final class RamblerLiveThemesTest {
         assertSame(origRegBg, regKey.getBackground());
         bmp.recycle();
     }
+
+    @Test public void issue342SceneNoneWithTapEffectDoesNotWrapRootOrLeakStaleScene() {
+        FrameLayout root = new FrameLayout(app);
+        root.setTag(".keyboard-base-area.keyboard-outline");
+        int[] baseDraws = {0};
+        ColorDrawable origRootBg = new ColorDrawable(0xFF1C1D20) {
+            @Override public void draw(Canvas canvas) {
+                baseDraws[0]++;
+                super.draw(canvas);
+            }
+        };
+        root.setBackground(origRootBg);
+
+        FrameLayout header = new FrameLayout(app);
+        header.setTag(".keyboard-header-area");
+        ColorDrawable origHeaderBg = new ColorDrawable(Color.argb(77, 0x20, 0x21, 0x24));
+        header.setBackground(origHeaderBg);
+        root.addView(header);
+
+        FrameLayout body = new FrameLayout(app);
+        body.setTag(".keyboard-body-area");
+        ColorDrawable origBodyBg = new ColorDrawable(Color.argb(77, 0x20, 0x21, 0x24));
+        body.setBackground(origBodyBg);
+        root.addView(body);
+
+        View key = new View(app);
+        key.setTag(".keytop");
+        body.addView(key);
+
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1080, 640);
+
+        // 1. Attach koi_glass (custom deck) and capture its LiveBackgroundDrawable
+        assertTrue(RamblerLiveThemesSettings.applyPreset(app, "koi_glass", true));
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, RamblerLiveThemesSettings.readConfig(app)));
+        android.graphics.drawable.Drawable koiLiveBg = root.getBackground();
+        assertNotSame(origRootBg, koiLiveBg);
+        assertTrue(koiLiveBg.getClass().getName().endsWith("LiveBackgroundDrawable"));
+
+        // 2. Simulate Frosted Glass wrapping the LiveBackgroundDrawable in a LayerDrawable
+        android.graphics.drawable.LayerDrawable wrapped =
+                new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
+                        koiLiveBg, new ColorDrawable(0)
+                });
+        root.setBackground(wrapped);
+        RamblerLiveThemesRuntime.refreshStylesForTesting();
+        assertNotSame(wrapped, root.getBackground());
+        assertNotSame(koiLiveBg, root.getBackground());
+        assertTrue(root.getBackground().getClass().getName().endsWith("LiveBackgroundDrawable"));
+
+        // Drawing the stale koiLiveBg emits 0 Koi Pond drawPath/drawOval calls and only passes through base
+        Bitmap spyBmp = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888);
+        int[] koiDraws = {0, 0};
+        Canvas spyCanvas = new Canvas(spyBmp) {
+            @Override public void drawPath(android.graphics.Path p, android.graphics.Paint paint) { koiDraws[0]++; }
+            @Override public void drawOval(RectF oval, android.graphics.Paint paint) { koiDraws[1]++; }
+        };
+        int beforeBase = baseDraws[0];
+        koiLiveBg.setBounds(0, 0, 400, 300);
+        koiLiveBg.draw(spyCanvas);
+        assertEquals(0, koiDraws[0]);
+        assertEquals(0, koiDraws[1]);
+        assertEquals(beforeBase + 1, baseDraws[0]);
+
+        // 3. Switch to exact #342 config: scene=none, surface=stock, opacity=100, tapEffect=prism_ring, trail=false, buddy=none, accent=theme
+        assertTrue(RamblerLiveThemesSettings.openPrefs(app).edit()
+                .putBoolean(RamblerLiveThemesSettings.PREF_KEY_ENABLED, true)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_PRESET, RamblerLiveThemesSettings.PRESET_CUSTOM)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SCENE, "none")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SURFACE, "stock")
+                .putInt(RamblerLiveThemesSettings.PREF_KEY_KEY_OPACITY, 100)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_TAP_EFFECT, "prism_ring")
+                .putBoolean(RamblerLiveThemesSettings.PREF_KEY_SWIPE_TRAIL, false)
+                .putString(RamblerLiveThemesSettings.PREF_KEY_BUDDY, "none")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_ACCENT, "theme")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_SOUND_PACK, "stock")
+                .putString(RamblerLiveThemesSettings.PREF_KEY_HAPTIC_PROFILE, "stock")
+                .commit());
+        RamblerLiveThemesSettings.invalidateCache();
+        RamblerLiveThemesSettings.Config issue342Cfg = RamblerLiveThemesSettings.readConfig(app);
+        assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, issue342Cfg));
+        assertSame(origRootBg, root.getBackground());
+        assertSame(origHeaderBg, header.getBackground());
+        assertSame(origBodyBg, body.getBackground());
+
+        // Set a Frosted Glass-like composite and fire multiple taps, refreshes & a scheduled FRAME_TICK: root background must never be replaced
+        android.graphics.drawable.LayerDrawable composite =
+                new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
+                        origRootBg, new ColorDrawable(0x40000000)
+                });
+        root.setBackground(composite);
+        RamblerLiveThemeSoundEngine.setPlaybackListenerForTesting((p, v, g) -> {});
+        long t0 = android.os.SystemClock.uptimeMillis();
+        for (int i = 0; i < 4; i++) {
+            MotionEvent down = MotionEvent.obtain(t0 + i * 50L, t0 + i * 50L, MotionEvent.ACTION_DOWN, 220f + i * 40f, 300f, 0);
+            RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, down);
+            down.recycle();
+            RamblerLiveThemesRuntime.onPressEffectSound(null, key, 29 + i);
+            MotionEvent up = MotionEvent.obtain(t0 + i * 50L, t0 + i * 50L + 20L, MotionEvent.ACTION_UP, 220f + i * 40f, 300f, 0);
+            RamblerLiveThemesRuntime.onKeyboardTouchEvent(root, up);
+            up.recycle();
+            RamblerLiveThemesRuntime.refreshStylesForTesting();
+            assertSame("root background must not ping-pong on tap " + i, composite, root.getBackground());
+        }
+
+        // Also advance a scheduled FRAME_TICK on a window-attached root to exercise the real keystroke loop
+        org.robolectric.android.controller.ActivityController<android.app.Activity> host =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().visible();
+        android.app.Dialog dialog = new android.app.Dialog(host.get());
+        try {
+            FrameLayout winRoot = new FrameLayout(host.get());
+            winRoot.setTag(".keyboard-base-area.keyboard-outline");
+            winRoot.setBackground(composite);
+            dialog.setContentView(winRoot);
+            dialog.show();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            winRoot.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+            winRoot.layout(0, 0, 1080, 640);
+            assertTrue(winRoot.isAttachedToWindow());
+            assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(winRoot, issue342Cfg));
+            assertSame(composite, winRoot.getBackground());
+            long wt = android.os.SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(wt, wt, MotionEvent.ACTION_DOWN, 300f, 200f, 0);
+            RamblerLiveThemesRuntime.onKeyboardTouchEvent(winRoot, down);
+            down.recycle();
+            assertTrue(RamblerLiveThemesRuntime.isFrameLoopScheduledForTesting());
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40));
+            assertSame("FRAME_TICK must not replace root background for scene=none", composite, winRoot.getBackground());
+            RamblerLiveThemesRuntime.attachToRootForTesting(root, issue342Cfg);
+            root.setBackground(composite);
+        } finally {
+            dialog.dismiss();
+            host.close();
+        }
+
+        // Transient animation check: active during prism_ring, cleanly stops after duration (no undecayed scene/buddy meters)
+        RamblerLiveThemeRenderer r = RamblerLiveThemesRuntime.getRendererForTesting();
+        r.clearTransientEffects();
+        long animStart = 80_000L;
+        r.onTap(300f, 200f, 66, animStart); // Enter also boosts spectrum/vu/lightning/tok timers
+        assertTrue(r.hasActiveTransientAnimations(animStart + 100L, issue342Cfg));
+        assertFalse(r.hasActiveTransientAnimations(animStart + 1000L, issue342Cfg));
+        assertEquals(-1L, r.recommendedFrameDelayMs(animStart + 1000L, issue342Cfg, false, false));
+
+        // 4. scene=none with borderless and glass_dark leaves root untouched and preserves translucent body alpha (77)
+        for (String surface : new String[]{"borderless", "glass_dark"}) {
+            header.setBackground(origHeaderBg);
+            body.setBackground(origBodyBg);
+            origHeaderBg.setColor(Color.argb(77, 0x20, 0x21, 0x24));
+            origBodyBg.setColor(Color.argb(77, 0x20, 0x21, 0x24));
+            root.setBackground(composite);
+            RamblerLiveThemesSettings.Config cfg = new RamblerLiveThemesSettings.Config(
+                    true, "custom", "none", surface, 50, "prism_ring", false, "none",
+                    "theme", "stock", 65, "stock", 70, "auto_60");
+            assertTrue(RamblerLiveThemesRuntime.attachToRootForTesting(root, cfg));
+            assertSame(composite, root.getBackground());
+            assertEquals("header alpha clobbered for " + surface, 77, header.getBackground().getAlpha());
+            assertEquals("body alpha clobbered for " + surface, 77, body.getBackground().getAlpha());
+            RamblerLiveThemesRuntime.refreshStylesForTesting();
+            assertSame(composite, root.getBackground());
+            assertEquals("body alpha clobbered after refresh for " + surface, 77, body.getBackground().getAlpha());
+        }
+        spyBmp.recycle();
+    }
 }
